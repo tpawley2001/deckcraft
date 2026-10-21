@@ -179,7 +179,7 @@ pub fn geometry(shape_type: u16, props: &Props) -> Geom {
         }
         return Geom::Preset { name: name.into(), adj };
     }
-    custom_path(props).map(|paths| Geom::Custom { paths }).unwrap_or_default()
+    custom_path(props).map(Geom::custom).unwrap_or_default()
 }
 
 /// Segments followed at most in one path.
@@ -321,7 +321,7 @@ mod tests {
         );
         let mut p = Props::default();
         p.add_table(&Rec::at(&t, 0).unwrap());
-        let Geom::Custom { paths } = geometry(0, &p) else { panic!("not custom") };
+        let Geom::Custom { paths, .. } = geometry(0, &p) else { panic!("not custom") };
         assert_eq!(paths[0].d, "M 0 100 L 50 0 L 100 100 Z");
         assert_eq!((paths[0].w, paths[0].h), (100.0, 100.0));
     }

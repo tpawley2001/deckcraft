@@ -122,16 +122,10 @@ fn services(native_wayland: bool) -> Services {
                 "video" => d.add_filter("Video", &["mp4", "m4v", "mov", "webm", "mkv", "wmv"]),
                 "theme" => d.add_filter("Themes and presentations", &["thmx", "pptx", "potx", "ppsx"]).add_filter("Office Theme", &["thmx"]),
                 _ => d
-<<<<<<< HEAD
-                    .add_filter("Presentations", &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm"])
+                    .add_filter("Presentations", &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm", "ppt", "pot", "pps"])
                     .add_filter("Broadside (DeckCraft format)", &["deckcraft"])
                     .add_filter("PowerPoint", &["pptx", "potx", "ppsx", "pptm", "potm", "ppsm"])
-=======
-                    .add_filter("Presentations", &["deckcraft", "pptx", "potx", "ppsx", "ppt", "pot", "pps"])
-                    .add_filter("DeckCraft", &["deckcraft"])
-                    .add_filter("PowerPoint", &["pptx", "potx", "ppsx"])
                     .add_filter("PowerPoint 97-2003", &["ppt", "pot", "pps"])
->>>>>>> 1f70ad7c (#239: open PowerPoint 97-2003 .ppt/.pot/.pps files)
                     .add_filter("Outline", &["txt", "md"]),
             };
             d.pick_file().map(|p| p.to_string_lossy().to_string())
@@ -455,17 +449,6 @@ mod tests {
             .collect();
         win.sort();
 
-<<<<<<< HEAD
-        let mime_ext = |m: &str| match m {
-            "application/x-deckcraft" => Some("deckcraft"),
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation" => Some("pptx"),
-            "application/vnd.openxmlformats-officedocument.presentationml.template" => Some("potx"),
-            "application/vnd.openxmlformats-officedocument.presentationml.slideshow" => Some("ppsx"),
-            "application/vnd.ms-powerpoint.presentation.macroEnabled.12" => Some("pptm"),
-            "application/vnd.ms-powerpoint.template.macroEnabled.12" => Some("potm"),
-            "application/vnd.ms-powerpoint.slideshow.macroEnabled.12" => Some("ppsm"),
-            _ => None,
-=======
         // One MIME type covers all three PowerPoint 97-2003 extensions.
         let mime_exts = |m: &str| -> Option<&[&str]> {
             Some(match m {
@@ -473,10 +456,12 @@ mod tests {
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation" => &["pptx"],
                 "application/vnd.openxmlformats-officedocument.presentationml.template" => &["potx"],
                 "application/vnd.openxmlformats-officedocument.presentationml.slideshow" => &["ppsx"],
+                "application/vnd.ms-powerpoint.presentation.macroEnabled.12" => &["pptm"],
+                "application/vnd.ms-powerpoint.template.macroEnabled.12" => &["potm"],
+                "application/vnd.ms-powerpoint.slideshow.macroEnabled.12" => &["ppsm"],
                 "application/vnd.ms-powerpoint" => &["ppt", "pot", "pps"],
                 _ => return None,
             })
->>>>>>> 1f70ad7c (#239: open PowerPoint 97-2003 .ppt/.pot/.pps files)
         };
         let mut linux: Vec<String> = desktop
             .lines()

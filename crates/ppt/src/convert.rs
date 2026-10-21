@@ -301,7 +301,7 @@ impl<'a> Ctx<'a> {
     fn background(&mut self, raw: &RawShape<'a>, scope: &Scope) -> Option<Background> {
         let props = self.props_of(raw, false);
         let fill = self.fill(&props, scope, true)?;
-        Some(Background::Fill { fill })
+        Some(Background::fill(fill))
     }
 
     /// The shape's properties with what it inherits: its master shape's, then (for placeholders
@@ -464,7 +464,7 @@ impl<'a> Ctx<'a> {
                     let a = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0);
                     GradientShape::Linear { angle: (90.0 - a).rem_euclid(360.0), scaled: false }
                 };
-                Fill::Gradient(Gradient { stops, shape, rotate_with_shape: true, tile: [0.0; 4] })
+                Fill::Gradient(Gradient { stops, shape, rotate_with_shape: true, tile: [0.0; 4], flip: None })
             }
             9 => Fill::Background,
             _ => Fill::solid(fg),
@@ -641,12 +641,14 @@ impl<'a> Ctx<'a> {
                         text: if *k == FieldKind::SlideNumber { "‹#›".into() } else { String::new() },
                         props,
                         kind: RunKind::Field { field: field.into() },
+                        field_id: None,
+                        field_ppr: None,
                     });
                     i += 1;
                     continue;
                 }
                 if c == 0x0B {
-                    para.runs.push(Run { text: String::new(), props, kind: RunKind::Break });
+                    para.runs.push(Run { text: String::new(), props, kind: RunKind::Break, field_id: None, field_ppr: None });
                     i += 1;
                     continue;
                 }

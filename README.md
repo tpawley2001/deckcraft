@@ -10,14 +10,9 @@
 
 <p align="center">
   Build decks with themes, layouts, shapes, pictures, tables, charts, transitions and animations,
-<<<<<<< HEAD
-  open and save .pptx presentation files, and present them full screen. Native on Linux, Windows,
-  macOS and FreeBSD, and in the browser. Every button is also a command that the CLI and AI agents
-=======
   open and save .pptx presentation files, open PowerPoint 97–2003 .ppt files, and present them full
-  screen. Native on macOS, Windows, Linux
-  and FreeBSD, and in the browser. Every button is also a command that the CLI and AI agents
->>>>>>> 1f70ad7c (#239: open PowerPoint 97-2003 .ppt/.pot/.pps files)
+  screen. Native on Linux, Windows, macOS and FreeBSD, and in the browser. Every button is also a
+  command that the CLI and AI agents
   (through MCP) can drive.
 </p>
 
