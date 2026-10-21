@@ -10,5 +10,9 @@ Terminal=false
 StartupNotify=true
 StartupWMClass=com.hillyard_tech.broadside
 Categories=Office;Presentation;
+<<<<<<< HEAD:packaging/linux/com.hillyard_tech.broadside.desktop
 MimeType=application/x-deckcraft;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.openxmlformats-officedocument.presentationml.template;application/vnd.openxmlformats-officedocument.presentationml.slideshow;application/vnd.ms-powerpoint.presentation.macroEnabled.12;application/vnd.ms-powerpoint.template.macroEnabled.12;application/vnd.ms-powerpoint.slideshow.macroEnabled.12;
+=======
+MimeType=application/x-deckcraft;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.openxmlformats-officedocument.presentationml.template;application/vnd.openxmlformats-officedocument.presentationml.slideshow;application/vnd.ms-powerpoint;
+>>>>>>> 1f70ad7c (#239: open PowerPoint 97-2003 .ppt/.pot/.pps files):packaging/linux/ai.storyteller.deckcraft.desktop
 Keywords=presentation;slides;slide show;deck;pptx;keynote;powerpoint;
