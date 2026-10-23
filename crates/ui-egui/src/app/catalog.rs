@@ -80,6 +80,7 @@ pub static UI_COMMANDS: &[UiCommand] = &[
     UiCommand { id: "app.insertVideoDialog", label: "Video from File…", params: "{}" },
     UiCommand { id: "app.saveAsDialog", label: "Save As…", params: "{}" },
     UiCommand { id: "app.exportDialog", label: "Export…", params: "{}" },
+    UiCommand { id: "app.saveAsPictureDialog", label: "Save as Picture…", params: "{}" },
     UiCommand { id: "app.browseThemeDialog", label: "Browse for Themes…", params: "{}" },
     UiCommand { id: "app.compareDialog", label: "Compare…", params: "{}" },
     UiCommand { id: "app.dialog", label: "Open Dialog", params: "{id}" },

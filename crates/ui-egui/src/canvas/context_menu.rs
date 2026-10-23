@@ -182,10 +182,12 @@ fn shape_items(app: &mut SlideApp, ui: &mut Ui) {
     if picture {
         MenuItem::command("app.changePictureDialog").label("Change Picture…").show(ui);
     }
-    for (label, id) in [("Link…", "hyperlink"), ("Edit Alt Text…", "altText")] {
-        if MenuItem::new(label).show(ui).ran {
-            app.open_dialog(id, json!({}));
-        }
+    if MenuItem::new("Link…").show(ui).ran {
+        app.open_dialog("hyperlink", json!({}));
+    }
+    MenuItem::command("app.saveAsPictureDialog").label("Save as Picture…").show(ui);
+    if MenuItem::new("Edit Alt Text…").show(ui).ran {
+        app.open_dialog("altText", json!({}));
     }
     for (label, id) in [("Set as Default Shape", "shape.setDefault"), ("Size and Position…", "shape.sizePosition")] {
         MenuItem::command(id).label(label).show(ui);

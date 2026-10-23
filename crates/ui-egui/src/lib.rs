@@ -280,6 +280,8 @@ mod ribbon_names_tests;
 #[cfg(test)]
 mod save_as_ooxml_variants_tests;
 #[cfg(test)]
+mod save_as_picture_tests;
+#[cfg(test)]
 mod save_new_as_pptx_tests;
 #[cfg(test)]
 mod sizefield_tests;
