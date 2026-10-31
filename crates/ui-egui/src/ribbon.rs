@@ -129,6 +129,9 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     let h = 28.0 + if app.ui.ribbon_collapsed { 4.0 } else { RIBBON_H + 20.0 };
     egui::Panel::top("ribbon").exact_size(h).frame(egui::Frame::NONE.fill(t.chrome)).show(ui, |ui| {
         let rect = ui.max_rect();
+        // The tab row sits on the navy band that continues the title bar.
+        ui.painter().rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + 28.0)), CornerRadius::ZERO, t.band);
+        let tb = t.on_band();
         // Tabs. File comes first and opens the File tab's full-window view (Backstage), as in
         // PowerPoint.
         let mut x = rect.min.x + 12.0;
@@ -139,9 +142,9 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             let resp = ui.interact(r, ui.scope_id().with("tab_file"), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "File"));
             if resp.hovered() {
-                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), t.hover);
+                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), tb.hover);
             }
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, "File", theme::font(13.0), t.text);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, "File", theme::font(13.0), tb.text);
             if resp.on_hover_text("File (Alt+F)").clicked() {
                 app.open_backstage(crate::backstage::Page::Home);
             }
@@ -156,14 +159,18 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
             let active = app.ui.tab == name;
             if resp.hovered() && !active {
-                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), t.hover);
+                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), tb.hover);
             }
-            let col = if contextual { t.contextual } else { t.text };
+            let col = if contextual { tb.contextual } else { tb.text };
             let f = if active { theme::bold(13.0) } else { font };
             ui.painter().text(r.center(), Align2::CENTER_CENTER, name, f, col);
             if active {
                 let uw = (w - 20.0).max(16.0);
-                ui.painter().rect_filled(Rect::from_center_size(pos2(r.center().x, r.max.y - 1.0), vec2(uw, 3.0)), CornerRadius::same(1), t.accent);
+                ui.painter().rect_filled(
+                    Rect::from_center_size(pos2(r.center().x, r.max.y - 1.0), vec2(uw, 3.0)),
+                    CornerRadius::same(1),
+                    t.accent_hover,
+                );
             }
             if resp.clicked() {
                 if active {

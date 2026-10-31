@@ -1345,6 +1345,10 @@ fn dlg_preferences(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     if ui.checkbox(&mut dark, "Dark appearance").changed() {
         let _ = app.run("view.dark", json!({"on": dark}));
     }
+    let mut pirate = app.ui.pirate_speak;
+    if ui.checkbox(&mut pirate, "Pirate speak on the start page and in About").changed() {
+        let _ = app.run("view.pirateSpeak", json!({"on": pirate}));
+    }
     // While the pointer holds the slider its value only waits in the dialog: applying it
     // would rescale the slider under the pointer and run it to an end (#767). It applies
     // on release, and at once from the keyboard.

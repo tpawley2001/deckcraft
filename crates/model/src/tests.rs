@@ -327,3 +327,23 @@ fn only_web_and_mail_links_are_safe_to_open() {
         assert!(!safe_url(url), "{url}");
     }
 }
+
+#[test]
+fn pirate_themes_follow_the_defaults_and_use_the_suite_palette() {
+    let t = theme::builtin_themes();
+    // New presentations keep the upstream default theme: the pirate themes come last.
+    assert_eq!(t.first().map(|t| t.name.as_str()), Some("DeckCraft"));
+    let names: Vec<&str> = t.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names[names.len() - 2..], ["Treasure Map", "Midnight Voyage"]);
+    let map = &t[t.len() - 2];
+    // Parchment background (lt1) with ink text (dk1), brass first accent.
+    assert_eq!(map.colors.colors[1].hex(), "F4E9D0");
+    assert_eq!(map.colors.colors[0].hex(), "2B1D0E");
+    assert_eq!(map.colors.colors[4].hex(), "B8860B");
+    let night = &t[t.len() - 1];
+    assert_eq!(night.colors.colors[1].hex(), "0F1B24");
+    assert_eq!(night.colors.colors[0].hex(), "E8DCC0");
+    // Fonts the app ships (craft-fonts, OFL).
+    assert_eq!((map.fonts.major.latin.as_str(), map.fonts.minor.latin.as_str()), ("Playfair Display", "Lato"));
+    assert_eq!((night.fonts.major.latin.as_str(), night.fonts.minor.latin.as_str()), ("Merriweather", "Open Sans"));
+}

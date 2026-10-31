@@ -32,7 +32,8 @@ pub(super) fn title_geometry(integrated: bool) -> (f32, f32, f32) {
 pub fn title_bar(app: &mut SlideApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let (height, left, control_h) = title_geometry(app.integrated_titlebar);
-    egui::Panel::top("title_bar").exact_size(height).frame(egui::Frame::NONE.fill(t.chrome)).show(ui, |ui| {
+    egui::Panel::top("title_bar").exact_size(height).frame(egui::Frame::NONE.fill(t.band)).show(ui, |ui| {
+        theme::mark_band(ui);
         let rect = ui.max_rect();
         // Dragging the empty title bar moves the window.
         let drag = ui.interact(rect, ui.scope_id().with("titledrag"), Sense::click_and_drag());
@@ -54,9 +55,12 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut Ui) {
         let has_doc = app.session.active().is_some();
         let dirty = app.session.active().is_some_and(|d| d.is_dirty());
         crate::qat::show(app, &mut child);
-        let title =
-            app.session.active().map(|d| format!("{}{}", d.title(), if dirty { " — Edited" } else { "" })).unwrap_or_else(|| "DeckCraft".into());
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, title, theme::font(13.0), t.text);
+        let title = app
+            .session
+            .active()
+            .map(|d| format!("{}{}", d.title(), if dirty { " — Edited" } else { "" }))
+            .unwrap_or_else(|| deckcraft_engine::brand::flavour(deckcraft_engine::brand::Flavour::NoPresentation, app.ui.pirate_speak).into());
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, title, theme::font(13.0), t.band_text);
         // Right side.
         let mut right = ui.new_child(
             egui::UiBuilder::new()

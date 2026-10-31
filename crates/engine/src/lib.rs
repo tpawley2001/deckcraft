@@ -19,6 +19,8 @@ pub mod icons;
 pub mod inkshape;
 pub mod io;
 pub mod keys;
+/// The app's name, suite, About text and links ([`deckcraft_model::brand`]).
+pub use deckcraft_model::{app_name, brand};
 pub mod links;
 pub mod media_refs;
 pub mod recovery;

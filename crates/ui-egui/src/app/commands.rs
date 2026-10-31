@@ -1,5 +1,3 @@
-#[cfg(not(target_arch = "wasm32"))]
-use super::updates_ui;
 use super::{SlideApp, UI_COMMANDS, Value, ViewMode, backstage, dialogs, doc_window, json, media, qat, theme};
 
 fn grid_options_touched(p: &Value) -> bool {
@@ -154,6 +152,10 @@ impl SlideApp {
                 self.ui.brightness = if on { theme::Brightness::Dark } else { theme::Brightness::Light };
                 self.restyle = true;
             }
+            "view.pirateSpeak" => {
+                self.ui.pirate_speak = self.flag(p, self.ui.pirate_speak);
+                return Ok(json!({"on": self.ui.pirate_speak}));
+            }
             "view.grayscale" => self.ui.grayscale = self.flag(p, self.ui.grayscale),
             "view.newWindow" => return doc_window::command(self, p),
             "show.start" => {
@@ -221,11 +223,10 @@ impl SlideApp {
                 return Ok(json!({"printed": self.print_pdf(p.clone())}));
             }
             "app.about" => self.dialog = Some(dialogs::Dialog::new("about")),
+            // Broadside never fetches builds: updates come with the suite (see `brand`).
             "app.checkUpdates" => {
-                #[cfg(not(target_arch = "wasm32"))]
-                updates_ui::request_check(self);
-                #[cfg(target_arch = "wasm32")]
-                return Err("updates are handled by the browser: reload the page".into());
+                self.set_status(deckcraft_engine::brand::UPDATES_NOTE.to_string());
+                return Ok(json!({"updates": false, "note": deckcraft_engine::brand::UPDATES_NOTE}));
             }
             "app.palette" => self.palette = Some((String::new(), 0)),
             "app.preferences" => self.dialog = Some(dialogs::Dialog::new("preferences")),
@@ -278,8 +279,8 @@ impl SlideApp {
                 self.dialog = Some(dialogs::Dialog::new(d));
             }
             "app.links" => {
-                use deckcraft_engine::links::{APP_PAGE, APPS, DISCORD, GITHUB, WEBSITE};
-                return Ok(json!({"discord": DISCORD, "website": WEBSITE, "apps": APPS, "appPage": APP_PAGE, "github": GITHUB}));
+                use deckcraft_engine::brand::{APP_NAME, BASED_ON, SUITE_NAME, UPSTREAM_SOURCE};
+                return Ok(json!({"app": APP_NAME, "suite": SUITE_NAME, "basedOn": BASED_ON, "upstreamSource": UPSTREAM_SOURCE}));
             }
             _ => return Err(format!("unknown UI command `{id}`")),
         }

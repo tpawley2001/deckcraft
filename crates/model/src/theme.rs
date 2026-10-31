@@ -252,6 +252,26 @@ pub fn builtin_themes() -> Vec<Theme> {
             "Roboto",
             "Roboto",
         ),
+        // Broadside's pirate themes (original; Jolly Roger Office palette). Listed last so the
+        // default theme of a new presentation is unchanged.
+        t(
+            "Treasure Map",
+            scheme(
+                "Treasure Map",
+                ["2B1D0E", "F4E9D0", "1F3A4D", "EADBB8", "B8860B", "8B1E1E", "1F3A4D", "4F7942", "C9A227", "8C6D46", "1F3A4D", "8B1E1E"],
+            ),
+            "Playfair Display",
+            "Lato",
+        ),
+        t(
+            "Midnight Voyage",
+            scheme(
+                "Midnight Voyage",
+                ["E8DCC0", "0F1B24", "1F3A4D", "16262F", "D4A017", "C0392B", "5FA8A0", "E8DCC0", "B07A4A", "4F86B8", "D4A017", "E37B6E"],
+            ),
+            "Merriweather",
+            "Open Sans",
+        ),
     ]
 }
 

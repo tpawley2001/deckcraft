@@ -9,15 +9,15 @@
 # and load X11, Wayland, xkbcommon, Vulkan and ALSA at runtime; the freedesktop runtime has all
 # of them, and the GPU driver comes from its org.freedesktop.Platform.GL extension.
 #
-# ai.storyteller.deckcraft.yml (same directory) is the from-source manifest for Flathub. Keep
+# com.hillyard_tech.broadside.yml (same directory) is the from-source manifest for Flathub. Keep
 # runtime-version and finish-args identical in both (packaging-lint checks this).
-id: ai.storyteller.deckcraft
+id: com.hillyard_tech.broadside
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
 command: deckcraft
 finish-args:
-  - --filesystem=xdg-data/ArtCraft/versions:ro
+  - --filesystem=xdg-data/Jolly Roger Office/versions:ro
   # Display: Wayland first; X11 only when no Wayland compositor is running.
   - --socket=wayland
   - --socket=fallback-x11
@@ -41,11 +41,11 @@ modules:
     build-commands:
       - install -Dm755 bin/deckcraft /app/bin/deckcraft
       - install -Dm755 bin/deckcraft-cli /app/bin/deckcraft-cli
-      - install -Dm644 share/applications/ai.storyteller.deckcraft.desktop /app/share/applications/ai.storyteller.deckcraft.desktop
+      - install -Dm644 share/applications/com.hillyard_tech.broadside.desktop /app/share/applications/com.hillyard_tech.broadside.desktop
       # .deckcraft; the runtime's shared-mime-info already knows the PowerPoint types.
-      - install -Dm644 share/mime/packages/ai.storyteller.deckcraft.xml /app/share/mime/packages/ai.storyteller.deckcraft.xml
+      - install -Dm644 share/mime/packages/com.hillyard_tech.broadside.xml /app/share/mime/packages/com.hillyard_tech.broadside.xml
       # Already has the release's version and date substituted by package.sh.
-      - install -Dm644 share/metainfo/ai.storyteller.deckcraft.metainfo.xml /app/share/metainfo/ai.storyteller.deckcraft.metainfo.xml
+      - install -Dm644 share/metainfo/com.hillyard_tech.broadside.metainfo.xml /app/share/metainfo/com.hillyard_tech.broadside.metainfo.xml
       - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/deckcraft /app/share/doc/
     sources:
       - type: dir

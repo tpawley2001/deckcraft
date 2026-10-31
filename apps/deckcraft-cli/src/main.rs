@@ -88,8 +88,8 @@ fn main() -> ExitCode {
         Some("app") => report(app(rest)),
         Some("mcp") => report(mcp(rest)),
         Some("links") => {
-            use deckcraft_engine::links::{APP_PAGE, DISCORD, GITHUB, WEBSITE};
-            outln!("Discord   {DISCORD}\nWebsite   {WEBSITE}\nApp page  {APP_PAGE}\nGitHub    {GITHUB}");
+            use deckcraft_engine::brand::{APP_NAME, BASED_ON, SUITE_NAME, UPSTREAM_SOURCE};
+            outln!("App       {APP_NAME}\nSuite     {SUITE_NAME}\nCredit    {BASED_ON}\nUpstream  {UPSTREAM_SOURCE}");
             ExitCode::SUCCESS
         }
         Some(other) => unknown(other),
@@ -113,7 +113,7 @@ fn unknown(sub: &str) -> ExitCode {
 
 fn usage() -> ExitCode {
     eprintln!("{}", help::overview());
-    eprintln!("\nCommunity: {}  ·  {}", deckcraft_engine::links::DISCORD, deckcraft_engine::links::APP_PAGE);
+    eprintln!("\n{} · {}", deckcraft_engine::brand::SUITE_NAME, deckcraft_engine::brand::BASED_ON);
     ExitCode::FAILURE
 }
 
@@ -671,7 +671,7 @@ fn app(args: &[String]) -> Result<(), String> {
         }
     }
     let mut r = Remote::connect(&control_addr(&port))
-        .map_err(|e| format!("no DeckCraft app on port {port} ({e}); start it with `deckcraft --control {port}`"))?;
+        .map_err(|e| format!("no Broadside app on port {port} ({e}); start it with `deckcraft --control {port}`"))?;
     let parse = |s: Option<&String>| -> Result<Value, String> {
         s.map(|j| serde_json::from_str(j).map_err(|e| format!("bad JSON: {e}"))).transpose().map(|v| v.unwrap_or(json!({})))
     };

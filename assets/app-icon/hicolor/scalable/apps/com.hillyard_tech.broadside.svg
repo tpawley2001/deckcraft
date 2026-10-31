@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="10.24" y="10.24" width="235.52" height="235.52" rx="51.20" fill="#1F3A4D"/>
+  <rect x="10.24" y="189.44" width="235.52" height="56.32" rx="51.20" fill="#152A38"/>
+  <rect x="10.24" y="189.44" width="235.52" height="25.60" rx="0.00" fill="#152A38"/>
+  <rect x="102.40" y="35.84" width="128.00" height="92.16" rx="8.96" fill="#B8860B"/>
+  <rect x="108.80" y="42.24" width="115.20" height="79.36" rx="5.12" fill="#F4E9D0"/>
+  <rect x="120.32" y="52.48" width="92.16" height="10.24" rx="2.56" fill="#2B1D0E"/>
+  <rect x="125.44" y="92.16" width="12.80" height="20.48" rx="0.00" fill="#8B1E1E"/>
+  <rect x="148.48" y="79.36" width="12.80" height="33.28" rx="0.00" fill="#B8860B"/>
+  <rect x="171.52" y="71.68" width="12.80" height="40.96" rx="0.00" fill="#1F3A4D"/>
+  <rect x="194.56" y="84.48" width="12.80" height="28.16" rx="0.00" fill="#8B1E1E"/>
+  <circle cx="168.96" cy="133.12" r="14.08" fill="#F4E9D0"/>
+  <circle cx="184.32" cy="148.48" r="10.24" fill="#F4E9D0"/>
+  <circle cx="161.28" cy="151.04" r="8.96" fill="#F4E9D0"/>
+  <polygon points="33.28,204.80 128.00,204.80 112.64,168.96 43.52,179.20" fill="#8C6D46"/>
+  <polygon points="61.14,195.63 155.11,131.27 141.85,109.37 41.26,162.77" fill="#262B2F"/>
+  <polygon points="145.09,141.07 156.76,134.01 140.20,106.63 128.52,113.70" fill="#B8860B"/>
+  <polygon points="94.86,174.47 101.34,169.80 82.78,139.14 75.64,142.71" fill="#B8860B"/>
+  <circle cx="42.24" cy="184.32" r="11.52" fill="#262B2F"/>
+  <circle cx="56.32" cy="207.36" r="21.76" fill="#2B1D0E"/>
+  <circle cx="56.32" cy="207.36" r="13.49" fill="#8C6D46"/>
+  <circle cx="56.32" cy="207.36" r="6.09" fill="#D4A017"/>
+  <circle cx="107.52" cy="207.36" r="19.20" fill="#2B1D0E"/>
+  <circle cx="107.52" cy="207.36" r="11.90" fill="#8C6D46"/>
+  <circle cx="107.52" cy="207.36" r="5.38" fill="#D4A017"/>
+</svg>

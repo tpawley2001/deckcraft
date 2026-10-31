@@ -1,4 +1,4 @@
-//! Design tokens (light, PowerPoint-like; and dark) and fonts for the UI.
+//! Design tokens (Jolly Roger Office's Parchment light and Midnight Sea dark palettes) and fonts for the UI.
 
 use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Stroke, Visuals};
 use serde::{Deserialize, Serialize};
@@ -50,72 +50,131 @@ pub struct Tokens {
     pub control_hover: Color32,
     pub control_pressed: Color32,
     pub shadow: Color32,
+    /// The deep-sea band behind the title bar and the ribbon tabs, and its text.
+    pub band: Color32,
+    pub band_text: Color32,
+    /// The accent under the pointer (brass brightening to gold).
+    pub accent_hover: Color32,
+    /// Destructive actions and errors (oxblood).
+    pub danger: Color32,
+    /// The accent as text on the chrome and cards (links, the current backstage page): brass
+    /// darkened until it reads on parchment.
+    pub accent_ink: Color32,
+}
+
+/// Marks `ui` (and the widgets added to it) as drawn on the navy band: [`Tokens::for_ui`] gives
+/// them [`Tokens::on_band`]. Popups open from the context's style, so they keep the normal tokens.
+pub fn mark_band(ui: &mut egui::Ui) {
+    let band = Tokens::get(ui.ctx()).on_band();
+    ui.visuals_mut().override_text_color = Some(band.text);
+    ui.visuals_mut().widgets.noninteractive.fg_stroke.color = band.text;
+    ui.visuals_mut().widgets.inactive.fg_stroke.color = band.text;
+}
+
+/// Whether `ui` was marked by [`mark_band`]. On light chrome the band's text colour differs from
+/// the normal text, so the override says so; in dark mode the two match and nothing changes.
+pub fn is_band(ui: &egui::Ui) -> bool {
+    let t = Tokens::get(ui.ctx());
+    t.band_text != t.text && ui.visuals().override_text_color == Some(t.band_text)
 }
 
 impl Tokens {
+    /// "Parchment", Jolly Roger Office's light palette (PIRATE_SPEC.md; keep identical across the
+    /// suite): parchment chrome, a deep-sea navy band (title bar and tab row), brass accents, ink
+    /// text, weathered-wood borders.
     pub fn light() -> Self {
         Tokens {
             dark: false,
-            chrome: Color32::from_rgb(0xF5, 0xF5, 0xF5),
-            card: Color32::WHITE,
-            card_border: Color32::from_rgb(0xE3, 0xE3, 0xE3),
-            text_field: Color32::from_rgb(0xEB, 0xEB, 0xEB),
-            canvas: Color32::from_rgb(0xF0, 0xF0, 0xF0),
-            text: Color32::from_rgb(0x24, 0x24, 0x24),
-            text_dim: Color32::from_rgb(0x5C, 0x5C, 0x5C),
-            text_faint: Color32::from_rgb(0x99, 0x99, 0x99),
-            border: Color32::from_rgb(0xD6, 0xD6, 0xD6),
-            separator: Color32::from_rgb(0xE1, 0xE1, 0xE1),
-            hover: Color32::from_rgb(0xEB, 0xEB, 0xEB),
-            pressed: Color32::from_rgb(0xDE, 0xDE, 0xDE),
-            selected: Color32::from_rgb(0xE6, 0xE6, 0xE6),
-            accent: Color32::from_rgb(0xD9, 0x5A, 0x1A),
-            accent_text: Color32::WHITE,
-            contextual: Color32::from_rgb(0xC2, 0x4E, 0x14),
-            selection: Color32::from_rgb(0x7A, 0x7A, 0x7A),
-            handle_fill: Color32::WHITE,
-            handle_stroke: Color32::from_rgb(0x6E, 0x6E, 0x6E),
-            guide: Color32::from_rgb(0xE8, 0x5D, 0x2A),
+            chrome: Color32::from_rgb(0xF4, 0xE9, 0xD0),
+            card: Color32::from_rgb(0xEA, 0xDB, 0xB8),
+            card_border: Color32::from_rgb(0xC9, 0xB2, 0x86),
+            text_field: Color32::from_rgb(0xFB, 0xF5, 0xE6),
+            canvas: Color32::from_rgb(0xE4, 0xD4, 0xAF),
+            text: Color32::from_rgb(0x2B, 0x1D, 0x0E),
+            text_dim: Color32::from_rgb(0x5A, 0x45, 0x2E),
+            text_faint: Color32::from_rgb(0x84, 0x70, 0x55),
+            border: Color32::from_rgb(0x8C, 0x6D, 0x46),
+            separator: Color32::from_rgb(0xCF, 0xBA, 0x8F),
+            hover: Color32::from_rgb(0xE0, 0xCD, 0xA3),
+            pressed: Color32::from_rgb(0xD5, 0xBF, 0x90),
+            selected: Color32::from_rgb(0xDB, 0xC6, 0x97),
+            accent: Color32::from_rgb(0xB8, 0x86, 0x0B),
+            accent_text: Color32::from_rgb(0x2B, 0x1D, 0x0E),
+            contextual: Color32::from_rgb(0x8B, 0x1E, 0x1E),
+            selection: Color32::from_rgb(0x8C, 0x6D, 0x46),
+            handle_fill: Color32::from_rgb(0xFB, 0xF5, 0xE6),
+            handle_stroke: Color32::from_rgb(0x8C, 0x6D, 0x46),
+            guide: Color32::from_rgb(0x8B, 0x1E, 0x1E),
             caret: Color32::BLACK,
-            text_selection: Color32::from_rgba_unmultiplied(0x5A, 0x8F, 0xE0, 90),
-            field_bg: Color32::WHITE,
-            control: Color32::from_rgb(0xD6, 0xD6, 0xD6),
-            control_hover: Color32::from_rgb(0xC8, 0xC8, 0xC8),
-            control_pressed: Color32::from_rgb(0xBC, 0xBC, 0xBC),
-            shadow: Color32::from_black_alpha(28),
+            text_selection: Color32::from_rgba_unmultiplied(0xC9, 0xA2, 0x27, 89),
+            field_bg: Color32::from_rgb(0xFB, 0xF5, 0xE6),
+            control: Color32::from_rgb(0xC9, 0xB2, 0x82),
+            control_hover: Color32::from_rgb(0xBD, 0xA5, 0x74),
+            control_pressed: Color32::from_rgb(0xB0, 0x97, 0x66),
+            shadow: Color32::from_rgba_unmultiplied(0x2B, 0x1D, 0x0E, 34),
+            band: Color32::from_rgb(0x1F, 0x3A, 0x4D),
+            band_text: Color32::from_rgb(0xF4, 0xE9, 0xD0),
+            accent_hover: Color32::from_rgb(0xD4, 0xA0, 0x17),
+            danger: Color32::from_rgb(0x8B, 0x1E, 0x1E),
+            accent_ink: Color32::from_rgb(0x6F, 0x52, 0x07),
         }
     }
+    /// "Midnight Sea", the dark palette (PIRATE_SPEC.md).
     pub fn dark() -> Self {
         Tokens {
             dark: true,
-            chrome: Color32::from_rgb(0x26, 0x26, 0x26),
-            card: Color32::from_rgb(0x33, 0x33, 0x33),
-            card_border: Color32::from_rgb(0x44, 0x44, 0x44),
-            text_field: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            canvas: Color32::from_rgb(0x1E, 0x1E, 0x1E),
-            text: Color32::from_rgb(0xEE, 0xEE, 0xEE),
-            text_dim: Color32::from_rgb(0xBB, 0xBB, 0xBB),
-            text_faint: Color32::from_rgb(0x88, 0x88, 0x88),
-            border: Color32::from_rgb(0x4A, 0x4A, 0x4A),
-            separator: Color32::from_rgb(0x48, 0x48, 0x48),
-            hover: Color32::from_rgb(0x40, 0x40, 0x40),
-            pressed: Color32::from_rgb(0x4C, 0x4C, 0x4C),
-            selected: Color32::from_rgb(0x47, 0x47, 0x47),
-            accent: Color32::from_rgb(0xF2, 0x6B, 0x1D),
-            accent_text: Color32::WHITE,
-            contextual: Color32::from_rgb(0xF5, 0x8A, 0x4B),
-            selection: Color32::from_rgb(0xAA, 0xAA, 0xAA),
-            handle_fill: Color32::WHITE,
-            handle_stroke: Color32::from_rgb(0x6E, 0x6E, 0x6E),
-            guide: Color32::from_rgb(0xF2, 0x8A, 0x4B),
+            chrome: Color32::from_rgb(0x0F, 0x1B, 0x24),
+            card: Color32::from_rgb(0x16, 0x26, 0x2F),
+            card_border: Color32::from_rgb(0x2A, 0x3D, 0x49),
+            text_field: Color32::from_rgb(0x0C, 0x16, 0x1D),
+            canvas: Color32::from_rgb(0x0B, 0x15, 0x1C),
+            text: Color32::from_rgb(0xE8, 0xDC, 0xC0),
+            text_dim: Color32::from_rgb(0xBC, 0xB0, 0x95),
+            text_faint: Color32::from_rgb(0x84, 0x8C, 0x86),
+            border: Color32::from_rgb(0x3A, 0x4F, 0x5C),
+            separator: Color32::from_rgb(0x2C, 0x3F, 0x4B),
+            hover: Color32::from_rgb(0x1F, 0x34, 0x41),
+            pressed: Color32::from_rgb(0x29, 0x42, 0x52),
+            selected: Color32::from_rgb(0x25, 0x3C, 0x4A),
+            accent: Color32::from_rgb(0xD4, 0xA0, 0x17),
+            accent_text: Color32::from_rgb(0x0F, 0x1B, 0x24),
+            contextual: Color32::from_rgb(0xE3, 0x7B, 0x6E),
+            selection: Color32::from_rgb(0x9D, 0xAF, 0xB8),
+            handle_fill: Color32::from_rgb(0xE8, 0xDC, 0xC0),
+            handle_stroke: Color32::from_rgb(0x3A, 0x4F, 0x5C),
+            guide: Color32::from_rgb(0xD4, 0xA0, 0x17),
             caret: Color32::BLACK,
-            text_selection: Color32::from_rgba_unmultiplied(0x5A, 0x8F, 0xE0, 90),
-            field_bg: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            control: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            control_hover: Color32::from_rgb(0x40, 0x40, 0x40),
-            control_pressed: Color32::from_rgb(0x4C, 0x4C, 0x4C),
-            shadow: Color32::from_black_alpha(90),
+            text_selection: Color32::from_rgba_unmultiplied(0xC9, 0xA2, 0x27, 89),
+            field_bg: Color32::from_rgb(0x0C, 0x16, 0x1D),
+            control: Color32::from_rgb(0x22, 0x36, 0x42),
+            control_hover: Color32::from_rgb(0x2C, 0x43, 0x51),
+            control_pressed: Color32::from_rgb(0x36, 0x50, 0x60),
+            shadow: Color32::from_black_alpha(110),
+            band: Color32::from_rgb(0x0A, 0x14, 0x1B),
+            band_text: Color32::from_rgb(0xE8, 0xDC, 0xC0),
+            accent_hover: Color32::from_rgb(0xE3, 0xB4, 0x3A),
+            danger: Color32::from_rgb(0xC0, 0x39, 0x2B),
+            accent_ink: Color32::from_rgb(0xD4, 0xA0, 0x17),
         }
+    }
+    /// These tokens for controls drawn on the navy band (title bar and tab row): band-coloured
+    /// text, and hover and pressed fills a step lighter than the band.
+    pub fn on_band(mut self) -> Self {
+        self.text = self.band_text;
+        self.text_dim = self.band_text.gamma_multiply(0.85);
+        self.text_faint = self.band_text.gamma_multiply(0.6);
+        let lift = |c: Color32, by: u8| Color32::from_rgb(c.r().saturating_add(by), c.g().saturating_add(by), c.b().saturating_add(by));
+        self.hover = lift(self.band, 0x1A);
+        self.pressed = lift(self.band, 0x2A);
+        self.selected = lift(self.band, 0x24);
+        self.contextual = self.accent_hover;
+        self
+    }
+    /// The tokens for `ui`: [`Tokens::get`], or [`Tokens::on_band`] inside a `ui` marked with
+    /// [`mark_band`].
+    pub fn for_ui(ui: &egui::Ui) -> Self {
+        let t = Self::get(ui.ctx());
+        if is_band(ui) { t.on_band() } else { t }
     }
     pub fn for_brightness(b: Brightness) -> Self {
         match b {
@@ -141,7 +200,7 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
     v.menu_corner_radius = CornerRadius::same(8);
     v.selection.bg_fill = t.accent.gamma_multiply(0.85);
     v.selection.stroke = Stroke::new(1.0, t.accent_text);
-    v.hyperlink_color = t.accent;
+    v.hyperlink_color = t.accent_ink;
     v.override_text_color = Some(t.text);
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = CornerRadius::same(5);

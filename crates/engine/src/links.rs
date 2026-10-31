@@ -1,8 +1,4 @@
-//! Community and project links (shown in Help, About, the CLI and MCP).
+//! Project links (shown in About, the CLI and MCP). Broadside has no community site or update
+//! channel of its own; the only link is the credit to the DeckCraft source it is based on.
 
-pub const DISCORD: &str = "https://discord.gg/artcraft";
-pub const WEBSITE: &str = "https://getartcraft.com/";
-pub const APPS: &str = "https://getartcraft.com/apps";
-pub const APP_PAGE: &str = "https://getartcraft.com/apps/deckcraft";
-pub const GITHUB: &str = "https://github.com/storytold/deckcraft";
-pub const ISSUES: &str = "https://github.com/storytold/deckcraft/issues";
+pub use crate::brand::UPSTREAM_SOURCE as GITHUB;

@@ -97,7 +97,7 @@ pub fn split_path(path: &str) -> (String, String) {
 fn recent_list(app: &mut SlideApp, ui: &mut Ui, query: &str, limit: usize) {
     let t = Tokens::get(ui.ctx());
     if app.ui.recent.is_empty() {
-        dim(ui, "Presentations you open show up here. Use Open to browse for one.");
+        dim(ui, deckcraft_engine::brand::flavour(deckcraft_engine::brand::Flavour::EmptyRecent, app.ui.pirate_speak));
         return;
     }
     let q = query.trim().to_lowercase();
@@ -207,11 +207,25 @@ pub(super) fn task(ui: &mut Ui, icon: Icon, button: &str, title: &str, detail: &
 /// presentations (with a link to Open). The same page is the start screen.
 pub(super) fn home(app: &mut SlideApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcome) {
     let t = Tokens::get(ui.ctx());
-    ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
-        crate::dialogs::paint_logo(ui.painter(), r);
-        ui.label(RichText::new("DeckCraft").font(theme::bold(24.0)).color(t.text));
-    });
+    {
+        use deckcraft_engine::brand::{self, Flavour};
+        let pirate = app.ui.pirate_speak;
+        // Two lines, no taller than the old one-line header plus a line, so Recent stays in view.
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
+            crate::dialogs::paint_logo(ui.painter(), r);
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(brand::APP_NAME).font(theme::bold(22.0)).color(t.text));
+                    ui.label(RichText::new(brand::SUITE_NAME).font(theme::font(12.0)).color(t.text_dim));
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(brand::flavour(Flavour::Greeting, pirate)).font(theme::bold(14.0)).color(t.text));
+                    dim(ui, brand::flavour(Flavour::GreetingDetail, pirate));
+                });
+            });
+        });
+    }
     ui.add_space(18.0);
     ui.horizontal(|ui| {
         ui.label(RichText::new("New").font(theme::bold(16.0)).color(t.text));
@@ -251,8 +265,6 @@ pub(super) fn home(app: &mut SlideApp, ui: &mut Ui, bs: &mut Backstage, out: &mu
             }
         });
     }
-    ui.add_space(30.0);
-    ui.hyperlink_to("Join the ArtCraft community on Discord", deckcraft_engine::links::DISCORD);
 }
 
 /// New: a blank presentation, then every theme and starter template, with a search box.

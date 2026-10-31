@@ -94,6 +94,9 @@ pub struct UiState {
     pub comment_focus: Option<(usize, usize)>,
     /// Quick Access Toolbar buttons, left to right.
     pub qat: Vec<qat::QatItem>,
+    /// Pirate flavour in the chrome (start page greeting, empty states, About). Menus, commands,
+    /// dialogs and errors are plain English either way. On by default.
+    pub pirate_speak: bool,
 }
 
 impl Default for UiState {
@@ -127,6 +130,7 @@ impl Default for UiState {
             grayscale: false,
             comment_focus: None,
             qat: qat::defaults(),
+            pirate_speak: true,
         }
     }
 }

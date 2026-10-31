@@ -4,7 +4,7 @@ use super::{Backstage, Icon, Outcome, Page, RichText, Sense, SlideApp, Tokens, U
 /// Save As and Change File Type: (id for [`SlideApp::export_as`], label, detail).
 pub const SAVE_TYPES: [(&str, &str, &str); 7] = [
     ("pptx", "PowerPoint Presentation (*.pptx)", "Opens in PowerPoint and other presentation apps"),
-    ("deckcraft", "DeckCraft Presentation (*.deckcraft)", "DeckCraft's own format: everything is kept"),
+    ("deckcraft", "Broadside Presentation (*.deckcraft)", "Broadside's own format (the DeckCraft format): everything is kept"),
     ("pdf", "PDF (*.pdf)", "A fixed copy that keeps its layout on any device"),
     ("outline", "Outline (*.txt)", "The slide titles and bullet text as plain text"),
     ("rtf", "Outline/RTF (*.rtf)", "The slide titles and bullet text for word processors"),
@@ -34,7 +34,7 @@ pub(super) fn info(app: &mut SlideApp, ui: &mut Ui, bs: &mut Backstage) {
     let path = v.get("path").and_then(Value::as_str).map(str::to_string);
     let title = v.get("title").and_then(Value::as_str).unwrap_or("").to_string();
     let dirty = v.get("dirty").and_then(Value::as_bool).unwrap_or(false);
-    ui.label(RichText::new(&title).font(theme::font(24.0)).color(t.accent));
+    ui.label(RichText::new(&title).font(theme::font(24.0)).color(t.accent_ink));
     match &path {
         Some(p) => dim(ui, p),
         None => dim(ui, "Not saved yet"),
@@ -210,9 +210,14 @@ pub(super) fn account(app: &mut SlideApp, ui: &mut Ui) {
                 })
                 .response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Appearance"));
+            ui.add_space(8.0);
+            let mut pirate = app.ui.pirate_speak;
+            if ui.checkbox(&mut pirate, "Pirate speak on the start page and in About").changed() {
+                let _ = app.run("view.pirateSpeak", json!({"on": pirate}));
+            }
             ui.add_space(16.0);
             heading(ui, "User Information");
-            dim(ui, "DeckCraft has no accounts: there is nothing to sign in to, and your presentations stay on your device.");
+            dim(ui, "Broadside has no accounts: there is nothing to sign in to, and your presentations stay on your device.");
         });
         ui.add_space(40.0);
         ui.vertical(|ui| {
@@ -220,23 +225,23 @@ pub(super) fn account(app: &mut SlideApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
                 crate::dialogs::paint_logo(ui.painter(), r);
-                ui.label(RichText::new("DeckCraft").font(theme::bold(24.0)).color(t.text));
+                ui.label(RichText::new(deckcraft_engine::brand::APP_NAME).font(theme::bold(24.0)).color(t.text));
             });
+            dim(ui, deckcraft_engine::brand::SUITE_NAME);
             dim(ui, &crate::dialogs::version_line());
             dim(ui, "Open source under MIT OR Apache-2.0. Not affiliated with Microsoft.");
+            dim(ui, deckcraft_engine::brand::BASED_ON);
             ui.add_space(14.0);
             if task(
                 ui,
                 Icon::Help,
-                "About DeckCraft",
-                "About DeckCraft",
-                "The version, the people and models who built it, and where to find us.",
+                deckcraft_engine::brand::ABOUT_LABEL,
+                deckcraft_engine::brand::ABOUT_LABEL,
+                "The version, the people and models who built it, and the credits.",
                 true,
             ) {
                 let _ = app.run("app.about", json!({}));
             }
-            ui.hyperlink_to("Join our community on Discord", deckcraft_engine::links::DISCORD);
-            ui.hyperlink_to("Source on GitHub", deckcraft_engine::links::GITHUB);
         });
     });
 }

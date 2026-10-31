@@ -378,7 +378,9 @@ mod tests {
             let mut s2 = Session::new();
             let _ = tx.send(open(&mut s2, &d).map(|v| v.len()).unwrap_or(0));
         });
-        let n = rx.recv_timeout(std::time::Duration::from_secs(60)).expect("recovery hung");
+        // A FIFO read would block forever; 180 s only has to outlast opening the decks on a
+        // heavily loaded machine (it took 61 s at a load average near 40).
+        let n = rx.recv_timeout(std::time::Duration::from_secs(180)).expect("recovery hung");
         assert_eq!(n, MAX_REOPEN);
         // Every entry stays on disk (main keeps snapshots until a newer save); the 32 opened plus
         // the rest that wait for the next start.
