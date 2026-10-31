@@ -42,3 +42,10 @@ outline it (`usvg` from resvg converts text to paths). The window is 660 × 432 
 title bar; the content area is 660 × 400.
 
 This follows VectorCraft's `packaging/macos/dmg/` (storytold/vectorcraft#493).
+
+## Broadside note (2026-10-31)
+
+`background.svg` and `background.tiff` were redrawn for Broadside without macOS tools (Pillow and
+Inter). `dmg-layout.DS_Store` was not regenerated: its background alias still names the old
+volume, so Finder may show the window without its background until `generate.py` is run on a Mac
+(it needs `resvg`, `ds_store` and `mac_alias`).
