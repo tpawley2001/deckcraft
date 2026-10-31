@@ -116,7 +116,7 @@ notarize() {
 echo "==> assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
-cp "$WORK/bin/deckcraft" "$APP/Contents/MacOS/Broadside"
+cp "$WORK/bin/broadside" "$APP/Contents/MacOS/Broadside"
 cp "$ROOT/assets/app-icon/broadside.icns" "$APP/Contents/Resources/Broadside.icns"
 # The licences and README, as in the CLI zip, plus the licences of the embedded craft-fonts
 # fonts when built with CRAFT_FONTS_DIR. Before signing, so the seal covers them.

@@ -18,8 +18,8 @@ fn main() {
         .set("FileDescription", "Broadside presentations (Jolly Roger Office)")
         .set("CompanyName", "Hillyard Tech")
         .set("LegalCopyright", "Copyright (c) Hillyard Tech and the DeckCraft authors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "deckcraft.exe")
-        .set("InternalName", "deckcraft");
+        .set("OriginalFilename", "broadside.exe")
+        .set("InternalName", "broadside");
     if let Err(e) = res.compile() {
         if std::env::var_os("DECKCRAFT_REQUIRE_WINRES").is_some() {
             eprintln!("embedding Windows resources failed: {e}");

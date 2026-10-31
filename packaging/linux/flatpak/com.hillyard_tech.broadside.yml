@@ -16,7 +16,7 @@ runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-command: deckcraft
+command: broadside
 finish-args:
   - --filesystem=xdg-data/Jolly Roger Office/versions:ro
   # Display: Wayland first; X11 only when no Wayland compositor is running.
@@ -47,7 +47,7 @@ modules:
         CARGO_NET_OFFLINE: 'true'
     build-commands:
       - cargo --offline build --release --locked -p deckcraft
-      - install -Dm755 target/release/deckcraft /app/bin/deckcraft
+      - install -Dm755 target/release/broadside /app/bin/broadside
       - install -Dm644 NOTICE /app/share/doc/deckcraft/NOTICE
       - install -Dm644 packaging/linux/com.hillyard_tech.broadside.desktop /app/share/applications/com.hillyard_tech.broadside.desktop
       - install -Dm644 packaging/linux/com.hillyard_tech.broadside.mime.xml /app/share/mime/packages/com.hillyard_tech.broadside.xml

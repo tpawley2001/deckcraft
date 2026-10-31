@@ -21,7 +21,7 @@ impl Default for Headless {
 }
 
 /// Hint appended to errors for methods that need a window.
-pub(crate) const NEEDS_APP: &str = "it needs the desktop app: start `deckcraft --control 7979` and run the MCP server \
+pub(crate) const NEEDS_APP: &str = "it needs the desktop app: start `broadside --control 7979` and run the MCP server \
 with `deckcraft-cli mcp --connect 7979`";
 
 fn s<'a>(p: &'a Value, k: &str) -> Option<&'a str> {

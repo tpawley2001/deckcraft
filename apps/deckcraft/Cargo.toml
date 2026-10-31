@@ -3,9 +3,15 @@ name = "deckcraft"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "DeckCraft desktop app"
+description = "Broadside desktop app (based on the DeckCraft desktop app)"
 publish = false
-default-run = "deckcraft"
+default-run = "broadside"
+
+# The binary is `broadside`, the name Jolly Roger Office's launcher looks for; the package keeps
+# its upstream name, so `cargo run -p deckcraft` still works.
+[[bin]]
+name = "broadside"
+path = "src/main.rs"
 
 [lints]
 workspace = true

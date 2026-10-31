@@ -3,7 +3,7 @@
 # exports VERSION and NFPM_ARCH.
 #
 #   nfpm package -f packaging/linux/nfpm.yaml -p deb -t dist/release/
-name: deckcraft
+name: broadside
 arch: ${NFPM_ARCH}
 platform: linux
 version: ${VERSION}
@@ -57,8 +57,8 @@ overrides:
       - xdg-desktop-portal
 
 contents:
-  - src: ${STAGE}/usr/bin/deckcraft
-    dst: /usr/bin/deckcraft
+  - src: ${STAGE}/usr/bin/broadside
+    dst: /usr/bin/broadside
     file_info: { mode: 0755 }
   - src: ${STAGE}/usr/bin/deckcraft-cli
     dst: /usr/bin/deckcraft-cli

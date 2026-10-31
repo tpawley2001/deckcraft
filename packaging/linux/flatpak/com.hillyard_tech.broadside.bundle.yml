@@ -15,7 +15,7 @@ id: com.hillyard_tech.broadside
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
-command: deckcraft
+command: broadside
 finish-args:
   - --filesystem=xdg-data/Jolly Roger Office/versions:ro
   # Display: Wayland first; X11 only when no Wayland compositor is running.
@@ -39,7 +39,7 @@ modules:
   - name: deckcraft
     buildsystem: simple
     build-commands:
-      - install -Dm755 bin/deckcraft /app/bin/deckcraft
+      - install -Dm755 bin/broadside /app/bin/broadside
       - install -Dm755 bin/deckcraft-cli /app/bin/deckcraft-cli
       - install -Dm644 share/applications/com.hillyard_tech.broadside.desktop /app/share/applications/com.hillyard_tech.broadside.desktop
       # .deckcraft; the runtime's shared-mime-info already knows the PowerPoint types.
