@@ -775,13 +775,19 @@ fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -
         w.empty("p:sldLayoutId", A::new().a("id", id).a("r:id", rid));
     }
     w.close("p:sldLayoutIdLst");
-    w.open0("p:txStyles");
-    let (dt, db, dother) = defaults::master_styles();
-    let pick = |s: &deckcraft_model::text::ListStyle, d: deckcraft_model::text::ListStyle| if s.is_empty() { d } else { s.clone() };
-    dml::list_style(&mut w, x, o, "p:titleStyle", &pick(&m.title_style, dt));
-    dml::list_style(&mut w, x, o, "p:bodyStyle", &pick(&m.body_style, db));
-    dml::list_style(&mut w, x, o, "p:otherStyle", &pick(&m.other_style, dother));
-    w.close("p:txStyles");
+    // Only the styles the master has. A master without them (LibreOffice writes none) inherits
+    // the presentation's default text style; filling in our defaults here changed every
+    // placeholder's size, bullets and kerning on the next open.
+    let styles = [("p:titleStyle", &m.title_style), ("p:bodyStyle", &m.body_style), ("p:otherStyle", &m.other_style)];
+    if styles.iter().any(|(_, s)| !s.is_empty()) {
+        w.open0("p:txStyles");
+        for (tag, s) in styles {
+            if !s.is_empty() {
+                dml::list_style(&mut w, x, o, tag, s);
+            }
+        }
+        w.close("p:txStyles");
+    }
     ext_list(&mut w, ext_children(m.raw_ext.as_deref()).as_deref());
     w.close("p:sldMaster");
     w.finish()
@@ -1125,8 +1131,11 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
         w.close("p:custShowLst");
     }
     cust_data(&mut w, x, o, &p.tags);
-    let dts = if p.default_text_style.is_empty() { defaults::default_text_style() } else { p.default_text_style.clone() };
-    dml::list_style(&mut w, x, o, "p:defaultTextStyle", &dts);
+    // New presentations always have one; a file that had none (LibreOffice writes none) keeps
+    // having none, so its text keeps the size and kerning it opened with.
+    if !p.default_text_style.is_empty() {
+        dml::list_style(&mut w, x, o, "p:defaultTextStyle", &p.default_text_style);
+    }
     let sections = section_slides(p);
     let raw = p.raw_ext.as_deref().filter(|r| !r.trim().is_empty());
     if !sections.is_empty() || raw.is_some() {

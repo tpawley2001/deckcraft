@@ -149,6 +149,9 @@ app's JSON control channel (`deckcraft --control PORT`).
 | Date | What landed |
 |---|---|
 | 2026-10-31 | Broadside (Jolly Roger Office fork): rebrand through one `brand` module, no self-updater, Parchment / Midnight Sea chrome, a code-drawn icon, `pirate_speak` flavour strings, Treasure Map and Midnight Voyage slide themes, headless `ui_shot` example |
+| 2026-10-31 | PPTX: a master without `p:txStyles` or a presentation without `p:defaultTextStyle` (LibreOffice writes neither) is saved without them, so text keeps its size and kerning; LibreOffice-written decks now round-trip pixel-exact |
+| 2026-10-31 | PPTX charts: a title's run size wins over its paragraph default (LibreOffice writes a 13 pt default around an 18 pt run) |
+| 2026-10-31 | Save never writes the native format over a `.pptm`/`.ppsm`/`.potm`/`.ppt`/`.odp` it opened: Ctrl+S asks for a new name (offered as .pptx); an explicit path in such a format is refused |
 | 2026-10-30 | Print-preview tests use the URL emitted by egui and its exact file path; previews are explicitly removed before the macOS process exits |
 | 2026-10-30 | `slide.actions` lists shape click and hover actions and text-run hyperlinks (including table cells and grouped shapes) for audit; listing never runs an action. The UI pane is a follow-up |
 | 2026-10-29 | Slide Show: going back to the previous slide plays the transition of the slide being left, reversed, as PowerPoint does, instead of the previous slide's own entrance transition (#1531); a jump (Go to Slide, links) still plays the target slide's transition |

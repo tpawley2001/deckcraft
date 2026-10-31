@@ -480,13 +480,44 @@ fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
     crate::io::write_file(path, bytes).map_err(EngineError::Other)
 }
 
+/// The format `file.save` writes to `path` when the caller names none: `None` when the path's
+/// extension names a file we can't write as a presentation (`.pptm`, `.ppsm`, `.potm`, `.ppt`,
+/// `.odp`…). Writing our own format under such a name replaced the original, macros and all, with
+/// a file its own app can't open.
+fn save_format_for_path(path: &str) -> Option<&'static str> {
+    let format = format_for_path(path);
+    let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    match (format, ext.as_deref()) {
+        ("deckcraft", None | Some("deckcraft" | "slidecraft")) => Some(format),
+        ("deckcraft", Some(_)) => None,
+        _ => Some(format),
+    }
+}
+
 fn save(s: &mut Session, p: &Value) -> Result<Value> {
-    let path = str_param(p, "path").map(String::from).or_else(|| s.active().and_then(|d| d.path.clone()));
+    let explicit = str_param(p, "path").map(String::from);
+    let path = explicit.clone().or_else(|| s.active().and_then(|d| d.path.clone()));
     let Some(path) = path else {
         s.ui_requests.push(crate::UiRequest::PickFile { purpose: "saveAs".into() });
         return Ok(json!({"needsPath": true}));
     };
-    let format = str_param(p, "format").unwrap_or(format_for_path(&path));
+    let format = match str_param(p, "format") {
+        Some(f) => f,
+        None => match save_format_for_path(&path) {
+            Some(f) => f,
+            None => {
+                let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+                let why = format!("{name} is in a format Broadside can't write; save a .pptx or .deckcraft copy instead");
+                if explicit.is_some() {
+                    return Err(bad("file.save", why));
+                }
+                // Ctrl+S on a presentation opened from such a file: ask for a new name, keep the original.
+                s.ui_requests.push(crate::UiRequest::Message { text: why.clone() });
+                s.ui_requests.push(crate::UiRequest::PickFile { purpose: "saveAs".into() });
+                return Ok(json!({"needsPath": true, "reason": why}));
+            }
+        },
+    };
     let bytes = save_bytes(&s.doc()?.doc, format)?;
     write_file(&path, &bytes)?;
     mark_saved(s, Some(path.clone()))?;
@@ -806,6 +837,39 @@ mod tests {
         assert!(write_file(dest.to_str().unwrap(), b"new").is_err());
         assert!(dest.is_dir());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Saving a presentation opened from a macro-enabled file (`.pptm`) used to write our own
+    /// format under that name: the PowerPoint file, macros and all, was replaced by a file
+    /// PowerPoint can't open. Save now asks for a new name instead, and an explicit path in a
+    /// format we can't write is refused.
+    #[test]
+    fn save_never_writes_our_format_over_a_file_we_cannot_write() {
+        use serde_json::json;
+        let dir = scratch("pptm");
+        let mut s = crate::Session::new();
+        crate::sample::open_sample(&mut s).unwrap();
+        for ext in ["pptm", "ppsm", "potm", "odp", "ppt"] {
+            let path = dir.join(format!("deck.{ext}"));
+            std::fs::write(&path, b"ORIGINAL").unwrap();
+            s.doc_mut().unwrap().path = Some(path.to_str().unwrap().to_string());
+            s.ui_requests.clear();
+            let v = s.execute("file.save", &json!({})).unwrap();
+            assert_eq!(v["needsPath"], true, "{ext}: {v}");
+            assert!(s.ui_requests.iter().any(|r| matches!(r, crate::UiRequest::PickFile { purpose } if purpose == "saveAs")), "{ext}");
+            assert_eq!(std::fs::read(&path).unwrap(), b"ORIGINAL", "{ext}: the original file is untouched");
+            assert!(s.execute("file.save", &json!({"path": path.to_str().unwrap()})).is_err(), "{ext}: an explicit path is refused");
+            assert_eq!(std::fs::read(&path).unwrap(), b"ORIGINAL", "{ext}");
+        }
+        // The formats we write still save in place, and an explicit format still wins.
+        for ext in ["pptx", "deckcraft"] {
+            let path = dir.join(format!("deck.{ext}"));
+            let v = s.execute("file.save", &json!({"path": path.to_str().unwrap()})).unwrap();
+            assert!(v["bytes"].as_u64().unwrap_or(0) > 0, "{ext}: {v}");
+        }
+        let odd = dir.join("deck.pptm");
+        assert!(s.execute("file.save", &json!({"path": odd.to_str().unwrap(), "format": "pptx"})).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

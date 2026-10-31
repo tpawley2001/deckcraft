@@ -565,25 +565,28 @@ fn copy_part(
     true
 }
 
-/// The size in points of the first `a:defRPr` or `a:rPr` with one under `e` (`sz` in hundredths).
+/// The size in points (`sz` is in hundredths) of the first run under `e` that sets one, else of the
+/// first paragraph default (`a:defRPr`). The run is what is drawn: LibreOffice writes a title as a
+/// 13 pt paragraph default around an 18 pt run, and the title came out at 13 pt.
 fn text_size(e: Option<&El>) -> Option<f64> {
-    fn rec(e: &El, depth: usize) -> Option<f64> {
+    fn rec(e: &El, tag: &str, depth: usize) -> Option<f64> {
         if depth > 8 {
             return None;
         }
         for c in e.elements() {
-            if (c.is("defRPr") || c.is("rPr"))
+            if c.is(tag)
                 && let Some(v) = c.attr("sz").and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && *v > 0.0)
             {
                 return Some((v / 100.0).clamp(1.0, 400.0));
             }
-            if let Some(v) = rec(c, depth + 1) {
+            if let Some(v) = rec(c, tag, depth + 1) {
                 return Some(v);
             }
         }
         None
     }
-    rec(e?, 0)
+    let e = e?;
+    rec(e, "rPr", 0).or_else(|| rec(e, "defRPr", 0))
 }
 
 #[cfg(test)]
@@ -814,6 +817,26 @@ mod tests {
 
     const NS_C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    /// A title's run size wins over its paragraph default (LibreOffice writes both).
+    #[test]
+    fn a_title_run_size_beats_the_paragraph_default() {
+        let ns =
+            r#"xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main""#;
+        let title = |inner: &str| {
+            format!(
+                r#"<c:chartSpace {ns}><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p>{inner}</a:p></c:rich></c:tx></c:title><c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/></c:catAx><c:valAx><c:axId val="2"/></c:valAx></c:plotArea></c:chart></c:chartSpace>"#
+            )
+        };
+        let size = |xml: &str| read_chart_xml(xml.as_bytes()).expect("chart").title_size;
+        assert_eq!(size(&title(r#"<a:pPr><a:defRPr sz="1300"/></a:pPr><a:r><a:rPr sz="1800" b="1"/><a:t>T</a:t></a:r>"#)), Some(18.0));
+        assert_eq!(
+            size(&title(r#"<a:pPr><a:defRPr sz="1300"/></a:pPr><a:r><a:rPr b="1"/><a:t>T</a:t></a:r>"#)),
+            Some(13.0),
+            "a run without a size inherits"
+        );
+        assert_eq!(size(&title(r#"<a:r><a:t>T</a:t></a:r>"#)), None);
+    }
 
     fn chart(auto_deleted: &str, title: &str, series: usize) -> Chart {
         let val = r#"<c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numLit></c:val>"#;

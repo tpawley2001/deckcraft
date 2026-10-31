@@ -79,6 +79,11 @@ fn is_presentation_name(lower: &str) -> bool {
         || lower.ends_with(".pptx")
         || lower.ends_with(".potx")
         || lower.ends_with(".ppsx")
+        // Macro-enabled decks open to view and edit; their macros are not kept, and Save asks
+        // for a new (.pptx) name rather than overwrite them.
+        || lower.ends_with(".pptm")
+        || lower.ends_with(".potm")
+        || lower.ends_with(".ppsm")
 }
 
 /// File → Open keeps the requested operation: a presentation opens, an outline becomes slides.
@@ -511,7 +516,13 @@ impl SlideApp {
                 UiRequest::Message { text } => self.set_status(text),
                 UiRequest::PickFile { purpose } => {
                     if purpose == "saveAs" {
-                        self.save_as_dialog("deckcraft");
+                        // A deck opened from a PowerPoint file we can't write back (.pptm…) is
+                        // offered as .pptx; everything else as our own format.
+                        let office = self.session.active().and_then(|d| d.path.as_deref()).is_some_and(|p| {
+                            let l = p.to_ascii_lowercase();
+                            [".pptm", ".ppsm", ".potm", ".ppt", ".pps", ".pot"].iter().any(|e| l.ends_with(e))
+                        });
+                        self.save_as_dialog(if office { "pptx" } else { "deckcraft" });
                     }
                 }
                 UiRequest::Media { action, shape, ms } => {
@@ -778,5 +789,20 @@ mod print_preview_tests {
 
         assert!(!dir.exists());
         std::fs::remove_dir(base).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod open_kind_tests {
+    use super::{infer_command, open_command};
+
+    /// Macro-enabled PowerPoint files open (they used to be "a kind of file Broadside can't open").
+    #[test]
+    fn macro_enabled_decks_open_as_presentations() {
+        for name in ["Deck.pptm", "deck.POTM", "show.ppsm", "deck.pptx", "deck.deckcraft"] {
+            assert_eq!(open_command(name), Some("file.openBytes"), "{name}");
+            assert_eq!(infer_command(name, b"PK"), Some("file.openBytes"), "{name}");
+        }
+        assert_eq!(open_command("deck.ppt"), None, "legacy binary decks still can't be read");
     }
 }

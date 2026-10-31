@@ -13,6 +13,7 @@ mod fills;
 mod kept_parts;
 mod locks;
 mod malformed;
+mod master_styles;
 mod math_ns;
 mod media_timing;
 mod notes;

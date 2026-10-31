@@ -113,8 +113,10 @@ Detail in [file-format-parity.md](file-format-parity.md).
 
 ### Macro-enabled variants aren't recognized
 - **Evidence:** `.pptx`, `.potx` and `.ppsx` open and save with their own main content types
-  (`crates/pptx/src/lib.rs` `export_as`); `.pptm`/`.potm`/`.ppsm` aren't recognized.
-- **Impact:** macro decks can't be opened even to view.
+  (`crates/pptx/src/lib.rs` `export_as`). `.pptm`/`.potm`/`.ppsm` open (Open, drag-and-drop, the
+  CLI; 2026-10-31) but can't be written back: Save asks for a new name (offered as .pptx) instead
+  of overwriting them, and `vbaProject.bin` is dropped.
+- **Impact:** macro decks save only as macro-free copies.
 - **Estimate:** 2–4 h (content types; keep `vbaProject.bin` untouched without running it).
 
 ### No legacy `.ppt`/`.pot`/`.pps` import
