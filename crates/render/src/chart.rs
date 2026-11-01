@@ -14,18 +14,79 @@ use crate::color;
 const SLOTS: [SchemeSlot; 6] =
     [SchemeSlot::Accent1, SchemeSlot::Accent2, SchemeSlot::Accent3, SchemeSlot::Accent4, SchemeSlot::Accent5, SchemeSlot::Accent6];
 
-/// Colour of series/point `i`: accents, then darker and lighter rounds.
+/// Colour of series/point `i` when the file gives none.
+///
+/// An explicit `cs:colorStyle` palette (`monochromeN`, `colorfulN` other than the default
+/// `colorful1`) wins; otherwise the chart's `c:style` number (ECMA-376 §21.2.2.196, 1–48) picks
+/// it. The 48 styles are six rows of eight and only the column `(style - 1) % 8` changes the
+/// colours: 0 grayscale, 1 colorful (accent 1–6, then darker and lighter rounds), 2–7 monochrome
+/// of accent 1–6. Rows only change effects.
 pub fn series_color(ctx: &Ctx, c: &Chart, i: usize) -> Rgba {
+    let n = palette_len(c);
+    if let Some(k) = c.palette.strip_prefix("monochrome") {
+        let slot = k.parse::<usize>().ok().filter(|k| (1..=6).contains(k)).and_then(|k| SLOTS.get(k - 1).copied());
+        return monochrome(ctx.color(&ColorRef::scheme(slot.unwrap_or(SchemeSlot::Accent1)), None), i, n);
+    }
+    let explicit = !c.palette.is_empty() && c.palette != "colorful1";
+    let column = if explicit || !(1..=48).contains(&c.style) { 1 } else { (c.style - 1) % 8 };
+    match column {
+        0 => {
+            // Greys from the text colour: tx1 desaturated and lifted to mid-grey, then spread.
+            let tx = ctx.color(&ColorRef::scheme(SchemeSlot::Tx1), None);
+            let grey = deckcraft_color::apply(tx, &[ColorTransform::SatMod(0), ColorTransform::LumMod(50000), ColorTransform::LumOff(50000)]);
+            monochrome(grey, i, n)
+        }
+        1 => colorful(ctx, i),
+        k => {
+            let slot = SLOTS.get(k as usize - 2).copied().unwrap_or(SchemeSlot::Accent1);
+            monochrome(ctx.color(&ColorRef::scheme(slot), None), i, n)
+        }
+    }
+}
+
+/// The "colorful" palette: accents 1–6, then darker and lighter rounds.
+fn colorful(ctx: &Ctx, i: usize) -> Rgba {
     let slot = SLOTS.get(i % 6).copied().unwrap_or(SchemeSlot::Accent1);
     let base = ctx.color(&ColorRef::scheme(slot), None);
-    let mono = c.palette.starts_with("monochrome");
-    let base = if mono { ctx.color(&ColorRef::scheme(SchemeSlot::Accent1), None) } else { base };
-    let round = if mono { i } else { i / 6 };
-    match round {
+    match i / 6 {
         0 => base,
         1 => deckcraft_color::apply(base, &[ColorTransform::Shade(60000)]),
         2 => deckcraft_color::apply(base, &[ColorTransform::Tint(60000)]),
         n => deckcraft_color::apply(base, &[ColorTransform::LumMod(100000 - (n as i32 % 5) * 12000)]),
+    }
+}
+
+/// How many colours the palette is spread over: the categories of a single series that varies
+/// colours by point, else the series.
+fn palette_len(c: &Chart) -> usize {
+    if c.kind == ChartType::Waterfall {
+        3
+    } else if c.vary_colors && c.series.len() == 1 {
+        c.categories.len().max(1)
+    } else {
+        c.series.len().max(1)
+    }
+}
+
+/// Colour `i` of `n` spread from a shade of `base` to a tint of it, darkest first.
+///
+/// Series `i` sits at `t = 2i / (n - 1) - 1` in −1..1 (`t = 0` for one series, which keeps `base`
+/// itself). A series with `t < 0` takes `shade(1 - 0.42·|t|)`, one with `t > 0`
+/// `tint(1 - 0.42·|t|)`, both in linear light as DrawingML applies them. Four series get shade
+/// 58 %, shade 86 %, tint 86 %, tint 58 %: the colours PowerPoint draws for a monochrome style.
+fn monochrome(base: Rgba, i: usize, n: usize) -> Rgba {
+    const REACH: f64 = 0.42;
+    if n <= 1 {
+        return base;
+    }
+    let t = (2.0 * i as f64 / (n - 1) as f64 - 1.0).clamp(-1.0, 1.0);
+    let k = ((1.0 - REACH * t.abs()) * 100_000.0).round() as i32;
+    if t < 0.0 {
+        deckcraft_color::apply(base, &[ColorTransform::Shade(k)])
+    } else if t > 0.0 {
+        deckcraft_color::apply(base, &[ColorTransform::Tint(k)])
+    } else {
+        base
     }
 }
 
@@ -970,6 +1031,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
         let group = bar + step * (n - 1.0);
         // Error bars need each series' mean and spread: worked out once, not per point.
         let stats: Vec<deckcraft_model::chart::SeriesStats> = bars.iter().map(|(_, s)| deckcraft_model::chart::SeriesStats::of(&s.values)).collect();
+        let mut labels: Vec<(String, Rect, Align, Anchor)> = vec![];
         for i in 0..ncat {
             let mut pos_acc = 0.0;
             let mut neg_acc = 0.0;
@@ -1040,55 +1102,62 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                         err_marks.push((mid, p0, p1, bar.min(base * 0.8) * 0.5, e.end_cap));
                     }
                 }
-                if let Some(t) = bar_data_label(c, s, i) {
-                    let lr = if horiz {
-                        Rect::new(r.x1 + 2.0, r.y0, r.x1 + 40.0, r.y1)
+                if let Some(t) = bar_data_label(c, bk, s, i) {
+                    if stacked && !waterfall {
+                        // Stacked segments carry their label in the middle, drawn once every
+                        // segment is down so the next one up doesn't cover it.
+                        labels.push((t, r, Align::Center, Anchor::Middle));
+                    } else if horiz {
+                        labels.push((t, Rect::new(r.x1 + 2.0, r.y0, r.x1 + 40.0, r.y1), Align::Left, Anchor::Middle));
                     } else {
-                        Rect::new(r.x0 - 10.0, r.y0 - base * 1.4, r.x1 + 10.0, r.y0)
-                    };
-                    label(
-                        ctx,
-                        rctx,
-                        m,
-                        &t,
-                        lr,
-                        LabelStyle {
-                            size: base * 0.9,
-                            align: if horiz { Align::Left } else { Align::Center },
-                            anchor: if horiz { Anchor::Middle } else { Anchor::Bottom },
-                            col: text_col,
-                            bold: false,
-                        },
-                    );
+                        labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - base * 1.4, r.x1 + 10.0, r.y0), Align::Center, Anchor::Bottom));
+                    }
                 }
             }
+        }
+        for (t, lr, align, anchor) in labels {
+            label(ctx, rctx, m, &t, lr, LabelStyle { size: base * 0.9, align, anchor, col: text_col, bold: false });
         }
     }
     err_marks
 }
 
-fn bar_data_label(c: &Chart, s: &deckcraft_model::chart::Series, i: usize) -> Option<String> {
+/// The label of bar `i` of series `s` in a `bk` bar chart. A percent-stacked bar shows the series'
+/// own value in its own number format, not the value axis' percentage.
+fn bar_data_label(c: &Chart, bk: ChartType, s: &deckcraft_model::chart::Series, i: usize) -> Option<String> {
     if !c.series_data_labels(s) {
         return None;
     }
-    s.values.get(i).copied().flatten().map(|value| c.data_label(s, value))
+    let value = s.values.get(i).copied().flatten()?;
+    if bk.percent() {
+        let code = s.number_format.as_deref().unwrap_or("General");
+        return Some(deckcraft_model::numfmt::format(code, value, c.lang.as_deref()));
+    }
+    Some(c.data_label(s, value))
 }
 
 #[cfg(test)]
 mod bar_label_tests {
     use super::bar_data_label;
-    use deckcraft_model::chart::{Chart, Series};
+    use deckcraft_model::chart::{Chart, ChartType, Series};
 
     #[test]
     fn missing_bar_values_have_no_label_but_explicit_zero_does() {
         let chart = Chart { data_labels: true, ..Default::default() };
         let series = Series { values: [Some(1.0), None, Some(3.0)].into(), ..Default::default() };
 
-        let labels: Vec<_> = (0..series.values.len()).filter_map(|i| bar_data_label(&chart, &series, i)).collect();
+        let labels: Vec<_> = (0..series.values.len()).filter_map(|i| bar_data_label(&chart, ChartType::Column, &series, i)).collect();
 
         assert_eq!(labels, ["1", "3"]);
         let zero = Series { values: [Some(0.0)].into(), ..Default::default() };
-        assert_eq!(bar_data_label(&chart, &zero, 0).as_deref(), Some("0"));
+        assert_eq!(bar_data_label(&chart, ChartType::Column, &zero, 0).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn percent_stacked_labels_show_the_series_value_not_the_axis_percentage() {
+        let chart = Chart { data_labels: true, y_format: Some("0%".into()), ..Default::default() };
+        let series = Series { values: [Some(26.0)].into(), ..Default::default() };
+        assert_eq!(bar_data_label(&chart, ChartType::PercentColumn, &series, 0).as_deref(), Some("26"));
     }
 }
 
