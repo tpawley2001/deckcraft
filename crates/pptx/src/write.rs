@@ -525,7 +525,13 @@ fn sanitized(p: &Presentation) -> std::borrow::Cow<'_, Presentation> {
     std::borrow::Cow::Owned(q)
 }
 
-pub fn export(p: &Presentation, main_ct: &str) -> Result<Vec<u8>, PptxError> {
+/// Package relationship type of a thumbnail part (ECMA-376 Part 2).
+pub const RT_THUMBNAIL: &str = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
+/// Part name of the thumbnail the writer makes.
+pub const THUMBNAIL_PART: &str = "docProps/thumbnail.jpeg";
+
+/// Write the package with `main_ct` as the main part's content type and an optional thumbnail.
+pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) -> Result<Vec<u8>, PptxError> {
     let p = sanitized(p);
     let p: &Presentation = &p;
     let mut x = Exp {
@@ -726,8 +732,10 @@ pub fn export(p: &Presentation, main_ct: &str) -> Result<Vec<u8>, PptxError> {
                 && !n.starts_with("ppt/")
                 && !n.starts_with("docprops/core")
                 && !n.starts_with("docprops/app")
+                && !n.starts_with("docprops/thumbnail")
                 && !n.starts_with("[content_types]")
                 && n != "_rels/.rels"
+                && k.rel_type != RT_THUMBNAIL
         })
         .collect();
     for k in kept.iter().filter(|k| !k.rel_type.is_empty() && !k.from_root) {
@@ -749,6 +757,11 @@ pub fn export(p: &Presentation, main_ct: &str) -> Result<Vec<u8>, PptxError> {
     root.add("officeDocument", "ppt/presentation.xml", false);
     root.add(opc::RT_CORE, "docProps/core.xml", false);
     root.add("extended-properties", "docProps/app.xml", false);
+    // Only the caller's fresh thumbnail, never an imported (stale) one; none for an empty deck.
+    if let Some(jpeg) = thumbnail_jpeg.filter(|j| !j.is_empty() && !p.slides.is_empty()) {
+        x.pkg.binary(THUMBNAIL_PART, "image/jpeg", jpeg);
+        root.add(RT_THUMBNAIL, THUMBNAIL_PART, false);
+    }
     for k in kept.iter().filter(|k| !k.rel_type.is_empty() && k.from_root) {
         root.add_new(&k.rel_type, &k.name, false);
     }

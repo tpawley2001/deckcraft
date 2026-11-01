@@ -80,6 +80,7 @@ the round trip even though DeckCraft doesn't model it.
 | Part / feature | Read | Write | Notes |
 |---|---|---|---|
 | OPC package, content types, relationships | yes | yes | Content types found anywhere in the zip (#19); zip bombs capped; relationship cycles bounded |
+| Package thumbnail (`docProps/thumbnail.jpeg`) | ignored | yes | Saving (`file.save`/`file.saveAs`) renders the first non-hidden slide, longer side 256 px, JPEG; an imported thumbnail is never written back. None for an empty deck (`crates/pptx/tests/thumbnail.rs`, `crates/engine/src/thumbnail.rs`) |
 | Presentation, slide size, sections (p14), custom shows | yes | yes | |
 | Slide masters, layouts, placeholders and inheritance | yes | yes | Title and body-class text stops at master title/body styles, bypassing presentation `defaultTextStyle`; explicit run italics still apply. Other-style placeholders and tables keep their existing defaults (`crates/model/tests/placeholder_default_text_style.rs`) |
 | Themes: colour, font (Latin/EA/CS), effect schemes, background styles | yes | yes | Unknown theme parts kept |
@@ -128,6 +129,8 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
+| 2026-10-31 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
 | 2026-11-01 | minor | Charts: picture and texture fills of the chart and plot areas (`a:blipFill` in `c:spPr`, stretched or tiled, the image resolved through the chart part's relationships) and the chart area's outline (`a:ln`) are read into `Chart.chart_fill`/`plot_fill`/`chart_line`, drawn, kept on an unchanged save and written by a rebuilt chart. Synthetic tests in `crates/pptx/tests/chart_area_picture_fill.rs` and `crates/render/src/tests_chart_area.rs` |
 | 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-11-01 | minor | A text run's reflection renders: the glyphs mirrored under the baseline, fading from `stA` to `endA` by `endPos` of the font size, blurred by `blurRad` |
