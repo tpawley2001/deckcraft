@@ -47,12 +47,25 @@ impl GlyphRun {
     }
 }
 
-/// A text run's shadow and glow, colours resolved.
+/// A text run's shadow, glow and reflection, colours resolved.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RunEffects {
     pub shadow: Option<TextShadow>,
     /// Glow colour (with its alpha) and radius in points.
     pub glow: Option<(Rgba, f64)>,
+    pub reflection: Option<TextReflection>,
+}
+
+/// A reflection (`a:reflection`): the glyphs mirrored under the baseline, `dist` points below
+/// it, blurred by `blur` points and fading from `start_alpha` at the mirror axis to `end_alpha`
+/// `end_pos` (a share of the font size) below it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextReflection {
+    pub blur: f64,
+    pub start_alpha: f64,
+    pub end_alpha: f64,
+    pub end_pos: f64,
+    pub dist: f64,
 }
 
 /// An outer shadow: colour (with its alpha), blur radius and offset in points.

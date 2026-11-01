@@ -126,6 +126,13 @@ pub fn draw_layout_with(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout,
             }
         }
     }
+    // Reflections over those, still under the text.
+    for run in l.runs.iter().filter(|r| r.effects.is_some_and(|fx| fx.reflection.is_some())) {
+        let ps = para(run.para);
+        if ps.visible && ps.opacity > 0.001 {
+            text_reflection(ctx, l, run, m * Affine::translate(ps.offset), ps.opacity, tr);
+        }
+    }
     for run in &l.runs {
         if (run.alpha <= 0.0 || run.color.a == 0) && run.outline.is_none() {
             continue;
@@ -311,6 +318,62 @@ fn text_effect(ctx: &mut RenderContext, run: &deckcraft_text::GlyphRun, which: T
         }
     }
     ctx.pop_layer();
+}
+
+/// Draw `run`'s reflection (if it has one), placed by `m`: line by line, its glyphs mirrored about
+/// the line's baseline and moved `dist` down, in the run's fill, fading from the mirror axis down
+/// to `end_pos` of the run's font size, then blurred.
+fn text_reflection(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, run: &deckcraft_text::GlyphRun, m: Affine, opacity: f64, tr: Rect) {
+    let Some(rf) = run.effects.and_then(|fx| fx.reflection) else { return };
+    if (run.alpha <= 0.0 || run.color.a == 0) && run.outline.is_none() {
+        return;
+    }
+    if rf.start_alpha <= 0.0 && rf.end_alpha <= 0.0 {
+        return;
+    }
+    // The run's ascent plus descent: its em box. Measured on PowerPoint's export, 32 pt text with
+    // `endPos` 50 % fades out 16 pt under the baseline, whatever the face's line metrics.
+    let height = run.size.max(0.01);
+    let mut lines: Vec<usize> = Vec::new();
+    for (_, _, y) in &run.glyphs {
+        let li = line_at(l, run.para, *y);
+        if !lines.contains(&li) {
+            lines.push(li);
+        }
+    }
+    for li in lines {
+        let info = l.lines.get(li);
+        let glyphs: Vec<&(u32, f64, f64)> = run.glyphs.iter().filter(|(_, _, y)| line_at(l, run.para, *y) == li).collect();
+        let Some(first) = glyphs.first() else { continue };
+        let axis = info.map_or(first.2, |i| i.baseline) + rf.dist;
+        let mirror = Affine::translate((0.0, 2.0 * axis - rf.dist)) * Affine::scale_non_uniform(1.0, -1.0);
+        let grad = run.gradient.as_ref().filter(|g| !g.stops.is_empty()).map(|g| {
+            let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12] };
+            let stops = g.stops.iter().map(|s| (s.pos, s.color.resolve(&scheme, None))).collect();
+            let bounds = info.and_then(line_bounds).unwrap_or(tr);
+            paint::gradient(&g.shape, stops, bounds, run.alpha * opacity)
+        });
+        ctx.set_transform(Affine::IDENTITY);
+        ctx.push_layer(None, None, None, None, Some(blur(rf.blur * 0.5 * scale_of(m))));
+        let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+        for (gid, x, y) in &glyphs {
+            x0 = x0.min(*x);
+            x1 = x1.max(*x);
+            let at = m * mirror * glyph_place(run, *gid, *x, *y);
+            draw_glyph_with(ctx, run, *gid, at, opacity, grad.as_ref().map(|g| (g, Affine::translate((-*x, -*y)))));
+        }
+        // Fade: keep the mirrored glyphs at `start_alpha` on the axis, `end_alpha` from `end_pos`.
+        ctx.set_transform(m);
+        ctx.push_layer(None, Some(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestIn)), None, None, None);
+        let a = |v: f64| peniko::Color::from_rgba8(0, 0, 0, (v * 255.0).round().clamp(0.0, 255.0) as u8);
+        let fade = peniko::Gradient::new_linear(kurbo::Point::new(0.0, axis), kurbo::Point::new(0.0, axis + (rf.end_pos * height).max(0.01)))
+            .with_stops([(0.0, a(rf.start_alpha)), (1.0, a(rf.end_alpha))].as_slice());
+        ctx.set_paint(fade);
+        let reach = run.size * 2.0 + rf.blur * 2.0;
+        ctx.fill_rect(&Rect::new(x0 - reach, axis - height - reach, x1 + reach, axis + height + reach));
+        ctx.pop_layer();
+        ctx.pop_layer();
+    }
 }
 
 /// Draw glyph `gid` of `run` with its origin (on the baseline) mapped by `at`, faded by `opacity`.
