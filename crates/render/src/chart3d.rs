@@ -115,9 +115,78 @@ struct Bar3 {
     key: (f64, f64),
 }
 
-/// Draws a 3-D column or bar chart into `area` (the chart's space left after title, legend and
-/// axis titles).
-pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
+/// The laid-out plot: its view, sizes in world units and how world points reach the page.
+struct Scene<'a> {
+    c: &'a Chart,
+    horiz: bool,
+    stacked: bool,
+    ncat: usize,
+    /// Depth rows: one per series for `standard` grouping, else one.
+    rows: usize,
+    /// (min, max) of the value axis and its tick values.
+    min: f64,
+    max: f64,
+    ticks: Vec<f64>,
+    /// A bar's width, the step between side-by-side bars and their group's width, in bands.
+    bar: f64,
+    bstep: f64,
+    group: f64,
+    clustered: bool,
+    bar_depth: f64,
+    pitch: f64,
+    /// World extents along the categories, the values and the depth.
+    lc: f64,
+    lv: f64,
+    depth: f64,
+    cam: Camera,
+    /// Fit of the projected box: its unfitted (x0, y1), the scale and the page offset.
+    fit: (f64, f64, f64, f64, f64),
+    /// Label gutters left and right of the box, and the box's page rectangle.
+    left: f64,
+    right: f64,
+    inner: Rect,
+}
+
+impl Scene<'_> {
+    /// World point of (category position, value position, depth).
+    fn wp(&self, cat: f64, val: f64, z: f64) -> V3 {
+        if self.horiz { [val, cat, z] } else { [cat, val, z] }
+    }
+
+    fn cat_at(&self, t: f64) -> f64 {
+        if self.c.cat_reversed { self.lc - t } else { t }
+    }
+
+    fn val_at(&self, v: f64) -> f64 {
+        (v.clamp(self.min, self.max) - self.min) / positive_span(self.max - self.min) * self.lv
+    }
+
+    fn size(&self) -> V3 {
+        self.wp(self.lc, self.lv, self.depth)
+    }
+
+    fn page(&self, p: V3) -> Point {
+        let (x, y) = self.cam.project(p);
+        let (bx0, by1, s, ox, oy) = self.fit;
+        Point::new(ox + (x - bx0) * s, oy + (by1 - y) * s)
+    }
+
+    fn poly(&self, pts: &[V3]) -> BezPath {
+        let mut p = BezPath::new();
+        for (k, q) in pts.iter().enumerate() {
+            if k == 0 { p.move_to(self.page(*q)) } else { p.line_to(self.page(*q)) }
+        }
+        p.close_path();
+        p
+    }
+
+    fn cat_name(&self, i: usize) -> String {
+        self.c.categories.get(i).cloned().unwrap_or_else(|| (i + 1).to_string())
+    }
+}
+
+/// Lays out chart `c` in `area`; `None` when there is no room.
+fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
     let view = c.view3d.clone().unwrap_or_default();
     let horiz = c.kind.horizontal();
     let stacked = c.kind.stacked();
@@ -127,23 +196,19 @@ pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ar
     let axis_len = if horiz { area.width() } else { area.height() };
     let max_intervals = (axis_len / if horiz { base * 6.0 } else { base * 1.9 }).floor().clamp(2.0, 12.0) as usize;
     let (min, max, step) = c.axis_scale(false, max_intervals).unwrap_or_else(|| axis_scale(0.0, 1.0, None, None, None, max_intervals, true));
-    let span = positive_span(max - min);
-    let ticks: Vec<f64> = {
-        let n = if step > 0.0 { (((max - min) / step).round() as i64).clamp(1, 50) } else { 1 };
-        (0..=n).map(|k| min + k as f64 * step).collect()
-    };
+    let n_ticks = if step > 0.0 { (((max - min) / step).round() as i64).clamp(1, 50) } else { 1 };
+    let ticks: Vec<f64> = (0..=n_ticks).map(|k| min + k as f64 * step).collect();
 
     // Label gutters around the box.
     let chars = |s: &str| s.chars().count() as f64 * base * 0.55 + base * 0.6;
     let value_w = if c.y_hidden { base * 0.5 } else { ticks.iter().map(|v| chars(&c.axis_label(false, *v))).fold(0.0, f64::max) };
-    let cat_name = |i: usize| c.categories.get(i).cloned().unwrap_or_else(|| (i + 1).to_string());
-    let cat_w = (0..ncat.min(1000)).map(|i| chars(&cat_name(i))).fold(0.0, f64::max);
+    let cat_w = (0..ncat.min(1000)).map(|i| chars(c.categories.get(i).map_or("", String::as_str))).fold(0.0, f64::max);
     let series_w = if rows > 1 { c.series.iter().map(|s| chars(&s.name)).fold(0.0, f64::max) } else { base * 0.5 };
     let left = clamp_soft(if horiz { cat_w } else { value_w }, base * 0.5, area.width() * 0.3);
     let right = clamp_soft(series_w, base * 0.5, area.width() * 0.3);
     let inner = Rect::new(area.x0 + left, area.y0 + base * 0.5, area.x1 - right, area.y1 - base * 1.8);
     if inner.width() < 4.0 || inner.height() < 4.0 {
-        return;
+        return None;
     }
 
     // Box sizes in category bands: a band holds its bars plus one gap; a row is as deep as
@@ -159,18 +224,12 @@ pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ar
     // Side-by-side series share one row, as deep as their group is wide.
     let bar_depth = group * fin(view.depth_percent, 100.0).clamp(20.0, 2000.0) / 100.0;
     let pitch = bar_depth * (1.0 + fin(view.gap_depth, 150.0).clamp(0.0, 500.0) / 100.0);
-    let depth = pitch * rows as f64;
     let lc = ncat as f64;
     let aspect = (inner.height() / inner.width()).clamp(0.1, 10.0);
     let lv = if horiz { lc / aspect } else { lc * aspect };
-    // World point of (category position, value position, depth).
-    let wp = |cat: f64, val: f64, z: f64| if horiz { [val, cat, z] } else { [cat, val, z] };
-    let cat_at = |t: f64| if c.cat_reversed { lc - t } else { t };
-    let val_at = |v: f64| (v.clamp(min, max) - min) / span * lv;
-    let size = wp(lc, lv, depth);
-    let centre = [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0];
-    let radius = dot(size, size).sqrt() / 2.0;
-    let cam = Camera::new(&view, centre, radius);
+    let depth = pitch * rows as f64;
+    let size = if horiz { [lv, lc, depth] } else { [lc, lv, depth] };
+    let cam = Camera::new(&view, [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0], dot(size, size).sqrt() / 2.0);
 
     // Fit the projected box into `inner`.
     let corners: Vec<(f64, f64)> = (0..8)
@@ -183,85 +242,123 @@ pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ar
     let s = (inner.width() / positive_span(bx1 - bx0)).min(inner.height() / positive_span(by1 - by0));
     let ox = inner.x0 + (inner.width() - (bx1 - bx0) * s) / 2.0;
     let oy = inner.y0 + (inner.height() - (by1 - by0) * s) / 2.0;
-    let page = |p: V3| {
-        let (x, y) = cam.project(p);
-        Point::new(ox + (x - bx0) * s, oy + (by1 - y) * s)
-    };
-    let poly = |pts: &[V3]| {
-        let mut p = BezPath::new();
-        for (k, q) in pts.iter().enumerate() {
-            if k == 0 { p.move_to(page(*q)) } else { p.line_to(page(*q)) }
-        }
-        p.close_path();
-        p
-    };
+    Some(Scene {
+        c,
+        horiz,
+        stacked,
+        ncat,
+        rows,
+        min,
+        max,
+        ticks,
+        bar,
+        bstep,
+        group,
+        clustered,
+        bar_depth,
+        pitch,
+        lc,
+        lv,
+        depth,
+        cam,
+        fit: (bx0, by1, s, ox, oy),
+        left,
+        right,
+        inner,
+    })
+}
 
-    // The walls whose inside faces the camera: the back one, the side one across the category
-    // axis and the floor across the value axis.
-    let side_c = if cam.faces(if horiz { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] }, wp(0.0, 0.0, 0.0)) { 0.0 } else { lc };
-    let floor_v = if cam.faces(if horiz { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }, wp(0.0, 0.0, 0.0)) { 0.0 } else { lv };
-    let back_z = if cam.faces([0.0, 0.0, -1.0], wp(0.0, 0.0, depth)) { depth } else { 0.0 };
-    if let Some(f) = &c.plot_fill {
-        if let deckcraft_model::style::Fill::Solid { color: cc } = f {
-            let fc = rctx.color(cc, None);
-            ctx.set_transform(m);
-            ctx.set_paint(color(fc, 1.0));
-            for wall in [
-                [wp(0.0, 0.0, back_z), wp(lc, 0.0, back_z), wp(lc, lv, back_z), wp(0.0, lv, back_z)],
-                [wp(side_c, 0.0, 0.0), wp(side_c, 0.0, depth), wp(side_c, lv, depth), wp(side_c, lv, 0.0)],
-                [wp(0.0, floor_v, 0.0), wp(lc, floor_v, 0.0), wp(lc, floor_v, depth), wp(0.0, floor_v, depth)],
-            ] {
-                ctx.fill_path(&poly(&wall));
-            }
+/// Draws a 3-D column or bar chart into `area` (the chart's space left after title, legend and
+/// axis titles).
+pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
+    let Some(sc) = layout(c, area, base) else { return };
+    draw_walls(ctx, rctx, &sc, m);
+    let mut bars = collect_bars(rctx, &sc);
+    // Back to front.
+    bars.sort_by(|a, b| b.key.0.total_cmp(&a.key.0).then(b.key.1.total_cmp(&a.key.1)));
+    let labels: Vec<(String, Point)> = bars.iter().filter_map(|b| draw_box(ctx, &sc, m, b)).collect();
+    draw_axis_labels(ctx, rctx, &sc, m, base, text_col);
+    for (t, p) in labels {
+        let style = LabelStyle { size: base * 0.9, align: Align::Center, anchor: Anchor::Bottom, col: text_col, bold: false };
+        label(ctx, rctx, m, &t, Rect::new(p.x - base * 4.0, p.y - base * 1.4, p.x + base * 4.0, p.y), style);
+    }
+}
+
+/// The walls whose inside faces the camera (the back one, the side one across the category axis
+/// and the floor across the value axis): the plot fill, then the value gridlines on the back and
+/// side walls.
+fn draw_walls(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
+    let (lc, lv, depth) = (sc.lc, sc.lv, sc.depth);
+    let origin = sc.wp(0.0, 0.0, 0.0);
+    let side_c = if sc.cam.faces(if sc.horiz { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] }, origin) { 0.0 } else { lc };
+    let floor_v = if sc.cam.faces(if sc.horiz { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }, origin) { 0.0 } else { lv };
+    let back_z = if sc.cam.faces([0.0, 0.0, -1.0], sc.wp(0.0, 0.0, depth)) { depth } else { 0.0 };
+    if let Some(deckcraft_model::style::Fill::Solid { color: cc }) = &sc.c.plot_fill {
+        ctx.set_transform(m);
+        ctx.set_paint(color(rctx.color(cc, None), 1.0));
+        for wall in [
+            [sc.wp(0.0, 0.0, back_z), sc.wp(lc, 0.0, back_z), sc.wp(lc, lv, back_z), sc.wp(0.0, lv, back_z)],
+            [sc.wp(side_c, 0.0, 0.0), sc.wp(side_c, 0.0, depth), sc.wp(side_c, lv, depth), sc.wp(side_c, lv, 0.0)],
+            [sc.wp(0.0, floor_v, 0.0), sc.wp(lc, floor_v, 0.0), sc.wp(lc, floor_v, depth), sc.wp(0.0, floor_v, depth)],
+        ] {
+            ctx.fill_path(&sc.poly(&wall));
         }
     }
-    if c.gridlines {
+    if sc.c.gridlines {
         let mut g = BezPath::new();
-        for &t in &ticks {
-            let v = val_at(t);
-            g.move_to(page(wp(0.0, v, back_z)));
-            g.line_to(page(wp(lc, v, back_z)));
-            g.move_to(page(wp(side_c, v, 0.0)));
-            g.line_to(page(wp(side_c, v, depth)));
+        for &t in &sc.ticks {
+            let v = sc.val_at(t);
+            g.move_to(sc.page(sc.wp(0.0, v, back_z)));
+            g.line_to(sc.page(sc.wp(lc, v, back_z)));
+            g.move_to(sc.page(sc.wp(side_c, v, 0.0)));
+            g.line_to(sc.page(sc.wp(side_c, v, depth)));
         }
         ctx.set_transform(m);
         ctx.set_paint(color(Rgba::rgb(0xD9, 0xD9, 0xD9), 1.0));
         ctx.set_stroke(kurbo::Stroke::new(0.75));
         ctx.stroke_path(&g);
     }
+}
 
-    // The bars, in data units first (as the 2-D chart stacks them), then as boxes.
-    let base_v = val_at(clamp_soft(0.0, min, max));
-    let mut bars: Vec<Bar3> = vec![];
-    for i in 0..ncat {
-        let total: f64 = if c.kind.percent() {
-            c.series.iter().map(|s| s.values.get(i).copied().flatten().unwrap_or(0.0).abs()).sum::<f64>().max(1e-9)
-        } else {
-            1.0
-        };
-        let (mut pos_acc, mut neg_acc) = (0.0, 0.0);
-        for (si, s) in c.series.iter().enumerate() {
-            let Some(raw) = s.values.get(i).copied().flatten().filter(|v| v.is_finite()) else { continue };
-            let v = raw / total;
-            let (a, b) = if stacked {
-                if v >= 0.0 {
-                    pos_acc += v;
-                    (pos_acc - v, pos_acc)
-                } else {
-                    neg_acc += v;
-                    (neg_acc, neg_acc - v)
-                }
-            } else {
+/// The value range (from, to) of each series' bar in category `i`, stacked as the 2-D chart stacks them.
+fn bar_ranges(sc: &Scene<'_>, i: usize) -> Vec<Option<(f64, f64)>> {
+    let c = sc.c;
+    let total: f64 =
+        if c.kind.percent() { c.series.iter().map(|s| s.values.get(i).copied().flatten().unwrap_or(0.0).abs()).sum::<f64>().max(1e-9) } else { 1.0 };
+    let (mut pos_acc, mut neg_acc) = (0.0, 0.0);
+    c.series
+        .iter()
+        .map(|s| {
+            let v = s.values.get(i).copied().flatten().filter(|v| v.is_finite())? / total;
+            Some(if !sc.stacked {
                 (0.0f64.min(v), 0.0f64.max(v))
-            };
-            let start = i as f64 + (1.0 - group) / 2.0 + if clustered { bstep * si as f64 } else { 0.0 };
-            let (c0, c1) = (cat_at(start), cat_at(start + bar));
-            let row = if rows > 1 { si } else { 0 };
-            let z0 = row as f64 * pitch + (pitch - bar_depth) / 2.0;
-            let p0 = wp(c0.min(c1), val_at(a), z0);
-            let p1 = wp(c0.max(c1), val_at(b), z0 + bar_depth);
-            let mid = |a: f64, b: f64| (a + b) / 2.0;
-            let foot = wp(mid(c0, c1), base_v, z0 + bar_depth / 2.0);
+            } else if v >= 0.0 {
+                pos_acc += v;
+                (pos_acc - v, pos_acc)
+            } else {
+                neg_acc += v;
+                (neg_acc, neg_acc - v)
+            })
+        })
+        .collect()
+}
+
+/// Every bar as a box in world units.
+fn collect_bars(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Bar3> {
+    let c = sc.c;
+    let base_v = sc.val_at(clamp_soft(0.0, sc.min, sc.max));
+    let mid = |a: f64, b: f64| (a + b) / 2.0;
+    let mut bars: Vec<Bar3> = vec![];
+    for i in 0..sc.ncat {
+        for (si, (s, range)) in c.series.iter().zip(bar_ranges(sc, i)).enumerate() {
+            let Some((a, b)) = range else { continue };
+            let start = i as f64 + (1.0 - sc.group) / 2.0 + if sc.clustered { sc.bstep * si as f64 } else { 0.0 };
+            let (c0, c1) = (sc.cat_at(start), sc.cat_at(start + sc.bar));
+            let row = if sc.rows > 1 { si } else { 0 };
+            let z0 = row as f64 * sc.pitch + (sc.pitch - sc.bar_depth) / 2.0;
+            let p0 = sc.wp(c0.min(c1), sc.val_at(a), z0);
+            let p1 = sc.wp(c0.max(c1), sc.val_at(b), z0 + sc.bar_depth);
+            let foot = sc.wp(mid(c0, c1), base_v, z0 + sc.bar_depth / 2.0);
             let ctr = [mid(p0[0], p1[0]), mid(p0[1], p1[1]), mid(p0[2], p1[2])];
             let paint = match bar_paint(rctx, c, si, i, s) {
                 Paint::Color(x) => Some(x),
@@ -274,110 +371,82 @@ pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ar
                 paint,
                 outline: bar_outline(rctx, s).filter(|o| o.1 > 0.0),
                 label: bar_data_label(c, c.kind, s, i),
-                key: (cam.depth(foot), cam.depth(ctr)),
+                key: (sc.cam.depth(foot), sc.cam.depth(ctr)),
             });
         }
     }
-    // Back to front.
-    bars.sort_by(|a, b| b.key.0.total_cmp(&a.key.0).then(b.key.1.total_cmp(&a.key.1)));
-    let mut labels: Vec<(String, Point)> = vec![];
-    for b in &bars {
-        let ([x0, y0, z0], [x1, y1, z1]) = (b.lo, b.hi);
-        // Outward normal, a point on the face, its corners and its shade.
-        let faces: [(V3, [V3; 4], f64); 6] = [
-            ([0.0, 0.0, -1.0], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], 0.0),
-            ([0.0, 0.0, 1.0], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], 0.0),
-            ([0.0, 1.0, 0.0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], 0.2),
-            ([0.0, -1.0, 0.0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], 0.2),
-            ([1.0, 0.0, 0.0], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], -0.25),
-            ([-1.0, 0.0, 0.0], [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], -0.25),
-        ];
-        ctx.set_transform(m);
-        for (n, pts, t) in &faces {
-            if !cam.faces(*n, pts[0]) {
-                continue;
-            }
-            let path = poly(pts);
-            if let Some(fc) = b.paint {
-                ctx.set_paint(color(shade(fc, *t), 1.0));
-                ctx.fill_path(&path);
-            }
-            if let Some((oc, ow)) = b.outline {
-                ctx.set_paint(color(oc, 1.0));
-                ctx.set_stroke(kurbo::Stroke::new(ow));
-                ctx.stroke_path(&path);
-            }
-        }
-        if let Some(t) = &b.label {
-            let at = if stacked {
-                page([(x0 + x1) / 2.0, (y0 + y1) / 2.0, z0])
-            } else if horiz {
-                page([x1, (y0 + y1) / 2.0, z0])
-            } else {
-                page([(x0 + x1) / 2.0, y1, z0])
-            };
-            labels.push((t.clone(), at));
-        }
-    }
+    bars
+}
 
-    let style = |align, anchor| LabelStyle { size: base, align, anchor, col: text_col, bold: false };
-    // Value labels up the front edge of the side wall (along the front of the floor for bars).
-    if !c.y_hidden {
-        for &t in &ticks {
-            let p = page(wp(0.0, val_at(t), 0.0));
-            let text = c.axis_label(false, t);
-            if horiz {
-                label(
-                    ctx,
-                    rctx,
-                    m,
-                    &text,
-                    Rect::new(p.x - base * 4.0, p.y + base * 0.3, p.x + base * 4.0, p.y + base * 1.6),
-                    style(Align::Center, Anchor::Top),
-                );
-            } else {
-                label(ctx, rctx, m, &text, Rect::new(p.x - left, p.y - base, p.x - base * 0.3, p.y + base), style(Align::Right, Anchor::Middle));
-            }
+/// Draws the faces of bar `b` that face the camera; returns its data label and where it goes.
+fn draw_box(ctx: &mut RenderContext, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Option<(String, Point)> {
+    let ([x0, y0, z0], [x1, y1, z1]) = (b.lo, b.hi);
+    // Outward normal, corners and shade of each face.
+    let faces: [(V3, [V3; 4], f64); 6] = [
+        ([0.0, 0.0, -1.0], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], 0.0),
+        ([0.0, 0.0, 1.0], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], 0.0),
+        ([0.0, 1.0, 0.0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], 0.2),
+        ([0.0, -1.0, 0.0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], 0.2),
+        ([1.0, 0.0, 0.0], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], -0.25),
+        ([-1.0, 0.0, 0.0], [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], -0.25),
+    ];
+    ctx.set_transform(m);
+    for (_, pts, t) in faces.iter().filter(|(n, pts, _)| sc.cam.faces(*n, pts[0])) {
+        let path = sc.poly(pts);
+        if let Some(fc) = b.paint {
+            ctx.set_paint(color(shade(fc, *t), 1.0));
+            ctx.fill_path(&path);
+        }
+        if let Some((oc, ow)) = b.outline {
+            ctx.set_paint(color(oc, 1.0));
+            ctx.set_stroke(kurbo::Stroke::new(ow));
+            ctx.stroke_path(&path);
         }
     }
-    // Category labels along the front edge of the floor (of the side wall for bars).
-    for i in 0..ncat.min(1000) {
-        let name = cat_name(i);
+    let at = if sc.stacked {
+        [(x0 + x1) / 2.0, (y0 + y1) / 2.0, z0]
+    } else if sc.horiz {
+        [x1, (y0 + y1) / 2.0, z0]
+    } else {
+        [(x0 + x1) / 2.0, y1, z0]
+    };
+    b.label.clone().map(|t| (t, sc.page(at)))
+}
+
+/// Value labels up the front edge of the side wall (along the front of the floor for bars),
+/// category labels along the front of the floor (of the side wall for bars) and, with depth rows,
+/// series labels on the right.
+fn draw_axis_labels(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine, base: f64, text_col: Rgba) {
+    let style = |align, anchor| LabelStyle { size: base, align, anchor, col: text_col, bold: false };
+    // A label right-aligned left of `p`, or centred below it.
+    let left_of = |p: Point| Rect::new(p.x - sc.left, p.y - base, p.x - base * 0.3, p.y + base);
+    let below = |p: Point, half: f64| Rect::new(p.x - half, p.y + base * 0.3, p.x + half, p.y + base * 1.6);
+    if !sc.c.y_hidden {
+        for &t in &sc.ticks {
+            let p = sc.page(sc.wp(0.0, sc.val_at(t), 0.0));
+            let text = sc.c.axis_label(false, t);
+            let (r, st) =
+                if sc.horiz { (below(p, base * 4.0), style(Align::Center, Anchor::Top)) } else { (left_of(p), style(Align::Right, Anchor::Middle)) };
+            label(ctx, rctx, m, &text, r, st);
+        }
+    }
+    let half = (sc.inner.width() / sc.lc).max(base * 2.0) / 2.0;
+    for i in 0..sc.ncat.min(1000) {
+        let name = sc.cat_name(i);
         if name.is_empty() {
             continue;
         }
-        let p = page(wp(cat_at(i as f64 + 0.5), 0.0, 0.0));
-        if horiz {
-            label(ctx, rctx, m, &name, Rect::new(p.x - left, p.y - base, p.x - base * 0.3, p.y + base), style(Align::Right, Anchor::Middle));
-        } else {
-            let half = (inner.width() / lc).max(base * 2.0) / 2.0;
-            label(ctx, rctx, m, &name, Rect::new(p.x - half, p.y + base * 0.3, p.x + half, p.y + base * 1.6), style(Align::Center, Anchor::Top));
-        }
+        let p = sc.page(sc.wp(sc.cat_at(i as f64 + 0.5), 0.0, 0.0));
+        let (r, st) = if sc.horiz { (left_of(p), style(Align::Right, Anchor::Middle)) } else { (below(p, half), style(Align::Center, Anchor::Top)) };
+        label(ctx, rctx, m, &name, r, st);
     }
-    // Series labels on the right, one per depth row.
-    if rows > 1 {
-        for (si, sr) in c.series.iter().enumerate() {
-            let z = si as f64 * pitch + pitch / 2.0;
-            let p = page([size[0], 0.0, z]);
-            label(
-                ctx,
-                rctx,
-                m,
-                &sr.name,
-                Rect::new(p.x + base * 0.4, p.y - base, p.x + right + base, p.y + base),
-                style(Align::Left, Anchor::Middle),
-            );
+    if sc.rows > 1 {
+        let size = sc.size();
+        for (si, sr) in sc.c.series.iter().enumerate() {
+            let p = sc.page([size[0], 0.0, si as f64 * sc.pitch + sc.pitch / 2.0]);
+            let r = Rect::new(p.x + base * 0.4, p.y - base, p.x + sc.right + base, p.y + base);
+            label(ctx, rctx, m, &sr.name, r, style(Align::Left, Anchor::Middle));
         }
-    }
-    for (t, p) in labels {
-        label(
-            ctx,
-            rctx,
-            m,
-            &t,
-            Rect::new(p.x - base * 4.0, p.y - base * 1.4, p.x + base * 4.0, p.y),
-            LabelStyle { size: base * 0.9, ..style(Align::Center, Anchor::Bottom) },
-        );
     }
 }
 
