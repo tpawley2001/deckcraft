@@ -511,14 +511,20 @@ fn vml_index(pkg: &crate::opc::Package, vml: &str) -> std::collections::HashMap<
     let rels = pkg.rels(vml);
     let mut shapes = vec![];
     doc.root.find_all("shape", &mut shapes);
+    // A shape's spid is in `o:spid` when its `id` is a name (VML `shape`, ECMA-376 Part 4
+    // §19.1.2.19); a shape is keyed by both. An `o:spid` key beats an `id` key, and otherwise the
+    // first shape with a key wins, as the old lookup did.
+    let mut by_spid = std::collections::HashSet::new();
     for s in shapes {
-        let Some(id) = s.attr("id") else { continue };
-        if out.contains_key(id) {
-            continue; // the first shape with an id wins, as the old lookup did
-        }
         let Some(img) = s.find("imagedata") else { continue };
         let Some(rid) = img.attr("o:relid").or(img.attr("r:id")) else { continue };
-        if let Some(r) = rels.get(rid).filter(|r| !r.external) {
+        let Some(r) = rels.get(rid).filter(|r| !r.external) else { continue };
+        if let Some(spid) = s.attr("o:spid") {
+            if by_spid.insert(spid.to_string()) {
+                out.insert(spid.to_string(), r.target.clone());
+            }
+        }
+        if let Some(id) = s.attr("id").filter(|id| !out.contains_key(*id)) {
             out.insert(id.to_string(), r.target.clone());
         }
     }
