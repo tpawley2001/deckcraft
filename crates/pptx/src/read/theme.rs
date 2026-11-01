@@ -71,9 +71,10 @@ pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {
         }
         t.format = f;
     }
+    // objectDefaults, extraClrSchemeLst, custClrLst and the theme's own extLst, in document order.
     let extra: String = root
         .elements()
-        .filter(|e| e.is("objectDefaults") || e.is("extraClrSchemeLst"))
+        .filter(|e| e.is("objectDefaults") || e.is("extraClrSchemeLst") || e.is("custClrLst") || e.is("extLst"))
         .filter(|e| !super::has_rel_refs(e))
         .map(|e| part.keep(e))
         .collect();
