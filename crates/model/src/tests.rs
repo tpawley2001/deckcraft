@@ -328,6 +328,44 @@ fn table_text_takes_the_masters_other_style_and_shapes_the_default_text_style() 
 }
 
 #[test]
+fn placeholder_style_groups_limit_presentation_defaults_at_every_level() {
+    let mut p = Presentation::default();
+    for level in 0..9 {
+        p.default_text_style.set(level, crate::text::LevelStyle { run: RunProps { italic: Some(true), ..Default::default() }, ..Default::default() });
+    }
+    let slide = p.slides[0].clone();
+    let ctx = Ctx::for_slide(&p, &slide).unwrap();
+    for kind in [
+        PhType::Title,
+        PhType::CtrTitle,
+        PhType::Body,
+        PhType::Obj,
+        PhType::SubTitle,
+        PhType::Table,
+        PhType::Chart,
+        PhType::Diagram,
+        PhType::Media,
+        PhType::Picture,
+        PhType::ClipArt,
+    ] {
+        let shape = Shape { ph: Some(Placeholder { kind, idx: 1, ..Default::default() }), ..Default::default() };
+        for level in 0..9 {
+            assert_eq!(resolve::level_style(&ctx, &shape, level).run.italic, Some(false), "{kind:?}, level {level}");
+        }
+    }
+    for kind in [PhType::Date, PhType::Footer, PhType::SlideNum, PhType::Header] {
+        let shape = Shape { ph: Some(Placeholder { kind, idx: 1, ..Default::default() }), ..Default::default() };
+        assert_eq!(resolve::level_style(&ctx, &shape, 0).run.italic, Some(true), "{kind:?}");
+    }
+    let table = Shape {
+        kind: ShapeKind::Table(Table::default()),
+        ph: Some(Placeholder { kind: PhType::Obj, idx: 1, ..Default::default() }),
+        ..Default::default()
+    };
+    assert_eq!(resolve::level_style(&ctx, &table, 0).run.italic, Some(true), "table keeps other-style fallback");
+}
+
+#[test]
 fn only_web_and_mail_links_are_safe_to_open() {
     use crate::text::safe_url;
     for url in ["https://example.com", " HTTP://example.com/x", "mailto:someone@example.com"] {
