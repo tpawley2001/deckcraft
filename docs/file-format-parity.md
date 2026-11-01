@@ -125,6 +125,7 @@ the round trip even though DeckCraft doesn't model it.
 | Custom XML data, sensitivity label (`docMetadata/LabelInfo.xml`), custom document properties | kept verbatim | yes | SharePoint metadata and the label survive a save; `custom_xml_label_and_custom_properties_survive_save` |
 | Presentation properties DeckCraft doesn't edit (`p:webPr`, `p:prnPr`, `p:clrMru` recent colours, `p:extLst` image size and quality) | kept as XML | yes | Written back in schema order around `p:showPr`; `pres_props_kept.rs` |
 | Shape properties' extension list (`a:spPr/a:extLst`: remembered `a14:hiddenFill`/`hiddenLine`/`hiddenEffects`, other tools' `ext`s) | kept as XML | yes | Written last in `spPr`; a remembered fill/line is dropped once the shape has a fill/line again; `sp_pr_ext_kept.rs` |
+| View settings DeckCraft doesn't edit (`p:viewPr` last view and comments flag, pane sizes, each view's zoom, snap and show-guides flags, grid spacing) | kept as XML | yes | Guides stay modelled; a new deck writes the old defaults; `view_props_kept.rs` |
 | Printer settings part (`ppt/printerSettings/*.bin`) | kept verbatim | yes | Opaque bytes, never interpreted; `printer_settings_survive_two_saves` |
 | VBA | no | no | |
 | Encryption (password to open) | no | no | |
@@ -158,6 +159,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-01 | minor | A text run's reflection renders: the glyphs mirrored under the baseline, fading from `stA` to `endA` by `endPos` of the font size, blurred by `blurRad` |
 | 2026-11-01 | minor | 3-D text: `a:bodyPr` `scene3d` and `sp3d`/`flatTx` kept on save; the text's extrusion sides draw behind its glyphs |
 | 2026-11-01 | trivial | A shape's remembered fill, line and effects for No fill / No line (`a:spPr/a:extLst`) are kept on save (`sp_pr_ext_kept.rs`) |
+| 2026-11-01 | trivial | View settings (last view, zoom, pane sizes, grid spacing) are kept on save (`view_props_kept.rs`) |
 | 2026-11-01 | trivial | Presentation properties DeckCraft doesn't edit (web and print options, recent colours, image size and quality) are kept on save (`pres_props_kept.rs`) |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-11-01 | minor | Custom geometry keeps its text rectangle and connection sites: text sits in it, connectors glue to them, and saving writes them |
