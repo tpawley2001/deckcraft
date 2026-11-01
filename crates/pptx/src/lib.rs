@@ -15,7 +15,6 @@ mod opc;
 mod png;
 pub(crate) mod read;
 mod tables;
-mod thumbnail;
 mod write;
 mod xml;
 
@@ -77,18 +76,26 @@ pub fn import_theme(bytes: &[u8]) -> Result<(deckcraft_model::theme::Theme, Vec<
 
 /// Write a `.pptx` package.
 pub fn export(p: &Presentation) -> Result<Vec<u8>, PptxError> {
-    write::export(p, write::CT_PRES)
+    export_with_thumbnail(p, "pptx", None)
 }
 
 /// Write a package for `ext`: `potx` (template) and `ppsx` (slide show) differ from `pptx` only in
 /// the main part's content type.
 pub fn export_as(p: &Presentation, ext: &str) -> Result<Vec<u8>, PptxError> {
+    export_with_thumbnail(p, ext, None)
+}
+
+/// [`export_as`] with a package thumbnail: `thumbnail_jpeg` (already rendered JPEG bytes) is
+/// written as `docProps/thumbnail.jpeg` with its `metadata/thumbnail` package relationship. An
+/// imported thumbnail is never written back, so `None` saves the package without one; an empty
+/// deck never gets one.
+pub fn export_with_thumbnail(p: &Presentation, ext: &str, thumbnail_jpeg: Option<Vec<u8>>) -> Result<Vec<u8>, PptxError> {
     let ct = match ext {
         "potx" => write::CT_TEMPLATE,
         "ppsx" => write::CT_SHOW,
         _ => write::CT_PRES,
     };
-    write::export(p, ct)
+    write::export(p, ct, thumbnail_jpeg)
 }
 
 /// Content type for a file name's extension.

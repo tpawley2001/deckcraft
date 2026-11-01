@@ -29,6 +29,7 @@ pub mod sounds;
 pub mod spell;
 pub mod templates;
 pub mod thesaurus;
+pub mod thumbnail;
 pub mod tools;
 
 use std::sync::Arc;

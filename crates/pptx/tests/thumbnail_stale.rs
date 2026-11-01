@@ -1,4 +1,4 @@
-//! An opened deck's thumbnail is never saved back: the writer renders a fresh one.
+//! An opened deck's thumbnail is never saved back: the caller's fresh one replaces it, or none.
 
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
@@ -28,26 +28,48 @@ fn replace(bytes: &[u8], name: &str, data: &[u8]) -> Vec<u8> {
     zw.finish().expect("finish").into_inner()
 }
 
-#[test]
-fn imported_thumbnail_is_replaced_after_an_edit() {
-    let mut p = defaults::new_presentation(None);
-    let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
-    let first = deckcraft_pptx::export(&p).expect("export");
-    // Plant a thumbnail another app made: 16 x 9, solid red.
-    let mut stale = vec![];
-    let red = image::RgbImage::from_pixel(16, 9, image::Rgb([255, 0, 0]));
-    image::DynamicImage::ImageRgb8(red).write_to(&mut Cursor::new(&mut stale), image::ImageFormat::Jpeg).expect("encode");
-    let opened = replace(&first, "docProps/thumbnail.jpeg", &stale);
-    assert_eq!(part(&opened, "docProps/thumbnail.jpeg").as_deref(), Some(&stale[..]));
+fn jpeg(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
+    let mut out = vec![];
+    let img = image::RgbImage::from_pixel(w, h, image::Rgb(rgb));
+    image::DynamicImage::ImageRgb8(img).write_to(&mut Cursor::new(&mut out), image::ImageFormat::Jpeg).expect("encode");
+    out
+}
 
-    p = deckcraft_pptx::import(&opened).expect("import");
+/// A package whose thumbnail is `stale`, opened and given a new first slide.
+fn opened_and_edited(stale: &[u8]) -> deckcraft_model::Presentation {
+    let p = defaults::new_presentation(None);
+    let first = deckcraft_pptx::export_with_thumbnail(&p, "pptx", Some(jpeg(16, 9, [0, 0, 255]))).expect("export");
+    let opened = replace(&first, "docProps/thumbnail.jpeg", stale);
+    assert_eq!(part(&opened, "docProps/thumbnail.jpeg").as_deref(), Some(stale));
+    let mut p = deckcraft_pptx::import(&opened).expect("import");
+    let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
     let slide = defaults::new_slide(&mut p, layout).expect("slide");
     p.slides.insert(0, Arc::new(slide));
+    p
+}
+
+fn thumbnail_rels(bytes: &[u8]) -> usize {
+    String::from_utf8(part(bytes, "_rels/.rels").expect("package rels")).expect("utf8").matches("relationships/metadata/thumbnail").count()
+}
+
+#[test]
+fn imported_thumbnail_is_replaced_after_an_edit() {
+    // A thumbnail another app made: 16 x 9, solid red.
+    let stale = jpeg(16, 9, [255, 0, 0]);
+    let fresh = jpeg(256, 144, [255, 255, 255]);
+    let p = opened_and_edited(&stale);
+    let saved = deckcraft_pptx::export_with_thumbnail(&p, "pptx", Some(fresh.clone())).expect("export");
+    assert_eq!(part(&saved, "docProps/thumbnail.jpeg"), Some(fresh));
+    assert_eq!(thumbnail_rels(&saved), 1);
+}
+
+#[test]
+fn imported_thumbnail_is_dropped_without_a_fresh_one() {
+    let stale = jpeg(16, 9, [255, 0, 0]);
+    let p = opened_and_edited(&stale);
     let saved = deckcraft_pptx::export(&p).expect("export");
-    let jpeg = part(&saved, "docProps/thumbnail.jpeg").expect("thumbnail part");
-    assert_ne!(jpeg, stale, "stale thumbnail written back");
-    let img = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).expect("decodes as JPEG");
-    assert_eq!((img.width(), img.height()), (256, 144));
-    let rels = String::from_utf8(part(&saved, "_rels/.rels").expect("package rels")).expect("utf8");
-    assert_eq!(rels.matches("relationships/metadata/thumbnail").count(), 1, "{rels}");
+    assert_eq!(part(&saved, "docProps/thumbnail.jpeg"), None, "stale thumbnail written back");
+    assert_eq!(thumbnail_rels(&saved), 0);
+    let ct = String::from_utf8(part(&saved, "[Content_Types].xml").expect("content types")).expect("utf8");
+    assert!(!ct.contains("thumbnail"), "{ct}");
 }
