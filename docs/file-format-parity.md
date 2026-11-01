@@ -168,6 +168,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-10-13 | minor | Add-in tags on the presentation, slides and shapes read and written |
 | 2026-10-13 | minor | Custom XML parts, the sensitivity label and custom properties kept on save |
 | 2026-10-13 | minor | Owned corpus round-trip for tables, charts, animations, media, sections and masters. Handout-master header, footer, date and slide-number text is written back |
+| 2026-10-31 | minor | Linked OLE objects stay linked on save: the external relationship is carried and re-created, so PowerPoint can still update the link (`linked_ole_kept.rs`) |
 | 2026-10-14 | minor | PNG and JPEG slide export record their resolution (`scale` × 72 dpi; the default 2× picture is 144 dpi) |
 | 2026-10-13 | trivial | Unchanged charts keep the embedded workbook (`ppt/embeddings/`) and chart relationships (#335) |
 | 2026-10-12 | minor | EMF/WMF text and pattern brushes drawn; OLE (VML) and ActiveX previews read |
@@ -176,5 +177,4 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-10-11 | minor | Speaker notes: formatting shown in the notes pane and Notes Page and kept when they are edited |
 | 2026-10-11 | minor | Animated GIF of the deck: export yes (#171) |
 | 2026-10-10 | major | Created from PowerPoint 16.113.4's `CFBundleDocumentTypes`, `crates/pptx` reader/writer and tests, and the open round-trip issues |
-| 2026-10-31 | minor | Linked OLE objects stay linked on save: the external relationship is carried and re-created, so PowerPoint can still update the link (`linked_ole_kept.rs`) |
 | 2026-10-13 | minor | Comments: the writer emits the modern threaded part (`p188`) next to the flattened legacy one; the reader prefers the modern part and scales its EMU positions (#70) |

@@ -484,7 +484,9 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
     for id in super::rel_refs(e) {
         let Some(rel) = part.rels.get(&id) else { continue };
         if rel.external {
-            external.push((id, rel.ty.clone(), rel.target_raw.clone()));
+            if super::chart::safe_rel(&id, &rel.ty, &rel.target_raw) {
+                external.push((id, rel.ty.clone(), rel.target_raw.clone()));
+            }
             continue;
         }
         if !imp.pkg.rels(&rel.target).items.is_empty() {
