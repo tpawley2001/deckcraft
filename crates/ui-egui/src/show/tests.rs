@@ -1250,11 +1250,7 @@ fn a_click_in_a_hexagons_corner_goes_to_the_shape_behind_it() {
         .edit(|doc, _| {
             let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
             slide.shapes.clear();
-            let rect = deckcraft_model::Shape {
-                id: back,
-                xfrm: Some(deckcraft_geom::Xfrm::new(100.0, 100.0, 200.0, 160.0)),
-                ..Default::default()
-            };
+            let rect = deckcraft_model::Shape { id: back, xfrm: Some(deckcraft_geom::Xfrm::new(100.0, 100.0, 200.0, 160.0)), ..Default::default() };
             let hexagon = deckcraft_model::Shape {
                 id: hex,
                 xfrm: Some(deckcraft_geom::Xfrm::new(100.0, 100.0, 100.0, 80.0)),

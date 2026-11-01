@@ -1,9 +1,9 @@
 //! Laid-out text and click areas of a slide, in slide coordinates, without drawing — for exports
 //! that put real text over a raster (PDF text layer, links) and for text extraction.
 
+use deckcraft_geom::preset::FillMode;
 use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::text::{Hyperlink, TextBody};
-use deckcraft_geom::preset::FillMode;
 use deckcraft_model::{Presentation, Shape, ShapeId, ShapeKind};
 use deckcraft_text::{Opts, TextLayout};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
@@ -67,13 +67,11 @@ impl PlacedShape {
         let tol = if tol.is_finite() { tol.max(0.0) } else { 0.0 };
         match &self.hit {
             Hit::Rect => self.rect.contains(p),
-            Hit::Inside { paths } => {
-                paths.iter().any(|(path, even_odd)| {
-                    let w = path.winding(p);
-                    let inside = if *even_odd { w % 2 != 0 } else { w != 0 };
-                    inside || deckcraft_geom::near_path(path, p, tol)
-                })
-            }
+            Hit::Inside { paths } => paths.iter().any(|(path, even_odd)| {
+                let w = path.winding(p);
+                let inside = if *even_odd { w % 2 != 0 } else { w != 0 };
+                inside || deckcraft_geom::near_path(path, p, tol)
+            }),
             Hit::Stroke { paths, half_width } => {
                 let tol = tol.max(*half_width);
                 paths.iter().any(|path| deckcraft_geom::near_path(path, p, tol))
@@ -185,7 +183,14 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
     }
     let me = if own {
         let hit = hit_test(rctx, s, m, x.w, x.h);
-        out.shapes.push(PlacedShape { id: s.id, parent: group, is_group: matches!(s.kind, ShapeKind::Group { .. }), rect, link: s.click.clone(), hit });
+        out.shapes.push(PlacedShape {
+            id: s.id,
+            parent: group,
+            is_group: matches!(s.kind, ShapeKind::Group { .. }),
+            rect,
+            link: s.click.clone(),
+            hit,
+        });
         Some(out.shapes.len() - 1)
     } else {
         None

@@ -87,8 +87,18 @@ fn a_shape_in_a_scaled_group_takes_clicks_where_it_is_drawn() {
 
 #[test]
 fn pictures_and_groups_keep_their_box() {
-    let pic = Shape { id: ShapeId(1), xfrm: Some(Xfrm::new(10.0, 10.0, 100.0, 50.0)), kind: ShapeKind::Picture { fill: Default::default() }, ..Default::default() };
+    let pic = Shape {
+        id: ShapeId(1),
+        xfrm: Some(Xfrm::new(10.0, 10.0, 100.0, 50.0)),
+        kind: ShapeKind::Picture { fill: Default::default() },
+        ..Default::default()
+    };
     assert!(hit(pic, 12.0, 12.0, 0.0));
-    let group = Shape { id: ShapeId(1), xfrm: Some(Xfrm::new(10.0, 10.0, 100.0, 50.0)), kind: ShapeKind::Group { children: vec![], child: Xfrm::default() }, ..Default::default() };
+    let group = Shape {
+        id: ShapeId(1),
+        xfrm: Some(Xfrm::new(10.0, 10.0, 100.0, 50.0)),
+        kind: ShapeKind::Group { children: vec![], child: Xfrm::default() },
+        ..Default::default()
+    };
     assert!(hit(group, 12.0, 12.0, 0.0));
 }
