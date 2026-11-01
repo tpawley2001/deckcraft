@@ -71,7 +71,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 |---|---|---|
 | Start On Click / With Previous / After Previous, duration, delay | yes | yes |
 | Effect Options (direction, sequence by paragraph) | yes | yes |
-| Effect dialog: sound, after-animation dim/hide, animate text by word/letter, smooth start/end, bounce end, repeat, rewind | yes | partly; repeat, bounce end, rewind and word/letter iteration with delay round-trip; word/letter playback pending |
+| Effect dialog: sound, after-animation dim/hide, animate text by word/letter, smooth start/end, bounce end, repeat, rewind | yes | partly; repeat, bounce end, rewind, word/letter iteration with delay and the effect sound (`p:subTnLst`) round-trip; word/letter playback and effect-sound playback pending |
 | By-paragraph text builds, sub-bullets follow parents | yes | yes; builds edited in PowerPoint (own start per paragraph, other effects in between, by 2nd-level paragraphs) import as one effect per paragraph and keep their clicks (#844) |
 | Triggers (on click of a shape) | yes | yes; played in the show: a step per click, the sequence starts over after its last step, a click completes a playing step. Separate click steps, mixed starts and paragraph builds survive PPTX save (`trigger_steps.rs`) |
 | Triggers on a media bookmark | yes | no |
@@ -100,6 +100,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-01 | minor | D0040: text iteration (`p:iterate`) preserves word/letter units, delay and direction, including paragraph builds; playback unchanged. Scores unchanged |
+| 2026-11-01 | trivial | PPTX: an effect's sound (Effect Options › Sound) is read from and written to the effect's `p:subTnLst` (`p:audio`/`p:sndTgt`), independent of the transition sound; it does not play in the show yet. Scores unchanged |
 | 2026-11-01 | trivial | PPTX: chart and SmartArt builds keep their `p:bldGraphic` (`a:bldChart`/`a:bldDgm`, `uiExpand`) and one shared `grpId` on save. Scores unchanged |
 | 2026-11-01 | trivial | PPTX: an unedited effect writes back the behaviours it was read with (ids renumbered, targets remapped), so unmodelled presets no longer save as a Fade; editing the effect, option, duration or target regenerates them. Scores unchanged |
 | 2026-10-31 | minor | preserve layout/master transitions; slides inherit layout then master, with explicit none taking precedence. Scores unchanged |
