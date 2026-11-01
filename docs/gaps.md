@@ -67,7 +67,7 @@ revision history.
 
 Detail in [file-format-parity.md](file-format-parity.md).
 
-D0023 fixed title/body placeholder text inheriting presentation default italics; the master
+Title and body placeholder text no longer inherits presentation default italics; the master
 title/body styles now end that inheritance chain. The corpus coverage gap below remains open.
 
 ### PPTX corpus is only decks we author
