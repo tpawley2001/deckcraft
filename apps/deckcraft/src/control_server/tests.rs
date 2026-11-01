@@ -168,7 +168,6 @@ fn silent_refused_peers_do_not_delay_the_next_refusal() {
     assert!(refused["error"].as_str().unwrap_or_default().starts_with("busy"), "{refused}");
     // A relative bound tolerates machine load while still detecting serial drains.
     let elapsed = start.elapsed();
-    eprintln!("D0011 refusal elapsed: {elapsed:?}");
     assert!(elapsed < serial / 2, "refused after {elapsed:?}");
     drop(silent);
 }
