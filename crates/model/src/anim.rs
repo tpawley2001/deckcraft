@@ -327,6 +327,39 @@ pub struct Animation {
     /// The effect's behaviours as read from a file, written back while the animation is unedited.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<KeptBehaviours>,
+    /// The chart or diagram build this effect belongs to, as read from a file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub graphic_build: Option<GraphicBuild>,
+}
+
+/// A graphic frame (chart, diagram, table…) animated as one object or element by element (PPTX:
+/// `p:bldGraphic`, ECMA-376 Part 1 §19.5.15). Every effect of one build carries the same value.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphicBuild {
+    /// The file's group key (`grpId`): effects of the same shape with the same key are one build.
+    pub group: String,
+    pub kind: GraphicBuildKind,
+    /// The build is shown expanded in the Animation Pane (`uiExpand`).
+    #[serde(default)]
+    pub ui_expand: bool,
+}
+
+/// How a graphic build steps through the graphic (`p:bldAsOne` or `p:bldSub`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphicBuildKind {
+    AsOne,
+    /// `a:bldChart bld` (`series`, `category`, `seriesEl`, `categoryEl`…), `animBg`.
+    Chart {
+        bld: String,
+        anim_bg: bool,
+    },
+    /// `a:bldDgm bld` (`one`, `lvlOne`, `lvlAtOnce`…), `rev`.
+    Diagram {
+        bld: String,
+        rev: bool,
+    },
 }
 
 /// An imported effect's own behaviour list (PPTX: the `p:childTnLst` of the effect's `p:cTn`,
@@ -395,6 +428,7 @@ impl Default for Animation {
             bounce_end: 0.0,
             auto_reverse: false,
             kept: None,
+            graphic_build: None,
         }
     }
 }
