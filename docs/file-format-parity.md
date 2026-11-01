@@ -91,6 +91,7 @@ the round trip even though DeckCraft doesn't model it.
 | Text: runs, paragraphs, bullets, numbering, levels, autofit, columns, vertical, RTL, script fonts, fields, hyperlinks | yes | yes | Round-trip tests incl. `justLow`, date fields and paragraph `defRPr` (the defaults a placeholder's runs inherit, including a link). A click or hover action keeps its sound, `endSnd`, and a custom show's "Show and return". Gradient and outline on a run, autofit, columns, vertical and RTL text, tab stops and line spacing round-trip (`corpus_style.rs`) |
 | Effects: shadow, glow, soft edges, reflection | yes | yes | On a run, inner shadow, reflection and soft edges are kept along with the outer shadow and glow |
 | 3-D: `scene3d`, `sp3d` | kept | kept | A bevel preset with no `sp3d` of its own is written back on shapes and theme effect styles. Bevels, cameras, face lighting and extrusion sides draw approximately |
+| 3-D text: `bodyPr` `scene3d`, `sp3d` / `flatTx` | kept | kept | Inherited from the layout/master placeholder. Extrusion sides under a turned camera draw behind the glyphs; text bevels are kept only |
 | Text warp (`prstTxWarp`) | yes | yes | All 40 presets rendered (`crates/geom/src/warp.rs`); adjust values (`avLst`) round-trip |
 | Pictures without image content | yes | yes | Kind, transform, geometry, fill and line retained; black device hairline frame; empty `p:blipFill` on save (`missing_picture.rs`, `missing_picture_roundtrip.rs`) |
 | Pictures with crop, recolour, duotone, alpha, luminance | yes | yes | |
@@ -128,6 +129,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | 3-D text: `a:bodyPr` `scene3d` and `sp3d`/`flatTx` kept on save; the text's extrusion sides draw behind its glyphs |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-11-01 | minor | Notes Page and PDF notes pages draw each slide’s own placeholders and extra text shapes |
 | 2026-11-01 | minor | Notes slides keep their own header, footer and date text and added shapes on save |

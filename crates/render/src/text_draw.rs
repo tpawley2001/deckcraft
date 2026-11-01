@@ -160,6 +160,53 @@ pub fn draw_layout_with(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout,
     }
 }
 
+/// The extrusion sides of 3-D text (`bodyPr` `scene3d` + `sp3d`, kept as `raw`), drawn behind
+/// the glyphs: each run's glyph outlines swept towards the back face as the camera sees it, the
+/// text rect `tr` as the frame. The glyph faces stay as they are drawn flat, so the back face sits
+/// the camera's view of the depth away (10 pt under a 30° tilt: 5 pt above), as in PowerPoint.
+pub(crate) fn draw_extrusion(
+    ctx: &mut RenderContext,
+    rctx: &Ctx,
+    l: &deckcraft_text::TextLayout,
+    tr: Rect,
+    m: Affine,
+    raw: &str,
+    paras: &[(usize, ParaState)],
+) {
+    let (Some(ex), Some(cam)) = (crate::extrude::from_raw(raw), crate::camera::from_raw(raw)) else { return };
+    let (w, h) = (tr.width(), tr.height());
+    if crate::camera::affine(&cam, w, h).is_none_or(|t| t.determinant().abs() <= 1e-9) {
+        return;
+    }
+    let lit = crate::light::Lighting::from_raw(raw);
+    let m = text_transform(m, tr, l.rotation);
+    let origin = Affine::translate(-tr.origin().to_vec2());
+    for run in &l.runs {
+        if run.alpha <= 0.0 || run.color.a == 0 {
+            continue;
+        }
+        let ps = paras.iter().find(|(p, _)| *p == run.para).map(|(_, s)| *s).unwrap_or_default();
+        if !ps.visible || ps.opacity <= 0.001 {
+            continue;
+        }
+        let k = run.size / run.face.upem.max(1.0);
+        let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
+        let mut outline = BezPath::new();
+        for (gid, x, y) in &run.glyphs {
+            let at = origin * glyph_place(run, *gid, *x, *y) * skew * Affine::scale(k);
+            for el in glyph(&run.face, *gid).elements() {
+                outline.push(at * *el);
+            }
+        }
+        if outline.elements().is_empty() {
+            continue;
+        }
+        let side = crate::extrude::side_color(rctx, &ex, Some(run.color));
+        let pre = m * Affine::translate(ps.offset) * Affine::translate(tr.origin().to_vec2());
+        crate::extrude::draw(ctx, &outline, w, h, &cam, ex.depth, pre, Affine::IDENTITY, side, &lit);
+    }
+}
+
 /// Where glyph `gid` of `run` with its pen at (`x`, `y`) is drawn, in text space: there, turned a
 /// quarter turn back about its em box's centre when it stands upright in vertical text.
 pub(crate) fn glyph_place(run: &deckcraft_text::GlyphRun, gid: u32, x: f64, y: f64) -> Affine {

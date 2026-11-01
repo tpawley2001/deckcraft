@@ -1082,7 +1082,12 @@ impl Renderer {
                 }
                 match text_warp(rctx, s, tr).filter(|_| l.rotation == 0.0) {
                     Some(w) => warp::draw(ctx, &l, tr, m, &st.paras, &w),
-                    None => draw_layout_with(ctx, &l, tr, m, &st.paras),
+                    None => {
+                        if let Some(raw) = resolve::body(rctx, s).raw3d.as_deref() {
+                            text_draw::draw_extrusion(ctx, rctx, &l, tr, m, raw, &st.paras);
+                        }
+                        draw_layout_with(ctx, &l, tr, m, &st.paras);
+                    }
                 }
             } else if f.opts.edit && s.ph.is_some() {
                 let kind = s.ph_type().unwrap_or(PhType::Body);
