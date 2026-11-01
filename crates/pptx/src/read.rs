@@ -734,9 +734,17 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
     }
     if let Some(r) = pres_part.rels.first_of("presProps")
         && let Some(d) = pkg.xml(&r.target)
-        && let Some(sp) = d.root.child("showPr")
     {
-        p.show = read_show(sp, &imp.custom_show_names);
+        if let Some(sp) = d.root.child("showPr") {
+            p.show = read_show(sp, &imp.custom_show_names);
+        }
+        let part = Part::new(pkg, &r.target, &d);
+        let keep = |name: &str| d.root.child(name).map(|e| part.keep(e));
+        let kept =
+            deckcraft_model::KeptPresProps { web: keep("webPr"), print: keep("prnPr"), recent_colors: keep("clrMru"), ext_lst: keep("extLst") };
+        if kept != deckcraft_model::KeptPresProps::default() {
+            p.pres_props_kept = Some(kept);
+        }
     }
 }
 

@@ -1070,6 +1070,28 @@ pub struct Presentation {
     /// Unmodelled presentation-level XML kept for round-trip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// Presentation properties (`ppt/presProps.xml`) DeckCraft doesn't edit, kept as read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pres_props_kept: Option<KeptPresProps>,
+}
+
+/// Children of `p:presentationPr` (ECMA-376 Part 1 §19.2.1.27) kept as XML for round trip, each
+/// with the namespace declarations it needs.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeptPresProps {
+    /// `p:webPr`: web publishing options (§19.2.1.39).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<String>,
+    /// `p:prnPr`: print options (§19.2.1.28).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub print: Option<String>,
+    /// `p:clrMru`: the colour pickers' recent colours (§19.2.1.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recent_colors: Option<String>,
+    /// `p:extLst` of `p:presentationPr` (image size and quality, chart tracking).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ext_lst: Option<String>,
 }
 
 /// A drawing guide: a vertical line at `pos` points from the slide's left edge, or a horizontal
