@@ -34,7 +34,12 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     for slot in SchemeSlot::THEME {
         let tag = format!("a:{}", slot.xml_name());
         w.open0(&tag);
-        w.val("a:srgbClr", t.colors.get(slot).hex());
+        let rgb = t.colors.get(slot).hex();
+        if let Some(name) = t.colors.system_color(slot) {
+            w.empty("a:sysClr", A::new().a("val", name).a("lastClr", rgb));
+        } else {
+            w.val("a:srgbClr", rgb);
+        }
         w.close(&tag);
     }
     w.close("a:clrScheme");

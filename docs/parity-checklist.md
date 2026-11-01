@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-01 · **Change:** minor (Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged)
+> **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
 > **Generated:** 2026-10-14 (Pictures styles and borders reviewed 2026-10-31 after the missing-image framing fix, remains D; bullets/numbering remain D after empty-line marker review; summary by `cargo xtask parity`; rows re-scored by the 2026-10-14 community PR wave, duplicate Thesaurus, AutoCorrect, Artistic effects and Corrections rows folded; Preview in editor re-scored 2026-10-13; earlier rows re-scored 2026-10-10 against PowerPoint for Mac 16.113.4; video/animated GIF row re-scored 2026-10-11, #171) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Generated:** 2026-10-14 (chart styles and colours reviewed 2026-10-31, remain P; bullets/numbering remain D after empty-line marker review; summary by `cargo xtask parity`; rows re-scored by the 2026-10-14 community PR wave, duplicate Thesaurus, AutoCorrect, Artistic effects and Corrections rows folded; Preview in editor re-scored 2026-10-13; earlier rows re-scored 2026-10-10 against PowerPoint for Mac 16.113.4; video/animated GIF row re-scored 2026-10-11, #171) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
@@ -99,7 +99,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Masters & themes | Handout and Notes masters | P2 | M |
 | Masters & themes | Built-in themes (original designs) | P0 | D |
 | Masters & themes | Theme variants | P1 | D |
-| Masters & themes | Colour schemes (built-in and custom) | P0 | D |
+| Masters & themes | Colour schemes (built-in and custom; system colours retained on save) | P0 | D |
 | Masters & themes | Font schemes (built-in and custom) | P0 | D |
 | Masters & themes | Effect schemes / background styles | P2 | P |
 | Masters & themes | Format background (solid, gradient, picture, pattern) | P0 | D |
@@ -243,6 +243,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
+| 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-10-31 | trivial | Missing-image pictures retain their kind and draw a device hairline. Picture styles and borders remains D; summary scores unchanged |
 | 2026-10-31 | minor | chart theme overrides read, rendered and retained. Chart styles and colours remains P; summary scores unchanged |
