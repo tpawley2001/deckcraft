@@ -99,7 +99,11 @@ pub fn theme_xml(x: &mut Exp, o: &mut Out, t: &Theme) -> Vec<u8> {
     match &t.raw_extra {
         Some(raw) if raw.contains("objectDefaults") => w.raw(raw),
         Some(raw) => {
+            // Schema order (ECMA-376 §20.1.6.9): objectDefaults, extraClrSchemeLst, custClrLst, extLst.
             w.empty0("a:objectDefaults");
+            if !raw.contains("extraClrSchemeLst") {
+                w.empty0("a:extraClrSchemeLst");
+            }
             w.raw(raw);
         }
         None => {

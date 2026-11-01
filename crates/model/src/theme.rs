@@ -60,7 +60,8 @@ pub struct Theme {
     pub colors: ColorScheme,
     pub fonts: FontScheme,
     pub format: FormatScheme,
-    /// Raw theme XML extras kept for round-trip (object defaults, extra colour lists).
+    /// Raw theme XML extras kept for round-trip (object defaults, extra colour lists, custom colours
+    /// and the theme's own extension list).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_extra: Option<String>,
 }
