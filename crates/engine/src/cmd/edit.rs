@@ -84,7 +84,9 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
             let (a, b) = t.ordered();
             let plain = deckcraft_model::edit::text_range(&body, a, b);
             let sliced = deckcraft_model::edit::slice(&body, a, b);
-            s.clipboard = crate::Clipboard { text: Some(sliced), plain: plain.clone(), ..Default::default() };
+            let mids = crate::media_refs::text_media(&sliced);
+            let media = st.doc.media.iter().filter(|m| mids.contains(&m.id)).cloned().collect();
+            s.clipboard = crate::Clipboard { text: Some(sliced), media, plain: plain.clone(), ..Default::default() };
             return Ok(plain);
         }
         return Ok(String::new());
@@ -269,7 +271,7 @@ fn walk_mut(shapes: &mut [Shape], f: &mut dyn FnMut(&mut Shape)) {
 }
 
 /// Rewrite a media id the clipboard used (`map`: clipboard id to destination id).
-fn remap_media(map: &HashMap<MediaId, MediaId>) -> impl FnMut(&mut MediaId) + '_ {
+pub(super) fn remap_media(map: &HashMap<MediaId, MediaId>) -> impl FnMut(&mut MediaId) + '_ {
     move |id: &mut MediaId| {
         if let Some(n) = map.get(id) {
             *id = *n;
@@ -279,7 +281,11 @@ fn remap_media(map: &HashMap<MediaId, MediaId>) -> impl FnMut(&mut MediaId) + '_
 
 /// Add the clipboard's media to `doc` and return the ids that changed: an id already used in
 /// `doc` by other bytes (another deck) gets a fresh id, and the pasted shapes must use it.
-fn bring_media(cmd: &str, doc: &mut deckcraft_model::Presentation, media: &[deckcraft_model::MediaItem]) -> Result<HashMap<MediaId, MediaId>> {
+pub(super) fn bring_media(
+    cmd: &str,
+    doc: &mut deckcraft_model::Presentation,
+    media: &[deckcraft_model::MediaItem],
+) -> Result<HashMap<MediaId, MediaId>> {
     let mut map = HashMap::new();
     for m in media {
         match doc.media(m.id) {
@@ -315,7 +321,8 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     let editing = s.doc()?.selection.text.is_some();
     if editing {
         if let Some(body) = s.clipboard.text.clone() {
-            return super::text::paste_body(s, &body);
+            let media = s.clipboard.media.clone();
+            return super::text::paste_body_with_media(s, &body, &media);
         }
         let plain = s.clipboard.plain.clone();
         return paste_plain(s, &plain);

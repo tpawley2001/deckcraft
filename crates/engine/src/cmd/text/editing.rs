@@ -2,7 +2,7 @@ use super::autocorrect::autocorrect;
 use super::layout::{ctx_for, pos_param};
 use super::{
     Align, Pos, Result, Run, RunKind, RunProps, Session, ShapeId, ShapeKind, TextBody, TextSel, Value, bad, body_of, bool_or, ed, edit_text,
-    id_param, json, ok, resolve, shape_of,
+    edit_text_prepared, id_param, json, ok, resolve, shape_of,
 };
 
 pub(super) fn edit(s: &mut Session, p: &Value) -> Result<Value> {
@@ -156,8 +156,21 @@ pub(super) fn unlinked_at_link_end(body: &TextBody, at: Pos) -> Option<RunProps>
 }
 
 pub(crate) fn paste_body(s: &mut Session, src: &TextBody) -> Result<Value> {
+    paste_body_with_media(s, src, &[])
+}
+
+/// [`paste_body`] for a body copied with the media it references (picture bullets, run sounds):
+/// the media join the document in the same undo step and the pasted ids follow any that changed.
+pub(crate) fn paste_body_with_media(s: &mut Session, src: &TextBody, media: &[deckcraft_model::MediaItem]) -> Result<Value> {
     let inherited = inherited_aligns_for_edit(s);
-    let pos = edit_text(s, |body, t| {
+    let prep = |doc: &mut deckcraft_model::Presentation| {
+        let map = crate::cmd::edit::bring_media("edit.paste", doc, media)?;
+        let mut src = src.clone();
+        crate::media_refs::visit_mut::text(&mut src, &mut crate::cmd::edit::remap_media(&map));
+        Ok(src)
+    };
+    let pos = edit_text_prepared(s, prep, |body, t, src| {
+        let src = &src;
         let (a, b) = t.ordered();
         let at = ed::delete(body, a, b);
         let c = ed::insert_body(body, at, src);
