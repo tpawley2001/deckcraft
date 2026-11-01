@@ -519,10 +519,10 @@ fn vml_index(pkg: &crate::opc::Package, vml: &str) -> std::collections::HashMap<
         let Some(img) = s.find("imagedata") else { continue };
         let Some(rid) = img.attr("o:relid").or(img.attr("r:id")) else { continue };
         let Some(r) = rels.get(rid).filter(|r| !r.external) else { continue };
-        if let Some(spid) = s.attr("o:spid") {
-            if by_spid.insert(spid.to_string()) {
-                out.insert(spid.to_string(), r.target.clone());
-            }
+        if let Some(spid) = s.attr("o:spid")
+            && by_spid.insert(spid.to_string())
+        {
+            out.insert(spid.to_string(), r.target.clone());
         }
         if let Some(id) = s.attr("id").filter(|id| !out.contains_key(*id)) {
             out.insert(id.to_string(), r.target.clone());
