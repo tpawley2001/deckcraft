@@ -314,9 +314,19 @@ impl ErrorBars {
     }
 }
 
+/// A chart-local theme part. Original XML retains unmodelled fonts and effects exactly.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartThemeOverride {
+    pub colors: Option<deckcraft_color::ColorScheme>,
+    pub raw: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chart {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme_override: Option<ChartThemeOverride>,
     pub kind: ChartType,
     pub title: Option<String>,
     pub categories: Vec<String>,
@@ -444,6 +454,7 @@ impl ChartKept {
 impl Default for Chart {
     fn default() -> Self {
         Chart {
+            theme_override: None,
             kind: ChartType::Column,
             title: Some("Chart Title".into()),
             categories: vec![],

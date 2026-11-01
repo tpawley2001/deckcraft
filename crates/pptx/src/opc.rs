@@ -459,6 +459,8 @@ impl PackageOut {
     }
 }
 
+pub(crate) const THEME_OVERRIDE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/themeOverride";
+
 #[cfg(test)]
 mod tests {
     use super::*;

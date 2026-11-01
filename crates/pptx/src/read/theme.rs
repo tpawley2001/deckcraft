@@ -24,19 +24,7 @@ pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {
     let mut t = Theme { name: root.attr("name").unwrap_or("Theme").to_string(), ..Default::default() };
     let Some(te) = root.child("themeElements") else { return t };
     if let Some(cs) = te.child("clrScheme") {
-        let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), colors: t.colors.colors };
-        for slot in SchemeSlot::THEME {
-            if let Some(c) = cs.child(slot.xml_name()).and_then(dml::color) {
-                let rgb = match c.base {
-                    ColorBase::Rgb { rgb } => rgb,
-                    ColorBase::System { last, .. } => last,
-                    ColorBase::Preset { name } => deckcraft_color::preset(&name).unwrap_or(Rgba::BLACK),
-                    ColorBase::Scheme { .. } => continue,
-                };
-                scheme.set(slot, rgb);
-            }
-        }
-        t.colors = scheme;
+        t.colors = read_color_scheme(cs);
     }
     if let Some(fs) = te.child("fontScheme") {
         t.fonts = FontScheme {
@@ -102,4 +90,21 @@ fn pad<T: Clone>(v: &mut Vec<T>, d: &[T]) {
             None => break,
         }
     }
+}
+
+/// Read the colour scheme shared by theme and theme override parts.
+pub(crate) fn read_color_scheme(cs: &El) -> ColorScheme {
+    let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), colors: [Rgba::BLACK; 12] };
+    for slot in SchemeSlot::THEME {
+        if let Some(c) = cs.child(slot.xml_name()).and_then(dml::color) {
+            let rgb = match c.base {
+                ColorBase::Rgb { rgb } => rgb,
+                ColorBase::System { last, .. } => last,
+                ColorBase::Preset { name } => deckcraft_color::preset(&name).unwrap_or(Rgba::BLACK),
+                ColorBase::Scheme { .. } => continue,
+            };
+            scheme.set(slot, rgb);
+        }
+    }
+    scheme
 }

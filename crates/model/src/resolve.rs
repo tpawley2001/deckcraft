@@ -16,12 +16,15 @@ pub enum Owner {
     Master,
 }
 
+#[derive(Clone)]
 pub struct Ctx<'a> {
     pub pres: &'a Presentation,
     pub master: &'a Master,
     pub layout: Option<&'a Layout>,
     pub owner: Owner,
     pub scheme: ColorScheme,
+    /// A local colour scheme, for example a chart theme override.
+    pub color_override: Option<ColorScheme>,
     /// The colour map in force: the slide's override, else its layout's, else the master's.
     pub color_map: Vec<(String, String)>,
 }
@@ -30,14 +33,14 @@ impl<'a> Ctx<'a> {
     pub fn for_slide(pres: &'a Presentation, slide: &Slide) -> Option<Ctx<'a>> {
         let (master, layout) = pres.master_for(slide)?;
         let map = slide.color_map.as_ref().or(layout.and_then(|l| l.color_map.as_ref())).unwrap_or(&master.color_map).clone();
-        Some(Ctx { pres, master, layout, owner: Owner::Slide, scheme: master.scheme_with(&map), color_map: map })
+        Some(Ctx { color_override: None, pres, master, layout, owner: Owner::Slide, scheme: master.scheme_with(&map), color_map: map })
     }
     pub fn for_layout(pres: &'a Presentation, master: &'a Master, layout: &'a Layout) -> Ctx<'a> {
         let map = layout.color_map.as_ref().unwrap_or(&master.color_map).clone();
-        Ctx { pres, master, layout: Some(layout), owner: Owner::Layout, scheme: master.scheme_with(&map), color_map: map }
+        Ctx { color_override: None, pres, master, layout: Some(layout), owner: Owner::Layout, scheme: master.scheme_with(&map), color_map: map }
     }
     pub fn for_master(pres: &'a Presentation, master: &'a Master) -> Ctx<'a> {
-        Ctx { pres, master, layout: None, owner: Owner::Master, scheme: master.scheme(), color_map: master.color_map.clone() }
+        Ctx { color_override: None, pres, master, layout: None, owner: Owner::Master, scheme: master.scheme(), color_map: master.color_map.clone() }
     }
     pub fn color(&self, c: &ColorRef, ph: Option<Rgba>) -> Rgba {
         let c = match &c.base {
@@ -46,7 +49,7 @@ impl<'a> Ctx<'a> {
             }
             _ => c.clone(),
         };
-        c.resolve(&self.master.theme.colors, ph)
+        c.resolve(self.color_override.as_ref().unwrap_or(&self.master.theme.colors), ph)
     }
 }
 

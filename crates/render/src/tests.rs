@@ -3083,3 +3083,29 @@ fn missing_picture_paints_its_stored_fill() {
     assert_eq!(img.pixel(200, 140), [255, 128, 0, 255]);
     assert_eq!(img.pixel(100, 140), [0, 0, 0, 255]);
 }
+
+#[test]
+fn chart_theme_override_controls_default_palette_and_scheme_fills() {
+    use deckcraft_color::SchemeSlot;
+    use deckcraft_model::chart::ChartThemeOverride;
+    let green = Rgba::rgb(0, 176, 80);
+    let draw = |override_theme: bool, explicit_fill: bool| {
+        let mut c = Chart::sample(ChartType::Column);
+        c.series.truncate(1);
+        c.title = None;
+        c.legend = None;
+        c.series[0].fill = explicit_fill.then(|| Fill::solid(ColorRef::scheme(SchemeSlot::Accent1)));
+        if override_theme {
+            let mut colors = deckcraft_model::theme::Theme::default().colors;
+            colors.set(SchemeSlot::Accent1, green);
+            c.theme_override = Some(ChartThemeOverride { colors: Some(colors), raw: Vec::new() });
+        }
+        let sh = Shape { xfrm: Some(Xfrm::new(50.0, 50.0, 400.0, 300.0)), kind: ShapeKind::Chart(Box::new(c)), ..Default::default() };
+        render_slide(&deck_with(vec![sh]), 0, &RenderOpts { scale: 1.0, ..Default::default() })
+    };
+    let green_pixels = |image: &Image| image.pixels.as_chunks::<4>().0.iter().filter(|p| **p == [0, 176, 80, 255]).count();
+    assert_eq!(green_pixels(&draw(false, false)), 0);
+    let palette = draw(true, false);
+    assert!(green_pixels(&palette) > 1000, "bars use override accent1");
+    assert_eq!(palette.pixels, draw(true, true).pixels, "scheme fill uses the same override");
+}

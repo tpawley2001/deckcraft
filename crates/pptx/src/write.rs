@@ -201,9 +201,8 @@ impl Exp<'_> {
         self.n_chartex += 1;
         let name = format!("ppt/charts/chartEx{}.xml", self.n_chartex);
         self.pkg.xml_part(&name, CT_CHARTEX, xml);
-        if preserved {
-            chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept);
-        } else if !c.kept.parts.is_empty() {
+        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved);
+        if !preserved && !c.kept.parts.is_empty() {
             log::warn!("pptx: chart data changed; the embedded workbook was not written back");
         }
         Some(o.rels.add_new(RT_CHARTEX, &opc::relative(&o.name, &name), false))
@@ -214,9 +213,8 @@ impl Exp<'_> {
         let name = format!("ppt/charts/chart{}.xml", self.n_chart);
         let (xml, preserved) = chart::chart_xml(c);
         self.pkg.xml_part(&name, CT_CHART, xml);
-        if preserved {
-            chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept);
-        } else if !c.kept.parts.is_empty() {
+        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved);
+        if !preserved && !c.kept.parts.is_empty() {
             log::warn!("pptx: chart data changed; the embedded workbook was not written back");
         }
         o.rels.add_new("chart", &opc::relative(&o.name, &name), false)
