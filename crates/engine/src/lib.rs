@@ -461,6 +461,11 @@ pub struct MediaStatus {
 pub struct Clipboard {
     pub shapes: Vec<Shape>,
     pub slides: Vec<Slide>,
+    /// The copied block of table cells, with the source table's style flags and the copied
+    /// columns' widths and rows' heights.
+    pub cells: Option<deckcraft_model::Table>,
+    /// Source table shape id and top-left position, used to position pasted cell blocks.
+    pub cells_source: Option<(ShapeId, (f64, f64))>,
     /// Media the copied shapes/slides reference.
     pub media: Vec<deckcraft_model::MediaItem>,
     pub text: Option<deckcraft_model::TextBody>,
