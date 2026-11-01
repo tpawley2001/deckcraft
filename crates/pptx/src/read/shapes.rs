@@ -133,6 +133,28 @@ fn is_locked(l: &El) -> bool {
     set.iter().all(|a| l.bool(a) == Some(true))
 }
 
+fn read_locks(s: &mut Shape, l: Option<&El>) {
+    if let Some(l) = l {
+        s.locked = is_locked(l);
+        s.lock_flags = deckcraft_model::LockFlags {
+            no_grp: l.bool("noGrp").unwrap_or(false),
+            no_ungrp: l.bool("noUngrp").unwrap_or(false),
+            no_select: l.bool("noSelect").unwrap_or(false),
+            no_rot: l.bool("noRot").unwrap_or(false),
+            no_change_aspect: l.bool("noChangeAspect").unwrap_or(false),
+            no_move: l.bool("noMove").unwrap_or(false),
+            no_resize: l.bool("noResize").unwrap_or(false),
+            no_edit_points: l.bool("noEditPoints").unwrap_or(false),
+            no_adjust_handles: l.bool("noAdjustHandles").unwrap_or(false),
+            no_change_arrowheads: l.bool("noChangeArrowheads").unwrap_or(false),
+            no_change_shape_type: l.bool("noChangeShapeType").unwrap_or(false),
+            no_text_edit: l.bool("noTextEdit").unwrap_or(false),
+            no_crop: l.bool("noCrop").unwrap_or(false),
+            no_drilldown: l.bool("noDrilldown").unwrap_or(false),
+        };
+    }
+}
+
 /// Common non-visual properties (`p:nvSpPr`, `p:nvPicPr`…).
 fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
     let c = nv.and_then(|n| n.child("cNvPr"));
@@ -151,10 +173,10 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
             match e.local() {
                 "cNvSpPr" => {
                     s.text_box = e.bool("txBox").unwrap_or(false);
-                    s.locked = e.child("spLocks").is_some_and(is_locked);
+                    read_locks(&mut s, e.child("spLocks"));
                 }
                 "cNvPicPr" | "cNvGrpSpPr" | "cNvCxnSpPr" | "cNvGraphicFramePr" => {
-                    s.locked = e.elements().find(|l| l.local().ends_with("Locks")).is_some_and(is_locked);
+                    read_locks(&mut s, e.elements().find(|l| l.local().ends_with("Locks")));
                 }
                 "nvPr" => {
                     if let Some(ph) = e.child("ph") {

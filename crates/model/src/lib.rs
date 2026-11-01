@@ -356,6 +356,46 @@ pub enum ShapeKind {
     },
 }
 
+/// DrawingML restrictions retained independently of the editor's full Lock setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LockFlags {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_grp: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_ungrp: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_select: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_rot: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_change_aspect: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_move: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_resize: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_edit_points: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_adjust_handles: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_change_arrowheads: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_change_shape_type: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_text_edit: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_crop: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_drilldown: bool,
+}
+
+impl LockFlags {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Shape {
@@ -374,6 +414,8 @@ pub struct Shape {
     pub text: Option<TextBody>,
     pub hidden: bool,
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "LockFlags::is_empty")]
+    pub lock_flags: LockFlags,
     /// Text box (`txBox="1"`): no fill, autosize, wrap off by default.
     pub text_box: bool,
     /// Alt text.
@@ -457,6 +499,7 @@ impl Default for Shape {
             text: None,
             hidden: false,
             locked: false,
+            lock_flags: LockFlags::default(),
             text_box: false,
             descr: String::new(),
             title: String::new(),
