@@ -1012,6 +1012,10 @@ pub struct Presentation {
     /// sensitivity label and custom document properties.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept_parts: Vec<KeptPart>,
+    /// Printer settings parts linked from the presentation part (ECMA-376 Part 1 §13.3.11):
+    /// opaque, device-specific bytes kept as written and never interpreted.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub printer_settings: Vec<Vec<u8>>,
     /// Drawing guides (View › Guides), shared by every slide (`p:guideLst` in viewProps).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub guides: Vec<DrawGuide>,

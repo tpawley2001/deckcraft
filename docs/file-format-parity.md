@@ -105,6 +105,7 @@ the round trip even though DeckCraft doesn't model it.
 | Embedded fonts | yes | yes | MicroType Express subsets kept, not drawn |
 | Tags (`p:custDataLst`) on the presentation, slides and shapes | yes | yes | Add-ins such as think-cell keep their identity; `tags_survive_round_trip` |
 | Custom XML data, sensitivity label (`docMetadata/LabelInfo.xml`), custom document properties | kept verbatim | yes | SharePoint metadata and the label survive a save; `custom_xml_label_and_custom_properties_survive_save` |
+| Printer settings part (`ppt/printerSettings/*.bin`) | kept verbatim | yes | Opaque bytes, never interpreted; `printer_settings_survive_two_saves` |
 | VBA | no | no | |
 | Encryption (password to open) | no | no | |
 
@@ -126,6 +127,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
 | 2026-10-31 | minor | Charts: `c:style` 1–48 chooses grayscale, colorful or monochrome-of-accent default series colours; monochrome spreads n series from shade 58 % to tint 58 % of the accent (matches PowerPoint within 8 per channel for four series). Series value labels on stacked and percent-stacked bars are centred in their segment and show the series' value. Synthetic tests in `crates/render/src/tests_chart_style.rs` |
 | 2026-10-31 | minor | chart theme override colours drive scheme fills and the default palette; original theme override bytes, relationships and content types survive save, including chart data edits. Scores unchanged |
+| 2026-11-01 | trivial | The presentation's printer settings part (ECMA-376 Part 1 §13.3.11) is kept byte for byte on save |
 | 2026-10-18 | minor | Native chart payloads use referenced ZIP members and share media byte/item limits; old inline sidecars remain readable. Synthetic tests cover multi-megabyte layout, all shape owners, shared budgets, missing/corrupt members and invalid references. Scores and milestone scope unchanged |
 | 2026-10-15 | trivial | Native `.deckcraft` files serialize a nonempty chart `kept` sidecar (relationships, part names, content types and bytes). Older files without it still load; empty sidecars are omitted. Headless PPTX → edit → native save/reopen → PPTX checks keep the workbook and drawing bytes; editing chart data still drops the stale workbook |
 | 2026-10-15 | trivial | PPTX interactive timing sequences keep later On Click steps and paragraph click builds (`trigger_steps.rs`); mixed starts and independent buttons survive import/edit/save/reopen |

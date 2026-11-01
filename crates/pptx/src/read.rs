@@ -279,6 +279,26 @@ fn kept_parts(pkg: &Package, pres_path: &str) -> Vec<deckcraft_model::KeptPart> 
     out
 }
 
+/// Relationship type of a printer settings part (ECMA-376 Part 1 §13.3.11).
+pub(crate) const RT_PRINTER_SETTINGS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings";
+
+/// The bytes of each printer settings part the presentation part links to, in relationship order.
+/// The bytes are device-specific and opaque: kept, never read.
+fn printer_settings(pkg: &Package, pres_path: &str) -> Vec<Vec<u8>> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for r in pkg.rels(pres_path).items.iter().filter(|r| !r.external && r.ty == RT_PRINTER_SETTINGS) {
+        if seen.iter().any(|s| s.eq_ignore_ascii_case(&r.target)) || out.len() >= 16 {
+            continue;
+        }
+        if let Some(bytes) = pkg.get(&r.target) {
+            seen.push(r.target.clone());
+            out.push(bytes.to_vec());
+        }
+    }
+    out
+}
+
 /// Replace every `mc:AlternateContent` by the children of the branch we can read best.
 /// A 3-D model choice is left in place (even when its `Requires` prefix is not one we otherwise
 /// understand) so the shape reader can keep the model and its fallback picture. Ink content parts
@@ -449,6 +469,7 @@ pub fn import_checked(bytes: &[u8]) -> Result<(Presentation, Vec<String>), PptxE
     read_document_properties(&mut p, &pkg, &root_rels);
 
     p.kept_parts = kept_parts(&pkg, &pres_path);
+    p.printer_settings = printer_settings(&pkg, &pres_path);
 
     inherit_placeholder_geometry(&mut p);
     default_text_anchor(&mut p);

@@ -30,6 +30,7 @@ const CT_NOTES_MASTER: &str = "application/vnd.openxmlformats-officedocument.pre
 const CT_HANDOUT_MASTER: &str = "application/vnd.openxmlformats-officedocument.presentationml.handoutMaster+xml";
 const CT_NOTES: &str = "application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml";
 const CT_THEME: &str = "application/vnd.openxmlformats-officedocument.theme+xml";
+const CT_PRINTER_SETTINGS: &str = "application/vnd.openxmlformats-officedocument.presentationml.printerSettings";
 const CT_PRES_PROPS: &str = "application/vnd.openxmlformats-officedocument.presentationml.presProps+xml";
 const CT_VIEW_PROPS: &str = "application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml";
 const CT_TABLE_STYLES: &str = "application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml";
@@ -706,6 +707,11 @@ pub fn export(p: &Presentation, main_ct: &str) -> Result<Vec<u8>, PptxError> {
     x.pkg.xml_part("ppt/viewProps.xml", CT_VIEW_PROPS, view_props_xml(p));
     let ts = crate::tables::table_styles_xml(&x.table_styles, &p.table_styles);
     x.pkg.xml_part("ppt/tableStyles.xml", CT_TABLE_STYLES, ts);
+    for (i, bytes) in p.printer_settings.iter().enumerate() {
+        let name = format!("printerSettings/printerSettings{}.bin", i + 1);
+        pres.rels.add(crate::read::RT_PRINTER_SETTINGS, &name, false);
+        x.pkg.xml_part(&format!("ppt/{name}"), CT_PRINTER_SETTINGS, bytes.clone());
+    }
     let pxml = presentation_xml(&mut x, &mut pres, &master_rids, notes_master_rid.as_deref(), handout_rid.as_deref(), &slide_rids);
     x.pkg.xml_part("ppt/presentation.xml", main_ct, pxml);
     // Kept parts never replace a part the writer makes.
