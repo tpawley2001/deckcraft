@@ -378,8 +378,13 @@ impl ShowState {
                 self.custom = Some(name.clone());
                 return LinkJump::Show(self.goto(pres, i));
             }
-            // Programs and media actions aren't followed.
-            Action::Program { .. } | Action::PlayMedia => None,
+            // Programs, media, macros, OLE verbs and other presentations aren't followed: nothing
+            // outside the deck is launched from a click.
+            Action::Program { .. } | Action::PlayMedia | Action::Macro { .. } | Action::OleVerb { .. } | Action::NoAction => None,
+            // Another presentation opens only through the same safe-link policy as a web address.
+            Action::OtherPresentation { path, .. } => {
+                return if safe_url(path) { LinkJump::Open(path.trim().to_string()) } else { LinkJump::None };
+            }
         };
         match target {
             Some(i) => LinkJump::Show(self.goto(pres, i)),

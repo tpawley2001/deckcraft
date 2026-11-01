@@ -87,6 +87,10 @@ Detail in [file-format-parity.md](file-format-parity.md).
   actions. Still open: media options (#74) and a corpus of decks from
   outside this repo. Missing-image pictures now retain their kind and formatting, draw a black
   device hairline and save without a fabricated image relationship.
+  inner shadow, reflection and soft edge, a bevel preset with no kept `sp3d`, text Mouse Over
+  actions, and the Run macro, Other presentation, OLE verb and No action settings (kept, never
+  run). Still open: media options (#74) and a corpus of decks from
+  outside this repo.
 - **Impact:** the main reason to switch is "open my PowerPoint decks". Fidelity on real decks
   (corporate templates, SmartArt, `chartex` charts, embedded fonts, EMF) is still mostly unknown.
 - **Estimate:** 20–35 h: grow the owned corpus in `storytold/photocraft-corpus` style, add render checks, have the owner open outputs in PowerPoint, fix
@@ -381,6 +385,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
 | 2026-10-31 | minor | Cambria text drawn with Caladea 1.001 is narrower than PowerPoint: font-input gap recorded |
 | 2026-10-31 | minor | chart theme override colours drive scheme fills and the default palette; original theme override bytes, relationships and content types survive save, including chart data edits. Scores unchanged |
+| 2026-10-31 | trivial | Action settings Run macro, Hyperlink to another presentation's slide, OLE verb and No action round-trip with PowerPoint's attribute values; the show never runs them, and Action Settings shows them read-only |
 | 2026-10-30 | minor | Slide-show click targets use each shape’s own animation state; scale and rotation test added |
 | 2026-10-28 | trivial | Automatic lists now run independently of Replace text as you type; proofing gap description updated |
 | 2026-10-27 | minor | Refreshed against merged PRs: removed the Morph alignment entry (#67 merged 2026-10-14); #77 (animation rewind, PR #83) is fixed, leaving #74 in the round-trip gap; #75 was closed unmerged, so #60 stays open with no fix PR; #53 is closed and the image-paste gap is now Windows #1414; Reuse Slides (#1103) and Compare reject (#850) noted in the smaller rows; the duplicate header line is gone |

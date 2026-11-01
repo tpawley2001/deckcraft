@@ -428,6 +428,20 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
             (o.rels.add("hyperlink", path, true), Some("ppaction://program".into()))
         }
         Action::PlayMedia => (String::new(), Some("ppaction://media".into())),
+        Action::Macro { name } => (String::new(), Some(format!("ppaction://macro?name={}", percent_encode(name)))),
+        Action::OtherPresentation { path, slide_index, slide_title } => {
+            if path.is_empty() {
+                return;
+            }
+            let mut action = String::from("ppaction://hlinkpres?");
+            if let Some(i) = slide_index {
+                action.push_str(&format!("slideindex={i}&"));
+            }
+            action.push_str(&format!("slidetitle={}", percent_encode(slide_title)));
+            (o.rels.add("hyperlink", path, true), Some(action))
+        }
+        Action::OleVerb { verb } => (String::new(), Some(format!("ppaction://ole?verb={verb}"))),
+        Action::NoAction => (String::new(), Some("ppaction://noaction".into())),
     };
     let attrs = A::new()
         .a("r:id", rid)
@@ -444,6 +458,19 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
     let name = x.p.media(sound_id).map(|m| sound_label(&m.name)).unwrap_or_else(|| "sound.wav".into());
     w.empty("a:snd", A::new().a("r:embed", sound_rid).a("name", name));
     w.close(tag);
+}
+
+/// `%XX` escapes for an action's query value: everything but unreserved characters.
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// Display name PowerPoint stores on `a:snd`.
