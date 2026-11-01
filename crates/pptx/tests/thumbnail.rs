@@ -23,11 +23,7 @@ fn deck(slides: usize) -> Presentation {
 }
 
 fn save(p: &Presentation) -> Vec<u8> {
-    // The engine's save path renders slide 1 at this size (`deckcraft_engine::thumbnail`).
-    let mut jpeg = vec![];
-    let img = image::RgbImage::from_pixel(256, 144, image::Rgb([255, 255, 255]));
-    image::DynamicImage::ImageRgb8(img).write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg).expect("encode");
-    deckcraft_pptx::export_with_thumbnail(p, "pptx", Some(jpeg)).expect("export")
+    deckcraft_pptx::export(p).expect("export")
 }
 
 fn part(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
