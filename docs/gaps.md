@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (Picture imgLayer effects and opaque HD Photo originals retained on PPTX save (D0027); rendering scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied text keeps its picture bullets in another deck; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied table cells paste as cells; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -301,7 +302,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 Zoom: live thumbnails, the zoom-in animation and the native `p166:sldZm` element (3–5 h;
 `insert.zoom` makes linked pictures with Return to Zoom), reuse slides pane with thumbnails
 (1–2 h; `slide.reuseList` picks which slides of a file to insert, #1103), laser pointer from the presenter window (1–2 h),
-artistic effects (3–6 h for the other 15 of 22; 7 approximated and round-tripped), remove
+artistic effects (3–6 h for the other 15 of 22; 7 approximated; all imported imgLayer effects and opaque originals round-tripped), remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
 audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each revision, or all (#850; per-object accept and reject, markers on the slide: 2–4 h), password protection (4–6 h, ECMA-376
 agile encryption), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
@@ -384,6 +385,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save (D0027); rendering scores unchanged |
 | 2026-11-01 | minor | Removed "Copying text and cell ranges": a copied text range carries the media it references, so picture bullets survive pasting into another deck (D0028). Scores unchanged |
 | 2026-11-01 | minor | Copied table cells retain formatting and paste as a new table or into selected cells without resizing the target grid (D0026). Scores unchanged |
 | 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |

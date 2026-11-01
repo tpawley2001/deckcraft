@@ -3947,6 +3947,44 @@ fn artistic_effects_apply_change_remove_and_round_trip() {
 }
 
 #[test]
+fn picture_commands_keep_or_drop_imported_image_layers() {
+    use deckcraft_model::ShapeKind;
+    use deckcraft_model::style::{ImgEffect, ImgLayer};
+    let mut png = Vec::new();
+    image::DynamicImage::new_rgba8(1, 1).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    for command in ["picture.change", "picture.reset"] {
+        let mut s = Session::with_new();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        let params = json!({"name": "picture.png", "data": cmd::base64_encode(&png)});
+        s.execute("insert.picture", &params).unwrap();
+        s.edit(|doc, sel| {
+            let original = doc.add_media("original.wdp", "image/vnd.ms-photo", b"opaque original".to_vec()).unwrap();
+            let list = crate::shapes_mut(doc, sel).unwrap();
+            if let ShapeKind::Picture { fill } = &mut list[0].kind {
+                fill.img_layer =
+                    Some(ImgLayer { original, effects: vec![ImgEffect { name: "saturation".into(), attrs: vec![("sat".into(), "200000".into())] }] });
+            }
+            Ok(())
+        })
+        .unwrap();
+        let fill = |s: &Session| match &s.doc().unwrap().selected_shapes()[0].kind {
+            ShapeKind::Picture { fill } => fill.clone(),
+            other => panic!("{other:?}"),
+        };
+        let layer = fill(&s).img_layer.unwrap();
+        s.execute("picture.adjust", &json!({"brightness": 0.2})).unwrap();
+        assert_eq!(fill(&s).img_layer.as_ref(), Some(&layer));
+        s.execute(command, &params).unwrap();
+        assert!(fill(&s).img_layer.is_none(), "{command}");
+        if command == "picture.reset" {
+            assert_eq!(fill(&s).media, layer.original);
+        }
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(fill(&s).img_layer, Some(layer));
+    }
+}
+
+#[test]
 fn handout_master_view_edits_and_round_trips() {
     use deckcraft_model::PhType;
     let mut s = Session::with_new();

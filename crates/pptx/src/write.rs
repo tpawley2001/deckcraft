@@ -90,6 +90,7 @@ fn ext_for(content_type: &str, name: &str, data: &[u8]) -> String {
         "image/x-emf" | "image/emf" => "emf",
         "image/x-wmf" | "image/wmf" => "wmf",
         "image/webp" => "webp",
+        "image/vnd.ms-photo" => "wdp",
         "video/mp4" => "mp4",
         "video/quicktime" => "mov",
         "video/x-ms-wmv" => "wmv",

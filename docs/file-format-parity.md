@@ -1,5 +1,7 @@
 # File-format parity with PowerPoint
 
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (Picture imgLayer effects and opaque HD Photo originals retained on PPTX save (D0027); rendering scores unchanged)
+
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (notes pages draw each slide’s own placeholders and extra text shapes; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-31 · **Change:** minor (chart theme override colours rendered and original parts retained); previous: minor (native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: seven owned PPTX corpus files, embedded fonts, EMF/WMF clip regions, threaded comments (#70), chart trendlines and workbooks (#335), SmartArt written as a diagram, tags and custom XML kept, picture export DPI; duplicated rows and headers folded; previous: trivial, lines in scaled groups, #233) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -36,6 +38,12 @@ PowerPoint opens and saves; Viewer = opens only).
 | Print | yes | n/a | no | PR #66 (browser) open | none |
 
 ## Pictures and media inside decks
+
+Picture `a14:imgLayer` effects (including saturation, colour temperature, brightness/contrast,
+sharpen/soften and artistic effects) retain their order and attributes. Original HD Photo
+bytes, the `hdphoto` relationship and `wdp` content type survive saving without decoding.
+Empty layers with a valid original are retained; missing originals drop the layer.
+
 
 Native files retain a nonempty chart `kept` sidecar: relationships, part names, content types
 and `nativeEntry` references live in `presentation.json`; exact binary payloads live in distinct
@@ -130,6 +138,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save (D0027); rendering scores unchanged |
 | 2026-11-01 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
 | 2026-10-31 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
 | 2026-11-01 | minor | Effects: an inner shadow (`a:innerShdw`) on a see-through fill tints the whole interior by the fill's transparency, as PowerPoint draws it; opaque fills unchanged. Synthetic test in `crates/render/tests/inner_shadow_alpha.rs` |

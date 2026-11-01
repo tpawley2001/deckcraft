@@ -187,11 +187,13 @@ fn artistic_effect(s: &mut Session, p: &Value) -> Result<Value> {
                 match (m, &effect2) {
                     (Some(m), Some(e)) => {
                         fill.media = m;
+                        fill.img_layer = None;
                         fill.artistic = Some(Artistic { effect: e.clone(), original });
                     }
                     _ => {
                         fill.media = original;
                         fill.artistic = None;
+                        fill.img_layer = None;
                     }
                 }
             }

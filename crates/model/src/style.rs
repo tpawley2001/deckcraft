@@ -181,6 +181,25 @@ pub struct PictureFill {
     /// picture; the original is kept to change or remove the effect.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artistic: Option<Artistic>,
+    /// Imported image layer. The displayed media already includes these effects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub img_layer: Option<ImgLayer>,
+}
+
+/// Original image and ordered corrections retained without decoding or rendering them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImgLayer {
+    pub original: MediaId,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<ImgEffect>,
+}
+
+/// An image-layer effect's local element name and ordered attributes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImgEffect {
+    pub name: String,
+    pub attrs: Vec<(String, String)>,
 }
 
 /// An applied artistic effect: its `a14` name (e.g. `artisticBlur`) and the original picture.
