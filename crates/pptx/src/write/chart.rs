@@ -1,7 +1,7 @@
 //! Chart parts: a `c:chartSpace` with cached categories and values.
 //! An unchanged chart also keeps the embedded workbook and the other parts it points at.
 
-use deckcraft_model::chart::{Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType};
+use deckcraft_model::chart::{Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::opc::{NS_A, NS_C, NS_R};
@@ -404,6 +404,51 @@ fn data_labels(w: &mut W, c: &Chart, show: bool) {
 
 const AX_CAT: u32 = 50_001;
 const AX_VAL: u32 = 50_002;
+const AX_SER: u32 = 50_003;
+
+/// The 3-D view the chart is written with: a chart of column or bar series alone that has one.
+fn view3d(c: &Chart) -> Option<&View3d> {
+    let bars = matches!(
+        c.kind,
+        ChartType::Column | ChartType::StackedColumn | ChartType::PercentColumn | ChartType::Bar | ChartType::StackedBar | ChartType::PercentBar
+    );
+    c.view3d.as_ref().filter(|_| bars)
+}
+
+/// Whether a 3-D chart puts each series in its own depth row (`c:grouping val="standard"`).
+fn series_rows(c: &Chart) -> bool {
+    view3d(c).is_some_and(|v| v.series_rows) && !c.kind.stacked()
+}
+
+/// `c:view3D` (ECMA-376 §21.2.2.228).
+fn view3d_xml(w: &mut W, v: &View3d) {
+    let int = |x: f64, lo: f64, hi: f64| if x.is_finite() { x.clamp(lo, hi).round() as i64 } else { lo as i64 };
+    w.open0("c:view3D");
+    w.val("c:rotX", int(v.rot_x, -90.0, 90.0));
+    w.val("c:rotY", int(v.rot_y, 0.0, 360.0));
+    w.val("c:depthPercent", int(v.depth_percent, 20.0, 2000.0));
+    w.val("c:rAngAx", u8::from(v.right_angle_axes));
+    w.val("c:perspective", int(v.perspective, 0.0, 240.0));
+    w.close("c:view3D");
+}
+
+/// A 3-D chart's series axis (`c:serAx`, §21.2.2.175), labelling its depth rows.
+fn series_axis(w: &mut W, c: &Chart) {
+    w.open0("c:serAx");
+    w.val("c:axId", AX_SER);
+    w.open0("c:scaling");
+    w.val("c:orientation", "minMax");
+    w.close("c:scaling");
+    w.val("c:delete", 0);
+    w.val("c:axPos", "b");
+    w.val("c:majorTickMark", "none");
+    w.val("c:minorTickMark", "none");
+    w.val("c:tickLblPos", "nextTo");
+    tx_pr(w, c);
+    w.val("c:crossAx", AX_VAL);
+    w.val("c:crosses", "autoZero");
+    w.close("c:serAx");
+}
 
 fn axes(w: &mut W, c: &Chart, g: Group) {
     let horizontal = c.kind.horizontal() && g == Group::Bar;
@@ -493,17 +538,19 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
 
 fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) {
     let g = group_of(kind);
+    let v3 = if g == Group::Bar && c.kind != ChartType::Combo { view3d(c) } else { None };
     let grouping = if kind.percent() {
         "percentStacked"
     } else if kind.stacked() {
         "stacked"
-    } else if matches!(g, Group::Bar) {
+    } else if matches!(g, Group::Bar) && !series_rows(c) {
         "clustered"
     } else {
         "standard"
     };
     let vary = if c.vary_colors { 1 } else { 0 };
     let tag = match g {
+        Group::Bar if v3.is_some() => "c:bar3DChart",
         Group::Bar => "c:barChart",
         Group::Line => "c:lineChart",
         Group::Area => "c:areaChart",
@@ -536,6 +583,14 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
         data_labels(w, c, true);
     }
     match g {
+        Group::Bar if v3.is_some() => {
+            // `c:bar3DChart` has no `c:overlap`.
+            w.val("c:gapWidth", (c.gap_width.clamp(0.0, 5.0) * 100.0).round() as i64);
+            if let Some(v) = v3 {
+                w.val("c:gapDepth", if v.gap_depth.is_finite() { v.gap_depth.clamp(0.0, 500.0).round() as i64 } else { 150 });
+                w.val("c:shape", v.bar_shape.to_xml());
+            }
+        }
         Group::Bar => {
             w.val("c:gapWidth", (c.gap_width.clamp(0.0, 5.0) * 100.0).round() as i64);
             let ov = if kind.stacked() { 100 } else { (c.overlap.clamp(-1.0, 1.0) * 100.0).round() as i64 };
@@ -572,6 +627,9 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
     if !matches!(g, Group::Pie | Group::Doughnut) {
         w.val("c:axId", AX_CAT);
         w.val("c:axId", AX_VAL);
+        if v3.is_some() && series_rows(c) {
+            w.val("c:axId", AX_SER);
+        }
     }
     w.close(tag);
 }
@@ -648,6 +706,9 @@ pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
         }
         None => w.val("c:autoTitleDeleted", 1),
     }
+    if let Some(v) = view3d(c) {
+        view3d_xml(&mut w, v);
+    }
     w.open0("c:plotArea");
     w.empty0("c:layout");
     let indexed: Vec<(usize, &Series)> = c.series.iter().enumerate().collect();
@@ -707,6 +768,9 @@ pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
         let g = group_of(main);
         if !matches!(g, Group::Pie | Group::Doughnut) {
             axes(&mut w, c, g);
+        }
+        if series_rows(c) {
+            series_axis(&mut w, c);
         }
     }
     if let Some(f) = &c.plot_fill {
@@ -1119,5 +1183,69 @@ mod tests {
         assert!(crate::read::chart::read_chart_xml(&xml).unwrap().cat_reversed);
         c.cat_reversed = false;
         assert!(!crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap().cat_reversed);
+    }
+
+    const BAR3D: &str = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:autoTitleDeleted val="1"/><c:view3D>VIEW</c:view3D><c:plotArea><c:bar3DChart><c:barDir val="col"/><c:grouping val="standard"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:tx><c:v>A</c:v></c:tx><c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>2</c:v></c:pt></c:numLit></c:val></c:ser><c:ser><c:idx val="1"/><c:tx><c:v>B</c:v></c:tx><c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>3</c:v></c:pt></c:numLit></c:val></c:ser>GAP<c:axId val="1"/><c:axId val="2"/><c:axId val="3"/></c:bar3DChart><c:catAx><c:axId val="1"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:crossAx val="1"/></c:valAx><c:serAx><c:axId val="3"/><c:crossAx val="2"/></c:serAx></c:plotArea></c:chart></c:chartSpace>"#;
+
+    fn bar3d(view: &str, gap: &str) -> Chart {
+        crate::read::chart::read_chart_xml(BAR3D.replace("VIEW", view).replace("GAP", gap).as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn a_3d_view_without_rotation_is_powerpoints_default() {
+        let v = bar3d(r#"<c:perspective val="30"/>"#, "").view3d.unwrap();
+        assert_eq!((v.rot_x, v.rot_y, v.perspective, v.depth_percent, v.gap_depth), (15.0, 20.0, 30.0, 100.0, 150.0));
+        assert!(!v.right_angle_axes);
+        assert!(v.series_rows, "grouping=standard puts each series in its own row");
+        assert_eq!(v.bar_shape, deckcraft_model::chart::BarShape::Box);
+    }
+
+    #[test]
+    fn a_3d_view_is_read() {
+        let c = bar3d(
+            r#"<c:rotX val="30"/><c:rotY val="40"/><c:depthPercent val="200"/><c:rAngAx val="1"/>"#,
+            r#"<c:gapDepth val="50"/><c:shape val="cylinder"/>"#,
+        );
+        assert_eq!(c.kind, ChartType::Column);
+        let v = c.view3d.unwrap();
+        assert_eq!((v.rot_x, v.rot_y, v.depth_percent, v.gap_depth), (30.0, 40.0, 200.0, 50.0));
+        assert!(v.right_angle_axes);
+        assert_eq!(v.bar_shape, deckcraft_model::chart::BarShape::Cylinder);
+    }
+
+    #[test]
+    fn a_2d_bar_chart_has_no_3d_view() {
+        let c = Chart::sample(ChartType::Column);
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        assert!(!xml.contains("view3D") && !xml.contains("bar3DChart") && !xml.contains("serAx") && !xml.contains("gapDepth"), "{xml}");
+        assert_eq!(crate::read::chart::read_chart_xml(xml.as_bytes()).unwrap().view3d, None);
+    }
+
+    #[test]
+    fn an_edited_3d_chart_stays_3d() {
+        let mut c = bar3d(r#"<c:rotX val="30"/><c:rotY val="40"/><c:depthPercent val="200"/><c:rAngAx val="1"/>"#, r#"<c:gapDepth val="50"/>"#);
+        let view = c.view3d.clone();
+        if let Some(v) = c.series[0].values.get_mut(0) {
+            *v = Some(7.0);
+        }
+        let (bytes, kept) = super::chart_xml(&c);
+        assert!(!kept, "an edited chart is rebuilt");
+        let xml = String::from_utf8(bytes).unwrap();
+        for tag in
+            ["<c:view3D>", "<c:bar3DChart>", "<c:gapDepth val=\"50\"/>", "<c:shape val=\"box\"/>", "<c:serAx>", "<c:grouping val=\"standard\"/>"]
+        {
+            assert!(xml.contains(tag), "{tag} in {xml}");
+        }
+        assert!(!xml.contains("<c:overlap"), "c:bar3DChart has no c:overlap");
+        let back = crate::read::chart::read_chart_xml(xml.as_bytes()).unwrap();
+        assert_eq!(back.view3d, view);
+        assert_eq!(back.series[0].values[0], Some(7.0));
+        // Clustered: one row, no series axis.
+        let mut c = back;
+        if let Some(v) = c.view3d.as_mut() {
+            v.series_rows = false;
+        }
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        assert!(xml.contains("<c:bar3DChart>") && xml.contains(r#"<c:grouping val="clustered"/>"#) && !xml.contains("serAx"), "{xml}");
     }
 }

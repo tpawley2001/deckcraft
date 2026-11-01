@@ -1,6 +1,6 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
-use deckcraft_model::chart::{Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType};
+use deckcraft_model::chart::{BarShape, Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::xml::El;
@@ -139,6 +139,9 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         if name == "stockChart" {
             c.up_down_bars = g.child("upDownBars").is_some();
         }
+        if name == "bar3DChart" && c.view3d.is_none() {
+            c.view3d = Some(read_view3d(ch.child("view3D"), g));
+        }
         let group_labels = read_group_settings(g, &mut c);
         kinds.push(kind);
         let val_axis = group_value_axis(&val_map, g);
@@ -154,6 +157,10 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     }
     let first = *kinds.first()?;
     c.kind = if kinds.iter().any(|k| *k != first) { ChartType::Combo } else { first };
+    // A 3-D view is drawn and written for a chart of 3-D bars alone.
+    if c.kind == ChartType::Combo {
+        c.view3d = None;
+    }
     if c.kind != ChartType::Combo {
         for s in &mut c.series {
             s.kind = None;
@@ -228,6 +235,24 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
         "surfaceChart" | "surface3DChart" => ChartType::Surface,
         _ => return None,
     })
+}
+
+/// The 3-D view of a `c:bar3DChart` group: `c:view3D` (§21.2.2.228) and the group's
+/// `c:gapDepth`, `c:shape` and grouping. PowerPoint draws a view without `c:rotX`/`c:rotY` at
+/// 15 and 20 degrees.
+fn read_view3d(v: Option<&El>, g: &El) -> View3d {
+    let num = |e: Option<&El>, k: &str| e.and_then(|e| e.child_val(k)).and_then(|x| x.parse::<f64>().ok()).filter(|x| x.is_finite());
+    let d = View3d::default();
+    View3d {
+        rot_x: num(v, "rotX").map_or(d.rot_x, |x| x.clamp(-90.0, 90.0)),
+        rot_y: num(v, "rotY").map_or(d.rot_y, |x| x.clamp(0.0, 360.0)),
+        perspective: num(v, "perspective").map_or(d.perspective, |x| x.clamp(0.0, 240.0)),
+        right_angle_axes: v.and_then(|v| v.child("rAngAx")).is_some_and(|a| a.bool("val").unwrap_or(true)),
+        depth_percent: num(v, "depthPercent").map_or(d.depth_percent, |x| x.clamp(20.0, 2000.0)),
+        gap_depth: num(Some(g), "gapDepth").map_or(d.gap_depth, |x| x.clamp(0.0, 500.0)),
+        bar_shape: g.child_val("shape").and_then(BarShape::from_xml).unwrap_or_default(),
+        series_rows: g.child_val("grouping") == Some("standard"),
+    }
 }
 
 /// Chart-wide settings a plot group carries (vary colours, gap, overlap, hole, data labels).
