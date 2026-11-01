@@ -3976,9 +3976,6 @@ fn picture_commands_keep_or_drop_imported_image_layers() {
         assert_eq!(fill(&s).img_layer.as_ref(), Some(&layer));
         s.execute(command, &params).unwrap();
         assert!(fill(&s).img_layer.is_none(), "{command}");
-        if command == "picture.reset" {
-            assert_eq!(fill(&s).media, layer.original);
-        }
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(fill(&s).img_layer, Some(layer));
     }

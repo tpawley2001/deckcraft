@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (Picture imgLayer effects and opaque HD Photo originals retained on PPTX save (D0027); rendering scores unchanged)
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged)
 
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (notes pages draw each slide’s own placeholders and extra text shapes; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -138,7 +138,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save (D0027); rendering scores unchanged |
+| 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
 | 2026-10-31 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
 | 2026-11-01 | minor | Effects: an inner shadow (`a:innerShdw`) on a see-through fill tints the whole interior by the fill's transparency, as PowerPoint draws it; opaque fills unchanged. Synthetic test in `crates/render/tests/inner_shadow_alpha.rs` |

@@ -47,9 +47,8 @@ pub(super) fn picture_reset(s: &mut Session, p: &Value) -> Result<Value> {
             fill.adjust = Default::default();
             fill.crop = [0.0; 4];
             fill.alpha = None;
-            if let Some(layer) = fill.img_layer.take() {
-                fill.media = layer.original;
-            }
+            // The layer describes corrections already baked into the shown picture.
+            fill.img_layer = None;
             if let Some(a) = fill.artistic.take() {
                 fill.media = a.original;
             }
