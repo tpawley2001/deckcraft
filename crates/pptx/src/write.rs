@@ -202,7 +202,7 @@ impl Exp<'_> {
         self.n_chartex += 1;
         let name = format!("ppt/charts/chartEx{}.xml", self.n_chartex);
         self.pkg.xml_part(&name, CT_CHARTEX, xml);
-        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved);
+        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved, Default::default());
         if !preserved && !c.kept.parts.is_empty() {
             log::warn!("pptx: chart data changed; the embedded workbook was not written back");
         }
@@ -212,9 +212,10 @@ impl Exp<'_> {
     pub fn chart_rel(&mut self, o: &mut Out, c: &deckcraft_model::Chart) -> String {
         self.n_chart += 1;
         let name = format!("ppt/charts/chart{}.xml", self.n_chart);
-        let (xml, preserved) = chart::chart_xml(c);
+        let mut co = Out::new(&name);
+        let (xml, preserved) = chart::chart_xml_in(c, Some((self, &mut co)));
         self.pkg.xml_part(&name, CT_CHART, xml);
-        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved);
+        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved, co.rels);
         if !preserved && !c.kept.parts.is_empty() {
             log::warn!("pptx: chart data changed; the embedded workbook was not written back");
         }

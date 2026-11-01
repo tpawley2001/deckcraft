@@ -327,6 +327,22 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
         }
         _ => draw_inner(ctx, rctx, c, ChartFrame { transform: m, width: w, height: h, boxes: None }),
     }
+    chart_outline(ctx, rctx, c, m, w, h);
+}
+
+/// The chart area's outline (`c:chartSpace/c:spPr/a:ln`) where it has a solid colour, centred on
+/// the area's edge as a shape's outline is (0.75 pt when the file gives no width).
+fn chart_outline(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) {
+    let Some(l) = &c.chart_line else { return };
+    let Some(Fill::Solid { color: cc }) = &l.fill else { return };
+    let lw = l.width.filter(|v| v.is_finite()).unwrap_or(0.75).clamp(0.0, 20.0);
+    if lw <= 0.0 {
+        return;
+    }
+    ctx.set_transform(m);
+    ctx.set_paint(color(rctx.color(cc, None), 1.0));
+    ctx.set_stroke(kurbo::Stroke::new(lw));
+    ctx.stroke_path(&Rect::new(0.0, 0.0, w, h).to_path(0.1));
 }
 
 struct ChartFrame<'a> {

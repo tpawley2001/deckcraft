@@ -68,6 +68,30 @@ fn sp_pr(w: &mut W, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>) {
     w.close("c:spPr");
 }
 
+/// Where a rebuilt chart part registers the images of its picture fills: the exporter and the
+/// chart part's relationships.
+pub(crate) type Pictures<'a, 'b> = Option<(&'a mut super::Exp<'b>, &'a mut super::Out)>;
+
+/// `c:spPr` of the chart or plot area: a picture fill is written as `a:blipFill` with an image
+/// relationship of the chart part when `pics` can take one, as a shape's.
+fn area_sp_pr(w: &mut W, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>, pics: &mut Pictures<'_, '_>) {
+    match (fill, pics.as_mut()) {
+        (Some(Fill::Picture(pf)), Some((x, o))) => {
+            w.open0("c:spPr");
+            super::dml::blip_fill(w, x, o, "a:blipFill", pf);
+            if let Some(l) = line {
+                w.open("a:ln", A::new().o("w", l.width.map(super::dml::emu_pos)));
+                if let Some(f) = &l.fill {
+                    simple_fill(w, f);
+                }
+                w.close("a:ln");
+            }
+            w.close("c:spPr");
+        }
+        _ => sp_pr(w, fill, line),
+    }
+}
+
 /// `a:defRPr` carrying the chart's text colour, where PowerPoint keeps it: the paragraph
 /// defaults of a title's rich text and of every `c:txPr`.
 fn def_rpr(w: &mut W, color: Option<&deckcraft_model::ColorRef>) {
@@ -668,7 +692,13 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
 }
 
 /// The chart part XML, and whether it is the original part (so its relationships still apply).
+#[cfg(test)]
 pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
+    chart_xml_in(c, None)
+}
+
+/// [`chart_xml`], registering the images of a rebuilt chart's picture fills through `pics`.
+pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, bool) {
     // Reuse the kept part when the chart is unchanged since it was read.
     if let Some(raw) = &c.raw
         && !raw.contains(NS_CX)
@@ -683,6 +713,20 @@ pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
             // The sidecar is not modelled chart state. Comparing it would throw away an unchanged chart.
             me.kept = Default::default();
             me.theme_override = None;
+            // Picture fills of the chart and plot areas need the chart part's relationships, which
+            // reading the XML alone can't resolve; the kept part still carries them.
+            if crate::read::chart::area_blip(root.child("spPr")).is_some()
+                && back.chart_fill.is_none()
+                && matches!(me.chart_fill, Some(Fill::Picture(_)))
+            {
+                me.chart_fill = None;
+            }
+            if crate::read::chart::area_blip(root.path(&["chart", "plotArea", "spPr"])).is_some()
+                && back.plot_fill.is_none()
+                && matches!(me.plot_fill, Some(Fill::Picture(_)))
+            {
+                me.plot_fill = None;
+            }
             if back == me {
                 let mut keep = doc.root;
                 // Without the parts those elements point at, PowerPoint repairs the file.
@@ -774,7 +818,7 @@ pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
         }
     }
     if let Some(f) = &c.plot_fill {
-        sp_pr(&mut w, Some(f), None);
+        area_sp_pr(&mut w, Some(f), None, &mut pics);
     }
     w.close("c:plotArea");
     if let Some(pos) = &c.legend {
@@ -791,9 +835,7 @@ pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
     w.val("c:plotVisOnly", 1);
     w.val("c:dispBlanksAs", "gap");
     w.close("c:chart");
-    if let Some(f) = &c.chart_fill {
-        sp_pr(&mut w, Some(f), None);
-    }
+    area_sp_pr(&mut w, c.chart_fill.as_ref(), c.chart_line.as_ref(), &mut pics);
     tx_pr(&mut w, c);
     w.close("c:chartSpace");
     (w.finish(), false)
@@ -851,12 +893,15 @@ fn kept_name(original: &str, n: u32) -> String {
 /// rewritten to those names; a relationship to anything that was not kept is dropped.
 /// Theme overrides are also written when `preserved` is false: data edits do not change the theme.
 /// `n_kept` numbers kept parts across the package.
-pub fn write_kept(pkg: &mut crate::opc::PackageOut, chart_name: &str, c: &Chart, n_kept: &mut u32, preserved: bool) {
+///
+/// `extra` holds relationships the chart part needs besides the kept ones (a rebuilt chart's
+/// picture fills); they are written into the same relationships part.
+pub fn write_kept(pkg: &mut crate::opc::PackageOut, chart_name: &str, c: &Chart, n_kept: &mut u32, preserved: bool, extra: crate::opc::RelsOut) {
     use std::collections::HashMap;
 
     use crate::opc::{RelsOut, norm, relative, rels_path};
 
-    if (!preserved || c.kept.rels.is_empty()) && c.theme_override.is_none() {
+    if (!preserved || c.kept.rels.is_empty()) && c.theme_override.is_none() && extra.items.is_empty() {
         return;
     }
     // Original part name (normalized) → the name written.
@@ -881,6 +926,13 @@ pub fn write_kept(pkg: &mut crate::opc::PackageOut, chart_name: &str, c: &Chart,
             rels.items.push((r.id.clone(), r.rel_type.clone(), relative(chart_name, new), false));
         } else {
             log::warn!("pptx: chart relationship {} has no kept part; dropped", r.id);
+        }
+    }
+    for item in extra.items {
+        if rels.items.iter().any(|r| r.0 == item.0) {
+            log::warn!("pptx: chart relationship {} is already in use; dropped", item.0);
+        } else {
+            rels.items.push(item);
         }
     }
     if let Some(theme) = &c.theme_override {
