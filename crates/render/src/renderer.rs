@@ -618,6 +618,28 @@ impl Renderer {
         self.draw_fill_overlay(ctx, &d);
         self.draw_bevel(ctx, &d, pt);
         self.draw_outline(ctx, &d);
+        if let ShapeKind::Picture { fill } = &s.kind
+            && f.pres.media(fill.media).is_none()
+        {
+            // Missing pictures retain their fill and formatting, with a device hairline
+            // around the bounds even when the stored line is noFill. Transform first so
+            // neither slide zoom nor a group's scale can thicken the frame.
+            let mut frame = kurbo::BezPath::new();
+            for (i, corner) in [Point::new(0.0, 0.0), Point::new(w, 0.0), Point::new(w, h), Point::new(0.0, h)].into_iter().enumerate() {
+                let p = m * corner;
+                let p = Point::new(p.x.floor() + 0.5, p.y.floor() + 0.5);
+                if i == 0 {
+                    frame.move_to(p);
+                } else {
+                    frame.line_to(p);
+                }
+            }
+            frame.close_path();
+            ctx.set_transform(Affine::IDENTITY);
+            ctx.set_paint(peniko::Color::from_rgba8(0, 0, 0, 255));
+            ctx.set_stroke(kurbo::Stroke::new(1.0));
+            ctx.stroke_path(&frame);
+        }
         if let Some(r) = soft {
             self.draw_feather(ctx, &d, r);
         }
@@ -750,7 +772,9 @@ impl Renderer {
                 let bounds = Rect::new(0.0, 0.0, w, h);
                 ctx.push_clip_layer(outline);
                 let t = f.opts.gif_times.iter().find(|g| g.0 == s.id).map(|g| g.1);
-                paint::picture(ctx, f.pres, &paint::resolved(rctx, pf, None), bounds, m, t);
+                if f.pres.media(pf.media).is_some() {
+                    paint::picture(ctx, f.pres, &paint::resolved(rctx, pf, None), bounds, m, t);
+                }
                 ctx.pop_layer();
             }
             // An object DeckCraft doesn't model (an embedded OLE object, an unknown graphic): its

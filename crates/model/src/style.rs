@@ -164,6 +164,8 @@ impl Default for PictureMode {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PictureFill {
+    /// Image reference. The default id (zero) denotes an absent image for a picture that
+    /// keeps its geometry and formatting even without image content.
     pub media: MediaId,
     /// Source crop as fractions of the image (left, top, right, bottom); negative values pad.
     pub crop: [f64; 4],

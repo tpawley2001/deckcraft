@@ -377,7 +377,10 @@ fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     }
     match pf {
         Some(fill) => s.kind = ShapeKind::Picture { fill },
-        None => log::warn!("pptx: picture {} in {} has no readable image", s.name, part.name),
+        None => {
+            log::warn!("pptx: picture {} in {} has no readable image", s.name, part.name);
+            s.kind = ShapeKind::Picture { fill: Default::default() };
+        }
     }
     s
 }

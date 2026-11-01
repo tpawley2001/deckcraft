@@ -3034,3 +3034,52 @@ fn a_shape_whose_outline_is_not_finite_is_not_drawable() {
     quad.paths[0].path = path;
     assert!(!crate::geometry::drawable(&quad, m, 100.0, 50.0));
 }
+
+#[test]
+fn missing_picture_keeps_its_fill_and_draws_a_device_hairline() {
+    let picture = Shape {
+        id: ShapeId(601),
+        xfrm: Some(Xfrm::new(100.0, 80.0, 200.0, 120.0)),
+        kind: ShapeKind::Picture { fill: Default::default() },
+        fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 255, 255)))),
+        line: Some(deckcraft_model::Line::none()),
+        ..Default::default()
+    };
+    let p = deck_with(vec![picture]);
+    for scale in [0.5, 1.0, 3.0] {
+        let img = render_slide(&p, 0, &RenderOpts { scale, ..Default::default() });
+        let (left, top, right, bottom) = ((100.0 * scale) as u32, (80.0 * scale) as u32, (300.0 * scale) as u32, (200.0 * scale) as u32);
+        let (mx, my) = ((left + right) / 2, (top + bottom) / 2);
+        for (x, y) in [(left, my), (right, my), (mx, top), (mx, bottom)] {
+            assert_eq!(img.pixel(x, y), [0, 0, 0, 255], "frame at {x},{y}, scale {scale}");
+        }
+        for (x, y) in [
+            (left - 1, my),
+            (left + 1, my),
+            (right - 1, my),
+            (right + 1, my),
+            (mx, top - 1),
+            (mx, top + 1),
+            (mx, bottom - 1),
+            (mx, bottom + 1),
+            (mx, my),
+        ] {
+            assert_eq!(img.pixel(x, y), [255, 255, 255, 255], "white beside frame at {x},{y}, scale {scale}");
+        }
+    }
+}
+
+#[test]
+fn missing_picture_paints_its_stored_fill() {
+    let p = deck_with(vec![Shape {
+        id: ShapeId(602),
+        xfrm: Some(Xfrm::new(100.0, 80.0, 200.0, 120.0)),
+        kind: ShapeKind::Picture { fill: Default::default() },
+        fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 128, 0)))),
+        line: Some(deckcraft_model::Line::none()),
+        ..Default::default()
+    }]);
+    let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
+    assert_eq!(img.pixel(200, 140), [255, 128, 0, 255]);
+    assert_eq!(img.pixel(100, 140), [0, 0, 0, 255]);
+}

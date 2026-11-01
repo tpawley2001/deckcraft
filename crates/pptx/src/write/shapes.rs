@@ -301,7 +301,11 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             w.close("p:cNvPicPr");
             nv_pr(w, x, o, s);
             w.close("p:nvPicPr");
-            dml::blip_fill(w, x, o, "p:blipFill", fill);
+            if x.p.media(fill.media).is_some() {
+                dml::blip_fill(w, x, o, "p:blipFill", fill);
+            } else {
+                w.empty0("p:blipFill");
+            }
             let mut s2 = s.clone();
             if matches!(s2.fill, Some(Fill::Picture(_) | Fill::Background | Fill::Group)) {
                 s2.fill = None;
@@ -908,7 +912,11 @@ fn shape_with_id(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, i
         w.close("p:cNvPicPr");
         w.empty0("p:nvPr");
         w.close("p:nvPicPr");
-        dml::blip_fill(w, x, o, "p:blipFill", fill);
+        if x.p.media(fill.media).is_some() {
+            dml::blip_fill(w, x, o, "p:blipFill", fill);
+        } else {
+            w.empty0("p:blipFill");
+        }
         // As for any picture, a colour or pattern fill shows behind the image (an object's preview
         // keeps its fallback picture's fill).
         let mut s2 = s.clone();
