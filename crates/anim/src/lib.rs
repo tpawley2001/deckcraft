@@ -30,6 +30,8 @@ mod tests;
 #[cfg(test)]
 mod tests_interact;
 #[cfg(test)]
+mod tests_sound;
+#[cfg(test)]
 mod transition_tests;
 
 pub use deckcraft_model::Rgba;

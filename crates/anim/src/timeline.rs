@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use deckcraft_model::anim::{BuildRole, TextBuild, paragraph_build_roles};
 use deckcraft_model::style::Fill;
-use deckcraft_model::{AnimClass, AnimStart, Animation, ColorScheme, Rgba, SchemeSlot, Shape, ShapeId, Slide, Xfrm};
+use deckcraft_model::{AnimClass, AnimStart, Animation, ColorScheme, MediaId, Rgba, SchemeSlot, Shape, ShapeId, Slide, Xfrm};
 
 use crate::AnimState;
 use crate::effects::{EffectSpec, exit_base, motion_path};
@@ -355,6 +355,12 @@ impl Timeline {
             .collect();
         v.sort_by(|a, b| a.start.total_cmp(&b.start));
         v
+    }
+
+    /// Sounds of main-sequence animations (Effect Options > Sound) whose first effect in main step
+    /// `step` starts after `from` and by `to` seconds into it: `(animation index, sound)`, in order.
+    pub fn sound_cues(&self, _step: usize, _from: f64, _to: f64) -> Vec<(usize, MediaId)> {
+        Vec::new()
     }
 
     /// Total duration of the main sequence played without pauses.
