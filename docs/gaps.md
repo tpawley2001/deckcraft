@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-10-31 · **Change:** trivial (control-server refusal timing bound is relative to serial drain cost; previous: minor, pictures without image content retain their kind, formatting and device hairline frame; scores unchanged; previous: minor, Cambria-as-Caladea width gap traced to the font input; previous: minor, slide-show hit testing follows each shape’s own animation state; scale and rotation covered; previous: trivial, AutoFormat lists run independently of Replace text as you type; previous: minor, slide-show click targets follow animated shapes and text links; previous: minor, Animation Pane ▸ Play From; previous: minor, native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: soak tests, PPTX corpus, comment threads (#70), embedded fonts, SmartArt Text Pane, Animation Pane timeline, Hunspell spelling, thesaurus, AutoCorrect, 14 new dialogs, pen pressure and trackpad gestures; duplicated entries and headers folded; previous: minor, 3-D bevel, camera and face lighting rendered) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (notes pages draw each slide’s own placeholders and extra text shapes; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-10-31 · **Change:** minor (chart theme override colours rendered and original parts retained); previous: minor (slide-show hit testing follows each shape’s own animation state; scale and rotation covered; previous: trivial, AutoFormat lists run independently of Replace text as you type; previous: minor, slide-show click targets follow animated shapes and text links; previous: minor, Animation Pane ▸ Play From; previous: minor, native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: soak tests, PPTX corpus, comment threads (#70), embedded fonts, SmartArt Text Pane, Animation Pane timeline, Hunspell spelling, thesaurus, AutoCorrect, 14 new dialogs, pen pressure and trackpad gestures; duplicated entries and headers folded; previous: minor, 3-D bevel, camera and face lighting rendered) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-31 · **Last updated:** 2026-10-31 · **Change:** minor (layout and master transitions round-trip and supply slide defaults; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
@@ -244,7 +244,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 - **Evidence:** View ▸ Handout Master and View ▸ Notes Master edit both masters (placeholders,
   background, a slides-per-page preview for handouts) and PPTX keeps them. Notes pages (view and
   PDF) place the slide and notes where the notes master does and print its header, date, footer
-  and page number in their own fonts, sizes and colours; PDF handouts print the handout master's.
+  and page number in their own fonts, sizes and colours; each slide’s own notes placeholders
+  override the master and added notes text shapes print too. PDF handouts print the handout master's.
   Notes Master view previews the slide in its slide-image placeholder. PDF pages lay master text
   out with the text engine (wrapping, mixed formatting), and the Notes Page view draws the same
   layout. Left: the view draws it in the interface font (sizes, colours and weights kept).
@@ -384,6 +385,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Notes Page and PDF notes pages use each slide’s own header, date, footer, number and extra text shapes; shape graphics remain pending |
 | 2026-10-31 | trivial | Removed the control-server timing-test gap: the refusal bound is half the serial drain cost, allowing load while detecting serialized drains |
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
 | 2026-11-01 | minor | 3-D column and bar charts (`c:bar3DChart`) drawn in 3-D: walls, floor, wall gridlines, box bars with lighter tops and darker sides, `standard` series in depth rows labelled on the right. Cylinders, cones and pyramids draw as boxes; walls and floor take no fill of their own; other 3-D chart types are still flat |

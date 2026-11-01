@@ -170,6 +170,66 @@ pub fn place_master_texts(pres: &Presentation, master: &deckcraft_model::Master,
     out.texts
 }
 
+/// Text-bearing shapes on a notes page, in header/date/footer/number order followed by
+/// extra text shapes in document order. Own placeholders replace master placeholders,
+/// including when cleared; only their position falls back to the master.
+pub fn notes_page_text_shapes(master: &deckcraft_model::Master, slide: &deckcraft_model::Slide, n: usize) -> Vec<Shape> {
+    use deckcraft_model::PhType;
+    let mut out = Vec::new();
+    for kind in [PhType::Header, PhType::Date, PhType::Footer, PhType::SlideNum] {
+        let inherited = master.shapes.iter().find(|s| s.ph_type() == Some(kind));
+        let own = slide.notes_shapes.iter().find(|s| !s.hidden && s.ph_type() == Some(kind));
+        let Some(shape) = own.or(inherited) else { continue };
+        let mut shape = shape.clone();
+        shape.xfrm = shape.xfrm.or_else(|| inherited.and_then(|s| s.xfrm));
+        if kind == PhType::SlideNum {
+            let mut body = shape.text.clone().unwrap_or_default();
+            let mut para = body.paragraphs.first().cloned().unwrap_or_default();
+            let props = para.runs.first().map(|r| r.props.clone()).unwrap_or_else(|| para.end_props.clone());
+            para.runs = vec![deckcraft_model::text::Run::with(n.to_string(), props)];
+            body.paragraphs = vec![para];
+            shape.text = Some(body);
+        }
+        if shape.xfrm.is_some() && shape.text.as_ref().is_some_and(|t| !t.text().trim().is_empty()) {
+            out.push(shape);
+        }
+    }
+    out.extend(
+        slide
+            .notes_shapes
+            .iter()
+            .filter(|s| {
+                !s.hidden
+                    && !matches!(
+                        s.ph_type(),
+                        Some(PhType::Header | PhType::Date | PhType::Footer | PhType::SlideNum | PhType::SlideImage | PhType::Body)
+                    )
+                    && s.xfrm.is_some()
+                    && s.text.as_ref().is_some_and(|t| !t.text().trim().is_empty())
+            })
+            .cloned(),
+    );
+    out
+}
+
+/// A slide's notes-page text laid out in notes coordinates, using its own placeholders
+/// and additional text shapes with the notes master's text styles.
+pub fn place_notes_page_texts(pres: &Presentation, master: &deckcraft_model::Master, slide: &deckcraft_model::Slide, n: usize) -> Vec<PlacedText> {
+    if slide.notes_shapes.is_empty() {
+        return place_master_texts(pres, master, n);
+    }
+    let ctx = Ctx::for_master(pres, master);
+    let fields = SlideFields::new(u32::try_from(n).unwrap_or(u32::MAX), pres.header_footer.footer_text.clone(), &crate::RenderOpts::default());
+    let mut out = Placed::default();
+    for shape in notes_page_text_shapes(master, slide, n) {
+        let Some(x) = shape.xfrm.filter(|x| x.is_finite()) else { continue };
+        let Some(body) = shape.text.as_ref().filter(|_| !shape.hidden) else { continue };
+        let rect = shape_geometry(&shape, x.w, x.h).text_rect;
+        place_text(&mut out, &ctx, &fields, shape.id, &shape, body, rect, x.affine());
+    }
+    out.texts
+}
+
 /// `group` is the index in `out.shapes` of the enclosing group; `own` is true for the slide's own
 /// shapes (recorded in `out.shapes`), false for the layout's and master's.
 #[allow(clippy::too_many_arguments)]
