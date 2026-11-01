@@ -724,7 +724,7 @@ fn text_area(geom: &Geom, w: f64, h: f64) -> deckcraft_geom::Rect {
             preset::build(name, w, h, adj).or_else(|| preset::build("rect", w, h, &[])).map(|g| g.text_rect).unwrap_or(full)
         }
         Geom::Custom { text_rect: Some([l, t, r, b]), .. } if [l, t, r, b].iter().all(|v| v.is_finite()) => {
-            deckcraft_geom::Rect::new(l * w, t * h, r * w, b * h)
+            deckcraft_geom::Rect::new(l * w, t * h, r * w, b * h).abs()
         }
         Geom::Custom { .. } => full,
     }

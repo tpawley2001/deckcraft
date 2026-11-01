@@ -35,7 +35,7 @@ pub fn shape_geometry(shape: &Shape, w: f64, h: f64) -> Geometry {
                 out.push(SubPath { path: bp, fill: p.fill, stroke: p.stroke, even_odd: true });
             }
             let text_rect = match text_rect {
-                Some([l, t, r, b]) if [l, t, r, b].iter().all(|v| v.is_finite()) => Rect::new(l * w, t * h, r * w, b * h),
+                Some([l, t, r, b]) if [l, t, r, b].iter().all(|v| v.is_finite()) => Rect::new(l * w, t * h, r * w, b * h).abs(),
                 _ => Rect::new(0.0, 0.0, w, h),
             };
             let sites = sites.iter().filter(|s| s.x.is_finite() && s.y.is_finite()).map(|s| Point::new(s.x * w, s.y * h)).collect();
