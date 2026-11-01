@@ -334,10 +334,15 @@ fn row_heights_with_def(rctx: &Ctx, style_def: Option<&TableStyleDef>, t: &Table
 }
 
 /// Cell rectangles in table-local space, honouring merges: (row, col, rect) for visible cells.
-/// `heights` are the drawn row heights ([`row_heights`]).
+/// `heights` are the drawn row heights ([`row_heights`]). A right-to-left table (`t.rtl`) has its
+/// first grid column at the right edge.
 pub fn cell_rects(t: &Table, heights: &[f64]) -> Vec<(usize, usize, Rect)> {
     let mut out = vec![];
-    let xs = edges(&t.cols);
+    let mut xs = edges(&t.cols);
+    if t.rtl {
+        let w = xs.last().copied().unwrap_or(0.0);
+        xs.iter_mut().for_each(|x| *x = w - *x);
+    }
     let ys = edges(heights);
     for (ri, row) in t.rows.iter().enumerate() {
         for (ci, cell) in row.cells.iter().enumerate().take(t.cols.len()) {
@@ -347,7 +352,7 @@ pub fn cell_rects(t: &Table, heights: &[f64]) -> Vec<(usize, usize, Rect)> {
             let c1 = (ci + cell.grid_span.max(1) as usize).min(t.cols.len());
             let r1 = (ri + cell.row_span.max(1) as usize).min(t.rows.len());
             let (Some(x0), Some(x1), Some(y0), Some(y1)) = (xs.get(ci), xs.get(c1), ys.get(ri), ys.get(r1)) else { continue };
-            out.push((ri, ci, Rect::new(*x0, *y0, *x1, *y1)));
+            out.push((ri, ci, Rect::new(x0.min(*x1), *y0, x0.max(*x1), *y1)));
         }
     }
     out

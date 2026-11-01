@@ -710,6 +710,7 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
     w.open(
         "a:tblPr",
         A::new()
+            .t("rtl", t.rtl)
             .t("firstRow", t.first_row)
             .t("firstCol", t.first_col)
             .t("lastRow", t.last_row)
