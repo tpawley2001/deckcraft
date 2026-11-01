@@ -144,6 +144,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Colour transforms `a:gamma`, `a:invGamma`, `a:red`/`green`/`blue` and their `Off`s, `a:hue`, `a:sat` and `a:lum` (ECMA-376 §20.1.2.3) are drawn and kept in file order on save (`color_transforms_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | trivial | Underline line (`a:uLn`) and "follow text" underline line and colour (`a:uLnTx`, `a:uFillTx`) survive saving (`underline_line_kept.rs`) |

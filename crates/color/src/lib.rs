@@ -321,6 +321,22 @@ pub enum ColorTransform {
     RedMod(i32),
     GreenMod(i32),
     BlueMod(i32),
+    /// `a:gamma`: sRGB gamma-encode each channel (linear → sRGB).
+    Gamma,
+    /// `a:invGamma`: sRGB gamma-decode each channel (sRGB → linear).
+    InvGamma,
+    Red(i32),
+    RedOff(i32),
+    Green(i32),
+    GreenOff(i32),
+    Blue(i32),
+    BlueOff(i32),
+    /// `a:hue`: set the HSL hue (angle ×60000).
+    Hue(i32),
+    /// `a:sat`: set the HSL saturation.
+    Sat(i32),
+    /// `a:lum`: set the HSL lightness.
+    Lum(i32),
 }
 
 impl ColorTransform {
@@ -343,6 +359,17 @@ impl ColorTransform {
             ColorTransform::RedMod(_) => "redMod",
             ColorTransform::GreenMod(_) => "greenMod",
             ColorTransform::BlueMod(_) => "blueMod",
+            ColorTransform::Gamma => "gamma",
+            ColorTransform::InvGamma => "invGamma",
+            ColorTransform::Red(_) => "red",
+            ColorTransform::RedOff(_) => "redOff",
+            ColorTransform::Green(_) => "green",
+            ColorTransform::GreenOff(_) => "greenOff",
+            ColorTransform::Blue(_) => "blue",
+            ColorTransform::BlueOff(_) => "blueOff",
+            ColorTransform::Hue(_) => "hue",
+            ColorTransform::Sat(_) => "sat",
+            ColorTransform::Lum(_) => "lum",
         }
     }
     pub fn value(&self) -> Option<i32> {
@@ -360,8 +387,17 @@ impl ColorTransform {
             | ColorTransform::AlphaOff(v)
             | ColorTransform::RedMod(v)
             | ColorTransform::GreenMod(v)
-            | ColorTransform::BlueMod(v) => Some(v),
-            _ => None,
+            | ColorTransform::BlueMod(v)
+            | ColorTransform::Red(v)
+            | ColorTransform::RedOff(v)
+            | ColorTransform::Green(v)
+            | ColorTransform::GreenOff(v)
+            | ColorTransform::Blue(v)
+            | ColorTransform::BlueOff(v)
+            | ColorTransform::Hue(v)
+            | ColorTransform::Sat(v)
+            | ColorTransform::Lum(v) => Some(v),
+            ColorTransform::Comp | ColorTransform::Inv | ColorTransform::Gray | ColorTransform::Gamma | ColorTransform::InvGamma => None,
         }
     }
     pub fn from_xml(name: &str, val: Option<i32>) -> Option<Self> {
@@ -384,6 +420,17 @@ impl ColorTransform {
             "redMod" => ColorTransform::RedMod(v),
             "greenMod" => ColorTransform::GreenMod(v),
             "blueMod" => ColorTransform::BlueMod(v),
+            "gamma" => ColorTransform::Gamma,
+            "invGamma" => ColorTransform::InvGamma,
+            "red" => ColorTransform::Red(v),
+            "redOff" => ColorTransform::RedOff(v),
+            "green" => ColorTransform::Green(v),
+            "greenOff" => ColorTransform::GreenOff(v),
+            "blue" => ColorTransform::Blue(v),
+            "blueOff" => ColorTransform::BlueOff(v),
+            "hue" => ColorTransform::Hue(v),
+            "sat" => ColorTransform::Sat(v),
+            "lum" => ColorTransform::Lum(v),
             _ => return None,
         })
     }
@@ -392,8 +439,26 @@ impl ColorTransform {
 /// Apply transforms to a base colour.
 pub fn apply(base: Rgba, transforms: &[ColorTransform]) -> Rgba {
     let mut c = base;
+    // Gamma steps hand their unrounded channels (0-1) to a following gamma step, so an
+    // `invGamma` … `gamma` pair gives back the colour it started from.
+    let mut exact: Option<[f64; 3]> = None;
     for t in transforms {
-        c = apply_one(c, *t);
+        let curve: Option<fn(f64) -> f64> = match t {
+            ColorTransform::Gamma => Some(from_lin),
+            ColorTransform::InvGamma => Some(decode),
+            _ => None,
+        };
+        match curve {
+            Some(f) => {
+                let e = exact.unwrap_or([c.r, c.g, c.b].map(|x| x as f64 / 255.0)).map(f);
+                c = Rgba { r: channel(e[0] * 255.0), g: channel(e[1] * 255.0), b: channel(e[2] * 255.0), a: c.a };
+                exact = Some(e);
+            }
+            None => {
+                c = apply_one(c, *t);
+                exact = None;
+            }
+        }
     }
     c
 }
@@ -453,11 +518,45 @@ fn apply_one(c: Rgba, t: ColorTransform) -> Rgba {
         ColorTransform::RedMod(v) => Rgba { r: (c.r as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
         ColorTransform::GreenMod(v) => Rgba { g: (c.g as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
         ColorTransform::BlueMod(v) => Rgba { b: (c.b as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
+        ColorTransform::Gamma => {
+            let f = |x: u8| channel(from_lin(x as f64 / 255.0) * 255.0);
+            Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
+        }
+        ColorTransform::InvGamma => {
+            let f = |x: u8| channel(to_lin(x) * 255.0);
+            Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
+        }
+        ColorTransform::Red(v) => Rgba { r: channel(pct(v) * 255.0), ..c },
+        ColorTransform::Green(v) => Rgba { g: channel(pct(v) * 255.0), ..c },
+        ColorTransform::Blue(v) => Rgba { b: channel(pct(v) * 255.0), ..c },
+        ColorTransform::RedOff(v) => Rgba { r: channel(c.r as f64 + pct(v) * 255.0), ..c },
+        ColorTransform::GreenOff(v) => Rgba { g: channel(c.g as f64 + pct(v) * 255.0), ..c },
+        ColorTransform::BlueOff(v) => Rgba { b: channel(c.b as f64 + pct(v) * 255.0), ..c },
+        ColorTransform::Hue(v) => {
+            let (_, s, l) = c.to_hsl();
+            Rgba::from_hsl(v as f64 / 60_000.0, s, l, c.a)
+        }
+        ColorTransform::Sat(v) => {
+            let (h, _, l) = c.to_hsl();
+            Rgba::from_hsl(h, pct(v), l, c.a)
+        }
+        ColorTransform::Lum(v) => {
+            let (h, s, _) = c.to_hsl();
+            Rgba::from_hsl(h, s, pct(v), c.a)
+        }
     }
 }
 
+fn channel(x: f64) -> u8 {
+    x.round().clamp(0.0, 255.0) as u8
+}
+
 fn to_lin(v: u8) -> f64 {
-    let v = v as f64 / 255.0;
+    decode(v as f64 / 255.0)
+}
+/// sRGB transfer function, encoded (0-1) to linear light (0-1).
+fn decode(v: f64) -> f64 {
+    let v = v.clamp(0.0, 1.0);
     if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
 }
 fn from_lin(v: f64) -> f64 {
@@ -784,6 +883,31 @@ pub fn is_system_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absolute_and_gamma_transforms() {
+        let c = Rgba::rgb(0x33, 0x66, 0x99);
+        assert_eq!(apply(c, &[ColorTransform::Red(100_000)]), Rgba::rgb(255, 0x66, 0x99));
+        assert_eq!(apply(c, &[ColorTransform::Green(0)]), Rgba::rgb(0x33, 0, 0x99));
+        assert_eq!(apply(c, &[ColorTransform::Blue(50_000)]), Rgba::rgb(0x33, 0x66, 128));
+        assert_eq!(apply(c, &[ColorTransform::RedOff(20_000)]), Rgba::rgb(0x66, 0x66, 0x99));
+        assert_eq!(apply(c, &[ColorTransform::GreenOff(-100_000)]), Rgba::rgb(0x33, 0, 0x99));
+        assert_eq!(apply(c, &[ColorTransform::BlueOff(-20_000)]), Rgba::rgb(0x33, 0x66, 0x66));
+        assert_eq!(apply(c, &[ColorTransform::Hue(0)]), Rgba::rgb(0x99, 0x33, 0x33));
+        assert_eq!(apply(c, &[ColorTransform::Sat(0)]), Rgba::rgb(0x66, 0x66, 0x66));
+        assert_eq!(apply(c, &[ColorTransform::Lum(60_000)]), Rgba::rgb(0x66, 0x99, 0xCC));
+        assert_eq!(apply(Rgba::rgb(128, 128, 128), &[ColorTransform::InvGamma]), Rgba::rgb(55, 55, 55));
+        assert_eq!(apply(Rgba::rgb(55, 55, 55), &[ColorTransform::Gamma]), Rgba::rgb(128, 128, 128));
+        assert_eq!(apply(c, &[ColorTransform::InvGamma, ColorTransform::Gamma]), c);
+        let half = Rgba::rgba(0x33, 0x66, 0x99, 128);
+        assert_eq!(apply(half, &[ColorTransform::Gamma, ColorTransform::Red(0)]).a, 128);
+        for name in ["gamma", "invGamma", "red", "redOff", "green", "greenOff", "blue", "blueOff", "hue", "sat", "lum"] {
+            let t = ColorTransform::from_xml(name, Some(1234)).unwrap_or(ColorTransform::Comp);
+            assert_eq!(t.xml_name(), name);
+            let valueless = matches!(name, "gamma" | "invGamma");
+            assert_eq!(t.value(), (!valueless).then_some(1234));
+        }
+    }
 
     #[test]
     fn from_hex_rejects_multiple_hashes() {
