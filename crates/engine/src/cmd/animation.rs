@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use deckcraft_model::anim::{ANIMATIONS, AnimClass, AnimStart, Animation, TextBuild, animation_info};
+use deckcraft_model::anim::{ANIMATIONS, AnimClass, AnimStart, Animation, Iterate, IterateDelay, IterateUnit, TextBuild, animation_info};
 use serde_json::{Value, json};
 
 use super::{
@@ -17,7 +17,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Animation Styles",
             ["Animations", "Animation"],
             None,
-            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), class?: entrance|emphasis|exit|path, option?, path?: [[x,y],…] or OOXML string, closed?: bool, ids?} — replaces the shapes' animations. path (motion paths): points in slide points, as offsets from where the shape sits, or the OOXML path string (slide fractions) animation.get answers",
+            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), class?: entrance|emphasis|exit|path, option?, textBuild?: asOne|byParagraph|byWord|byLetter, iterateDelayPct?: percent, iterateBackwards?: bool, path?: [[x,y],…] or OOXML string, closed?: bool, ids?} — replaces the shapes' animations. path (motion paths): points in slide points, as offsets from where the shape sits, or the OOXML path string (slide fractions) animation.get answers",
             has_selection,
             set
         ),
@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Animation",
             ["Animations", "Advanced Animation"],
             None,
-            "{effect, class?, option?, path?: [[x,y],…] or OOXML string, closed?: bool, start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, ids?} → {count, path?}",
+            "{effect, class?, option?, textBuild?: asOne|byParagraph|byWord|byLetter, iterateDelayPct?: percent, iterateBackwards?: bool, path?: [[x,y],…] or OOXML string, closed?: bool, start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, ids?} → {count, path?}",
             has_selection,
             add
         ),
@@ -46,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Effect Options",
             ["Animations", "Animation"],
             None,
-            "{option?, textBuild?: asOne|byParagraph|byWord|byLetter, path?: [[x,y],…] or OOXML string, closed?: bool, index?}",
+            "{option?, textBuild?: asOne|byParagraph|byWord|byLetter, iterateDelayPct?: percent, iterateBackwards?: bool, path?: [[x,y],…] or OOXML string, closed?: bool, index?}",
             has_slide,
             options
         ),
@@ -165,6 +165,7 @@ fn build(p: &Value, slide: (f64, f64)) -> Result<Animation> {
     if a.effect == "growShrink" {
         a.amount = Some(1.5);
     }
+    text_options(&mut a, p);
     Ok(a)
 }
 
@@ -415,14 +416,35 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
+fn text_options(a: &mut Animation, p: &Value) {
+    if let Some(b) = str_param(p, "textBuild") {
+        a.text_build = match b {
+            "byParagraph" => TextBuild::ByParagraph,
+            "byWord" => TextBuild::ByWord,
+            "byLetter" => TextBuild::ByLetter,
+            _ => TextBuild::AsOne,
+        };
+        a.iterate = match a.text_build {
+            TextBuild::ByWord | TextBuild::ByLetter => Some(Iterate {
+                unit: if a.text_build == TextBuild::ByWord { IterateUnit::Word } else { IterateUnit::Letter },
+                backwards: false,
+                delay: IterateDelay::Percent(10.0),
+            }),
+            _ => None,
+        };
+    }
+    if let Some(it) = &mut a.iterate {
+        if let Some(pct) = p.get("iterateDelayPct").and_then(Value::as_f64).filter(|v| v.is_finite()) {
+            it.delay = IterateDelay::Percent(pct.clamp(0.0, 10_000.0));
+        }
+        if let Some(backwards) = bool_param(p, "iterateBackwards") {
+            it.backwards = backwards;
+        }
+    }
+}
+
 fn options(s: &mut Session, p: &Value) -> Result<Value> {
     let option = str_param(p, "option").map(String::from);
-    let build_mode = str_param(p, "textBuild").map(|b| match b {
-        "byParagraph" => TextBuild::ByParagraph,
-        "byWord" => TextBuild::ByWord,
-        "byLetter" => TextBuild::ByLetter,
-        _ => TextBuild::AsOne,
-    });
     let path = path_param(p, slide_extent(s)?)?;
     each_target(s, p, |a| {
         if let (Some(path), AnimClass::Path) = (&path, a.class) {
@@ -439,9 +461,7 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
                 a.option = o;
             }
         }
-        if let Some(b) = build_mode {
-            a.text_build = b;
-        }
+        text_options(a, p);
     })
 }
 
@@ -543,6 +563,36 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn text_iteration_commands_and_undo() {
+        let mut s = Session::with_new();
+        let r = s.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 100, 100]})).unwrap();
+        let id = r.get("id").unwrap().as_u64().unwrap();
+        s.execute("animation.add", &json!({"effect": "fly", "ids": [id], "textBuild": "byLetter"})).unwrap();
+        let animation = |s: &mut Session| s.doc().unwrap().current_slide().unwrap().animations[0].clone();
+        assert_eq!(animation(&mut s).iterate, Some(Iterate { unit: IterateUnit::Letter, backwards: false, delay: IterateDelay::Percent(10.0) }));
+        let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
+        let imported = deckcraft_pptx::import(&bytes).unwrap();
+        assert_eq!(imported.slides[0].animations[0].iterate, animation(&mut s).iterate);
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(s.doc().unwrap().current_slide().unwrap().animations.is_empty());
+        s.execute("animation.set", &json!({"effect": "fly", "ids": [id], "textBuild": "byWord", "iterateDelayPct": 25.5, "iterateBackwards": true}))
+            .unwrap();
+        let word = animation(&mut s);
+        assert_eq!(word.text_build, TextBuild::ByWord);
+        assert_eq!(word.iterate, Some(Iterate { unit: IterateUnit::Word, backwards: true, delay: IterateDelay::Percent(25.5) }));
+        for mode in ["asOne", "byParagraph"] {
+            s.execute("animation.options", &json!({"index": 0, "textBuild": mode})).unwrap();
+            assert_eq!(animation(&mut s).iterate, None);
+            s.execute("edit.undo", &json!({})).unwrap();
+            assert_eq!(animation(&mut s), word);
+        }
+        s.execute("animation.options", &json!({"index": 0, "iterateDelayPct": -5, "iterateBackwards": false})).unwrap();
+        assert_eq!(animation(&mut s).iterate.unwrap().delay, IterateDelay::Percent(0.0));
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(animation(&mut s), word);
+    }
 
     #[test]
     fn clear_rejects_invalid_index() {

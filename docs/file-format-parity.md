@@ -1,6 +1,7 @@
 # File-format parity with PowerPoint
 
 > **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (word/letter iteration retained on PPTX save; playback and scores unchanged)
 
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (custom geometry keeps its text rectangle and connection sites; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -114,7 +115,7 @@ the round trip even though DeckCraft doesn't model it.
 | Audio / video (`p14:media`, trim, fades, bookmarks) | yes | partly | Playback options lost on save (#74) |
 | Ink (`contentPart`) | yes | as a group of freeform lines | PowerPoint sees shapes, not ink |
 | Transitions incl. p14/p15 (Vortex, Morph…) | all 48 | all 48 | `every_transition_kind_round_trips` |
-| Animations: timing tree, build paragraphs, triggers, motion paths | yes (flattened to the Animation Pane list) | yes (rebuilt) | `every_animation_effect_survives`; repeat, triggers, bounce end and rewind kept; chart/SmartArt builds keep `p:bldGraphic` and one `grpId` (`graphic_build_kept.rs`) |
+| Animations: timing tree, build paragraphs, triggers, motion paths | yes (flattened to the Animation Pane list) | yes (rebuilt) | `every_animation_effect_survives`; repeat, triggers, bounce end, rewind and `p:iterate` word/letter delay kept; chart/SmartArt builds keep `p:bldGraphic` and one `grpId` (`graphic_build_kept.rs`) |
 | Comments: legacy | yes | yes | |
 | Comments: modern threaded (`p188`) | yes | yes | Written next to the flattened legacy part; replies and resolved state round-trip (`threads_and_resolved_round_trip`) |
 | Unknown slide-level elements (`graphicFrame` OLE, extensions, `mc:AlternateContent`) | kept | kept | Rendered as a labelled placeholder with the preview picture when present |
@@ -145,6 +146,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | trivial | Underline line (`a:uLn`) and "follow text" underline line and colour (`a:uLnTx`, `a:uFillTx`) survive saving (`underline_line_kept.rs`) |
+| 2026-11-01 | minor | D0040: text iteration (`p:iterate`) preserves word/letter units, delay and direction, including paragraph builds; playback unchanged. Scores unchanged |
 | 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | trivial | Header & footer flags (`p:hf`) on masters, layouts, the notes master and the handout master survive saving (`header_footer_flags_kept.rs`) |
 | 2026-11-01 | minor | Themes: a theme's custom colours (`a:custClrLst`) and its own `a:extLst` (`thm15:themeFamily`, which names the theme in the Design tab) survive a save, written in schema order after `objectDefaults`/`extraClrSchemeLst`. Tests in `crates/pptx/tests/theme_custom_colors_kept.rs` and `theme_ext_namespace_kept.rs` |

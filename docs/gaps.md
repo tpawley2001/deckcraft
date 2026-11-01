@@ -1,6 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
 > **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (word/letter iteration retained on PPTX save; playback and scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied text keeps its picture bullets in another deck; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (undo right after an automatic correction takes back only the correction; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied table cells paste as cells; scores unchanged)
@@ -75,6 +76,9 @@ Detail in [file-format-parity.md](file-format-parity.md).
 
 Title and body placeholder text no longer inherits presentation default italics; the master
 title/body styles now end that inheritance chain. The corpus coverage gap below remains open.
+
+Word/letter text iteration and its delay now survive PPTX saves, including paragraph builds
+(D0040). Per-word and per-letter playback remains pending.
 
 ### PPTX corpus is only decks we author
 - **Evidence:** every PPTX test (`crates/pptx/tests`) uses decks built in this repo; the
@@ -392,6 +396,7 @@ Detail in [localization-parity.md](localization-parity.md).
 |---|---|---|
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
+| 2026-11-01 | minor | D0040: text iteration (`p:iterate`) preserves word/letter units, delay and direction, including paragraph builds; playback unchanged. Scores unchanged |
 | 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | minor | Removed "Copying text and cell ranges": a copied text range carries the media it references, so picture bullets survive pasting into another deck (D0028). Scores unchanged |
 | 2026-11-01 | minor | Undo right after an AutoCorrect or AutoFormat change takes back only the change, not the typing (D0029). Scores unchanged |

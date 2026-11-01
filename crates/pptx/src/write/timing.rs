@@ -1,7 +1,8 @@
 //! Transitions and the animation timing tree.
 
 use deckcraft_model::anim::{
-    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, TextBuild, Transition, build_filled, paragraph_build_roles,
+    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, IterateDelay, IterateUnit, TextBuild, Transition, build_filled,
+    paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeId, ShapeKind, find_shape};
 
@@ -585,6 +586,22 @@ fn effect_par(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff, first
     w.open0("p:stCondLst");
     w.empty("p:cond", A::new().a("delay", a.delay_ms.min(3_600_000)));
     w.close("p:stCondLst");
+    if let Some(it) = a.iterate {
+        let kind = match it.unit {
+            IterateUnit::Element => None,
+            IterateUnit::Word => Some("wd"),
+            IterateUnit::Letter => Some("lt"),
+        };
+        w.open("p:iterate", A::new().o("type", kind).t("backwards", it.backwards));
+        match it.delay {
+            IterateDelay::Percent(pct) => {
+                let pct = if pct.is_nan() { 0.0 } else { pct.clamp(0.0, 10_000.0) };
+                w.empty("p:tmPct", A::new().a("val", (pct * 1000.0).round() as u32));
+            }
+            IterateDelay::Ms(ms) => w.empty("p:tmAbs", A::new().a("val", ms.min(86_400_000))),
+        }
+        w.close("p:iterate");
+    }
     w.open0("p:childTnLst");
     if !kept_behaviours(w, x, o, ids, e) {
         behaviors(w, x, ids, e);
