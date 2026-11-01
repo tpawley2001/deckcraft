@@ -276,10 +276,6 @@ fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
     if let Some(v) = g.child_val("holeSize").and_then(|v| v.parse::<f64>().ok()) {
         c.hole_size = (v / 100.0).clamp(0.0, 0.9);
     }
-    // Marker-only scatter styles supply a no-line default; an explicit series line wins.
-    if kind == ChartType::Scatter && ser.line.is_none() && matches!(g.child_val("scatterStyle"), Some("marker" | "none")) {
-        ser.line = Some(deckcraft_model::Line { fill: Some(Fill::None), ..Default::default() });
-    }
     // `<c:showVal/>` without a val attribute means true, as in the schema's default.
     // The setting belongs to this plot group: a group that asks for no labels keeps them
     // off, even when another group of a combo chart asks for them (#868).
