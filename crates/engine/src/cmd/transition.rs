@@ -74,7 +74,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
                 t.option = option.clone();
                 t.duration_ms = duration.unwrap_or(info.3);
                 t.raw = None;
-                sl.transition = if inherited.is_none()
+                sl.transition = if !template_transition
                     && info.0 == "none"
                     && t.advance_after_ms.is_none()
                     && t.advance_on_click

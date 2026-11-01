@@ -41,13 +41,7 @@ fn pack(list: &[(String, Vec<u8>)]) -> Vec<u8> {
 fn insert_after_clr_map(xml: &str, t: &str) -> String {
     for tag in ["</p:clrMapOvr>", "<p:clrMapOvr>", "<p:clrMap "] {
         if let Some(i) = xml.find(tag) {
-            let end = if tag.starts_with("</") {
-                i + tag.len()
-            } else if tag == "<p:clrMapOvr>" {
-                i + xml[i..].find("</p:clrMapOvr>").unwrap() + "</p:clrMapOvr>".len()
-            } else {
-                i + xml[i..].find("/>").unwrap() + 2
-            };
+            let end = if tag.starts_with("</") { i + tag.len() } else if tag == "<p:clrMapOvr>" { i + xml[i..].find("</p:clrMapOvr>").unwrap() + "</p:clrMapOvr>".len() } else { i + xml[i..].find("/>").unwrap() + 2 };
             return format!("{}{t}{}", &xml[..end], &xml[end..]);
         }
     }
