@@ -688,7 +688,7 @@ fn outline_table_rows_are_indented_and_do_not_become_slides() {
     let mut table = Table { cols: vec![200.0, 200.0], ..Default::default() };
     for texts in [["A1", "B1"], ["A2", "B2"]] {
         let cells: Vec<Cell> = texts.iter().map(|t| Cell { text: TextBody::from_text(t), ..Default::default() }).collect();
-        table.rows.push(Row { height: 30.0, cells });
+        table.rows.push(Row { height: 30.0, cells, id: None });
     }
     let mut tbl = Shape { xfrm: Some(Xfrm::new(0.0, 100.0, 400.0, 60.0)), ..Default::default() };
     tbl.kind = ShapeKind::Table(table);

@@ -216,6 +216,8 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
             let Some(src) = doc.slides.get(*i).map(|x| x.as_ref().clone()) else { continue };
             let mut copy = src;
             copy.id = SlideId(doc.alloc_id().ok_or_else(|| bad("slide.duplicate", NO_ID_SPACE))?);
+            // A copy is a new object: it takes none of the original's identity ids.
+            copy.creation_id = None;
             // Animations follow the new shape ids, triggers included.
             let map = super::edit::reid("slide.duplicate", doc, &mut copy.shapes)?;
             super::edit::remap_animations(&mut copy.animations, &map);
@@ -738,6 +740,7 @@ mod tests {
     use serde_json::json;
 
     use crate::Session;
+    use std::sync::Arc;
 
     #[test]
     fn invalid_index_params_are_rejected_not_defaulted_to_selection() {
@@ -878,6 +881,28 @@ mod tests {
         assert_eq!(all.len(), 4);
         assert_eq!(sec, &all, "section order must match slide order");
         assert_eq!(sec.first(), Some(&orig));
+    }
+
+    #[test]
+    fn duplicated_slide_shares_no_identity_id_after_export() {
+        let mut s = Session::with_new();
+        {
+            let doc = Arc::make_mut(&mut s.active_mut().expect("doc").doc);
+            let sl = Arc::make_mut(doc.slides.first_mut().expect("slide"));
+            sl.creation_id = Some("3115270001".into());
+            for (i, sh) in sl.shapes.iter_mut().enumerate() {
+                sh.creation_id = Some(format!("{{6A1C3F0E-2B7D-4E59-9C11-0D4E8B7A5F{i:02}}}"));
+            }
+            assert!(!sl.shapes.is_empty(), "the first slide has placeholders");
+        }
+        s.execute("slide.duplicate", &json!({"index": 0})).expect("dup");
+        let bytes = deckcraft_pptx::export(&s.doc().expect("doc").doc).expect("export");
+        let back = deckcraft_pptx::import(&bytes).expect("import");
+        let (orig, copy) = (back.slides.first().expect("original"), back.slides.get(1).expect("copy"));
+        assert_eq!(orig.creation_id.as_deref(), Some("3115270001"), "the original keeps its id");
+        assert!(orig.shapes.iter().all(|x| x.creation_id.is_some()), "the original's shapes keep theirs");
+        assert_eq!(copy.creation_id, None);
+        assert!(copy.shapes.iter().all(|x| x.creation_id.is_none()), "the copy's shapes take no creationId");
     }
 
     #[test]

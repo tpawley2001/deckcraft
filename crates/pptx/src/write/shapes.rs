@@ -136,7 +136,7 @@ fn cnvpr(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
         .o("descr", (!s.descr.is_empty()).then_some(s.descr.as_str()))
         .t("hidden", s.hidden)
         .o("title", (!s.title.is_empty()).then_some(s.title.as_str()));
-    if s.click.is_none() && s.hover.is_none() && !s.decorative {
+    if s.click.is_none() && s.hover.is_none() && !s.decorative && s.creation_id.is_none() {
         w.empty("p:cNvPr", a);
         return;
     }
@@ -147,18 +147,25 @@ fn cnvpr(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
     if let Some(h) = &s.hover {
         dml::hyperlink(w, x, o, "a:hlinkHover", h);
     }
-    if s.decorative {
+    if s.decorative || s.creation_id.is_some() {
         w.open0("a:extLst");
-        w.open("a:ext", A::new().a("uri", "{C183D7F6-B498-43B3-948B-1728B52AA6E4}"));
-        w.empty("adec:decorative", A::new().a("xmlns:adec", "http://schemas.microsoft.com/office/drawing/2017/decorative").a("val", "1"));
-        w.close("a:ext");
+        if let Some(id) = &s.creation_id {
+            w.open("a:ext", A::new().a("uri", crate::opc::EXT_CREATION_ID));
+            w.empty("a16:creationId", A::new().a("xmlns:a16", crate::opc::NS_A16).a("id", id));
+            w.close("a:ext");
+        }
+        if s.decorative {
+            w.open("a:ext", A::new().a("uri", "{C183D7F6-B498-43B3-948B-1728B52AA6E4}"));
+            w.empty("adec:decorative", A::new().a("xmlns:adec", "http://schemas.microsoft.com/office/drawing/2017/decorative").a("val", "1"));
+            w.close("a:ext");
+        }
         w.close("a:extLst");
     }
     w.close("p:cNvPr");
 }
 
 fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
-    if s.ph.is_none() && s.tags.is_empty() {
+    if s.ph.is_none() && s.tags.is_empty() && s.mod_id.is_none() {
         w.empty0("p:nvPr");
         return;
     }
@@ -180,6 +187,13 @@ fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
         );
     }
     super::cust_data(w, x, o, &s.tags);
+    if let Some(m) = &s.mod_id {
+        w.open0("p:extLst");
+        w.open("p:ext", A::new().a("uri", crate::opc::EXT_MOD_ID));
+        w.empty("p14:modId", A::new().a("xmlns:p14", crate::opc::NS_P14).a("val", m));
+        w.close("p:ext");
+        w.close("p:extLst");
+    }
     w.close("p:nvPr");
 }
 
@@ -706,6 +720,15 @@ fn frame_open(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
     w.open0("a:graphic");
 }
 
+/// An `a:extLst` holding one a16 `val` id (`a16:rowId`, `a16:colId`).
+fn a16_id(w: &mut W, uri: &str, tag: &str, id: &str) {
+    w.open0("a:extLst");
+    w.open("a:ext", A::new().a("uri", uri));
+    w.empty(tag, A::new().a("xmlns:a16", crate::opc::NS_A16).a("val", id));
+    w.close("a:ext");
+    w.close("a:extLst");
+}
+
 fn frame_close(w: &mut W) {
     w.close("a:graphic");
     w.close("p:graphicFrame");
@@ -736,8 +759,16 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
     w.elt("a:tableStyleId", &guid);
     w.close("a:tblPr");
     w.open0("a:tblGrid");
-    for c in &t.cols {
-        w.empty("a:gridCol", A::new().a("w", emu_pos(*c)));
+    for (i, c) in t.cols.iter().enumerate() {
+        let a = A::new().a("w", emu_pos(*c));
+        match t.col_ids.get(i).and_then(Option::as_ref) {
+            Some(id) => {
+                w.open("a:gridCol", a);
+                a16_id(w, crate::opc::EXT_COL_ID, "a16:colId", id);
+                w.close("a:gridCol");
+            }
+            None => w.empty("a:gridCol", a),
+        }
     }
     w.close("a:tblGrid");
     for row in &t.rows {
@@ -784,6 +815,9 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
             }
             w.close("a:tcPr");
             w.close("a:tc");
+        }
+        if let Some(id) = &row.id {
+            a16_id(w, crate::opc::EXT_ROW_ID, "a16:rowId", id);
         }
         w.close("a:tr");
     }

@@ -167,6 +167,7 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
         s.click = c.child("hlinkClick").and_then(|h| dml::hyperlink(imp, part, h));
         s.hover = c.child("hlinkHover").and_then(|h| dml::hyperlink(imp, part, h));
         s.decorative = c.find("decorative").and_then(|d| d.bool("val")).unwrap_or(false);
+        s.creation_id = super::ext_value(c, crate::opc::EXT_CREATION_ID, "creationId", "id");
     }
     if let Some(nv) = nv {
         for e in nv.elements() {
@@ -443,6 +444,7 @@ fn cxn(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
 
 fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> Shape {
     let mut s = base(imp, part, ctx, e.child("nvGraphicFramePr"));
+    s.mod_id = e.path(&["nvGraphicFramePr", "nvPr"]).and_then(|n| super::ext_value(n, crate::opc::EXT_MOD_ID, "modId", "val"));
     if let Some(x) = e.child("xfrm") {
         s.xfrm = Some(dml::xfrm(x).0);
     }
@@ -817,12 +819,18 @@ fn table(imp: &mut Imp, part: &Part, tbl: &El) -> Table {
                 if imp.table_style_ids.contains(&up) && !crate::tables::is_own_guid(&up) { up } else { crate::tables::style_from_guid(id.trim()) };
         }
     }
-    t.cols = tbl
-        .child("tblGrid")
-        .map(|g| g.children_named("gridCol").take(1000).map(|c| dml::pt(c, "w").unwrap_or(72.0).clamp(0.0, 20_000.0)).collect())
-        .unwrap_or_default();
+    let grid: Vec<&El> = tbl.child("tblGrid").map(|g| g.children_named("gridCol").take(1000).collect()).unwrap_or_default();
+    t.cols = grid.iter().map(|c| dml::pt(c, "w").unwrap_or(72.0).clamp(0.0, 20_000.0)).collect();
+    let col_ids: Vec<Option<String>> = grid.iter().map(|c| super::ext_value(c, crate::opc::EXT_COL_ID, "colId", "val")).collect();
+    if col_ids.iter().any(Option::is_some) {
+        t.col_ids = col_ids;
+    }
     for tr in tbl.children_named("tr").take(1000) {
-        let mut row = Row { height: dml::pt(tr, "h").unwrap_or(0.0).clamp(0.0, 20_000.0), cells: vec![] };
+        let mut row = Row {
+            height: dml::pt(tr, "h").unwrap_or(0.0).clamp(0.0, 20_000.0),
+            cells: vec![],
+            id: super::ext_value(tr, crate::opc::EXT_ROW_ID, "rowId", "val"),
+        };
         for tc in tr.children_named("tc").take(1000) {
             row.cells.push(cell(imp, part, tc));
         }
