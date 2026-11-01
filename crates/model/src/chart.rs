@@ -399,6 +399,10 @@ pub struct Chart {
     /// A histogram's bin width (`cx:binSize`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bin_size: Option<f64>,
+    /// The 3-D view of a 3-D chart (`c:view3D`, with the plot group's depth settings); `None`
+    /// for a 2-D chart. Only 3-D column and bar charts (`c:bar3DChart`) set it so far.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view3d: Option<View3d>,
     /// Original chart XML part kept for round-trip of unmodelled options.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
@@ -406,6 +410,82 @@ pub struct Chart {
     /// The PPTX writer clears this before comparing modelled state. Native saves keep it too.
     #[serde(skip_serializing_if = "ChartKept::is_empty")]
     pub kept: ChartKept,
+}
+
+/// The shape of a 3-D bar (`c:shape`, ECMA-376 §21.2.2.177).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BarShape {
+    #[default]
+    Box,
+    Cylinder,
+    Cone,
+    ConeToMax,
+    Pyramid,
+    PyramidToMax,
+}
+
+impl BarShape {
+    /// The shape named by a `c:shape` value; `None` for an unknown one.
+    pub fn from_xml(v: &str) -> Option<Self> {
+        Some(match v {
+            "box" => BarShape::Box,
+            "cylinder" => BarShape::Cylinder,
+            "cone" => BarShape::Cone,
+            "coneToMax" => BarShape::ConeToMax,
+            "pyramid" => BarShape::Pyramid,
+            "pyramidToMax" => BarShape::PyramidToMax,
+            _ => return None,
+        })
+    }
+
+    pub fn to_xml(self) -> &'static str {
+        match self {
+            BarShape::Box => "box",
+            BarShape::Cylinder => "cylinder",
+            BarShape::Cone => "cone",
+            BarShape::ConeToMax => "coneToMax",
+            BarShape::Pyramid => "pyramid",
+            BarShape::PyramidToMax => "pyramidToMax",
+        }
+    }
+}
+
+/// How a 3-D chart is seen (`c:view3D`, ECMA-376 §21.2.2.228) and how deep its plot is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct View3d {
+    /// Tilt in degrees (`c:rotX`, -90..90): positive looks down on the plot.
+    pub rot_x: f64,
+    /// Turn in degrees (`c:rotY`, 0..360): positive looks from the right.
+    pub rot_y: f64,
+    /// Field of view in half-degrees (`c:perspective`, 0..240): 30 is 15 degrees.
+    pub perspective: f64,
+    /// `c:rAngAx`: the axes stay at right angles (an oblique view, no perspective).
+    pub right_angle_axes: bool,
+    /// Depth as a percentage of a bar's width (`c:depthPercent`, 20..2000).
+    pub depth_percent: f64,
+    /// Gap between depth rows as a percentage of a bar's depth (`c:gapDepth`, 0..500).
+    pub gap_depth: f64,
+    pub bar_shape: BarShape,
+    /// `c:grouping val="standard"`: each series stands in its own row going back in depth.
+    pub series_rows: bool,
+}
+
+impl Default for View3d {
+    /// PowerPoint's view when `c:view3D` gives nothing but the perspective.
+    fn default() -> Self {
+        View3d {
+            rot_x: 15.0,
+            rot_y: 20.0,
+            perspective: 30.0,
+            right_angle_axes: false,
+            depth_percent: 100.0,
+            gap_depth: 150.0,
+            bar_shape: BarShape::Box,
+            series_rows: false,
+        }
+    }
 }
 
 /// One relationship of a chart part, with the target string as it was written.
@@ -495,6 +575,7 @@ impl Default for Chart {
             up_down_bars: false,
             bin_count: None,
             bin_size: None,
+            view3d: None,
             raw: None,
             kept: ChartKept::default(),
         }

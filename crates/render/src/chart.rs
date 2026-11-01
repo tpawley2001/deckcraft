@@ -102,7 +102,7 @@ pub(crate) fn series_fill(ctx: &Ctx, c: &Chart, i: usize, s: Option<&deckcraft_m
 
 /// How a bar, or its legend key, is painted.
 #[derive(Clone, Debug, PartialEq)]
-enum Paint {
+pub(crate) enum Paint {
     Color(Rgba),
     /// A preset pattern: name, foreground, background.
     Pattern(String, Rgba, Rgba),
@@ -135,7 +135,7 @@ fn fill_with(ctx: &mut RenderContext, p: &Paint, r: Rect, m: Affine) {
 }
 
 /// A bar series' outline (`c:spPr/a:ln`) where the file gives it a solid colour: colour and width.
-fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
+pub(crate) fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
     let l = s.line.as_ref()?;
     match l.fill.as_ref()? {
         Fill::Solid { color: cc } => Some((ctx.color(cc, None), l.width.unwrap_or(0.75).clamp(0.0, 20.0))),
@@ -146,7 +146,7 @@ fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f
 /// Paint of one bar: a `<c:dPt>` fill wins, and a single-series chart that varies colours by point uses one accent per point
 /// (not waterfalls, which are never read from a `<c:barChart>`). Pattern fills draw as patterns and
 /// `a:noFill` leaves the bar empty, as in PowerPoint.
-fn bar_paint(ctx: &Ctx, c: &Chart, si: usize, pi: usize, s: &deckcraft_model::chart::Series) -> Paint {
+pub(crate) fn bar_paint(ctx: &Ctx, c: &Chart, si: usize, pi: usize, s: &deckcraft_model::chart::Series) -> Paint {
     if let Some((_, f)) = s.point_fills.iter().find(|(k, _)| *k == pi) {
         return paint_of(ctx, Some(f), series_fill(ctx, c, si, Some(s)));
     }
@@ -403,6 +403,10 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let bar_kind = c.series.iter().map(|s| c.series_kind(s)).find(|k| k.is_bar_like());
     let horiz = if combo { bar_kind.is_some_and(ChartType::horizontal) } else { c.kind.horizontal() };
     area = draw_axis_titles(ctx, rctx, &AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz }, area);
+    if !combo && c.view3d.is_some() && c.kind.is_bar_like() && boxes.is_none() {
+        crate::chart3d::draw(ctx, rctx, c, m, area, base, text_col);
+        return;
+    }
     // As many major units as the value axis has room for labels (PowerPoint's automatic unit).
     let axis_len = if horiz { area.width() - base * 4.5 } else { area.height() - base * 1.8 };
     let max_intervals = (axis_len / if horiz { base * 6.0 } else { base * 1.9 }).floor().clamp(2.0, 12.0) as usize;
@@ -1130,7 +1134,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
 
 /// The label of bar `i` of series `s` in a `bk` bar chart. A percent-stacked bar shows the series'
 /// own value in its own number format, not the value axis' percentage.
-fn bar_data_label(c: &Chart, bk: ChartType, s: &deckcraft_model::chart::Series, i: usize) -> Option<String> {
+pub(crate) fn bar_data_label(c: &Chart, bk: ChartType, s: &deckcraft_model::chart::Series, i: usize) -> Option<String> {
     if !c.series_data_labels(s) {
         return None;
     }
