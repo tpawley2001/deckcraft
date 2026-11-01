@@ -77,7 +77,7 @@ fn counts(p: &Presentation) -> Counts {
     let img = render_slide(p, 0, &RenderOpts { scale: 4.0, ..Default::default() });
     let near = |px: &[u8], c: u8, tol: u8| px[..3].iter().all(|v| v.abs_diff(c) <= tol);
     let mut out = Counts { implicit_grey: 0, light_grey: 0, black: 0 };
-    for px in img.pixels.chunks_exact(4) {
+    for px in img.pixels.as_chunks::<4>().0 {
         if near(px, 134, 6) {
             out.implicit_grey += 1;
         }
