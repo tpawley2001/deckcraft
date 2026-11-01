@@ -5,6 +5,9 @@ use deckcraft_anim::AnimState;
 /// The media-host voice for slide transition sounds (no shape has this id).
 pub(crate) const TRANSITION_SOUND: ShapeId = ShapeId(u32::MAX);
 
+/// Slack around a shape's outline for a click, in screen pixels (converted to slide points).
+const HIT_TOLERANCE: f64 = 3.0;
+
 /// Start the media of a newly shown slide: media from the previous slide stops unless it plays
 /// across slides; media set to start automatically plays. Everything stops at the end.
 pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
@@ -200,7 +203,7 @@ pub(super) fn shapes_under_pointer(ctx: &egui::Context, ui: &Ui, show: &mut Show
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let under_pointer = point_for(i).is_some_and(|(x, y)| s.rect.x0 <= x && x <= s.rect.x1 && s.rect.y0 <= y && y <= s.rect.y1);
+            let under_pointer = point_for(i).is_some_and(|(x, y)| s.contains(x, y, HIT_TOLERANCE * k));
             HitShape { id: s.id, parent: s.parent, is_group: s.is_group, link: s.link.as_ref().map(|l| l.action.clone()), under_pointer }
         })
         .collect();

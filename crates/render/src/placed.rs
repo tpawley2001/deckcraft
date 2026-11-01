@@ -3,9 +3,10 @@
 
 use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::text::{Hyperlink, TextBody};
+use deckcraft_geom::preset::FillMode;
 use deckcraft_model::{Presentation, Shape, ShapeId, ShapeKind};
 use deckcraft_text::{Opts, TextLayout};
-use kurbo::{Affine, Rect};
+use kurbo::{Affine, BezPath, Rect, Shape as _};
 
 use crate::{SlideFields, shape_geometry, table};
 
@@ -39,6 +40,73 @@ pub struct PlacedShape {
     pub rect: Rect,
     /// The shape's own action (Insert ▸ Action), not its text hyperlinks.
     pub link: Option<Hyperlink>,
+    /// The shape's outline as drawn, in slide points (rotation, flips and group transforms
+    /// included), and how a click on it is tested.
+    hit: Hit,
+}
+
+/// How a click lands on a placed shape.
+enum Hit {
+    /// Inside the outline (even-odd or non-zero as drawn): a filled shape, or one with no fill,
+    /// whose outline still takes clicks.
+    Inside { paths: Vec<(BezPath, bool)> },
+    /// Within `tol` of the outline: lines, connectors and open paths.
+    Stroke { paths: Vec<BezPath>, half_width: f64 },
+    /// The bounding box: pictures, tables, charts, groups and shapes without geometry.
+    Rect,
+}
+
+impl PlacedShape {
+    /// Whether a click at slide point (`x`, `y`) lands on the shape, `tol` points of slack around
+    /// its outline (a line takes clicks within `max(tol, stroke_width / 2)` of its stroke).
+    pub fn contains(&self, x: f64, y: f64, tol: f64) -> bool {
+        if !(x.is_finite() && y.is_finite()) {
+            return false;
+        }
+        let p = kurbo::Point::new(x, y);
+        let tol = if tol.is_finite() { tol.max(0.0) } else { 0.0 };
+        match &self.hit {
+            Hit::Rect => self.rect.contains(p),
+            Hit::Inside { paths } => {
+                paths.iter().any(|(path, even_odd)| {
+                    let w = path.winding(p);
+                    let inside = if *even_odd { w % 2 != 0 } else { w != 0 };
+                    inside || deckcraft_geom::near_path(path, p, tol)
+                })
+            }
+            Hit::Stroke { paths, half_width } => {
+                let tol = tol.max(*half_width);
+                paths.iter().any(|path| deckcraft_geom::near_path(path, p, tol))
+            }
+        }
+    }
+}
+
+/// The hit test of shape `s` drawn with shape-local → slide transform `m` at size `w` x `h`.
+fn hit_test(rctx: &Ctx, s: &Shape, m: Affine, w: f64, h: f64) -> Hit {
+    if matches!(s.kind, ShapeKind::Group { .. } | ShapeKind::Picture { .. } | ShapeKind::Table(_) | ShapeKind::Chart(_)) {
+        return Hit::Rect;
+    }
+    let geo = shape_geometry(s, w, h);
+    let mut inside = vec![];
+    let mut stroke = vec![];
+    for sp in &geo.paths {
+        let path = m * &sp.path;
+        if sp.fill == FillMode::None {
+            stroke.push(path);
+        } else {
+            inside.push((path, sp.even_odd));
+        }
+    }
+    if !inside.is_empty() {
+        return Hit::Inside { paths: inside };
+    }
+    if stroke.is_empty() {
+        return Hit::Rect;
+    }
+    let (line, _) = resolve::line(rctx, s);
+    let half_width = line.width.unwrap_or(0.75).max(0.0) / 2.0 * crate::scale_of(m);
+    Hit::Stroke { paths: stroke, half_width }
 }
 
 #[derive(Default)]
@@ -116,7 +184,8 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
         out.links.push(PlacedLink { rect, link: link.clone(), shape: s.id, text: false });
     }
     let me = if own {
-        out.shapes.push(PlacedShape { id: s.id, parent: group, is_group: matches!(s.kind, ShapeKind::Group { .. }), rect, link: s.click.clone() });
+        let hit = hit_test(rctx, s, m, x.w, x.h);
+        out.shapes.push(PlacedShape { id: s.id, parent: group, is_group: matches!(s.kind, ShapeKind::Group { .. }), rect, link: s.click.clone(), hit });
         Some(out.shapes.len() - 1)
     } else {
         None
