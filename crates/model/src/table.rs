@@ -58,6 +58,9 @@ pub struct Table {
     /// `a:tblPr` fill: a fill behind the whole table (over the style's own background).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Fill>,
+    /// `a:tblPr rtl`: the first grid column is on the right.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rtl: bool,
 }
 
 impl Default for Table {
@@ -73,6 +76,7 @@ impl Default for Table {
             band_row: true,
             band_col: false,
             background: None,
+            rtl: false,
         }
     }
 }

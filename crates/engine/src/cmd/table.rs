@@ -161,6 +161,8 @@ pub struct TableFrame {
     pub heights: Vec<f64>,
     /// Visible cells (merges honoured): (row, col, table-local rect).
     pub cells: Vec<(usize, usize, Rect)>,
+    /// A right-to-left table: the first column is at the right edge.
+    pub rtl: bool,
 }
 
 /// A border between table rows or columns that can be dragged.
@@ -179,7 +181,7 @@ pub fn table_frame(st: &DocState, sh: &Shape) -> Option<TableFrame> {
     let x = sh.xfrm.unwrap_or_else(|| xfrm_of(&st.doc, &st.selection, sh));
     let heights = table_drawn_heights(&st.doc, &st.selection, t);
     let cells = deckcraft_render::table_cell_rects(t, &heights);
-    Some(TableFrame { affine: x.affine(), cols: t.cols.clone(), heights, cells })
+    Some(TableFrame { affine: x.affine(), cols: t.cols.clone(), heights, cells, rtl: t.rtl })
 }
 
 impl TableFrame {
@@ -215,7 +217,8 @@ impl TableFrame {
 
     /// The draggable border within `tol` of table-local point `p`: the inner borders and the right
     /// and bottom edges (the left and top edges move the table). Borders hidden inside merged
-    /// cells don't count.
+    /// cells don't count. In a right-to-left table a column's border is its left edge, and the
+    /// last column's (the table's left edge) moves the table.
     pub fn border_at(&self, p: Point, tol: f64) -> Option<TableBorder> {
         let (w, h) = (self.width(), self.height());
         if !(p.x >= -tol && p.y >= -tol && p.x <= w + tol && p.y <= h + tol) {
@@ -223,12 +226,17 @@ impl TableFrame {
         }
         let q = Point::new(p.x.clamp(0.0, w), p.y.clamp(0.0, h));
         let mut best: Option<(f64, TableBorder)> = None;
-        let mut x = 0.0;
+        let mut acc = 0.0;
         for (i, cw) in self.cols.iter().enumerate() {
-            x += cw.max(0.0);
+            acc += cw.max(0.0);
+            if self.rtl && i + 1 == self.cols.len() {
+                continue;
+            }
+            let x = if self.rtl { w - acc } else { acc };
             let d = (p.x - x).abs();
             // A cell ending at this edge at this height shows the border.
-            let shown = self.cells.iter().any(|(_, _, r)| (r.x1 - x).abs() < 1e-6 && q.y >= r.y0 && q.y <= r.y1);
+            let end = |r: &Rect| if self.rtl { r.x0 } else { r.x1 };
+            let shown = self.cells.iter().any(|(_, _, r)| (end(r) - x).abs() < 1e-6 && q.y >= r.y0 && q.y <= r.y1);
             if d <= tol && shown && best.is_none_or(|b| d < b.0) {
                 best = Some((d, TableBorder::Column(i)));
             }

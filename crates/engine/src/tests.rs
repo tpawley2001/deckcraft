@@ -1234,6 +1234,33 @@ fn table_borders_are_hit_where_they_are_drawn() {
 }
 
 #[test]
+fn right_to_left_table_cells_and_borders_are_mirrored() {
+    let mut s = session();
+    let id = table_at(&mut s, &[50.0, 100.0, 150.0], json!([["a", "b", "c"], ["d", "e", "f"]]));
+    {
+        let doc = std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc);
+        let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
+        let deckcraft_model::ShapeKind::Table(t) = &mut slide.shape_mut(id).unwrap().kind else { panic!("not a table") };
+        t.rtl = true;
+    }
+    // Column 0 (50 pt) is at the right: slide x 350..400; column 2 at 100..250.
+    let st = s.doc().unwrap();
+    let f = cmd::table::table_frame(st, st.shape(id).unwrap()).unwrap();
+    assert_eq!(f.cell_at(deckcraft_geom::Point::new(275.0, 10.0)), Some((0, 0)));
+    assert_eq!(f.cell_at(deckcraft_geom::Point::new(10.0, 10.0)), Some((0, 2)));
+    let hit = |s: &Session, x: f64, y: f64| s.hit_test(deckcraft_geom::Point::new(x, y), 3.0);
+    assert_eq!(hit(&s, 351.0, 125.0), Some(tools::Hit::TableColumn { id, col: 0 }));
+    assert_eq!(hit(&s, 250.0, 125.0), Some(tools::Hit::TableColumn { id, col: 1 }));
+    assert!(matches!(hit(&s, 100.0, 125.0), Some(tools::Hit::Shape { .. })), "the left edge moves the table");
+    // Dragging column 0's border leftwards widens column 0.
+    s.pointer(tev(PointerKind::Down, 350.0, 125.0)).unwrap();
+    s.pointer(tev(PointerKind::Drag, 330.0, 125.0)).unwrap();
+    s.pointer(tev(PointerKind::Up, 330.0, 125.0)).unwrap();
+    assert_eq!(table_of(&s, id).cols, vec![70.0, 80.0, 150.0]);
+    assert!(table_of(&s, id).rtl);
+}
+
+#[test]
 fn dragging_column_borders_resizes_columns() {
     let mut s = session();
     let id = table_at(&mut s, &[100.0, 100.0, 100.0], json!([["a", "b", "c"], ["d", "e", "f"]]));

@@ -1410,6 +1410,32 @@ fn a_table_fill_shows_behind_cells_without_their_own() {
 }
 
 #[test]
+fn a_right_to_left_table_draws_its_first_column_on_the_right() {
+    // `a:tblPr rtl="1"`: grid column 0 is at the table's right edge, so cell (0, 0)'s fill is too.
+    use deckcraft_model::style::Fill;
+    let mut t = Table::new(2, 2, 200.0, 50.0);
+    t.style = "none".into();
+    t.rtl = true;
+    t.cols = vec![60.0, 140.0];
+    for r in 0..2 {
+        for c in 0..2 {
+            t.cell_mut(r, c).unwrap().fill = Some(Fill::None);
+        }
+    }
+    t.cell_mut(0, 0).unwrap().fill = Some(Fill::solid(ColorRef::rgb(deckcraft_color::Rgba::rgb(20, 20, 20))));
+    let tbl = Shape { id: ShapeId(797), xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)), kind: ShapeKind::Table(t), ..Default::default() };
+    let p = deck_with(vec![tbl]);
+    let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
+    // Cell (0, 0) covers slide x 240..300 (table-local 140..200), y 100..150.
+    assert_eq!(img.pixel(270, 125)[..3], [20, 20, 20]);
+    assert_eq!(img.pixel(245, 125)[..3], [20, 20, 20]);
+    // The left of the row is cell (0, 1), unfilled; the second row is unfilled.
+    assert_eq!(img.pixel(130, 125)[..3], [255, 255, 255]);
+    assert_eq!(img.pixel(230, 125)[..3], [255, 255, 255]);
+    assert_eq!(img.pixel(270, 175)[..3], [255, 255, 255]);
+}
+
+#[test]
 fn table_body_text_is_dark_on_the_tinted_cells_of_a_dark_theme() {
     // The default style (medium2) tints body cells towards white, so their text must be the
     // theme's dark colour, as PowerPoint's medium styles set it (dk1): inheriting the text colour

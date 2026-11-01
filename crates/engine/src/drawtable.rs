@@ -85,6 +85,12 @@ fn edges(sizes: impl Iterator<Item = f64>) -> Vec<f64> {
     e
 }
 
+/// A drawn table point in left-to-right grid space: a right-to-left table's first column is at
+/// the right edge.
+fn logical(t: &Table, p: (f64, f64)) -> (f64, f64) {
+    if t.rtl { (t.width() - p.0, p.1) } else { p }
+}
+
 /// Draw a line from `a` to `b` (table points). Mostly-horizontal lines split rows, mostly-vertical
 /// ones split columns; only the cells the line crosses are divided. Returns whether anything
 /// changed.
@@ -92,6 +98,7 @@ pub fn draw_line(t: &mut Table, a: (f64, f64), b: (f64, f64)) -> bool {
     if ![a.0, a.1, b.0, b.1].iter().all(|v| v.is_finite()) || t.rows.is_empty() || t.cols.is_empty() {
         return false;
     }
+    let (a, b) = (logical(t, a), logical(t, b));
     if (b.0 - a.0).abs() >= (b.1 - a.1).abs() {
         split_rows(t, (a.1 + b.1) / 2.0, a.0.min(b.0), a.0.max(b.0))
     } else {
@@ -161,6 +168,7 @@ pub fn erase_at(t: &mut Table, p: (f64, f64), tol: f64) -> bool {
     if !(p.0.is_finite() && p.1.is_finite()) {
         return false;
     }
+    let p = logical(t, p);
     let ys = edges(t.rows.iter().map(|r| r.height));
     let xs = edges(t.cols.iter().copied());
     let a = anchors(t);
