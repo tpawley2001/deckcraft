@@ -153,7 +153,7 @@ pub fn draw_layout_with(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout,
             };
             let li = line_at(l, run.para, *y);
             if !grads.iter().any(|(i, _)| *i == li) {
-                let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12] };
+                let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
                 let stops = g.stops.iter().map(|s| (s.pos, s.color.resolve(&scheme, None))).collect();
                 let bounds = l.lines.get(li).and_then(line_bounds).unwrap_or(tr);
                 grads.push((li, paint::gradient(&g.shape, stops, bounds, run.alpha * ps.opacity)));
@@ -348,7 +348,7 @@ fn text_reflection(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, run:
         let axis = info.map_or(first.2, |i| i.baseline) + rf.dist;
         let mirror = Affine::translate((0.0, 2.0 * axis - rf.dist)) * Affine::scale_non_uniform(1.0, -1.0);
         let grad = run.gradient.as_ref().filter(|g| !g.stops.is_empty()).map(|g| {
-            let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12] };
+            let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
             let stops = g.stops.iter().map(|s| (s.pos, s.color.resolve(&scheme, None))).collect();
             let bounds = info.and_then(line_bounds).unwrap_or(tr);
             paint::gradient(&g.shape, stops, bounds, run.alpha * opacity)

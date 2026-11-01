@@ -70,7 +70,7 @@ impl Default for Theme {
     fn default() -> Self {
         builtin_themes().into_iter().next().unwrap_or_else(|| Theme {
             name: "DeckCraft".into(),
-            colors: ColorScheme { name: "DeckCraft".into(), colors: [Rgba::BLACK; 12] },
+            colors: ColorScheme { name: "DeckCraft".into(), colors: [Rgba::BLACK; 12], system_colors: Default::default() },
             fonts: FontScheme::default(),
             format: FormatScheme::default(),
             raw_extra: None,
@@ -98,7 +98,7 @@ fn hex(s: &str) -> Rgba {
 }
 
 fn scheme(name: &str, c: [&str; 12]) -> ColorScheme {
-    ColorScheme { name: name.into(), colors: c.map(hex) }
+    ColorScheme { name: name.into(), colors: c.map(hex), system_colors: Default::default() }
 }
 
 fn ph() -> ColorRef {
@@ -159,16 +159,18 @@ pub fn theme_variants(t: &Theme) -> Vec<ColorScheme> {
     let rotate = |by: usize| {
         let mut c = base.clone();
         let accents: Vec<_> = base.colors.get(4..10).map(<[_]>::to_vec).unwrap_or_default();
-        for (i, slot) in c.colors.iter_mut().skip(4).take(6).enumerate() {
+        for (i, slot) in SchemeSlot::THEME.into_iter().skip(4).take(6).enumerate() {
             if let Some(a) = accents.get((i + by) % accents.len().max(1)) {
-                *slot = *a;
+                c.set(slot, *a);
             }
         }
         c
     };
     let mut dark = base.clone();
-    dark.colors.swap(0, 1);
-    dark.colors.swap(2, 3);
+    for (a, b) in [(SchemeSlot::Dk1, SchemeSlot::Lt1), (SchemeSlot::Dk2, SchemeSlot::Lt2)] {
+        dark.set(a, base.get(b));
+        dark.set(b, base.get(a));
+    }
     let mut out = vec![base.clone(), rotate(1), rotate(3), dark];
     for (i, c) in out.iter_mut().enumerate().skip(1) {
         c.name = format!("{} {}", base.name, i + 1);

@@ -243,9 +243,32 @@ impl SchemeSlot {
 pub struct ColorScheme {
     pub name: String,
     pub colors: [Rgba; 12],
+    /// System colour names from the file; rendering uses the corresponding RGB fallback.
+    #[serde(default, skip_serializing_if = "system_colors_empty")]
+    pub system_colors: [Option<String>; 12],
+}
+
+fn system_colors_empty(names: &[Option<String>; 12]) -> bool {
+    names.iter().all(Option::is_none)
 }
 
 impl ColorScheme {
+    /// The system colour name retained for a theme slot, if any.
+    pub fn system_color(&self, slot: SchemeSlot) -> Option<&str> {
+        let i = SchemeSlot::THEME.iter().position(|s| *s == slot)?;
+        self.system_colors.get(i)?.as_deref()
+    }
+
+    /// Import a system colour and its last computed RGB value.
+    pub fn set_system(&mut self, slot: SchemeSlot, name: String, last: Rgba) {
+        self.set(slot, last);
+        if let Some(i) = SchemeSlot::THEME.iter().position(|s| *s == slot)
+            && let Some(v) = self.system_colors.get_mut(i)
+        {
+            *v = Some(name);
+        }
+    }
+
     pub fn get(&self, slot: SchemeSlot) -> Rgba {
         let i = match slot {
             SchemeSlot::Dk1 | SchemeSlot::Tx1 => 0,
@@ -267,8 +290,12 @@ impl ColorScheme {
     pub fn set(&mut self, slot: SchemeSlot, c: Rgba) {
         if let Some(i) = SchemeSlot::THEME.iter().position(|s| *s == slot)
             && let Some(v) = self.colors.get_mut(i)
+            && *v != c
         {
             *v = c;
+            if let Some(name) = self.system_colors.get_mut(i) {
+                *name = None;
+            }
         }
     }
 }
@@ -820,7 +847,7 @@ mod tests {
 
     #[test]
     fn scheme_slots() {
-        let mut s = ColorScheme { name: "t".into(), colors: [Rgba::BLACK; 12] };
+        let mut s = ColorScheme { name: "t".into(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
         s.set(SchemeSlot::Accent3, Rgba::WHITE);
         assert_eq!(s.get(SchemeSlot::Accent3), Rgba::WHITE);
         assert_eq!(s.get(SchemeSlot::Tx1), Rgba::BLACK);

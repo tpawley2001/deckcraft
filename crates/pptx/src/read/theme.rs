@@ -95,12 +95,15 @@ fn pad<T: Clone>(v: &mut Vec<T>, d: &[T]) {
 
 /// Read the colour scheme shared by theme and theme override parts.
 pub(crate) fn read_color_scheme(cs: &El) -> ColorScheme {
-    let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), colors: [Rgba::BLACK; 12] };
+    let mut scheme = ColorScheme { name: cs.attr("name").unwrap_or("").to_string(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
     for slot in SchemeSlot::THEME {
         if let Some(c) = cs.child(slot.xml_name()).and_then(dml::color) {
             let rgb = match c.base {
                 ColorBase::Rgb { rgb } => rgb,
-                ColorBase::System { last, .. } => last,
+                ColorBase::System { name, last } => {
+                    scheme.set_system(slot, name, last);
+                    continue;
+                }
                 ColorBase::Preset { name } => deckcraft_color::preset(&name).unwrap_or(Rgba::BLACK),
                 ColorBase::Scheme { .. } => continue,
             };

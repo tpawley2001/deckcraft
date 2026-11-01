@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged)
+> **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied text keeps its picture bullets in another deck; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied table cells paste as cells; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -68,6 +68,8 @@ revision history.
 
 ## File formats
 
+Theme `sysClr` slots retain their system names and RGB fallbacks on save; editing a slot writes RGB for that slot.
+
 Detail in [file-format-parity.md](file-format-parity.md).
 
 Title and body placeholder text no longer inherits presentation default italics; the master
@@ -94,7 +96,8 @@ title/body styles now end that inheritance chain. The corpus coverage gap below 
   inner shadow, reflection and soft edge, a bevel preset with no kept `sp3d`, and text Mouse Over
   actions. Still open: media options (#74) and a corpus of decks from
   outside this repo. Missing-image pictures now retain their kind and formatting, draw a black
-  device hairline and save without a fabricated image relationship.
+  device hairline and save without a fabricated image relationship. Shape lock flags now survive saving;
+  enforcing partial locks such as noSelect and noTextEdit in the editor remains separate work.
   inner shadow, reflection and soft edge, a bevel preset with no kept `sp3d`, text Mouse Over
   actions, and the Run macro, Other presentation, OLE verb and No action settings (kept, never
   run). Still open: media options (#74) and a corpus of decks from
@@ -385,6 +388,8 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
+| 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | minor | Removed "Copying text and cell ranges": a copied text range carries the media it references, so picture bullets survive pasting into another deck (D0028). Scores unchanged |
 | 2026-11-01 | minor | Copied table cells retain formatting and paste as a new table or into selected cells without resizing the target grid (D0026). Scores unchanged |
