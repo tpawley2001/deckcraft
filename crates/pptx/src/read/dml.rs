@@ -630,7 +630,18 @@ pub fn list_style(imp: &mut Imp, part: &Part, ls: &El) -> ListStyle {
 }
 
 pub fn text_body(imp: &mut Imp, part: &Part, tx: &El) -> TextBody {
-    let body = tx.child("bodyPr").map(body_pr).unwrap_or_default();
+    let mut body = tx.child("bodyPr").map(body_pr).unwrap_or_default();
+    if let Some(b) = tx.child("bodyPr") {
+        // 3-D text: `scene3d`, then one of `sp3d` / `flatTx` (§21.1.2.1.1); never both.
+        // Every part DeckCraft writes declares `a:` on its root, so only other prefixes are declared.
+        let ns: Vec<(String, String)> =
+            part.ns.iter().filter(|(k, v)| !(k == "xmlns:a" && v == "http://schemas.openxmlformats.org/drawingml/2006/main")).cloned().collect();
+        let keep = |e: &El| crate::read::keep_xml(e, &ns);
+        let scene = b.child("scene3d").map(keep).unwrap_or_default();
+        let shape = b.elements().find(|e| e.is("sp3d") || e.is("flatTx")).map(keep).unwrap_or_default();
+        let raw = scene + &shape;
+        body.raw3d = (!raw.is_empty()).then_some(raw);
+    }
     let list_style = tx.child("lstStyle").map(|l| list_style(imp, part, l)).unwrap_or_default();
     let paragraphs = tx.children_named("p").take(100_000).map(|p| paragraph(imp, part, p)).collect();
     TextBody { body, list_style, paragraphs }
