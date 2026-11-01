@@ -380,9 +380,9 @@ pub fn notes_page(app: &mut SlideApp, ui: &mut Ui) {
     let (slide_box, notes_box) = deckcraft_engine::pdf::notes_frames(&doc, paper);
     // On the physical pixel grid, so the thumbnail is one texel per device pixel (#184).
     let srect = crate::textures::device_pixel_rect(to_screen((slide_box.x0, slide_box.y0, slide_box.x1, slide_box.y1)), ui.ctx().pixels_per_point());
-    if let Some(m) = doc.notes_master.as_deref() {
+    if doc.notes_master.is_some() {
         // Laid out by the text engine as on the PDF page: wrapped, each run in its size and colour.
-        for piece in deckcraft_engine::pdf::master_text_pieces(&doc, m, paper, idx + 1) {
+        for piece in deckcraft_engine::pdf::notes_page_text_pieces(&doc, idx, paper, idx + 1) {
             let size = (piece.size as f32 * k).max(4.0);
             let at = page.min + vec2(piece.at.0 as f32 * k, piece.at.1 as f32 * k - size * 0.8);
             let c = Color32::from_rgba_unmultiplied(piece.color.r, piece.color.g, piece.color.b, piece.color.a);

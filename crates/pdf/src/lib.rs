@@ -205,7 +205,14 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions) -> Result<Vec<u8>> {
                         let notes = pres.slides[*i].notes_text();
                         ex.paragraphs(&mut s, &notes, notes_frames(pres, opts.paper).1, 12.0)?;
                     }
-                    ex.page_texts(&mut s, pres.notes_master.as_deref(), pw, ph, v.first().map(|x| x.0 + 1).unwrap_or(1))?;
+                    ex.page_texts(
+                        &mut s,
+                        pres.notes_master.as_deref(),
+                        v.first().and_then(|(i, _)| pres.slides.get(*i)).map(AsRef::as_ref),
+                        pw,
+                        ph,
+                        v.first().map(|x| x.0 + 1).unwrap_or(1),
+                    )?;
                 }
                 PageLayout::Handouts { per_page } => {
                     if per_page == 3 {
@@ -213,7 +220,7 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions) -> Result<Vec<u8>> {
                             ex.note_lines(&mut s, Rect::new(b.x1 + 24.0, b.y0, pw - 54.0, b.y1));
                         }
                     }
-                    ex.page_texts(&mut s, pres.handout_master.as_deref(), pw, ph, page_of.get(&v[0].0).map(|p| p + 1).unwrap_or(1))?;
+                    ex.page_texts(&mut s, pres.handout_master.as_deref(), None, pw, ph, page_of.get(&v[0].0).map(|p| p + 1).unwrap_or(1))?;
                 }
                 PageLayout::Slides => {}
             }
@@ -298,9 +305,23 @@ pub struct TextPiece {
 /// (wrapped, mixed formatting) and scaled to `paper`, for drawing without glyph access (the
 /// Notes Page view).
 pub fn master_text_pieces(pres: &Presentation, m: &deckcraft_model::Master, paper: (f64, f64), n: usize) -> Vec<TextPiece> {
+    text_pieces(pres, paper, deckcraft_render::place_master_texts(pres, m, n))
+}
+
+/// A slide's own notes-page text laid out and scaled for the Notes Page view.
+pub fn notes_page_text_pieces(pres: &Presentation, slide: usize, paper: (f64, f64), n: usize) -> Vec<TextPiece> {
+    let Some(master) = pres.notes_master.as_deref() else { return Vec::new() };
+    let placed = match pres.slides.get(slide) {
+        Some(slide) => deckcraft_render::place_notes_page_texts(pres, master, slide, n),
+        None => deckcraft_render::place_master_texts(pres, master, n),
+    };
+    text_pieces(pres, paper, placed)
+}
+
+fn text_pieces(pres: &Presentation, paper: (f64, f64), placed: Vec<deckcraft_render::PlacedText>) -> Vec<TextPiece> {
     let (kx, ky) = (paper.0 / pres.notes_size.width.max(1.0), paper.1 / pres.notes_size.height.max(1.0));
     let mut out = vec![];
-    for pt in deckcraft_render::place_master_texts(pres, m, n) {
+    for pt in placed {
         for run in &pt.layout.runs {
             let Some(g) = run.glyphs.first() else { continue };
             let text: String = pt
@@ -360,8 +381,35 @@ pub fn master_texts(pres: &Presentation, m: &deckcraft_model::Master, paper: (f6
 /// The header, date, footer and page-number text on slide `slide`'s notes page `n`: the slide's own
 /// notes placeholders win over the notes master's, then the notes page's other text shapes.
 pub fn notes_page_texts(pres: &Presentation, slide: usize, paper: (f64, f64), n: usize) -> Vec<(Rect, String, bool, TextStyle)> {
-    let _ = (pres, slide, paper, n);
-    Vec::new()
+    use deckcraft_model::{PhType, text::Align};
+    let Some(master) = pres.notes_master.as_deref() else { return Vec::new() };
+    let Some(slide) = pres.slides.get(slide).filter(|s| !s.notes_shapes.is_empty()) else {
+        return master_texts(pres, master, paper, n);
+    };
+    let (kx, ky) = (paper.0 / pres.notes_size.width.max(1.0), paper.1 / pres.notes_size.height.max(1.0));
+    deckcraft_render::notes_page_text_shapes(master, slide, n)
+        .into_iter()
+        .filter_map(|shape| {
+            let x = shape.xfrm.filter(|x| x.is_finite())?;
+            let rect = Rect::new(x.x * kx, x.y * ky, (x.x + x.w) * kx, (x.y + x.h) * ky);
+            // Master-only placeholders keep master_texts' rectangle validation. Own
+            // shapes use their authored rectangle, including small text boxes.
+            let own = shape.ph_type().is_none_or(|kind| slide.notes_shapes.iter().any(|s| !s.hidden && s.ph_type() == Some(kind)));
+            if !own && (rect.width() <= 1.0 || rect.height() <= 1.0) {
+                return None;
+            }
+            let text = shape.text.as_ref()?.text().trim().to_string();
+            let right = shape
+                .text
+                .as_ref()
+                .and_then(|t| t.paragraphs.first())
+                .and_then(|p| p.props.align)
+                .map_or(matches!(shape.ph_type(), Some(PhType::Date | PhType::SlideNum)), |a| a == Align::Right);
+            let mut style = master_text_style(pres, master, &shape);
+            style.size *= ky;
+            Some((rect, text, right, style))
+        })
+        .collect()
 }
 
 /// Slide boxes for a handout page (portrait paper, half-inch-ish margins).
@@ -720,15 +768,28 @@ impl Exporter<'_> {
         s.set_stroke(None);
     }
 
-    /// A notes or handout page's header, date, footer and page number from its master; just the
-    /// page number when the deck has no such master.
-    fn page_texts(&mut self, s: &mut Surface, master: Option<&deckcraft_model::Master>, pw: f64, ph: f64, n: usize) -> Result<()> {
+    /// Notes-page text with slide overrides, or a handout master's page text; just the page
+    /// number when the deck has no such master.
+    #[allow(clippy::too_many_arguments)]
+    fn page_texts(
+        &mut self,
+        s: &mut Surface,
+        master: Option<&deckcraft_model::Master>,
+        slide: Option<&deckcraft_model::Slide>,
+        pw: f64,
+        ph: f64,
+        n: usize,
+    ) -> Result<()> {
         let Some(m) = master else { return self.footer(s, pw, ph, n) };
         // Laid out by the text engine in the placeholders, scaled from the notes size to the page:
         // wrapping, alignment and mixed formatting as the master has them.
         let pres = self.pres;
         let view = Affine::scale_non_uniform(pw / pres.notes_size.width.max(1.0), ph / pres.notes_size.height.max(1.0));
-        for pt in deckcraft_render::place_master_texts(pres, m, n) {
+        let placed = match slide {
+            Some(slide) => deckcraft_render::place_notes_page_texts(pres, m, slide, n),
+            None => deckcraft_render::place_master_texts(pres, m, n),
+        };
+        for pt in placed {
             self.text_layer(s, &pt, view, true)?;
         }
         Ok(())

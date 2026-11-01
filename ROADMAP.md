@@ -2,7 +2,7 @@
 
 **Stage: alpha** · next: beta, ~20 points and ~120–210 h away
 
-> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-10-31 · **Change:** trivial (control-server timing bound follows serial drain cost; previous: minor, pictures without image content retain their kind, formatting and device hairline frame; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (notes pages draw each slide’s own placeholders and extra text shapes; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-31 · **Change:** minor (chart theme override colours rendered and original parts retained); previous: trivial (print-preview tests use egui's emitted URL, and macOS removes its previews before exit; parity scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-30 · **Change:** trivial (progress log: read-only `slide.actions` lists shape and table text actions; parity scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-27 · **Change:** trivial (progress log: Set Up Slide Show ▸ Keep mouse cursor visible, #1445; stage and scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -149,6 +149,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-01 | Notes Page and PDF notes pages draw each slide’s own header, date, footer, slide number and extra notes text |
 | 2026-10-31 | Control-server refusal timing test allows half the serial drain cost, tolerating load while detecting serialized drains |
 | 2026-10-31 | chart theme override colours render locally; override XML, relationships and content types survive saves and chart edits |
 | 2026-10-31 | Broadside (Jolly Roger Office fork): rebrand through one `brand` module, no self-updater, Parchment / Midnight Sea chrome, a code-drawn icon, `pirate_speak` flavour strings, Treasure Map and Midnight Voyage slide themes, headless `ui_shot` example |
