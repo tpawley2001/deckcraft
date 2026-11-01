@@ -29,6 +29,10 @@ fn patch_slide(bytes: &[u8], f: impl Fn(&str) -> String) -> Vec<u8> {
         if name == "ppt/slides/slide1.xml" {
             data = f(&String::from_utf8(data).expect("utf8")).into_bytes();
         }
+        if name == "ppt/slides/_rels/slide1.xml.rels" {
+            let xml = String::from_utf8(data).expect("rels UTF-8");
+            data = xml.replace("</Relationships>", r#"<Relationship Id="rIdMissingPart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/absent.png"/></Relationships>"#).into_bytes();
+        }
         out.start_file(&name, opts).expect("start");
         out.write_all(&data).expect("write");
     }
@@ -44,7 +48,11 @@ fn slide_xml(bytes: &[u8]) -> String {
 
 #[test]
 fn unresolved_images_keep_picture_formatting_and_write_no_image_relationship() {
-    for blip in ["<p:blipFill/>", r#"<p:blipFill><a:blip r:embed="rIdAbsent"/></p:blipFill>"#] {
+    for blip in [
+        "<p:blipFill/>",
+        r#"<p:blipFill><a:blip r:embed="rIdAbsent"/></p:blipFill>"#,
+        r#"<p:blipFill><a:blip r:embed="rIdMissingPart"/></p:blipFill>"#,
+    ] {
         let pic = PIC.replace("<p:blipFill/>", blip);
         let bytes = patch_slide(&blank_deck(), |x| x.replacen("</p:spTree>", &format!("{pic}</p:spTree>"), 1));
         let p = deckcraft_pptx::import(&bytes).expect("import");
