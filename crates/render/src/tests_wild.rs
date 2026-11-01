@@ -43,7 +43,7 @@ fn custom_geometry_sub_paths_cut_holes_whichever_way_they_wind() {
     let sh = Shape {
         id: ShapeId(10),
         xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 200.0)),
-        geom: Geom::Custom { paths: vec![CustomPath { w: 100.0, h: 100.0, d: d.into(), ..Default::default() }] },
+        geom: Geom::custom(vec![CustomPath { w: 100.0, h: 100.0, d: d.into(), ..Default::default() }]),
         fill: solid(RED),
         line: no_line(),
         ..Default::default()
@@ -51,6 +51,32 @@ fn custom_geometry_sub_paths_cut_holes_whichever_way_they_wind() {
     let img = render(vec![sh]);
     assert!(close(img.pixel(120, 120), RED, 2), "outer ring filled");
     assert!(close(img.pixel(200, 200), WHITE, 2), "inner square is a hole: {:?}", img.pixel(200, 200));
+}
+
+#[test]
+fn custom_geometry_places_text_and_sites_by_box_fractions() {
+    let sh = Shape {
+        geom: Geom::Custom {
+            paths: vec![CustomPath { w: 100.0, h: 100.0, d: "M 0 0 L 100 0 L 100 100 Z".into(), ..Default::default() }],
+            text_rect: Some([0.25, 0.0, 1.0, 1.0]),
+            sites: vec![
+                deckcraft_model::CustomSite { x: 0.5, y: 0.0, ang: 270.0 },
+                deckcraft_model::CustomSite { x: 1.0, y: 0.5, ang: 0.0 },
+                deckcraft_model::CustomSite { x: 0.25, y: 1.0, ang: 90.0 },
+            ],
+        },
+        ..Default::default()
+    };
+    let g = crate::shape_geometry(&sh, 200.0, 100.0);
+    assert_eq!(g.text_rect, Rect::new(50.0, 0.0, 200.0, 100.0));
+    assert_eq!(g.sites, vec![Point::new(100.0, 0.0), Point::new(200.0, 50.0), Point::new(50.0, 100.0)]);
+    // Without them: the whole box and no sites.
+    let plain = Shape {
+        geom: Geom::custom(vec![CustomPath { w: 100.0, h: 100.0, d: "M 0 0 L 100 0 Z".into(), ..Default::default() }]),
+        ..Default::default()
+    };
+    let g = crate::shape_geometry(&plain, 200.0, 100.0);
+    assert_eq!((g.text_rect, g.sites.len()), (Rect::new(0.0, 0.0, 200.0, 100.0), 0));
 }
 
 fn dotted_line(cap: deckcraft_model::style::LineCap, len: f64) -> Shape {
@@ -346,7 +372,7 @@ fn open_freeforms_take_arrowheads_even_when_filled() {
     let sh = Shape {
         id: ShapeId(19),
         xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)),
-        geom: Geom::Custom { paths: vec![CustomPath { w: 100.0, h: 100.0, d: "M 0 100 L 50 0 L 100 100".into(), ..Default::default() }] },
+        geom: Geom::custom(vec![CustomPath { w: 100.0, h: 100.0, d: "M 0 100 L 50 0 L 100 100".into(), ..Default::default() }]),
         fill: solid(Rgba::rgb(0, 200, 0)),
         line: Some(Line { fill: solid(RED), width: Some(4.0), tail: Some(end), ..Default::default() }),
         ..Default::default()

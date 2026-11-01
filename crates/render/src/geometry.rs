@@ -24,7 +24,7 @@ pub fn shape_geometry(shape: &Shape, w: f64, h: f64) -> Geometry {
             handles: vec![],
             sites: vec![],
         }),
-        Geom::Custom { paths } => {
+        Geom::Custom { paths, text_rect, sites } => {
             let mut out = vec![];
             for p in paths {
                 let (pw, ph) = (if p.w > 0.0 { p.w } else { w.max(1e-9) }, if p.h > 0.0 { p.h } else { h.max(1e-9) });
@@ -34,7 +34,12 @@ pub fn shape_geometry(shape: &Shape, w: f64, h: f64) -> Geometry {
                 // inside another cuts a hole whichever way it winds, as in icons and outlined text.
                 out.push(SubPath { path: bp, fill: p.fill, stroke: p.stroke, even_odd: true });
             }
-            Geometry { paths: out, text_rect: Rect::new(0.0, 0.0, w, h), handles: vec![], sites: vec![] }
+            let text_rect = match text_rect {
+                Some([l, t, r, b]) if [l, t, r, b].iter().all(|v| v.is_finite()) => Rect::new(l * w, t * h, r * w, b * h),
+                _ => Rect::new(0.0, 0.0, w, h),
+            };
+            let sites = sites.iter().filter(|s| s.x.is_finite() && s.y.is_finite()).map(|s| Point::new(s.x * w, s.y * h)).collect();
+            Geometry { paths: out, text_rect, handles: vec![], sites }
         }
     }
 }

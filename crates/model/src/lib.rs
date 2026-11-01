@@ -185,7 +185,17 @@ pub enum Geom {
         adj: Vec<f64>,
     },
     /// Custom geometry: sub-paths in their own coordinate space (w, h) scaled to the shape.
-    Custom { paths: Vec<CustomPath> },
+    #[serde(rename_all = "camelCase")]
+    Custom {
+        paths: Vec<CustomPath>,
+        /// Text rectangle (`a:rect`) as fractions of the shape box: left, top, right, bottom.
+        /// `None` is the whole box.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text_rect: Option<[f64; 4]>,
+        /// Connection sites (`a:cxnLst`), in file order: connectors refer to them by index.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sites: Vec<CustomSite>,
+    },
 }
 
 impl Default for Geom {
@@ -197,6 +207,10 @@ impl Default for Geom {
 impl Geom {
     pub fn preset(name: &str) -> Self {
         Geom::Preset { name: name.into(), adj: vec![] }
+    }
+    /// Custom geometry from paths alone: text in the whole box, no connection sites.
+    pub fn custom(paths: Vec<CustomPath>) -> Self {
+        Geom::Custom { paths, text_rect: None, sites: vec![] }
     }
     pub fn preset_name(&self) -> Option<&str> {
         match self {
@@ -222,6 +236,16 @@ impl Default for CustomPath {
     fn default() -> Self {
         CustomPath { w: 0.0, h: 0.0, d: String::new(), fill: deckcraft_geom::preset::FillMode::Norm, stroke: true }
     }
+}
+
+/// A connection site of a custom geometry (`a:cxn`): a point as fractions of the shape box
+/// (0..1, may lie outside) and the direction a connector leaves it, in degrees.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CustomSite {
+    pub x: f64,
+    pub y: f64,
+    pub ang: f64,
 }
 
 /// Embedded audio or video on a slide.

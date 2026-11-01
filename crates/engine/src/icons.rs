@@ -173,7 +173,7 @@ mod tests {
             let sh = st.shape(ShapeId(id as u32)).unwrap();
             assert_eq!(sh.name, "Star");
             assert!(sh.fill.as_ref().is_some_and(|f| f.is_none()));
-            let Geom::Custom { paths } = &sh.geom else { panic!("{:?}", sh.geom) };
+            let Geom::Custom { paths, .. } = &sh.geom else { panic!("{:?}", sh.geom) };
             assert_eq!(paths.len(), 1);
             assert_eq!(paths[0].fill, FillMode::None);
             assert!(paths[0].stroke);
@@ -204,7 +204,7 @@ mod tests {
         let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
         let p = deckcraft_pptx::import(&bytes).unwrap();
         let sh = p.slides[0].shapes.iter().find(|s| s.name == "Arrow right").unwrap();
-        let Geom::Custom { paths } = &sh.geom else { panic!("{:?}", sh.geom) };
+        let Geom::Custom { paths, .. } = &sh.geom else { panic!("{:?}", sh.geom) };
         assert!(paths.iter().any(|path| path.fill == FillMode::None && path.stroke && path.d.contains('M')));
         let width = sh.line.as_ref().and_then(|l| l.width).unwrap();
         assert!((width - 8.0).abs() < 0.05, "{width}");

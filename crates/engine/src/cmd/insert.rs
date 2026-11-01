@@ -278,15 +278,13 @@ fn insert_icon(s: &mut Session, p: &Value) -> Result<Value> {
     let shape = Shape {
         name: icon.label.to_string(),
         xfrm: Some(rect),
-        geom: Geom::Custom {
-            paths: vec![deckcraft_model::CustomPath {
-                w: crate::icons::VIEW,
-                h: crate::icons::VIEW,
-                d,
-                fill: deckcraft_geom::preset::FillMode::None,
-                stroke: true,
-            }],
-        },
+        geom: Geom::custom(vec![deckcraft_model::CustomPath {
+            w: crate::icons::VIEW,
+            h: crate::icons::VIEW,
+            d,
+            fill: deckcraft_geom::preset::FillMode::None,
+            stroke: true,
+        }]),
         fill: Some(Fill::None),
         line: Some(Line {
             fill: Some(Fill::solid(ColorRef::scheme(SchemeSlot::Tx1))),

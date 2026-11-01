@@ -175,6 +175,8 @@ pub fn rich_deck() -> Presentation {
             fill: deckcraft_geom::preset::FillMode::Norm,
             stroke: true,
         }],
+        text_rect: None,
+        sites: vec![],
     };
     c.fill = Some(Fill::solid(ColorRef::scheme(SchemeSlot::Accent4)));
     let child1 = Shape { geom: Geom::preset("ellipse"), ..shape(&mut p, "Child 1", 0.0, 0.0, 50.0, 50.0) };

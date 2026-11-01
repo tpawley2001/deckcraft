@@ -843,7 +843,7 @@ fn freeform_tools_and_command() {
     let st = s.doc().unwrap();
     let sh = st.shapes().last().unwrap();
     match &sh.geom {
-        deckcraft_model::Geom::Custom { paths } => assert!(paths[0].d.ends_with('Z') && paths[0].d.matches(" L ").count() == 2, "{}", paths[0].d),
+        deckcraft_model::Geom::Custom { paths, .. } => assert!(paths[0].d.ends_with('Z') && paths[0].d.matches(" L ").count() == 2, "{}", paths[0].d),
         g => panic!("{g:?}"),
     }
     let x = sh.xfrm.unwrap();
@@ -869,7 +869,7 @@ fn freeform_tools_and_command() {
     let id = deckcraft_model::ShapeId(r["id"].as_u64().unwrap() as u32);
     let st = s.doc().unwrap();
     match &st.shape(id).unwrap().geom {
-        deckcraft_model::Geom::Custom { paths } => assert_eq!(paths[0].d.matches(" C ").count(), 3),
+        deckcraft_model::Geom::Custom { paths, .. } => assert_eq!(paths[0].d.matches(" C ").count(), 3),
         g => panic!("{g:?}"),
     }
 }
@@ -2989,7 +2989,7 @@ fn edit_points_open_and_close_path() {
     let pts =
         |s: &mut Session| -> Vec<[f64; 2]> { serde_json::from_value(s.execute("shape.points", &json!({})).unwrap()["paths"][0].clone()).unwrap() };
     let d = |s: &Session| match &s.doc().unwrap().selected_shapes()[0].geom {
-        deckcraft_model::Geom::Custom { paths } => paths[0].d.clone(),
+        deckcraft_model::Geom::Custom { paths, .. } => paths[0].d.clone(),
         g => panic!("{g:?}"),
     };
     assert!(s.execute("shape.closePath", &json!({"index": 0})).is_err(), "the outline is closed already");
@@ -3029,7 +3029,7 @@ fn edit_points_delete_segment_opens_the_outline() {
     let pts =
         |s: &mut Session| -> Vec<[f64; 2]> { serde_json::from_value(s.execute("shape.points", &json!({})).unwrap()["paths"][0].clone()).unwrap() };
     let d = |s: &Session| match &s.doc().unwrap().selected_shapes()[0].geom {
-        deckcraft_model::Geom::Custom { paths } => paths[0].d.clone(),
+        deckcraft_model::Geom::Custom { paths, .. } => paths[0].d.clone(),
         g => panic!("{g:?}"),
     };
     // A point type remembered for handle drags belongs to the old numbering: deleting forgets it.
@@ -3119,7 +3119,7 @@ fn edit_points_add_point_at_the_start_of_an_open_outline() {
     s.execute("shape.insert", &json!({"preset": "donut", "rect": [100, 100, 200, 200]})).unwrap();
     s.execute("shape.editPoints", &json!({"on": true})).unwrap();
     let d = |s: &Session| match &s.doc().unwrap().selected_shapes()[0].geom {
-        deckcraft_model::Geom::Custom { paths } => paths[0].d.clone(),
+        deckcraft_model::Geom::Custom { paths, .. } => paths[0].d.clone(),
         g => panic!("{g:?}"),
     };
     s.execute("shape.openPath", &json!({"index": 0})).unwrap();
@@ -4871,7 +4871,7 @@ fn smooth_corners_makes_a_squircle_outline() {
     let id = deckcraft_model::ShapeId(r["id"].as_u64().unwrap() as u32);
     s.execute("shape.smoothCorners", &json!({"smoothing": 60})).unwrap();
     let d = |s: &Session| match &s.doc().unwrap().shape(id).unwrap().geom {
-        deckcraft_model::Geom::Custom { paths } => paths[0].d.clone(),
+        deckcraft_model::Geom::Custom { paths, .. } => paths[0].d.clone(),
         g => panic!("{g:?}"),
     };
     // The default roundRect radius is 16.667% of the short side: 16.667 pt, smoothed 60%.

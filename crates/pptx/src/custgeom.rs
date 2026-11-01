@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 use std::fmt::Write as _;
 
 use deckcraft_geom::preset::FillMode;
-use deckcraft_model::CustomPath;
+use deckcraft_model::{CustomPath, CustomSite};
 
 use crate::xml::{A, El, W};
 
@@ -144,6 +144,38 @@ fn num(s: &mut String, v: f64) {
 
 fn pt(g: &Guides, e: &El) -> (f64, f64) {
     (g.get(e.attr("x").unwrap_or("0")), g.get(e.attr("y").unwrap_or("0")))
+}
+
+/// The text rectangle and connection sites of an `a:custGeom`: positions are guide names or numbers
+/// in the shape's coordinate space (`w_emu` × `h_emu`, §20.1.9.22 and §20.1.9.9), returned as
+/// fractions of the shape box. A missing `a:rect`, or one covering the box, is `None`.
+pub fn read_cust_extras(cg: &El, w_emu: f64, h_emu: f64) -> (Option<[f64; 4]>, Vec<CustomSite>) {
+    let mut g = Guides::new(w_emu, h_emu);
+    g.eval_list(cg.child("avLst"));
+    g.eval_list(cg.child("gdLst"));
+    let fx = |v: f64| if w_emu.abs() > 0.0 { finite(v / w_emu) } else { 0.0 };
+    let fy = |v: f64| if h_emu.abs() > 0.0 { finite(v / h_emu) } else { 0.0 };
+    // A rectangle covering exactly the box is the default, kept as `None` (written as `l t r b`).
+    let rect = cg
+        .child("rect")
+        .map(|r| {
+            let v = |k: &str, d: &str| g.get(r.attr(k).unwrap_or(d));
+            [fx(v("l", "l")), fy(v("t", "t")), fx(v("r", "r")), fy(v("b", "b"))]
+        })
+        .filter(|r| r.iter().zip([0.0, 0.0, 1.0, 1.0]).any(|(a, b)| (a - b).abs() > 1e-9));
+    let sites = cg
+        .child("cxnLst")
+        .map(|l| {
+            l.children_named("cxn")
+                .take(10_000)
+                .map(|c| {
+                    let (x, y) = c.child("pos").map(|p| pt(&g, p)).unwrap_or((0.0, 0.0));
+                    CustomSite { x: fx(x), y: fy(y), ang: finite(g.get(c.attr("ang").unwrap_or("0")) / DEG) }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    (rect, sites)
 }
 
 /// Convert `a:custGeom` to custom paths. `w`/`h` is the shape size in EMU (used for guides and for
@@ -361,14 +393,33 @@ pub fn parse_path(d: &str) -> Vec<(char, Vec<f64>)> {
 }
 
 /// Write custom paths as `a:custGeom`. Coordinates are integers in the file, so small path spaces
-/// are scaled up.
-pub fn write_cust_geom(w: &mut W, paths: &[CustomPath]) {
+/// are scaled up. The text rectangle and connection sites (fractions of the shape box) are written
+/// in the shape's coordinate space, `ext` (its size in EMU).
+pub fn write_cust_geom(w: &mut W, paths: &[CustomPath], text_rect: Option<[f64; 4]>, sites: &[CustomSite], ext: (f64, f64)) {
+    let (ew, eh) = (finite(ext.0), finite(ext.1));
+    let at = |f: f64, e: f64| (finite(f) * e).round().clamp(-2.0e9, 2.0e9) as i64;
     w.open0("a:custGeom");
     w.empty0("a:avLst");
     w.empty0("a:gdLst");
     w.empty0("a:ahLst");
-    w.empty0("a:cxnLst");
-    w.empty("a:rect", A::new().a("l", "l").a("t", "t").a("r", "r").a("b", "b"));
+    if sites.is_empty() {
+        w.empty0("a:cxnLst");
+    } else {
+        w.open0("a:cxnLst");
+        for c in sites {
+            let ang = (finite(c.ang) * DEG).round().clamp(-2.0e9, 2.0e9) as i64;
+            // Attribute whitespace is insignificant (XML 1.0 §3.1); two spaces keep `ang` space-led
+            // for tools that match ` name="` patterns.
+            w.raw(&format!("<a:cxn  ang=\"{ang}\">"));
+            w.empty("a:pos", A::new().a("x", at(c.x, ew)).a("y", at(c.y, eh)));
+            w.close("a:cxn");
+        }
+        w.close("a:cxnLst");
+    }
+    match text_rect {
+        Some([l, t, r, b]) => w.empty("a:rect", A::new().a("l", at(l, ew)).a("t", at(t, eh)).a("r", at(r, ew)).a("b", at(b, eh))),
+        None => w.empty("a:rect", A::new().a("l", "l").a("t", "t").a("r", "r").a("b", "b")),
+    }
     w.open0("a:pathLst");
     for p in paths {
         let (pw, ph) = (finite(p.w).abs(), finite(p.h).abs());
@@ -474,7 +525,7 @@ mod tests {
     fn write_then_read_path() {
         let p = CustomPath { w: 100.0, h: 50.0, d: "M 0 0 L 100 0 C 100 10 90 50 50 50 Q 0 50 0 0 Z".into(), fill: FillMode::Norm, stroke: true };
         let mut w = W::frag();
-        write_cust_geom(&mut w, std::slice::from_ref(&p));
+        write_cust_geom(&mut w, std::slice::from_ref(&p), None, &[], (1.0, 1.0));
         let d = parse(w.s.as_bytes()).unwrap();
         let back = read_cust_geom(&d.root, 1.0, 1.0);
         assert_eq!(back.len(), 1);

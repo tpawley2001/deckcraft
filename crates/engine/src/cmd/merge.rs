@@ -185,7 +185,7 @@ fn area_geom(area: &Area) -> Option<(Xfrm, Geom)> {
         }
         d += "Z ";
     }
-    let geom = Geom::Custom { paths: vec![CustomPath { w, h, d: d.trim_end().to_string(), ..Default::default() }] };
+    let geom = Geom::custom(vec![CustomPath { w, h, d: d.trim_end().to_string(), ..Default::default() }]);
     Some((Xfrm::new(b.x0, b.y0, w, h), geom))
 }
 

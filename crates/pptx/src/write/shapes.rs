@@ -85,7 +85,8 @@ fn extra_guides(name: &str) -> &'static [(&'static str, i64)] {
     }
 }
 
-pub fn geometry(w: &mut W, g: &Geom) {
+/// `ext` is the shape's size in points (custom geometry writes its text box and sites in it).
+pub fn geometry(w: &mut W, g: &Geom, ext: (f64, f64)) {
     match g {
         Geom::Preset { name, adj } => {
             let name = preset_name(name);
@@ -116,13 +117,13 @@ pub fn geometry(w: &mut W, g: &Geom) {
             }
             w.close("a:prstGeom");
         }
-        Geom::Custom { paths } => {
+        Geom::Custom { paths, text_rect, sites } => {
             if paths.is_empty() {
                 w.open("a:prstGeom", A::new().a("prst", "rect"));
                 w.empty0("a:avLst");
                 w.close("a:prstGeom");
             } else {
-                crate::custgeom::write_cust_geom(w, paths);
+                crate::custgeom::write_cust_geom(w, paths, *text_rect, sites, (dml::emu_pos(ext.0) as f64, dml::emu_pos(ext.1) as f64));
             }
         }
     }
@@ -243,7 +244,7 @@ fn sp_pr_tag(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool, tag: &s
         dml::xfrm(w, "a:xfrm", xf, None);
     }
     if geom && (s.xfrm.is_some() || s.ph.is_none() || !matches!(&s.geom, Geom::Preset { name, adj } if name == "rect" && adj.is_empty())) {
-        geometry(w, &s.geom);
+        geometry(w, &s.geom, s.xfrm.map(|x| (x.w, x.h)).unwrap_or((0.0, 0.0)));
     }
     if let Some(f) = &s.fill {
         dml::fill(w, x, o, f);
@@ -620,7 +621,7 @@ fn ink_shape(st: &deckcraft_model::InkStroke, i: usize) -> Option<Shape> {
         id: ShapeId(0),
         name: format!("Ink {}", i + 1),
         xfrm: Some(Xfrm::new(x0, y0, w, h)),
-        geom: Geom::Custom { paths: vec![deckcraft_model::CustomPath { w, h, d, fill: deckcraft_geom::preset::FillMode::None, stroke: true }] },
+        geom: Geom::custom(vec![deckcraft_model::CustomPath { w, h, d, fill: deckcraft_geom::preset::FillMode::None, stroke: true }]),
         fill: Some(Fill::None),
         line: Some(deckcraft_model::Line {
             cap: Some(deckcraft_model::style::LineCap::Round),
@@ -1025,16 +1026,16 @@ mod tests {
     #[test]
     fn preset_guides_are_complete() {
         let mut w = W::frag();
-        geometry(&mut w, &Geom::Preset { name: "star5".into(), adj: vec![20000.0] });
+        geometry(&mut w, &Geom::Preset { name: "star5".into(), adj: vec![20000.0] }, (100.0, 100.0));
         assert_eq!(
             w.s,
             r#"<a:prstGeom prst="star5"><a:avLst><a:gd name="adj" fmla="val 20000"/><a:gd name="hf" fmla="val 105146"/><a:gd name="vf" fmla="val 110557"/></a:avLst></a:prstGeom>"#
         );
         let mut w = W::frag();
-        geometry(&mut w, &Geom::Preset { name: "rightArrow".into(), adj: vec![10000.0] });
+        geometry(&mut w, &Geom::Preset { name: "rightArrow".into(), adj: vec![10000.0] }, (100.0, 100.0));
         assert!(w.s.contains(r#"name="adj1" fmla="val 10000""#) && w.s.contains(r#"name="adj2" fmla="val 50000""#), "{}", w.s);
         let mut w = W::frag();
-        geometry(&mut w, &Geom::Preset { name: "textBox".into(), adj: vec![] });
+        geometry(&mut w, &Geom::Preset { name: "textBox".into(), adj: vec![] }, (100.0, 100.0));
         assert_eq!(w.s, r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>"#);
     }
 }
