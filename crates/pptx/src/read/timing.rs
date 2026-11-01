@@ -329,7 +329,7 @@ fn plays_as_build(effects: &[&Animation], text: &TextBody) -> bool {
         BuildRole::Unowned => false,
     });
     let Some(first) = effects.first() else { return false };
-    let settings = |a: &Animation| Animation { start: AnimStart::OnClick, paragraph: None, kept: None, ..a.clone() };
+    let settings = |a: &Animation| Animation { start: AnimStart::OnClick, paragraph: None, kept: None, iterate: None, ..a.clone() };
     let base = settings(first);
     let mut matched = 0;
     for (k, (i, role)) in expected.enumerate() {
