@@ -57,6 +57,11 @@ enum Hit {
 }
 
 impl PlacedShape {
+    /// A placed shape that takes clicks anywhere in `rect` (no outline to test).
+    pub fn boxed(id: ShapeId, parent: Option<usize>, is_group: bool, rect: Rect, link: Option<Hyperlink>) -> Self {
+        PlacedShape { id, parent, is_group, rect, link, hit: Hit::Rect }
+    }
+
     /// Whether a click at slide point (`x`, `y`) lands on the shape, `tol` points of slack around
     /// its outline (a line takes clicks within `max(tol, stroke_width / 2)` of its stroke).
     pub fn contains(&self, x: f64, y: f64, tol: f64) -> bool {

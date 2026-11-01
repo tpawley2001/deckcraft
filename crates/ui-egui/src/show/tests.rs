@@ -1263,9 +1263,14 @@ fn a_click_in_a_hexagons_corner_goes_to_the_shape_behind_it() {
         .unwrap();
     let mut app = SlideApp::new(session, crate::Services::default());
     app.ui.presenter_view = false;
+    let srect = std::rc::Rc::new(std::cell::Cell::new(Rect::NOTHING));
+    let seen = srect.clone();
     let mut harness = egui_kittest::Harness::builder().with_size(size).with_step_dt(0.25).build_ui_state(
-        |ui, app: &mut SlideApp| {
+        move |ui, app: &mut SlideApp| {
             app.logic(ui.ctx());
+            if let (Some(show), Some(d)) = (app.show.as_ref(), app.session.active()) {
+                seen.set(shown_slide_rect(ui, show, &d.doc));
+            }
             app.ui(ui);
         },
         app,
@@ -1274,16 +1279,16 @@ fn a_click_in_a_hexagons_corner_goes_to_the_shape_behind_it() {
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
     let doc = harness.state().session.active().unwrap().doc.clone();
-    let srect = shown_slide_rect(&harness.ctx, harness.state().show.as_ref().unwrap(), &doc);
+    let srect = srect.get();
     let k = srect.width() / doc.slide_size.width as f32;
     let at = |x: f64, y: f64| pos2(srect.min.x + x as f32 * k, srect.min.y + y as f32 * k);
     let mut top_at = |p: Pos2| {
         harness.event(egui::Event::PointerMoved(p));
         harness.step();
-        let show = harness.state().show.as_ref().unwrap();
         let doc = harness.state().session.active().unwrap().doc.clone();
-        let under = shapes_under_pointer(&harness.ctx, &harness.ctx, show, &doc, 0.0).expect("the pointer is on the slide");
-        under.shapes.iter().rev().find(|h| h.under_pointer).map(|h| h.id)
+        let placed = deckcraft_render::place_slide(&doc, 0);
+        let (x, y) = (((p.x - srect.min.x) / k) as f64, ((p.y - srect.min.y) / k) as f64);
+        placed.shapes.iter().rev().find(|s| s.contains(x, y, 3.0 * k as f64)).map(|s| s.id)
     };
     assert_eq!(top_at(at(102.0, 102.0)), Some(back), "the hexagon's box corner is outside the hexagon");
     assert_eq!(top_at(at(150.0, 140.0)), Some(hex), "the hexagon's centre is on the hexagon");

@@ -276,7 +276,7 @@ mod hit_tests {
     use super::*;
 
     fn shape(id: u32, parent: Option<usize>, rect: deckcraft_geom::Rect) -> PlacedShape {
-        PlacedShape { id: ShapeId(id), parent, is_group: parent.is_none(), rect, link: None }
+        PlacedShape::boxed(ShapeId(id), parent, parent.is_none(), rect, None)
     }
 
     #[test]
