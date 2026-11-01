@@ -1,5 +1,5 @@
 use super::{Arc, Result, Session, TextSel, Value, bad, body_mut, body_of, ed, edit_text, json, str_param};
-use crate::{HistoryEntry, push_undo};
+use crate::HistoryEntry;
 
 /// Built-in AutoCorrect replacements (common slips and symbols).
 pub const AUTOCORRECT: &[(&str, &str)] = &[
@@ -151,9 +151,10 @@ pub(super) fn as_undo_step<T>(s: &mut Session, label: &str, f: impl FnOnce(&mut 
         (st.doc.clone(), st.selection.clone())
     };
     let r = f(s)?;
-    let st = s.doc_mut()?;
-    if !Arc::ptr_eq(&doc, &st.doc) {
-        push_undo(st, HistoryEntry { label: label.to_string(), doc, selection, vertex_kind });
+    let st = s.doc()?;
+    let changed = !Arc::ptr_eq(&doc, &st.doc);
+    if changed {
+        s.push_step(HistoryEntry { label: label.to_string(), doc, selection, vertex_kind });
     }
     Ok(r)
 }

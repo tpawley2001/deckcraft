@@ -495,6 +495,9 @@ pub struct Session {
     /// Nesting of commands run by commands: only the outermost one is an undo step and a journal
     /// entry.
     depth: u32,
+    /// Undo steps an automatic change (AutoCorrect, AutoFormat) made while a command ran, with
+    /// the document they belong to: the outermost command puts them on top of its own step.
+    inner_undo: Vec<(u64, HistoryEntry)>,
     /// Crash-recovery folder (the app sets it; saving or closing a presentation removes its entry).
     pub recovery_dir: Option<std::path::PathBuf>,
     /// Media playback state, written by the UI host every frame (empty without a host).
@@ -538,6 +541,7 @@ impl Session {
             painter: None,
             anim_painter: None,
             depth: 0,
+            inner_undo: Vec::new(),
             recovery_dir: None,
             media_status: Default::default(),
             gif_paused: Default::default(),
@@ -626,6 +630,19 @@ impl Session {
         format!("Presentation{}", self.untitled)
     }
 
+    /// Record `e` as an undo step of the active presentation. Outside a command it is one at
+    /// once; inside one (AutoCorrect changing what `text.insert` just typed), the outermost
+    /// command puts it on top of its own step, so Undo takes the automatic change back first.
+    pub(crate) fn push_step(&mut self, e: HistoryEntry) {
+        if self.depth == 0 {
+            if let Some(st) = self.active_mut() {
+                push_undo(st, e);
+            }
+        } else if let Some(uid) = self.active().map(|d| d.uid) {
+            self.inner_undo.push((uid, e));
+        }
+    }
+
     /// Run command `id`. A panic inside it becomes [`EngineError::Internal`] and leaves the
     /// presentation as it was.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
@@ -649,12 +666,16 @@ impl Session {
         let before = self.active().map(|d| (d.uid, d.doc.clone(), d.selection.clone()));
         let vertex_kind = self.tool.vertex_kind.clone();
         let outer = self.depth == 0;
+        let inner_undo = if outer { self.inner_undo.len() } else { 0 };
         self.depth += 1;
         let r = (spec.run)(self, params);
         self.depth -= 1;
         let r = match r {
             Ok(r) => r,
             Err(e) => {
+                if outer {
+                    self.inner_undo.truncate(inner_undo);
+                }
                 // A command made of several edits can fail after some of them went through; the
                 // outermost one puts the presentation back, so a failed command changes nothing.
                 if outer
@@ -683,6 +704,18 @@ impl Session {
             && outer
         {
             push_undo(st, HistoryEntry { label: spec.label.to_string(), doc: old, selection: sel, vertex_kind });
+        }
+        if outer && !self.inner_undo.is_empty() {
+            // The automatic changes this command made (AutoCorrect, AutoFormat) are steps of their
+            // own, on top of it: Undo takes back the correction first, then the typing.
+            let made: Vec<(u64, HistoryEntry)> = self.inner_undo.split_off(inner_undo);
+            for (uid, e) in made {
+                if let Some(st) = self.active_mut()
+                    && st.uid == uid
+                {
+                    push_undo(st, e);
+                }
+            }
         }
         if spec.journal && outer {
             self.journal.push((id.to_string(), params.clone()));
