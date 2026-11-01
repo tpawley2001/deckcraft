@@ -154,8 +154,6 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-10-31 | chart theme override colours render locally; override XML, relationships and content types survive saves and chart edits |
 | 2026-10-31 | PPTX: action settings Run macro, Hyperlink to another presentation's slide, OLE verb and No action survive open and save with PowerPoint's attribute values; the show never runs them |
 | 2026-10-31 | layout and master transitions survive PPTX saves and supply slide-show and preview defaults |
-| 2026-10-31 | layout and master transitions survive PPTX saves and supply slide-show and preview defaults |
-| 2026-10-31 | layout and master transitions survive PPTX saves and supply slide-show and preview defaults |
 | 2026-10-31 | Broadside (Jolly Roger Office fork): rebrand through one `brand` module, no self-updater, Parchment / Midnight Sea chrome, a code-drawn icon, `pirate_speak` flavour strings, Treasure Map and Midnight Voyage slide themes, headless `ui_shot` example |
 | 2026-10-31 | Missing-image pictures retain their picture kind and formatting, draw a black device hairline and round-trip as `p:pic` with empty `p:blipFill` |
 | 2026-10-31 | PPTX: a master without `p:txStyles` or a presentation without `p:defaultTextStyle` (LibreOffice writes neither) is saved without them, so text keeps its size and kerning; LibreOffice-written decks now round-trip pixel-exact |
