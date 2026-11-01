@@ -193,7 +193,8 @@ title/body styles now end that inheritance chain. The corpus coverage gap below 
 - Imported charts whose gridlines, axes or text have no formatting of their own (older Office,
   Open XML SDK, python-pptx) draw PowerPoint's implicit look: #868686 0.75 pt gridlines and axis
   lines, outside value-axis tick marks, `tx1` text. Their own `c:spPr/a:ln` lines are drawn and
-  written back when the chart is rebuilt. Tick-mark style (`c:majorTickMark`) is not yet read.
+  written back when the chart is rebuilt; charts made in DeckCraft save their D9D9D9 / BFBFBF
+  lines and grey text explicitly, so they reopen unchanged. Tick-mark style (`c:majorTickMark`) is not yet read.
 - **Evidence:** checklist rows "Edit chart data" (P0, partial), "Chart elements" (partial), "Other
   chart types" (partial); `chartex` parts (waterfall, funnel, treemap, sunburst, histogram, Pareto,
   box & whisker) are read, drawn, inserted, edited and saved as `chartEx` (kept unchanged, else

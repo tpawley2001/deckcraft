@@ -1,6 +1,7 @@
 //! Chart parts: a `c:chartSpace` with cached categories and values.
 //! An unchanged chart also keeps the embedded workbook and the other parts it points at.
 
+use deckcraft_color::Rgba;
 use deckcraft_model::chart::{Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
@@ -105,11 +106,33 @@ fn def_rpr(w: &mut W, color: Option<&deckcraft_model::ColorRef>) {
     }
 }
 
-/// `c:txPr` with the chart's text colour (`Chart::text_color`) as the default run properties, on
+/// The text colour to write: the chart's own, else for a chart without PowerPoint's implicit
+/// defaults (`Chart::implicit_format` false) the colour it is drawn with, `tx1` at 65 % / +35 %,
+/// so the saved file reads back and opens in PowerPoint with the text the user saw.
+fn text_color(c: &Chart) -> Option<deckcraft_model::ColorRef> {
+    use deckcraft_color::ColorTransform;
+    c.text_color.clone().or_else(|| {
+        (!c.implicit_format).then(|| {
+            deckcraft_model::ColorRef::scheme(deckcraft_model::SchemeSlot::Tx1)
+                .with(ColorTransform::LumMod(65000))
+                .with(ColorTransform::LumOff(35000))
+        })
+    })
+}
+
+/// A gridline or axis line to write: the chart's own, else for a chart without PowerPoint's
+/// implicit defaults the line it is drawn with (`modern`), so the saved file does not fall back
+/// to those defaults on reading or in PowerPoint.
+fn chart_line(c: &Chart, own: Option<&deckcraft_model::Line>, modern: Option<Rgba>) -> Option<deckcraft_model::Line> {
+    use deckcraft_model::{ColorRef, Line};
+    own.cloned().or_else(|| (!c.implicit_format).then(|| modern.map_or_else(Line::none, |col| Line::solid(ColorRef::rgb(col), 0.75))))
+}
+
+/// `c:txPr` with the chart's text colour (`text_color`) as the default run properties, on
 /// the axes, the legend, the data labels and the chart itself, as PowerPoint writes it. Nothing
 /// without a colour: the theme's default then applies on reading.
 fn tx_pr(w: &mut W, c: &Chart) {
-    let Some(color) = &c.text_color else { return };
+    let Some(color) = &text_color(c) else { return };
     w.open0("c:txPr");
     w.empty0("a:bodyPr");
     w.empty0("a:lstStyle");
@@ -151,7 +174,7 @@ fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>) {
 /// A title (the chart's or an axis's) in the chart's text colour.
 fn title(w: &mut W, text: &str, c: &Chart) {
     w.open0("c:title");
-    rich(w, text, c.text_color.as_ref());
+    rich(w, text, text_color(c).as_ref());
     w.val("c:overlay", 0);
     w.close("c:title");
 }
@@ -507,7 +530,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:majorTickMark", "out");
         w.val("c:minorTickMark", "none");
         w.val("c:tickLblPos", "nextTo");
-        sp_pr(w, None, c.cat_axis_line.as_ref());
+        sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         tx_pr(w, c);
         w.val("c:crossAx", AX_VAL);
         w.val("c:crosses", "autoZero");
@@ -528,7 +551,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:majorTickMark", "none");
         w.val("c:minorTickMark", "none");
         w.val("c:tickLblPos", "nextTo");
-        sp_pr(w, None, c.cat_axis_line.as_ref());
+        sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         tx_pr(w, c);
         w.val("c:crossAx", AX_VAL);
         w.val("c:crosses", "autoZero");
@@ -554,8 +577,10 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.close("c:scaling");
     w.val("c:delete", 0);
     w.val("c:axPos", val_pos);
-    gridlines(w, "c:majorGridlines", c.gridlines, c.gridline_line.as_ref());
-    gridlines(w, "c:minorGridlines", c.minor_gridlines, c.minor_gridline_line.as_ref());
+    let grid = chart_line(c, c.gridline_line.as_ref(), Some(Rgba::rgb(0xD9, 0xD9, 0xD9)));
+    gridlines(w, "c:majorGridlines", c.gridlines, grid.as_ref());
+    let minor = chart_line(c, c.minor_gridline_line.as_ref(), Some(Rgba::rgb(0xF2, 0xF2, 0xF2)));
+    gridlines(w, "c:minorGridlines", c.minor_gridlines, minor.as_ref());
     if let Some(t) = &c.axis_titles.1 {
         title(w, t, c);
     }
@@ -566,7 +591,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.val("c:majorTickMark", "none");
     w.val("c:minorTickMark", "none");
     w.val("c:tickLblPos", "nextTo");
-    sp_pr(w, None, c.val_axis_line.as_ref());
+    sp_pr(w, None, chart_line(c, c.val_axis_line.as_ref(), None).as_ref());
     tx_pr(w, c);
     w.val("c:crossAx", AX_CAT);
     w.val("c:crosses", "autoZero");
@@ -1213,7 +1238,13 @@ mod tests {
         c.text_color = Some(ColorRef::rgb(Rgba::rgb(255, 255, 255)));
         let xml = super::chart_xml(&c).0;
         assert_eq!(crate::read::chart::read_chart_xml(&xml).unwrap().text_color, c.text_color);
+        // No colour on a chart made here: the colour it is drawn with is written.
         c.text_color = None;
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        let grey = ColorRef::scheme(deckcraft_model::SchemeSlot::Tx1).with(ColorTransform::LumMod(65000)).with(ColorTransform::LumOff(35000));
+        assert_eq!(crate::read::chart::read_chart_xml(xml.as_bytes()).unwrap().text_color, Some(grey));
+        // No colour on an imported chart (PowerPoint's implicit defaults): nothing is written.
+        c.implicit_format = true;
         let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
         assert!(!xml.contains("<c:txPr>"), "{xml}");
         assert_eq!(crate::read::chart::read_chart_xml(xml.as_bytes()).unwrap().text_color, None);
