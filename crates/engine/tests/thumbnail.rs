@@ -1,8 +1,8 @@
 //! A saved deck carries `docProps/thumbnail.jpeg` (OPC thumbnail, ECMA-376 Part 2), as every deck
 //! PowerPoint saves does: slide 1, longer side 256 px, the slide's aspect ratio.
 //!
-//! Worker: if the design passes pre-rendered bytes through an option instead of rendering inside
-//! `export`, change `save` below to the call the save path uses, keeping the assertions.
+//! The engine's save path renders the thumbnail and hands it to the PPTX writer; plain
+//! `deckcraft_pptx::export` (tests, templates, autosave) writes none.
 
 use std::io::{Cursor, Read};
 use std::sync::Arc;
@@ -23,7 +23,7 @@ fn deck(slides: usize) -> Presentation {
 }
 
 fn save(p: &Presentation) -> Vec<u8> {
-    deckcraft_pptx::export(p).expect("export")
+    deckcraft_engine::cmd::file::save_bytes(p, "pptx").expect("save")
 }
 
 fn part(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
