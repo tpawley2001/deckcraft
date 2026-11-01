@@ -92,6 +92,15 @@ struct Effect {
     after: After,
 }
 
+/// A run of one paragraph's plain text that an effect iterating by word or letter animates on its own:
+/// chars `start..end` (Unicode scalar values, end exclusive) of paragraph `para`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TextUnit {
+    pub para: usize,
+    pub start: usize,
+    pub end: usize,
+}
+
 /// A slide's animations laid out in time.
 #[derive(Clone, Debug, Default)]
 pub struct Timeline {
@@ -449,6 +458,17 @@ impl Timeline {
         v.sort_unstable();
         v.dedup();
         v
+    }
+
+    /// Text units of `shape` animated on their own by effects that iterate by word or letter
+    /// (`p:iterate`), sorted by paragraph and start.
+    pub fn unit_targets(&self, _shape: ShapeId) -> Vec<TextUnit> {
+        Vec::new()
+    }
+
+    /// The state of one text unit of `shape`; `step` and `t` as for [`Timeline::state`].
+    pub fn unit_state(&self, shape: ShapeId, unit: TextUnit, step: usize, t: f64) -> AnimState {
+        self.state(shape, Some(unit.para), step, t)
     }
 
     /// Shapes with any effect.

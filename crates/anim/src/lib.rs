@@ -30,6 +30,8 @@ mod tests;
 #[cfg(test)]
 mod tests_interact;
 #[cfg(test)]
+mod tests_iterate;
+#[cfg(test)]
 mod tests_sound;
 #[cfg(test)]
 mod transition_tests;
@@ -43,7 +45,7 @@ pub use mesh::{MeshVertex, layer_mesh};
 pub use morph::{MorphFrame, MorphPath, MorphText, morph_crop, morph_frame, morph_pairs, morph_xfrm};
 pub use path::{MotionPath, default_path};
 pub use show::{LinkJump, ShowAction, ShowState, safe_url, show_order};
-pub use timeline::{EffectTiming, Sequence, StepStamp, Timeline, TriggerPlay};
+pub use timeline::{EffectTiming, Sequence, StepStamp, TextUnit, Timeline, TriggerPlay};
 pub use transition::{DEFAULT_ASPECT, Layer, Source, transition_frame, transition_layers, uses_slide_parts};
 
 /// Animation state of one shape (or one paragraph of a shape's text) at one moment of the show.
