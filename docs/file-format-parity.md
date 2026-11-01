@@ -132,6 +132,7 @@ the round trip even though DeckCraft doesn't model it.
 |---|---|---|
 | 2026-11-01 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
 | 2026-10-31 | minor | Saved packages carry a fresh first-slide thumbnail (`docProps/thumbnail.jpeg`) like PowerPoint's |
+| 2026-11-01 | minor | Effects: an inner shadow (`a:innerShdw`) on a see-through fill tints the whole interior by the fill's transparency, as PowerPoint draws it; opaque fills unchanged. Synthetic test in `crates/render/tests/inner_shadow_alpha.rs` |
 | 2026-11-01 | minor | Charts: picture and texture fills of the chart and plot areas (`a:blipFill` in `c:spPr`, stretched or tiled, the image resolved through the chart part's relationships) and the chart area's outline (`a:ln`) are read into `Chart.chart_fill`/`plot_fill`/`chart_line`, drawn, kept on an unchanged save and written by a rebuilt chart. Synthetic tests in `crates/pptx/tests/chart_area_picture_fill.rs` and `crates/render/src/tests_chart_area.rs` |
 | 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-11-01 | minor | A text run's reflection renders: the glyphs mirrored under the baseline, fading from `stA` to `endA` by `endPos` of the font size, blurred by `blurRad` |

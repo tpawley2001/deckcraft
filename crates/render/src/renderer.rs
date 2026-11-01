@@ -64,6 +64,18 @@ pub(crate) struct Frame<'a> {
 
 /// A shape being drawn: its resolved geometry, fill, line and effects, in shape space `m` at size
 /// `w` x `h`, shared by the stages of `Renderer::geometry_shape`.
+/// The uniform part of a shape's inner shadow over a see-through fill, as PowerPoint draws it:
+/// the shadow is cut from the fill's inverted alpha, so a fill at alpha `a` gets the shadow colour
+/// at `(1 - a)` of its own alpha across its whole interior. `None` for an opaque fill, no fill or
+/// no inner shadow (the edges alone then carry the shadow).
+fn inner_shadow_interior(d: &ShapeDraw) -> Option<(Rgba, f64)> {
+    let sh = d.effects.as_ref()?.inner_shadow.as_ref()?;
+    let a = fill_opacity(d.rctx, &d.fill, d.fill_ph)?;
+    let c = d.rctx.color(&sh.color, d.fx_ph);
+    let k = (1.0 - a.clamp(0.0, 1.0)) * (c.a as f64 / 255.0);
+    (k > 1.0 / 512.0).then_some((Rgba::rgb(c.r, c.g, c.b), k))
+}
+
 struct ShapeDraw<'a, 'ctx> {
     f: &'a Frame<'a>,
     rctx: &'a Ctx<'ctx>,
@@ -614,6 +626,14 @@ impl Renderer {
         let pt = self.point_scale(&d);
         self.draw_extrusion(ctx, &d, pt);
         self.draw_contour(ctx, &d, pt);
+        // A see-through fill takes its inner shadow across the whole interior: the fill (with any
+        // overlay group) gets its own layer so the shadow can tint it before it is laid over what
+        // is behind.
+        let interior = inner_shadow_interior(&d);
+        if interior.is_some() {
+            ctx.set_transform(Affine::IDENTITY);
+            ctx.push_layer(None, None, None, None, None);
+        }
         // A fill overlay blends with the shape's own fill only (ECMA-376 20.1.8.29), not with the
         // slide behind a see-through fill: fill and overlay form one isolated group. Inside it the
         // overlay blends with the fill made opaque over white, and that result takes the fill's
@@ -633,6 +653,14 @@ impl Renderer {
             ctx.pop_layer();
         } else {
             self.draw_fill(ctx, &d);
+        }
+        if let Some((c, k)) = interior {
+            ctx.set_transform(d.m);
+            ctx.push_blend_layer(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcAtop));
+            ctx.set_paint(color(c, k));
+            ctx.fill_path(&d.outline);
+            ctx.pop_layer();
+            ctx.pop_layer();
         }
         self.draw_bevel(ctx, &d, pt);
         self.draw_outline(ctx, &d);
