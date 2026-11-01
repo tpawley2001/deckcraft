@@ -324,6 +324,14 @@ pub enum Caps {
     All,
 }
 
+/// A run's underline line: `a:uLnTx` (follow the text's line) or its own `a:uLn`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UnderlineLine {
+    FollowText,
+    Line(Line),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Strike {
@@ -435,6 +443,11 @@ pub struct RunProps {
     /// `none`, `sng`, `dbl`, `heavy`, `dotted`, `dash`, `wavy`…
     pub underline: Option<String>,
     pub underline_color: Option<ColorRef>,
+    /// `Some(true)`: `a:uFillTx`, the underline takes the text colour even if a style sets
+    /// `underline_color`. A choice with `underline_color`.
+    pub underline_fill_follows_text: Option<bool>,
+    /// `a:uLnTx` / `a:uLn`.
+    pub underline_line: Option<UnderlineLine>,
     pub strike: Option<Strike>,
     /// Baseline offset as a fraction of the size (0.3 = superscript 30%).
     pub baseline: Option<f64>,
@@ -475,7 +488,7 @@ impl RunProps {
             bold,
             italic,
             underline,
-            underline_color,
+            underline_line,
             strike,
             baseline,
             caps,
@@ -494,6 +507,11 @@ impl RunProps {
             soft_edge,
             no_proof
         );
+        // `a:uFill` and `a:uFillTx` are one choice: an explicit one at this level hides both inherited.
+        if self.underline_color.is_none() && self.underline_fill_follows_text.is_none() {
+            self.underline_color.clone_from(&p.underline_color);
+            self.underline_fill_follows_text = p.underline_fill_follows_text;
+        }
     }
 }
 
@@ -688,6 +706,22 @@ impl TextBody {
 mod tests {
     use super::*;
     use deckcraft_color::Rgba;
+
+    #[test]
+    fn underline_fill_follow_text_and_colour_are_one_choice() {
+        let red = ColorRef::rgb(Rgba::rgb(255, 0, 0));
+        let parent = RunProps { underline_color: Some(red.clone()), ..Default::default() };
+        let mut follows = RunProps { underline_fill_follows_text: Some(true), ..Default::default() };
+        follows.inherit(&parent);
+        assert_eq!(follows.underline_color, None);
+        let parent = RunProps { underline_fill_follows_text: Some(true), ..Default::default() };
+        let mut own = RunProps { underline_color: Some(red.clone()), ..Default::default() };
+        own.inherit(&parent);
+        assert_eq!((own.underline_color, own.underline_fill_follows_text), (Some(red), None));
+        let mut plain = RunProps::default();
+        plain.inherit(&parent);
+        assert_eq!(plain.underline_fill_follows_text, Some(true));
+    }
 
     #[test]
     fn explicit_bullet_follow_text_resets_block_inheritance() {

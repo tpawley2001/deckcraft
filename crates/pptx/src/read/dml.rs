@@ -8,7 +8,7 @@ use deckcraft_model::style::{
 };
 use deckcraft_model::text::{
     Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing,
-    Strike, TabStop, TextBody, TextDir,
+    Strike, TabStop, TextBody, TextDir, UnderlineLine,
 };
 
 use super::{Imp, Part};
@@ -604,7 +604,13 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
                 p.soft_edge = fx.soft_edge;
             }
             "highlight" => p.highlight = color(e),
-            "uFill" => p.underline_color = e.child("solidFill").and_then(color),
+            // `uLnTx | uLn` and `uFillTx | uFill` are choices: the first one wins.
+            "uLnTx" if p.underline_line.is_none() => p.underline_line = Some(UnderlineLine::FollowText),
+            "uLn" if p.underline_line.is_none() => p.underline_line = Some(UnderlineLine::Line(line(imp, part, e))),
+            "uFillTx" if p.underline_color.is_none() && p.underline_fill_follows_text.is_none() => p.underline_fill_follows_text = Some(true),
+            "uFill" if p.underline_color.is_none() && p.underline_fill_follows_text.is_none() => {
+                p.underline_color = e.child("solidFill").and_then(color)
+            }
             "latin" => p.font = typeface(e),
             "ea" => p.font_ea = typeface(e),
             "cs" => p.font_cs = typeface(e),

@@ -5,7 +5,7 @@ use deckcraft_model::style::{
     ColorBase, ColorRef, Compound, Dash, Effects, Fill, GradientFlip, GradientShape, Line, LineAlign, LineCap, LineJoin, PictureFill, PictureMode,
 };
 use deckcraft_model::text::{
-    Action, AutoFit, BodyProps, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strike, TextBody,
+    Action, AutoFit, BodyProps, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strike, TextBody, UnderlineLine,
 };
 
 use super::{Exp, Out};
@@ -703,6 +703,8 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         || r.fill.is_some()
         || has_fx
         || r.highlight.is_some()
+        || r.underline_line.is_some()
+        || r.underline_fill_follows_text == Some(true)
         || r.underline_color.is_some()
         || r.font.is_some()
         || r.font_ea.is_some()
@@ -743,7 +745,15 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         color(w, h);
         w.close("a:highlight");
     }
-    if let Some(c) = &r.underline_color {
+    // Schema order: uLnTx | uLn, then uFillTx | uFill.
+    match &r.underline_line {
+        Some(UnderlineLine::FollowText) => w.empty0("a:uLnTx"),
+        Some(UnderlineLine::Line(l)) => line(w, x, o, "a:uLn", l),
+        None => {}
+    }
+    if r.underline_fill_follows_text == Some(true) {
+        w.empty0("a:uFillTx");
+    } else if let Some(c) = &r.underline_color {
         w.open0("a:uFill");
         solid(w, c);
         w.close("a:uFill");
