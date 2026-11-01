@@ -203,7 +203,7 @@ pub(super) fn shapes_under_pointer(ctx: &egui::Context, ui: &Ui, show: &mut Show
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let under_pointer = point_for(i).is_some_and(|(x, y)| s.contains(x, y, HIT_TOLERANCE * k));
+            let under_pointer = point_for(i).is_some_and(|(x, y)| s.contains(x, y, HIT_TOLERANCE / k.max(1e-6)));
             HitShape { id: s.id, parent: s.parent, is_group: s.is_group, link: s.link.as_ref().map(|l| l.action.clone()), under_pointer }
         })
         .collect();
