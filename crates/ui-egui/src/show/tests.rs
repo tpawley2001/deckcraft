@@ -618,6 +618,35 @@ fn media_in_the_click_sequence_plays_with_its_step() {
 }
 
 #[test]
+fn animation_sound_is_queued_once_when_its_effect_starts() {
+    // Effect Options > Sound plays as the effect starts, like PowerPoint.
+    let s = deckcraft_engine::Session::with_new();
+    let mut doc = s.active().unwrap().doc.clone();
+    let id = doc.slides[0].shapes[0].id;
+    let fade = deckcraft_model::Animation {
+        shape: id,
+        class: deckcraft_model::AnimClass::Entrance,
+        effect: "fade".into(),
+        duration_ms: 1000,
+        sound: Some(MediaId(3)),
+        ..Default::default()
+    };
+    std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut doc).slides[0]).animations = vec![fade];
+    let mut show = Show::new(&doc, 0, false, false);
+    assert!(show.apply(ShowAction::Slide(0), &doc, 0.0));
+    assert!(show.sound_cues.is_empty(), "nothing before the click");
+    let a = show.state.next(&doc);
+    assert_eq!(a, ShowAction::PlayStep(0));
+    assert!(show.apply(a, &doc, 1.0));
+    show.cue_media(&doc, 0, 0.0);
+    show.cue_media(&doc, 0, 0.5);
+    assert_eq!(std::mem::take(&mut show.sound_cues), [MediaId(3)]);
+    let a = show.state.step_done(&doc);
+    assert!(show.apply(a, &doc, 2.0));
+    assert!(show.sound_cues.is_empty(), "set off once");
+}
+
+#[test]
 fn the_laser_and_the_pen_are_not_on_together() {
     let doc = deckcraft_model::Presentation::default();
     let mut show = Show::new(&doc, 0, false, false);

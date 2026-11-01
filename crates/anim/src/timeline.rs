@@ -103,6 +103,8 @@ pub struct Timeline {
     /// By-paragraph builds animate first-level paragraphs; deeper paragraphs follow their parent:
     /// (shape, member paragraph, owner paragraph).
     groups: Vec<(ShapeId, usize, usize)>,
+    /// Sound of each main-sequence animation that has one, by animation index.
+    sounds: HashMap<usize, MediaId>,
 }
 
 enum Status {
@@ -179,6 +181,9 @@ impl Timeline {
         let mut seq_index: HashMap<Sequence, usize> = HashMap::from([(Sequence::Main, 0)]);
         for (ai, a) in slide.animations.iter().enumerate() {
             let s = a.trigger.map(Sequence::Trigger).unwrap_or(Sequence::Main);
+            if let (Sequence::Main, Some(sound)) = (s, a.sound) {
+                tl.sounds.insert(ai, sound);
+            }
             let i = *seq_index.entry(s).or_insert_with(|| {
                 seqs.push((s, Vec::new()));
                 seqs.len() - 1
@@ -359,8 +364,28 @@ impl Timeline {
 
     /// Sounds of main-sequence animations (Effect Options > Sound) whose first effect in main step
     /// `step` starts after `from` and by `to` seconds into it: `(animation index, sound)`, in order.
-    pub fn sound_cues(&self, _step: usize, _from: f64, _to: f64) -> Vec<(usize, MediaId)> {
-        Vec::new()
+    /// One cue per animation, at its earliest start, however many paragraph effects it expands to.
+    pub fn sound_cues(&self, step: usize, from: f64, to: f64) -> Vec<(usize, MediaId)> {
+        if self.sounds.is_empty() {
+            return Vec::new();
+        }
+        let mut first: HashMap<usize, f64> = HashMap::new();
+        for e in self.effects.iter().map(|e| &e.timing) {
+            if e.sequence != Sequence::Main || e.step != step || !self.sounds.contains_key(&e.anim) {
+                continue;
+            }
+            let t = first.entry(e.anim).or_insert(e.start);
+            if e.start < *t {
+                *t = e.start;
+            }
+        }
+        let mut v: Vec<(f64, usize, MediaId)> = first
+            .into_iter()
+            .filter(|&(_, start)| start > from && start <= to)
+            .filter_map(|(ai, start)| self.sounds.get(&ai).map(|&m| (start, ai, m)))
+            .collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        v.into_iter().map(|(_, ai, m)| (ai, m)).collect()
     }
 
     /// Total duration of the main sequence played without pauses.

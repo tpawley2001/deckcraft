@@ -1,6 +1,7 @@
 use super::keys::{handle_keys, keyboard};
 use super::media::{
-    Pick, Under, gif_hit, media_bar_target, media_hit, on_screen, pointer_on_media_bar, run_media_cues, shapes_under_pointer, show_media,
+    Pick, Under, gif_hit, media_bar_target, media_hit, on_screen, pointer_on_media_bar, run_media_cues, run_sound_cues, shapes_under_pointer,
+    show_media,
 };
 use super::presenter::{PresenterTimer, format_elapsed, presenter_window};
 use super::render::{below_playing_video, fit, part_textures, quad_mesh, render_frame, render_overlay, render_threads, start_prefetch};
@@ -323,6 +324,7 @@ fn advance(app: &mut SlideApp, show: &mut Show, f: &Fr, out: &mut Out) {
     }
     show_media(app, show, doc_uid, doc);
     run_media_cues(app, show, doc_uid, doc);
+    run_sound_cues(app, show, doc_uid, doc);
 }
 
 fn begin_slide(app: &mut SlideApp, show: &Show, f: &Fr, size: (u32, u32)) -> Sl {
