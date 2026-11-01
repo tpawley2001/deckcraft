@@ -220,6 +220,29 @@ fn hyperlinked_runs_take_the_theme_hyperlink_look() {
 }
 
 #[test]
+fn action_settings_serde_round_trips() {
+    use crate::text::Action;
+    let actions = [
+        Action::Macro { name: "CheckAnswer".into() },
+        Action::OtherPresentation { path: "Other Deck.pptx".into(), slide_index: Some(3), slide_title: "Intro".into() },
+        Action::OtherPresentation { path: "Other Deck.pptx".into(), slide_index: None, slide_title: String::new() },
+        Action::OleVerb { verb: 0 },
+        Action::NoAction,
+    ];
+    for a in actions {
+        let json = serde_json::to_string(&a).unwrap();
+        assert_eq!(serde_json::from_str::<Action>(&json).unwrap(), a, "{json}");
+    }
+    // The new variants only add JSON; existing ones are unchanged.
+    assert_eq!(serde_json::to_string(&Action::NextSlide).unwrap(), r#"{"kind":"nextSlide"}"#);
+    assert_eq!(serde_json::to_string(&Action::Macro { name: "Go".into() }).unwrap(), r#"{"kind":"macro","name":"Go"}"#);
+    assert_eq!(
+        serde_json::to_string(&Action::OtherPresentation { path: "a.pptx".into(), slide_index: Some(2), slide_title: "B".into() }).unwrap(),
+        r#"{"kind":"otherPresentation","path":"a.pptx","slide_index":2,"slide_title":"B"}"#
+    );
+}
+
+#[test]
 fn a_layout_colour_map_override_applies_to_its_slides() {
     // A dark "section" layout maps bg1→dk1 and tx1→lt1; a slide on it that keeps the master
     // mapping (`masterClrMapping`) follows the layout, as PowerPoint draws it.

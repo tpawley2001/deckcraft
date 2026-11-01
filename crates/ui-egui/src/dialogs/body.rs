@@ -497,6 +497,19 @@ fn dlg_action(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Some(Action::CustomShow { name, .. }) => ("customShow", name.clone()),
         Some(Action::Program { path }) => ("program", path.clone()),
         Some(Action::Slide { slide }) => ("slide", slides.iter().position(|(id, _)| id == slide).unwrap_or(0).to_string()),
+        // Actions this dialog does not edit are shown as text and kept as they are.
+        Some(Action::Macro { name }) => ("macro", format!("Run macro: {name}")),
+        Some(Action::OtherPresentation { path, slide_index, slide_title }) => {
+            let slide = match (slide_index, slide_title.is_empty()) {
+                (Some(i), false) => format!(", slide {i} ({slide_title})"),
+                (Some(i), true) => format!(", slide {i}"),
+                (None, false) => format!(", slide {slide_title}"),
+                (None, true) => String::new(),
+            };
+            ("otherPresentation", format!("Other presentation: {path}{slide}"))
+        }
+        Some(Action::OleVerb { verb }) => ("oleVerb", format!("Object action: verb {verb}")),
+        Some(Action::NoAction) => ("noAction", "No action".to_string()),
     };
     ui.horizontal(|ui| {
         for (k, l) in [("click", "Mouse Click"), ("hover", "Mouse Over")] {
@@ -575,20 +588,27 @@ fn dlg_action(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         field(ui, d, "Program:", "arg", if cur_kind == "program" { &cur_arg } else { "" });
     }
     pick(d, ui, "playMedia", "Play the shape's media");
+    let read_only = matches!(cur_kind, "macro" | "otherPresentation" | "oleVerb" | "noAction");
+    if read_only {
+        ui.label(&cur_arg);
+    }
     let hl = check(ui, d, "Highlight click", "highlight", cur.as_ref().is_none_or(|h| h.highlight_click));
     let (ok, cancel) = buttons(ui, "OK");
     if ok {
         let kind = d.get("kind", cur_kind);
         let arg = d.get("arg", &cur_arg);
-        let mut p = json!({"on": tab, "action": kind, "highlight": hl});
-        match kind.as_str() {
-            "url" => p["url"] = json!(arg),
-            "slide" => p["slide"] = json!(arg.parse::<usize>().unwrap_or(0)),
-            "customShow" => p["show"] = json!(arg),
-            "program" => p["path"] = json!(arg),
-            _ => {}
+        // An action this dialog only shows is left as it is.
+        if !read_only {
+            let mut p = json!({"on": tab, "action": kind, "highlight": hl});
+            match kind.as_str() {
+                "url" => p["url"] = json!(arg),
+                "slide" => p["slide"] = json!(arg.parse::<usize>().unwrap_or(0)),
+                "customShow" => p["show"] = json!(arg),
+                "program" => p["path"] = json!(arg),
+                _ => {}
+            }
+            run(app, "shape.action", p);
         }
-        run(app, "shape.action", p);
     }
     ok || cancel
 }

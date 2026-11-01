@@ -352,6 +352,25 @@ pub enum Action {
         path: String,
     },
     PlayMedia,
+    /// Run a macro (`ppaction://macro?name=…`). Kept for PowerPoint; DeckCraft never runs it.
+    Macro {
+        name: String,
+    },
+    /// Hyperlink to a slide of another presentation (`ppaction://hlinkpres?…`). `path` is the
+    /// external file; `slide_index` is PowerPoint's 1-based slide number when it recorded one.
+    OtherPresentation {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slide_index: Option<u32>,
+        #[serde(default)]
+        slide_title: String,
+    },
+    /// Object action: run the OLE object's verb (`ppaction://ole?verb=…`). Never launched.
+    OleVerb {
+        verb: i32,
+    },
+    /// No action (`ppaction://noaction`); the sound and highlight still apply.
+    NoAction,
 }
 
 /// Can a link from a (possibly untrusted) deck be opened outside it, by the slide show or by

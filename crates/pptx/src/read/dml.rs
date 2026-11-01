@@ -497,6 +497,18 @@ pub fn hyperlink(imp: &mut Imp, part: &Part, h: &El) -> Option<Hyperlink> {
         Action::Program { path: rel.map(|r| r.target.clone()).unwrap_or_default() }
     } else if action.starts_with("ppaction://media") {
         Action::PlayMedia
+    } else if let Some(q) = action.strip_prefix("ppaction://macro?") {
+        Action::Macro { name: query_value(q, "name").map(percent_decode).unwrap_or_default() }
+    } else if let Some(q) = action.strip_prefix("ppaction://hlinkpres?") {
+        Action::OtherPresentation {
+            path: rel.map(|r| r.target.clone()).unwrap_or_default(),
+            slide_index: query_value(q, "slideindex").and_then(|i| i.parse::<u32>().ok()),
+            slide_title: query_value(q, "slidetitle").map(percent_decode).unwrap_or_default(),
+        }
+    } else if let Some(q) = action.strip_prefix("ppaction://ole?") {
+        Action::OleVerb { verb: query_value(q, "verb").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0) }
+    } else if action == "ppaction://noaction" {
+        Action::NoAction
     } else if action.is_empty() || action.starts_with("ppaction://hlinkfile") {
         let r = rel?;
         if r.target.is_empty() {
@@ -520,6 +532,32 @@ pub fn hyperlink(imp: &mut Imp, part: &Part, h: &El) -> Option<Hyperlink> {
         sound: h.child("snd").and_then(|s| media_ref(imp, part, s)),
         zoom_return: None,
     })
+}
+
+/// The value of `key` in an `&`-separated query string.
+fn query_value<'a>(q: &'a str, key: &str) -> Option<&'a str> {
+    q.split('&').find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))
+}
+
+/// `%XX` escapes in an action's query value.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while let Some(&c) = b.get(i) {
+        let hex = b.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit)).and_then(|h| std::str::from_utf8(h).ok());
+        match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(v) if c == b'%' => {
+                out.push(v);
+                i += 3;
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn typeface(e: &El) -> Option<String> {
