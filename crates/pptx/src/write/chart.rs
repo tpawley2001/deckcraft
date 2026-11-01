@@ -426,6 +426,21 @@ fn data_labels(w: &mut W, c: &Chart, show: bool) {
     w.close("c:dLbls");
 }
 
+/// `c:majorGridlines` or `c:minorGridlines` when shown, with the file's own line if it had one.
+fn gridlines(w: &mut W, tag: &str, shown: bool, line: Option<&deckcraft_model::Line>) {
+    if !shown {
+        return;
+    }
+    match line {
+        Some(l) => {
+            w.open0(tag);
+            sp_pr(w, None, Some(l));
+            w.close(tag);
+        }
+        None => w.empty0(tag),
+    }
+}
+
 const AX_CAT: u32 = 50_001;
 const AX_VAL: u32 = 50_002;
 const AX_SER: u32 = 50_003;
@@ -492,6 +507,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:majorTickMark", "out");
         w.val("c:minorTickMark", "none");
         w.val("c:tickLblPos", "nextTo");
+        sp_pr(w, None, c.cat_axis_line.as_ref());
         tx_pr(w, c);
         w.val("c:crossAx", AX_VAL);
         w.val("c:crosses", "autoZero");
@@ -512,6 +528,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:majorTickMark", "none");
         w.val("c:minorTickMark", "none");
         w.val("c:tickLblPos", "nextTo");
+        sp_pr(w, None, c.cat_axis_line.as_ref());
         tx_pr(w, c);
         w.val("c:crossAx", AX_VAL);
         w.val("c:crosses", "autoZero");
@@ -537,12 +554,8 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.close("c:scaling");
     w.val("c:delete", 0);
     w.val("c:axPos", val_pos);
-    if c.gridlines {
-        w.empty0("c:majorGridlines");
-    }
-    if c.minor_gridlines {
-        w.empty0("c:minorGridlines");
-    }
+    gridlines(w, "c:majorGridlines", c.gridlines, c.gridline_line.as_ref());
+    gridlines(w, "c:minorGridlines", c.minor_gridlines, c.minor_gridline_line.as_ref());
     if let Some(t) = &c.axis_titles.1 {
         title(w, t, c);
     }
@@ -553,6 +566,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.val("c:majorTickMark", "none");
     w.val("c:minorTickMark", "none");
     w.val("c:tickLblPos", "nextTo");
+    sp_pr(w, None, c.val_axis_line.as_ref());
     tx_pr(w, c);
     w.val("c:crossAx", AX_CAT);
     w.val("c:crosses", "autoZero");

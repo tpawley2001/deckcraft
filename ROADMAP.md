@@ -163,6 +163,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-01 | Title and body placeholders use master text defaults without presentation default italics; explicit run formatting and other-style inheritance are preserved |
 | 2026-11-01 | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-11-01 | Notes Page and PDF notes pages draw each slide’s own header, date, footer, slide number and extra notes text |
+| 2026-11-01 | Charts from older files draw PowerPoint's implicit gridlines, axis lines, value-axis ticks and black labels where the file gives them no formatting; the file's own gridline and axis lines are drawn and kept when the chart is rebuilt |
 | 2026-10-31 | Control-server refusal timing test allows half the serial drain cost, tolerating load while detecting serialized drains |
 | 2026-10-31 | chart theme override colours render locally; override XML, relationships and content types survive saves and chart edits |
 | 2026-10-31 | PPTX: action settings Run macro, Hyperlink to another presentation's slide, OLE verb and No action survive open and save with PowerPoint's attribute values; the show never runs them |
@@ -350,6 +351,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-01 | minor | Copied table cells retain formatting and paste as a new table or into selected cells without resizing the target grid (D0026). Scores unchanged |
 | 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
+| 2026-11-01 | trivial | Progress log: implicit chart line and text defaults for imported charts; parity scores unchanged |
 | 2026-10-31 | trivial | Progress log: load-tolerant control-server refusal timing test; parity scores unchanged |
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
 | 2026-10-31 | minor | chart theme override colours drive scheme fills and the default palette; original theme override bytes, relationships and content types survive save, including chart data edits. Scores unchanged |

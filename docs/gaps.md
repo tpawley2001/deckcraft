@@ -190,6 +190,10 @@ title/body styles now end that inheritance chain. The corpus coverage gap below 
 ### Charts: data grid, elements and the newer chart types
 - Chart-local theme overrides now supply scheme colours and the default palette; original XML
   (including fonts and effects) survives saves and chart data edits.
+- Imported charts whose gridlines, axes or text have no formatting of their own (older Office,
+  Open XML SDK, python-pptx) draw PowerPoint's implicit look: #868686 0.75 pt gridlines and axis
+  lines, outside value-axis tick marks, `tx1` text. Their own `c:spPr/a:ln` lines are drawn and
+  written back when the chart is rebuilt. Tick-mark style (`c:majorTickMark`) is not yet read.
 - **Evidence:** checklist rows "Edit chart data" (P0, partial), "Chart elements" (partial), "Other
   chart types" (partial); `chartex` parts (waterfall, funnel, treemap, sunburst, histogram, Pareto,
   box & whisker) are read, drawn, inserted, edited and saved as `chartEx` (kept unchanged, else
@@ -396,6 +400,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-11-01 | minor | Notes Page and PDF notes pages use each slide’s own header, date, footer, number and extra text shapes; shape graphics remain pending |
+| 2026-11-01 | minor | Imported charts without their own gridline, axis or text formatting draw PowerPoint's implicit #868686 lines, value-axis ticks and `tx1` text; the file's own gridline and axis lines are kept. Scores unchanged |
 | 2026-10-31 | trivial | Removed the control-server timing-test gap: the refusal bound is half the serial drain cost, allowing load while detecting serialized drains |
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
 | 2026-11-01 | minor | 3-D column and bar charts (`c:bar3DChart`) drawn in 3-D: walls, floor, wall gridlines, box bars with lighter tops and darker sides, `standard` series in depth rows labelled on the right. Cylinders, cones and pyramids draw as boxes; walls and floor take no fill of their own; other 3-D chart types are still flat |
