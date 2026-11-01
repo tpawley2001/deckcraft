@@ -614,8 +614,26 @@ impl Renderer {
         let pt = self.point_scale(&d);
         self.draw_extrusion(ctx, &d, pt);
         self.draw_contour(ctx, &d, pt);
-        self.draw_fill(ctx, &d);
-        self.draw_fill_overlay(ctx, &d);
+        // A fill overlay blends with the shape's own fill only (ECMA-376 20.1.8.29), not with the
+        // slide behind a see-through fill: fill and overlay form one isolated group. Inside it the
+        // overlay blends with the fill made opaque over white, and that result takes the fill's
+        // own coverage and alpha (source-in) before the group is composited over the slide.
+        let overlay = d.effects.as_ref().is_some_and(|e| e.fill_overlay.is_some()) && d.fill.as_ref().is_some_and(|f| !f.is_none());
+        if overlay {
+            ctx.set_transform(m);
+            ctx.push_layer(Some(&d.outline), None, None, None, None);
+            self.draw_fill(ctx, &d);
+            ctx.set_transform(m);
+            ctx.push_layer(Some(&d.outline), Some(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcIn)), None, None, None);
+            ctx.set_paint(peniko::Color::WHITE);
+            ctx.fill_path(&d.outline);
+            self.draw_fill(ctx, &d);
+            self.draw_fill_overlay(ctx, &d);
+            ctx.pop_layer();
+            ctx.pop_layer();
+        } else {
+            self.draw_fill(ctx, &d);
+        }
         self.draw_bevel(ctx, &d, pt);
         self.draw_outline(ctx, &d);
         if let ShapeKind::Picture { fill } = &s.kind
@@ -829,7 +847,9 @@ impl Renderer {
         let effects = &d.effects;
         let fade = |i: usize| d.fade(i);
         // `a:fillOverlay`: a fill blended over the shape's fill (PowerPoint's "Flow" themes multiply
-        // a gradient over a tiled picture), inside the filled outline, under the line.
+        // a gradient over a tiled picture), inside the filled outline, under the line. Drawn into the
+        // fill's isolated group (see `geometry_shape`) with source-atop, so it colours only what the
+        // fill covers.
         if let Some(ov) = effects.as_ref().and_then(|e| e.fill_overlay.as_ref())
             && fill.as_ref().is_some_and(|f| !f.is_none())
         {
@@ -842,7 +862,7 @@ impl Renderer {
             };
             for (i, sp) in geo.paths.iter().enumerate().filter(|(i, sp)| sp.fill != FillMode::None && fade(*i).fill > 0.0) {
                 ctx.set_transform(m);
-                ctx.push_layer(Some(&sp.path), Some(peniko::BlendMode::new(mix, peniko::Compose::SrcOver)), None, None, None);
+                ctx.push_layer(Some(&sp.path), Some(peniko::BlendMode::new(mix, peniko::Compose::SrcAtop)), None, None, None);
                 paint::fill_path(ctx, rctx, &ov.fill, fx_ph, &sp.path, Rect::new(0.0, 0.0, w, h), m, FillMode::Norm, fade(i).fill, f.pres);
                 ctx.pop_layer();
             }

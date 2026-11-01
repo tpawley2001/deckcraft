@@ -146,6 +146,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-10-15 | trivial | PPTX interactive timing sequences keep later On Click steps and paragraph click builds (`trigger_steps.rs`); mixed starts and independent buttons survive import/edit/save/reopen |
 | 2026-10-15 | minor | A `.pptx` slide that can't be read is reported instead of dropped in silence: `file.open` and `file.openBytes` return `lostSlides`, the app shows a message and opens a repaired copy (Save asks for a new name), and `deckcraft-cli` warns on stderr (#203) |
 | 2026-10-16 | minor | PNG slide export with a transparent background (#784) |
+| 2026-11-01 | trivial | Effects: a shape's `a:fillOverlay` blends with the shape's own fill only, so a see-through fill (Flow-style theme bands) no longer darkens or hides the slide behind it |
 | 2026-11-01 | trivial | Legacy OLE objects find their VML preview by the shape's `o:spid` as well as its `id`, so a save keeps the preview instead of a blank placeholder |
 | 2026-10-23 | minor | Chart text colour (`c:txPr` on the axes, legend, data labels and chart; the title's run defaults) is written as well as read, so an imported chart's colours survive an edit and a save; `chart.options {textColor}`, Font Color on a chart (#1015) |
 | 2026-10-16 | trivial | A `.ppsx` opened from the command line or the file association starts the slide show (#862) |
