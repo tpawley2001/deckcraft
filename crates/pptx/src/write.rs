@@ -1194,7 +1194,13 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
 fn pres_props_xml(p: &Presentation) -> Vec<u8> {
     let s = &p.show;
     let mut w = W::new();
+    let kept = p.pres_props_kept.as_ref();
+    let raw = |f: fn(&deckcraft_model::KeptPresProps) -> &Option<String>| kept.and_then(|k| f(k).as_deref()).filter(|x| !x.trim().is_empty());
     root_open(&mut w, "p:presentationPr", A::new());
+    // Schema order (§19.2.1.27): htmlPubPr (not kept), webPr, prnPr, showPr, clrMru, extLst.
+    for x in [raw(|k| &k.web), raw(|k| &k.print)].into_iter().flatten() {
+        w.raw(x);
+    }
     w.open(
         "p:showPr",
         A::new()
@@ -1218,6 +1224,9 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
     w.val("a:srgbClr", s.pen_color.hex());
     w.close("p:penClr");
     w.close("p:showPr");
+    for x in [raw(|k| &k.recent_colors), raw(|k| &k.ext_lst)].into_iter().flatten() {
+        w.raw(x);
+    }
     w.close("p:presentationPr");
     w.finish()
 }
