@@ -190,20 +190,17 @@ fn locks(w: &mut W, tag: &str, s: &Shape) {
     let picture = tag == "a:picLocks";
     let group = tag == "a:grpSpLocks";
     let frame = tag == "a:graphicFrameLocks";
-    let mut a = A::new()
-        .t("noGrp", f.no_grp || s.ph.is_some() || s.locked || frame)
-        .t("noSelect", f.no_select)
-        .t("noChangeAspect", f.no_change_aspect || picture)
-        .t("noMove", f.no_move || s.locked)
-        .t("noResize", f.no_resize || s.locked);
-    if !frame {
-        a = a.t("noRot", f.no_rot || s.locked);
-    }
+    let mut a = A::new().t("noChangeAspect", picture).t("noGrp", f.no_grp || s.ph.is_some() || s.locked || frame);
     if group {
         a = a.t("noUngrp", f.no_ungrp || s.locked);
-    } else if frame {
+    }
+    if frame {
         a = a.t("noDrilldown", f.no_drilldown || s.locked);
     } else {
+        a = a.t("noRot", f.no_rot || s.locked);
+    }
+    a = a.t("noMove", f.no_move || s.locked).t("noResize", f.no_resize || s.locked);
+    if !group && !frame {
         a = a
             .t("noEditPoints", f.no_edit_points || s.locked)
             .t("noAdjustHandles", f.no_adjust_handles || s.locked)
@@ -215,6 +212,7 @@ fn locks(w: &mut W, tag: &str, s: &Shape) {
             a = a.t("noTextEdit", f.no_text_edit);
         }
     }
+    a = a.t("noSelect", f.no_select).t("noChangeAspect", f.no_change_aspect && !picture);
     if !a.v.is_empty() {
         w.empty(tag, a);
     }

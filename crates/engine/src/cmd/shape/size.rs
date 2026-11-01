@@ -267,6 +267,7 @@ mod size_position_tests {
         use std::io::{Cursor, Read};
 
         let (mut s, id) = deck();
+        let slide = s.doc().unwrap().selection.slide;
         let n = undos(&s);
         s.execute("shape.sizePosition", &json!({"w": 300.0, "lockAspect": true})).unwrap();
         assert_eq!(undos(&s), n + 1);
@@ -279,10 +280,10 @@ mod size_position_tests {
         let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
         let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
         let mut xml = String::new();
-        zip.by_name("ppt/slides/slide1.xml").unwrap().read_to_string(&mut xml).unwrap();
+        zip.by_name(&format!("ppt/slides/slide{}.xml", slide + 1)).unwrap().read_to_string(&mut xml).unwrap();
         assert!(xml.contains("<a:spLocks noChangeAspect=\"1\""), "{xml}");
         let back = deckcraft_pptx::import(&bytes).unwrap();
-        assert!(back.slides[0].shapes[0].lock_flags.no_change_aspect);
+        assert!(back.slides[slide].shapes[0].lock_flags.no_change_aspect);
         s.execute("edit.undo", &json!({})).unwrap();
         assert!(!s.doc().unwrap().shape(ShapeId(id)).unwrap().lock_flags.no_change_aspect);
         assert_eq!(geom(&mut s, id).2, 200.0);
@@ -301,12 +302,13 @@ mod size_position_tests {
         assert!(old.lock_flags.is_empty());
         assert!(serde_json::to_value(&old).unwrap().get("lockFlags").is_none());
         let (mut s, _) = deck();
+        let slide = s.doc().unwrap().selection.slide;
         s.execute("shape.sizePosition", &json!({"lockAspect": true})).unwrap();
-        let shape = &s.doc().unwrap().doc.slides[0].shapes[0];
+        let shape = &s.doc().unwrap().doc.slides[slide].shapes[0];
         let back: Shape = serde_json::from_value(serde_json::to_value(shape).unwrap()).unwrap();
         assert_eq!(shape.lock_flags, back.lock_flags);
         s.execute("edit.duplicate", &json!({})).unwrap();
-        let shapes = &s.doc().unwrap().doc.slides[0].shapes;
+        let shapes = &s.doc().unwrap().doc.slides[slide].shapes;
         assert_eq!(shapes.len(), 2);
         assert!(shapes.iter().all(|sh| sh.lock_flags.no_change_aspect));
     }
@@ -314,7 +316,8 @@ mod size_position_tests {
     #[test]
     fn picture_dialog_defaults_to_locked_aspect() {
         let (mut s, id) = deck();
-        std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).slides[0]).shapes[0].kind =
+        let slide = s.doc().unwrap().selection.slide;
+        std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).slides[slide]).shapes[0].kind =
             deckcraft_model::ShapeKind::Picture { fill: Default::default() };
         s.execute("shape.sizePosition", &json!({"id": id})).unwrap();
         match s.ui_requests.last().unwrap() {
@@ -327,7 +330,8 @@ mod size_position_tests {
     fn unlock_after_round_trip_keeps_independent_flags() {
         use deckcraft_model::{LockFlags, ShapeId};
         let (mut s, id) = deck();
-        std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).slides[0]).shapes[0].lock_flags =
+        let slide = s.doc().unwrap().selection.slide;
+        std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).slides[slide]).shapes[0].lock_flags =
             LockFlags { no_change_aspect: true, no_text_edit: true, no_select: true, ..Default::default() };
         s.execute("shape.lock", &json!({"locked": true})).unwrap();
         let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
@@ -338,8 +342,8 @@ mod size_position_tests {
         assert_eq!(sh.lock_flags, LockFlags { no_change_aspect: true, no_text_edit: true, no_select: true, ..Default::default() });
         let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
         let back = deckcraft_pptx::import(&bytes).unwrap();
-        assert!(!back.slides[0].shapes[0].locked);
-        assert_eq!(back.slides[0].shapes[0].lock_flags, sh.lock_flags);
+        assert!(!back.slides[slide].shapes[0].locked);
+        assert_eq!(back.slides[slide].shapes[0].lock_flags, sh.lock_flags);
     }
 
     #[test]
