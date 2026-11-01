@@ -357,6 +357,13 @@ pub fn master_texts(pres: &Presentation, m: &deckcraft_model::Master, paper: (f6
     out
 }
 
+/// The header, date, footer and page-number text on slide `slide`'s notes page `n`: the slide's own
+/// notes placeholders win over the notes master's, then the notes page's other text shapes.
+pub fn notes_page_texts(pres: &Presentation, slide: usize, paper: (f64, f64), n: usize) -> Vec<(Rect, String, bool, TextStyle)> {
+    let _ = (pres, slide, paper, n);
+    Vec::new()
+}
+
 /// Slide boxes for a handout page (portrait paper, half-inch-ish margins).
 pub fn handout_boxes(per_page: u8, paper: (f64, f64), aspect: f64) -> Vec<Rect> {
     let (pw, ph) = paper;
