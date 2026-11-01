@@ -314,7 +314,8 @@ mod size_position_tests {
     #[test]
     fn picture_dialog_defaults_to_locked_aspect() {
         let (mut s, id) = deck();
-        s.doc_mut().unwrap().doc.slides[0].shapes[0].kind = deckcraft_model::ShapeKind::Picture { fill: Default::default() };
+        std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).slides[0]).shapes[0].kind =
+            deckcraft_model::ShapeKind::Picture { fill: Default::default() };
         s.execute("shape.sizePosition", &json!({"id": id})).unwrap();
         match s.ui_requests.last().unwrap() {
             crate::UiRequest::Dialog { params, .. } => assert_eq!(params["lockAspect"], true),
@@ -326,11 +327,11 @@ mod size_position_tests {
     fn unlock_after_round_trip_keeps_independent_flags() {
         use deckcraft_model::{LockFlags, ShapeId};
         let (mut s, id) = deck();
-        s.doc_mut().unwrap().doc.slides[0].shapes[0].lock_flags =
+        std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).slides[0]).shapes[0].lock_flags =
             LockFlags { no_change_aspect: true, no_text_edit: true, no_select: true, ..Default::default() };
         s.execute("shape.lock", &json!({"locked": true})).unwrap();
         let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
-        s.doc_mut().unwrap().doc = deckcraft_pptx::import(&bytes).unwrap();
+        s.doc_mut().unwrap().doc = deckcraft_pptx::import(&bytes).unwrap().into();
         s.execute("shape.lock", &json!({"id": id, "locked": false})).unwrap();
         let sh = s.doc().unwrap().shape(ShapeId(id)).unwrap();
         assert!(!sh.locked);

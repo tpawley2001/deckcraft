@@ -382,6 +382,7 @@ fn lock(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn set_locked(sh: &mut deckcraft_model::Shape, to: bool, depth: usize) {
+    use deckcraft_model::ShapeKind;
     if sh.locked && !to {
         let f = &mut sh.lock_flags;
         f.no_grp = false;
