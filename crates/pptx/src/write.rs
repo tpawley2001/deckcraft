@@ -726,8 +726,10 @@ pub fn export(p: &Presentation, main_ct: &str) -> Result<Vec<u8>, PptxError> {
                 && !n.starts_with("ppt/")
                 && !n.starts_with("docprops/core")
                 && !n.starts_with("docprops/app")
+                && !n.starts_with("docprops/thumbnail")
                 && !n.starts_with("[content_types]")
                 && n != "_rels/.rels"
+                && k.rel_type != crate::thumbnail::RT_THUMBNAIL
         })
         .collect();
     for k in kept.iter().filter(|k| !k.rel_type.is_empty() && !k.from_root) {
@@ -749,6 +751,11 @@ pub fn export(p: &Presentation, main_ct: &str) -> Result<Vec<u8>, PptxError> {
     root.add("officeDocument", "ppt/presentation.xml", false);
     root.add(opc::RT_CORE, "docProps/core.xml", false);
     root.add("extended-properties", "docProps/app.xml", false);
+    // Always a fresh render of the current deck, never an imported (stale) thumbnail.
+    if let Some(jpeg) = crate::thumbnail::jpeg(p) {
+        x.pkg.binary(crate::thumbnail::PART, "image/jpeg", jpeg);
+        root.add(crate::thumbnail::RT_THUMBNAIL, crate::thumbnail::PART, false);
+    }
     for k in kept.iter().filter(|k| !k.rel_type.is_empty() && k.from_root) {
         root.add_new(&k.rel_type, &k.name, false);
     }
