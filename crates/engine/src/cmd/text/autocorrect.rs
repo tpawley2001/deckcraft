@@ -1,4 +1,5 @@
 use super::{Arc, Result, Session, TextSel, Value, bad, body_mut, body_of, ed, edit_text, json, str_param};
+use crate::{HistoryEntry, push_undo};
 
 /// Built-in AutoCorrect replacements (common slips and symbols).
 pub const AUTOCORRECT: &[(&str, &str)] = &[
@@ -140,6 +141,23 @@ pub fn correct_word(prefs: &crate::Prefs, word: &str, sentence_start: bool, typi
     out.filter(|o| o != word)
 }
 
+/// Make the automatic change `f` makes its own undo step: it keeps the document and the text
+/// selection as they are now (the typed text), so Edit › Undo right after puts back exactly what
+/// was typed and the typing before it stays one step of its own.
+pub(super) fn as_undo_step<T>(s: &mut Session, label: &str, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
+    let vertex_kind = s.tool.vertex_kind.clone();
+    let (doc, selection) = {
+        let st = s.doc()?;
+        (st.doc.clone(), st.selection.clone())
+    };
+    let r = f(s)?;
+    let st = s.doc_mut()?;
+    if !Arc::ptr_eq(&doc, &st.doc) {
+        push_undo(st, HistoryEntry { label: label.to_string(), doc, selection, vertex_kind });
+    }
+    Ok(r)
+}
+
 /// After a space or punctuation, correct the word just typed.
 pub(super) fn autocorrect(s: &mut Session, typing: bool) -> Result<()> {
     if !s.prefs.autocorrect && !(typing && s.prefs.ac_lists) {
@@ -189,26 +207,28 @@ pub(super) fn autocorrect(s: &mut Session, typing: bool) -> Result<()> {
     };
     let Some(rep) = rep else {
         if typing && s.prefs.ac_ordinals && is_ordinal(&word) {
-            return superscript_suffix(s, &t, word_end);
+            return as_undo_step(s, "AutoCorrect", |s| superscript_suffix(s, &t, word_end));
         }
         return Ok(());
     };
     let delta = rep.chars().count() as isize - word.chars().count() as isize;
-    let st = s.doc_mut()?;
-    let mut d = (*st.doc).clone();
-    let sel = st.selection.clone();
-    if let Some(b) = body_mut(&mut d, &sel, &t) {
-        ed::delete(b, (t.caret.0, start), (t.caret.0, word_end));
-        ed::insert(b, (t.caret.0, start), &rep, None);
-    }
-    st.doc = Arc::new(d);
-    let c = (t.caret.0, (end as isize + delta).max(0) as usize);
-    if let Some(tt) = st.selection.text.as_mut() {
-        tt.caret = c;
-        tt.anchor = c;
-    }
-    st.revision += 1;
-    Ok(())
+    as_undo_step(s, "AutoCorrect", |s| {
+        let st = s.doc_mut()?;
+        let mut d = (*st.doc).clone();
+        let sel = st.selection.clone();
+        if let Some(b) = body_mut(&mut d, &sel, &t) {
+            ed::delete(b, (t.caret.0, start), (t.caret.0, word_end));
+            ed::insert(b, (t.caret.0, start), &rep, None);
+        }
+        st.doc = Arc::new(d);
+        let c = (t.caret.0, (end as isize + delta).max(0) as usize);
+        if let Some(tt) = st.selection.text.as_mut() {
+            tt.caret = c;
+            tt.anchor = c;
+        }
+        st.revision += 1;
+        Ok(())
+    })
 }
 
 /// A list AutoFormat started: the text being edited right after it, the typed lead with its
@@ -256,12 +276,14 @@ fn start_auto_list(s: &mut Session, t: &TextSel, line: &[char], end: usize) -> R
     let typed: String = line.get(..end).map(|l| l.iter().collect()).unwrap_or_default();
     let para = t.caret.0;
     let props = body_of(s.doc()?, t).and_then(|b| b.paragraphs.get(para)).map(|p| p.props.clone()).unwrap_or_default();
-    edit_text(s, |body, tt| {
-        ed::delete(body, (para, 0), (para, end));
-        tt.anchor = (para, 0);
-        tt.caret = (para, 0);
+    as_undo_step(s, "AutoFormat", |s| {
+        edit_text(s, |body, tt| {
+            ed::delete(body, (para, 0), (para, end));
+            tt.anchor = (para, 0);
+            tt.caret = (para, 0);
+        })?;
+        s.execute(id, &params)
     })?;
-    s.execute(id, &params)?;
     let st = s.doc_mut()?;
     if let Some(sel) = st.selection.text.clone() {
         st.auto_list = Some(AutoList { sel, typed, props, revision: st.revision });
