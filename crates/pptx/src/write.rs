@@ -418,7 +418,7 @@ struct NotesMasterWrite {
 fn notes_master_write(p: &Presentation) -> Option<NotesMasterWrite> {
     let nm = p.notes_master.as_deref();
     let kept = nm.filter(|m| !m.shapes.is_empty());
-    let has_notes = p.slides.iter().any(|s| !s.notes.is_empty());
+    let has_notes = p.slides.iter().any(|s| !s.notes.is_empty() || !s.notes_shapes.is_empty());
     if !has_notes && nm.is_none() {
         return None;
     }
@@ -648,13 +648,13 @@ pub fn export(p: &Presentation, main_ct: &str) -> Result<Vec<u8>, PptxError> {
         if let Some(lp) = layout_parts.get(&s.layout) {
             so.rels.add("slideLayout", &opc::relative(&sname, lp), false);
         }
-        if !s.notes.is_empty() {
+        if !s.notes.is_empty() || !s.notes_shapes.is_empty() {
             let nname = format!("ppt/notesSlides/notesSlide{}.xml", i + 1);
             so.rels.add("notesSlide", &opc::relative(&sname, &nname), false);
             let mut no = Out::new(&nname);
             no.rels.add("notesMaster", &opc::relative(&nname, notes_master), false);
             no.rels.add("slide", &opc::relative(&nname, &sname), false);
-            let xml = notes_xml(&mut x, &mut no, &s.notes);
+            let xml = notes_xml(&mut x, &mut no, &s.notes, &s.notes_shapes);
             x.pkg.xml_part(&nname, CT_NOTES, xml);
             x.pkg.rels(&nname, &no.rels);
         }
@@ -809,7 +809,8 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     w.finish()
 }
 
-fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody) -> Vec<u8> {
+/// A notes slide: the slide image, the body, then the page's own shapes.
+fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody, extra: &[Shape]) -> Vec<u8> {
     let mut w = W::new();
     root_open(&mut w, "p:notes", A::new());
     let img = Shape {
@@ -827,7 +828,9 @@ fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody) -> Vec<u8> {
         text: Some(tb),
         ..Default::default()
     };
-    csld(&mut w, x, o, "", None, &[img, body], &[]);
+    let mut list = vec![img, body];
+    list.extend(extra.iter().cloned());
+    csld(&mut w, x, o, "", None, &list, &[]);
     w.open0("p:clrMapOvr");
     w.empty0("a:masterClrMapping");
     w.close("p:clrMapOvr");
