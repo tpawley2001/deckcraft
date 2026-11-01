@@ -320,11 +320,15 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
         fill: simple_fill(s.child("spPr")),
         line: simple_line(s.child("spPr")),
         smooth: s.child("smooth").and_then(|v| v.bool("val")).unwrap_or(false),
-        marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).filter(|m| *m != "none").map(String::from),
+        marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).filter(|m| kind == ChartType::Scatter || *m != "none").map(String::from),
         kind: Some(kind),
         secondary_axis: secondary,
         ..Default::default()
     };
+    // Marker-only scatter styles supply a no-line default; an explicit series line wins.
+    if kind == ChartType::Scatter && ser.line.is_none() && matches!(g.child_val("scatterStyle"), Some("marker" | "none")) {
+        ser.line = Some(deckcraft_model::Line { fill: Some(Fill::None), ..Default::default() });
+    }
     // `<c:showVal/>` without a val attribute means true, as in the schema's default.
     if let Some(d) = s.child("dLbls").and_then(|d| d.child("showVal")).map(|v| v.bool("val").unwrap_or(true)) {
         ser.data_labels = Some(d);
@@ -632,6 +636,30 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scatter_line_defaults_and_hidden_markers_survive_rebuild() {
+        for style in ["lineMarker", "smoothMarker", "line", "smooth", "marker", "none"] {
+            for explicit_line in [false, true] {
+                let line = if explicit_line { r#"<c:spPr><a:ln w="38100"/></c:spPr>"# } else { "" };
+                let xml = format!(
+                    r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:scatterChart><c:scatterStyle val="{style}"/><c:ser><c:idx val="0"/>{line}<c:marker><c:symbol val="none"/></c:marker><c:smooth val="1"/></c:ser></c:scatterChart></c:plotArea></c:chart></c:chartSpace>"#
+                );
+                let mut chart = read_chart_xml(xml.as_bytes()).unwrap();
+                let series = &chart.series[0];
+                let hidden_line = !explicit_line && matches!(style, "marker" | "none");
+                assert_eq!(series.line.as_ref().and_then(|l| l.fill.as_ref()), hidden_line.then_some(&Fill::None));
+                assert_eq!(series.line.as_ref().and_then(|l| l.width), explicit_line.then_some(3.0));
+                assert_eq!(series.marker.as_deref(), Some("none"));
+                assert!(series.smooth);
+                chart.raw = None;
+                let rebuilt = read_chart_xml(&crate::write::chart::chart_xml(&chart).0).unwrap();
+                assert_eq!(rebuilt.series[0].line, chart.series[0].line);
+                assert_eq!(rebuilt.series[0].marker.as_deref(), Some("none"));
+                assert!(rebuilt.series[0].smooth);
+            }
+        }
+    }
 
     #[test]
     fn sparse_caches_share_one_chart_wide_budget() {

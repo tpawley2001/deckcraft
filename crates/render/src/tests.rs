@@ -323,6 +323,8 @@ fn trendlines_draw_through_the_points_with_a_label() {
     // A scatter fit uses the real x values and still paints the dash.
     let mut scatter = trend_chart("Scatter", ChartType::Scatter, &[2.0, 4.0, 6.0, 8.0], trend_line(TrendlineType::Linear), 10.0);
     scatter.series[0].x_values = (1..=4).map(|x| Some(x as f64)).collect();
+    // Keep this fixture marker-only so a connecting line cannot obscure the trendline ink.
+    scatter.series[0].line = Some(deckcraft_model::Line { fill: Some(deckcraft_model::Fill::None), ..Default::default() });
     let sh = Shape {
         id: ShapeId(810),
         xfrm: Some(Xfrm::new(0.0, 0.0, 480.0, 360.0)),
