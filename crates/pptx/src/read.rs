@@ -16,8 +16,8 @@ use std::sync::Arc;
 use deckcraft_geom::{Size, emu_to_pt};
 use deckcraft_model::text::TextBody;
 use deckcraft_model::{
-    Background, Comment, CustomShow, EmbeddedFont, Geom, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, MediaId, MediaItem, PhType,
-    Presentation, Properties, Section, ShowSettings, Slide, SlideId, defaults,
+    Background, Comment, CustomShow, EmbeddedFont, Geom, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Master, MasterId, MediaId,
+    MediaItem, PhType, Presentation, Properties, Section, ShowSettings, Slide, SlideId, defaults,
 };
 
 use crate::PptxError;
@@ -752,6 +752,13 @@ fn read_aux_master(imp: &mut Imp, part: &Part, doc: &Doc, m: &mut Master) {
     if let Some(cm) = doc.root.child("clrMap") {
         m.color_map = color_map(cm);
     }
+    m.header_footer = header_footer_flags(&doc.root);
+}
+
+/// `p:hf` on a master or layout root; absent attributes stay None.
+fn header_footer_flags(root: &El) -> Option<HeaderFooterFlags> {
+    let hf = root.child("hf")?;
+    Some(HeaderFooterFlags { slide_number: hf.bool("sldNum"), header: hf.bool("hdr"), footer: hf.bool("ftr"), date: hf.bool("dt") })
 }
 
 /// Reads the part's own theme into the master, if it has one.
@@ -1128,6 +1135,7 @@ fn read_master(imp: &mut Imp, path: &str, doc: &Doc, docs: &HashMap<String, Doc>
     if m.name.is_empty() {
         m.name = m.theme.name.clone();
     }
+    m.header_footer = header_footer_flags(root);
     if let Some(ts) = root.child("txStyles") {
         if let Some(s) = ts.child("titleStyle") {
             m.title_style = dml::list_style(imp, &part, s);
@@ -1198,6 +1206,7 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
     if let Some(t) = root.child("transition") {
         l.transition = Some(timing::transition(imp, part, t).unwrap_or_default());
     }
+    l.header_footer = header_footer_flags(root);
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
         l.raw_ext = Some(ext.elements().map(|e| part.keep(e)).collect());
     }
