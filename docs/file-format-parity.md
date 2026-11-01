@@ -81,7 +81,7 @@ the round trip even though DeckCraft doesn't model it.
 |---|---|---|---|
 | OPC package, content types, relationships | yes | yes | Content types found anywhere in the zip (#19); zip bombs capped; relationship cycles bounded |
 | Presentation, slide size, sections (p14), custom shows | yes | yes | |
-| Slide masters, layouts, placeholders and inheritance | yes | yes | |
+| Slide masters, layouts, placeholders and inheritance | yes | yes | Title and body-class text stops at master title/body styles, bypassing presentation `defaultTextStyle`; explicit run italics still apply. Other-style placeholders and tables keep their existing defaults (`crates/model/tests/placeholder_default_text_style.rs`) |
 | Themes: colour, font (Latin/EA/CS), effect schemes, background styles | yes | yes | Unknown theme parts kept |
 | Notes slides and notes master | yes | yes | Header, footer, date and slide-number text on the notes master is kept. A notes slide's own header, footer and date placeholders with text and its added shapes (text boxes, pictures) are kept, and a notes slide whose body is empty but has them is written (`crates/pptx/tests/notes_page_shapes.rs`); their text is drawn on Notes Page and in PDF notes pages, with own placeholders overriding the master; added shape fills, lines and pictures remain pending. Edited in View ▸ Notes Master. Notes keep their run and paragraph formatting (bold, italic, underline, size, levels, indents, bullets), shown and kept when edited in the notes pane and Notes Page (`crates/pptx/tests/it/notes.rs`). PDF notes pages print them as plain text; levels and bullets inherited from a custom notes master aren't shown |
 | Handout master | yes | yes | Header, footer, date and slide-number text is kept. Edited in View ▸ Handout Master |
@@ -129,6 +129,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-11-01 | minor | A text run's reflection renders: the glyphs mirrored under the baseline, fading from `stA` to `endA` by `endPos` of the font size, blurred by `blurRad` |
 | 2026-11-01 | minor | 3-D text: `a:bodyPr` `scene3d` and `sp3d`/`flatTx` kept on save; the text's extrusion sides draw behind its glyphs |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |

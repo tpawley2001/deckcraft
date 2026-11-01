@@ -287,8 +287,13 @@ pub fn level_style(ctx: &Ctx, shape: &Shape, level: u8) -> LevelStyle {
         let r = RunProps { font, fill: st.font_ref.1.clone().map(Fill::solid), ..Default::default() };
         out.run.inherit(&r);
     }
-    add(&mut out, master_list_style(ctx, shape).level(level));
-    add(&mut out, ctx.pres.default_text_style.level(level));
+    let master_style = master_list_style(ctx, shape);
+    add(&mut out, master_style.level(level));
+    // Title and body placeholders stop at the master's text style; presentation defaults
+    // apply only to shapes using the default or other-text style (ECMA-376 §19.2.1.8).
+    if !std::ptr::eq(master_style, &ctx.master.title_style) && !std::ptr::eq(master_style, &ctx.master.body_style) {
+        add(&mut out, ctx.pres.default_text_style.level(level));
+    }
     // Last resort.
     out.run.inherit(&RunProps { size: Some(18.0), font: Some("+mn-lt".into()), bold: Some(false), italic: Some(false), ..Default::default() });
     out.para.inherit(&ParaProps { margin_left: Some(0.0), indent: Some(0.0), align: Some(crate::text::Align::Left), ..Default::default() });

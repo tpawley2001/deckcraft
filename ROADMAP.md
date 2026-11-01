@@ -151,6 +151,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-01 | Title and body placeholders use master text defaults without presentation default italics; explicit run formatting and other-style inheritance are preserved |
 | 2026-11-01 | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-11-01 | Notes Page and PDF notes pages draw each slide’s own header, date, footer, slide number and extra notes text |
 | 2026-10-31 | Control-server refusal timing test allows half the serial drain cost, tolerating load while detecting serialized drains |
@@ -333,6 +334,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-10-31 | trivial | Progress log: load-tolerant control-server refusal timing test; parity scores unchanged |
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
