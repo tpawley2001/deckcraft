@@ -1,6 +1,9 @@
 //! Slide transitions (`p:transition`) and animations (`p:timing`).
 
-use deckcraft_model::anim::{AnimClass, AnimStart, Animation, BuildRole, KeptBehaviours, TextBuild, Transition, build_filled, paragraph_build_roles};
+use deckcraft_model::anim::{
+    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, KeptBehaviours, TextBuild, Transition, build_filled,
+    paragraph_build_roles,
+};
 use deckcraft_model::{Shape, ShapeKind, TextBody, find_shape, find_shape_mut};
 
 use super::shapes::IdCtx;
@@ -145,6 +148,8 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
                 .collect()
         })
         .unwrap_or_default();
+    let graphic: Vec<(u32, GraphicBuild)> =
+        timing.child("bldLst").map(|b| b.children_named("bldGraphic").filter_map(graphic_build).collect()).unwrap_or_default();
     let mut out: Vec<(Animation, u32, String, bool)> = vec![];
     for f in found {
         let c = f.ctn;
@@ -208,11 +213,12 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         if let Some(clr) = c.find("animClr").and_then(|x| x.child("to")) {
             a.color = dml::color(clr);
         }
+        let grp = c.attr("grpId").unwrap_or("0").to_string();
+        a.graphic_build = graphic.iter().find(|(s, g)| *s == file_id && g.group == grp).map(|(_, g)| g.clone());
         if let Some((xml, sound)) = kept_behaviours(imp, part, c, file_id) {
             a.sound = sound;
             a.kept = Some(KeptBehaviours { xml, read: Box::new(a.behaviour_settings()) });
         }
-        let grp = c.attr("grpId").unwrap_or("0").to_string();
         let build = paragraph.is_some() && by_para.iter().any(|(s, g)| *s == file_id && *g == grp);
         out.push((a, file_id, grp, build));
     }
@@ -234,6 +240,25 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         }
     }
     anims
+}
+
+/// A `p:bldGraphic` entry (ECMA-376 Part 1 §19.5.15) and its shape's file id; `None` when it holds
+/// neither `p:bldAsOne` nor a `p:bldSub` with `a:bldChart`/`a:bldDgm`.
+fn graphic_build(b: &El) -> Option<(u32, GraphicBuild)> {
+    let spid = b.u32("spid")?;
+    let kind = if b.child("bldAsOne").is_some() {
+        GraphicBuildKind::AsOne
+    } else {
+        let sub = b.child("bldSub")?;
+        if let Some(c) = sub.child("bldChart") {
+            GraphicBuildKind::Chart { bld: c.attr("bld").unwrap_or("allAtOnce").to_string(), anim_bg: c.bool("animBg").unwrap_or(true) }
+        } else {
+            let d = sub.child("bldDgm")?;
+            GraphicBuildKind::Diagram { bld: d.attr("bld").unwrap_or("whole").to_string(), rev: d.bool("rev").unwrap_or(false) }
+        }
+    };
+    let group = b.attr("grpId").unwrap_or("0").to_string();
+    Some((spid, GraphicBuild { group, kind, ui_expand: b.bool("uiExpand").unwrap_or(false) }))
 }
 
 /// The behaviour list of the effect node `c` as kept XML, when the writer can put it back as it
@@ -301,4 +326,31 @@ fn plays_as_build(effects: &[&Animation], text: &TextBody) -> bool {
         matched = k + 1;
     }
     matched == effects.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(xml: &str) -> Option<(u32, GraphicBuild)> {
+        let d = crate::xml::parse(xml.as_bytes()).expect("xml");
+        graphic_build(&d.root)
+    }
+
+    #[test]
+    fn diagram_build_read() {
+        let xml = r#"<p:bldGraphic xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" spid="4" grpId="2" uiExpand="1"><p:bldSub><a:bldDgm bld="lvlOne" rev="1"/></p:bldSub></p:bldGraphic>"#;
+        let (spid, g) = read(xml).expect("build");
+        assert_eq!(spid, 4);
+        assert_eq!(g.group, "2");
+        assert!(g.ui_expand);
+        assert_eq!(g.kind, GraphicBuildKind::Diagram { bld: "lvlOne".into(), rev: true });
+    }
+
+    #[test]
+    fn unknown_sub_build_skipped() {
+        let xml =
+            r#"<p:bldGraphic xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spid="4" grpId="0"><p:bldSub/></p:bldGraphic>"#;
+        assert!(read(xml).is_none());
+    }
 }

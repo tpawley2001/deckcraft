@@ -1,6 +1,8 @@
 //! Transitions and the animation timing tree.
 
-use deckcraft_model::anim::{AnimClass, AnimStart, Animation, BuildRole, TextBuild, Transition, build_filled, paragraph_build_roles};
+use deckcraft_model::anim::{
+    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, TextBuild, Transition, build_filled, paragraph_build_roles,
+};
 use deckcraft_model::{Shape, ShapeId, ShapeKind, find_shape};
 
 use super::shapes::IdMap;
@@ -661,12 +663,20 @@ fn click_pars(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, clicks: &Group
     }
 }
 
+/// One `p:bldLst` entry: a text build (`p:bldP`, `build="p"` when by paragraph) or a graphic build.
+enum Bld<'a> {
+    Text(bool),
+    Graphic(&'a GraphicBuild),
+}
+
 /// Write `p:timing` for a slide's animations.
 pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
     let mut main: Vec<Eff> = vec![];
     let mut triggered: Vec<(u32, Vec<Eff>)> = vec![];
-    let mut bld: Vec<(u32, u32, bool)> = vec![];
+    let mut bld: Vec<(u32, u32, Bld)> = vec![];
+    // Graphic builds written so far: (shape, file group key) to the written `grpId`.
+    let mut graphic_grp: std::collections::HashMap<(u32, &str), u32> = Default::default();
     // The last paragraph effect written: (shape, class, trigger, grpId).
     let mut prev_para: Option<(ShapeId, AnimClass, Option<ShapeId>, u32)> = None;
     for a in anims.iter().take(10_000) {
@@ -685,8 +695,12 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         // the same way.
         let para_effect = !by_para && text_sp && a.paragraph.is_some();
         let joins = para_effect && prev_para.is_some_and(|(s, c, t, _)| s == a.shape && c == a.class && t == a.trigger);
-        let grp = match prev_para {
-            Some((.., g)) if joins => g,
+        // Every effect of a chart or diagram build shares the build's one `grpId`.
+        let graphic = a.graphic_build.as_ref().filter(|_| !para_effect && !by_para);
+        let shared = graphic.and_then(|g| graphic_grp.get(&(spid, g.group.as_str())).copied());
+        let grp = match (prev_para, shared) {
+            (Some((.., g)), _) if joins => g,
+            (_, Some(g)) => g,
             _ => {
                 let c = grp_count.entry(spid).or_insert(0);
                 let g = *c;
@@ -694,6 +708,12 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
                 g
             }
         };
+        if let Some(g) = graphic
+            && shared.is_none()
+        {
+            graphic_grp.insert((spid, g.group.as_str()), grp);
+            bld.push((spid, grp, Bld::Graphic(g)));
+        }
         prev_para = para_effect.then_some((a.shape, a.class, a.trigger, grp));
         let mut effs = vec![];
         if by_para {
@@ -721,8 +741,8 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         } else {
             effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp });
         }
-        if text_sp && !joins {
-            bld.push((spid, grp, by_para || para_effect));
+        if text_sp && !joins && graphic.is_none() {
+            bld.push((spid, grp, Bld::Text(by_para || para_effect)));
         }
         match a.trigger.and_then(|t| idmap.get(t)) {
             Some(t) => match triggered.iter_mut().find(|(s, _)| *s == t) {
@@ -809,10 +829,34 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     w.close("p:tnLst");
     if !bld.is_empty() {
         w.open0("p:bldLst");
-        for (spid, grp, build_p) in bld {
-            w.empty("p:bldP", A::new().a("spid", spid).a("grpId", grp).o("build", build_p.then_some("p")).t("animBg", !build_p));
+        for (spid, grp, b) in bld {
+            match b {
+                Bld::Text(build_p) => {
+                    w.empty("p:bldP", A::new().a("spid", spid).a("grpId", grp).o("build", build_p.then_some("p")).t("animBg", !build_p));
+                }
+                Bld::Graphic(g) => bld_graphic(w, spid, grp, g),
+            }
         }
         w.close("p:bldLst");
     }
     w.close("p:timing");
+}
+
+/// `p:bldGraphic` (ECMA-376 Part 1 §19.5.15): attributes at their schema defaults are left out.
+fn bld_graphic(w: &mut W, spid: u32, grp: u32, g: &GraphicBuild) {
+    w.open("p:bldGraphic", A::new().a("spid", spid).a("grpId", grp).t("uiExpand", g.ui_expand));
+    match &g.kind {
+        GraphicBuildKind::AsOne => w.empty0("p:bldAsOne"),
+        GraphicBuildKind::Chart { bld, anim_bg } => {
+            w.open0("p:bldSub");
+            w.empty("a:bldChart", A::new().o("bld", (bld != "allAtOnce").then_some(bld.as_str())).o("animBg", (!anim_bg).then_some("0")));
+            w.close("p:bldSub");
+        }
+        GraphicBuildKind::Diagram { bld, rev } => {
+            w.open0("p:bldSub");
+            w.empty("a:bldDgm", A::new().o("bld", (bld != "whole").then_some(bld.as_str())).t("rev", *rev));
+            w.close("p:bldSub");
+        }
+    }
+    w.close("p:bldGraphic");
 }

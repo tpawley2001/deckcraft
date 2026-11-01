@@ -82,7 +82,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Preview from the selected effect | yes | yes: with an effect selected the pane's button reads Play From and starts at that effect, earlier effects already played (`animpane_tests`) |
 | Motion path editing (edit points, reverse, lock) | yes | partly (no edit points) |
 | Multiple animations on one object | yes | yes |
-| Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`); an unedited effect writes back its own behaviours, so presets without a native model keep playing as authored instead of as a Fade (`anim_kept_behaviours.rs`, `anim_kept_edits.rs`). Paragraph builds read as one by-paragraph effect still regenerate |
+| Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`); an unedited effect writes back its own behaviours, so presets without a native model keep playing as authored instead of as a Fade (`anim_kept_behaviours.rs`, `anim_kept_edits.rs`). Paragraph builds read as one by-paragraph effect still regenerate. Chart and SmartArt builds (as one object, by series/category/element, by level) keep their `p:bldGraphic` and one shared `grpId` (`graphic_build_kept.rs`); they still play as one object in the show |
 
 ## Estimates
 
@@ -99,6 +99,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | trivial | PPTX: chart and SmartArt builds keep their `p:bldGraphic` (`a:bldChart`/`a:bldDgm`, `uiExpand`) and one shared `grpId` on save. Scores unchanged |
 | 2026-11-01 | trivial | PPTX: an unedited effect writes back the behaviours it was read with (ids renumbered, targets remapped), so unmodelled presets no longer save as a Fade; editing the effect, option, duration or target regenerates them. Scores unchanged |
 | 2026-10-31 | minor | preserve layout/master transitions; slides inherit layout then master, with explicit none taking precedence. Scores unchanged |
 | 2026-10-29 | minor | Going back in the show plays the transition of the slide being left, reversed, instead of the previous slide's entrance transition (#1531); new row in the transition features. Scores unchanged |
