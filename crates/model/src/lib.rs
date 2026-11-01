@@ -324,6 +324,11 @@ pub enum ShapeKind {
         /// back: (relationship id used in `xml`, relationship type, the part as a media item).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         parts: Vec<(String, String, MediaId)>,
+        /// External relationships its XML points to (a linked OLE object's source file), so a save
+        /// re-creates them with `TargetMode="External"`: (relationship id used in `xml`,
+        /// relationship type, target as written). Nothing is fetched.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        external: Vec<(String, String, String)>,
     },
 }
 

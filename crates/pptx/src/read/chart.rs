@@ -551,7 +551,7 @@ pub(crate) fn capture_kept(imp: &mut super::Imp, chart_part: &str) -> deckcraft_
     kept
 }
 
-fn safe_rel(id: &str, ty: &str, target: &str) -> bool {
+pub(crate) fn safe_rel(id: &str, ty: &str, target: &str) -> bool {
     [id, ty, target].iter().all(|s| !s.is_empty() && s.len() <= 4096 && !s.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | '"' | '\'')))
 }
 

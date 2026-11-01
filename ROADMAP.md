@@ -151,6 +151,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-10-31 | PPTX: linked OLE objects stay linked on save (the external `oleObject` relationship is carried and re-created, never fetched) |
 | 2026-11-01 | Title and body placeholders use master text defaults without presentation default italics; explicit run formatting and other-style inheritance are preserved |
 | 2026-11-01 | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-11-01 | Notes Page and PDF notes pages draw each slide’s own header, date, footer, slide number and extra notes text |
