@@ -69,7 +69,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
                 .is_some_and(|(m, l)| m.transition.is_some() || l.is_some_and(|l| l.transition.is_some()));
             if let Some(sl) = doc.slides.get_mut(i) {
                 let sl = Arc::make_mut(sl);
-                let mut t = sl.transition.clone().or_else(|| inherited.clone()).unwrap_or_default();
+                let mut t = inherited.unwrap_or_default();
                 t.kind = info.0.to_string();
                 t.option = option.clone();
                 t.duration_ms = duration.unwrap_or(info.3);
