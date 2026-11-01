@@ -477,21 +477,31 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
         uri.rsplit('/').next().unwrap_or("Object").to_string()
     };
     // Keep the parts it points to so a save writes it back whole (#203). A part with relationships
-    // of its own, or an external link, can't be carried: the save then falls back to the preview.
-    let parts = super::rel_refs(e)
-        .into_iter()
-        .map(|id| {
-            let rel = part.rels.get(&id).filter(|r| !r.external)?;
-            if !imp.pkg.rels(&rel.target).items.is_empty() {
-                return None;
-            }
-            let (kind, target) = (rel.ty.clone(), rel.target.clone());
-            let media = if rel.kind == "diagramData" { diagram_data(imp, &target) } else { imp.media_for(&target) };
-            Some((id, kind, media?))
-        })
-        .collect::<Option<Vec<_>>>()
-        .unwrap_or_default();
-    s.kind = ShapeKind::Opaque { xml: part.keep(e), preview, label, parts };
+    // of its own can't be carried: the save then falls back to the preview. An external
+    // relationship (a linked OLE object's source) is kept as its type and target, never fetched.
+    let mut parts = Vec::new();
+    let mut external = Vec::new();
+    for id in super::rel_refs(e) {
+        let Some(rel) = part.rels.get(&id) else { continue };
+        if rel.external {
+            external.push((id, rel.ty.clone(), rel.target_raw.clone()));
+            continue;
+        }
+        if !imp.pkg.rels(&rel.target).items.is_empty() {
+            parts.clear();
+            external.clear();
+            break;
+        }
+        let (kind, target) = (rel.ty.clone(), rel.target.clone());
+        let media = if rel.kind == "diagramData" { diagram_data(imp, &target) } else { imp.media_for(&target) };
+        let Some(media) = media else {
+            parts.clear();
+            external.clear();
+            break;
+        };
+        parts.push((id, kind, media));
+    }
+    s.kind = ShapeKind::Opaque { xml: part.keep(e), preview, label, parts, external };
     s
 }
 

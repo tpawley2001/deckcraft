@@ -445,7 +445,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             }
             w.close("p:grpSp");
         }
-        ShapeKind::Opaque { xml, preview, label, parts } => opaque(w, x, o, cx, s, xml, *preview, label, parts),
+        ShapeKind::Opaque { xml, preview, label, parts, external } => opaque(w, x, o, cx, s, xml, *preview, label, parts, external),
     }
 }
 
@@ -852,9 +852,11 @@ fn opaque(
     preview: Option<deckcraft_model::MediaId>,
     label: &str,
     parts: &[(String, String, deckcraft_model::MediaId)],
+    external: &[(String, String, String)],
 ) {
     // Kept XML is written back as it was when every part it references was kept too, with those
-    // parts re-added under this slide's relationship ids.
+    // parts re-added under this slide's relationship ids. External relationships (a linked OLE
+    // object's source) are re-created with the same type and target, `TargetMode="External"`.
     if let Ok(doc) = crate::xml::parse(xml.as_bytes())
         && matches!(doc.root.local(), "graphicFrame" | "sp" | "grpSp" | "cxnSp")
     {
@@ -862,9 +864,16 @@ fn opaque(
         for (id, kind, m) in parts {
             part_map.entry(id.as_str()).or_insert((kind.as_str(), *m));
         }
+        let mut link_map: std::collections::HashMap<&str, (&str, &str)> = std::collections::HashMap::new();
+        for (id, kind, target) in external {
+            link_map.entry(id.as_str()).or_insert((kind.as_str(), target.as_str()));
+        }
         if let Some(ids) = crate::read::rel_refs(&doc.root)
             .iter()
             .map(|r| {
+                if let Some((kind, target)) = link_map.get(r.as_str()) {
+                    return Some((r.clone(), o.rels.add(kind, target, true)));
+                }
                 let (kind, m) = part_map.get(r.as_str())?;
                 Some((r.clone(), x.media_rel(o, *m, kind)?))
             })

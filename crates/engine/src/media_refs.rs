@@ -165,7 +165,7 @@ macro_rules! walkers {
                     }
                 }
                 // Every field named, so a new one can't slip past.
-                ShapeKind::Opaque { xml: _, preview, label: _, parts } => {
+                ShapeKind::Opaque { xml: _, preview, label: _, parts, external: _ } => {
                     if let Some(p) = preview {
                         f(p);
                     }
@@ -413,6 +413,7 @@ mod tests {
                 preview: Some(MediaId(9101)),
                 label: "object".into(),
                 parts: vec![("rId2".into(), "oleObject".into(), MediaId(9102))],
+                external: vec![],
             },
             ..Default::default()
         };
