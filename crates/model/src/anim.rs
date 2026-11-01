@@ -324,6 +324,48 @@ pub struct Animation {
     pub smooth_end: f64,
     pub bounce_end: f64,
     pub auto_reverse: bool,
+    /// The effect's behaviours as read from a file, written back while the animation is unedited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<KeptBehaviours>,
+}
+
+/// An imported effect's own behaviour list (PPTX: the `p:childTnLst` of the effect's `p:cTn`,
+/// ECMA-376 Part 1 §19.5.29), kept so presets without a native model don't turn into their
+/// fallback effect on save.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptBehaviours {
+    /// The behaviour list XML, namespaces declared on its root.
+    pub xml: String,
+    /// The settings the behaviours encode, as read (see [`Animation::behaviour_settings`]).
+    pub read: Box<Animation>,
+}
+
+impl Animation {
+    /// This animation without the settings that live on the effect node rather than in its
+    /// behaviours (start, timing, repeat, trigger…) and without kept XML.
+    pub fn behaviour_settings(&self) -> Animation {
+        Animation {
+            start: AnimStart::OnClick,
+            delay_ms: 0,
+            repeat: 1,
+            rewind: false,
+            trigger: None,
+            after: None,
+            smooth_start: 0.0,
+            smooth_end: 0.0,
+            bounce_end: 0.0,
+            kept: None,
+            ..self.clone()
+        }
+    }
+
+    /// The kept behaviour XML, while the animation still plays what was read: its effect,
+    /// option, duration, target, paragraph range and behaviour settings are unchanged.
+    pub fn unedited_behaviours(&self) -> Option<&str> {
+        let k = self.kept.as_ref()?;
+        (*k.read == self.behaviour_settings()).then_some(k.xml.as_str())
+    }
 }
 
 impl Default for Animation {
@@ -352,6 +394,7 @@ impl Default for Animation {
             smooth_end: 0.0,
             bounce_end: 0.0,
             auto_reverse: false,
+            kept: None,
         }
     }
 }

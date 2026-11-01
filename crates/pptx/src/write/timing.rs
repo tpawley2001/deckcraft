@@ -5,8 +5,8 @@ use deckcraft_model::{Shape, ShapeId, ShapeKind, find_shape};
 
 use super::shapes::IdMap;
 use super::{Exp, Out};
-use crate::opc::{NS_MC, NS_P14, NS_P15, NS_P159};
-use crate::xml::{A, W};
+use crate::opc::{NS_A, NS_MC, NS_P, NS_P14, NS_P15, NS_P159, NS_R};
+use crate::xml::{A, El, W};
 
 pub fn transition(w: &mut W, x: &mut Exp, o: &mut Out, t: &Transition) {
     let adv_click = (!t.advance_on_click).then_some("0");
@@ -457,7 +457,89 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
     let _ = x;
 }
 
-fn effect_par(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff, first_in_click: bool) {
+/// Write the behaviours read from the file for an unedited animation, their time node ids
+/// renumbered into this tree's sequence, their targets the shape's written id and their sound
+/// the written relationship. `false`, with nothing written, when they don't apply.
+fn kept_behaviours(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff) -> bool {
+    let a = e.a;
+    if e.paragraph != a.paragraph {
+        return false;
+    }
+    let Some(xml) = a.unedited_behaviours() else { return false };
+    let Ok(doc) = crate::xml::parse(xml.as_bytes()) else { return false };
+    let mut root = doc.root;
+    let mut snds = vec![];
+    root.find_all("sndTgt", &mut snds);
+    let sound = match (snds.len(), a.sound) {
+        (0, None) => None,
+        (1, Some(m)) => match x.media_rel(o, m, "audio") {
+            Some(r) => Some(r),
+            None => return false,
+        },
+        _ => return false,
+    };
+    let mut ctns = vec![];
+    root.find_all("cTn", &mut ctns);
+    let old: Vec<String> = ctns.iter().map(|t| t.attr("id").unwrap_or_default().to_string()).collect();
+    let new: Vec<u32> = old.iter().map(|_| ids.next()).collect();
+    let mut next = 0;
+    renumber(&mut root, &old, &new, &mut next, e.spid, sound.as_deref(), 0);
+    // The slide root binds `p`, `a` and `r`; other prefixes keep their declarations.
+    let decls: Vec<(String, String)> = root
+        .attrs
+        .iter()
+        .filter(|(k, v)| match k.strip_prefix("xmlns:") {
+            Some("p") => v != NS_P,
+            Some("a") => v != NS_A,
+            Some("r") => v != NS_R,
+            Some(_) => true,
+            None => k == "xmlns",
+        })
+        .cloned()
+        .collect();
+    for c in root.elements() {
+        let mut c = c.clone();
+        c.attrs.retain(|(k, _)| !decls.iter().any(|(d, _)| d == k));
+        c.attrs.extend(decls.iter().cloned());
+        w.raw(&c.to_xml());
+    }
+    true
+}
+
+fn renumber(e: &mut El, old: &[String], new: &[u32], next: &mut usize, spid: u32, sound: Option<&str>, depth: usize) {
+    if depth > crate::xml::MAX_DEPTH {
+        return;
+    }
+    match e.local() {
+        "cTn" => {
+            if let Some(n) = new.get(*next) {
+                e.set_attr("id", &n.to_string());
+            }
+            *next += 1;
+        }
+        "tn" => {
+            if let Some(n) = e.attr("val").and_then(|v| old.iter().position(|o| o == v)).and_then(|i| new.get(i)) {
+                e.set_attr("val", &n.to_string());
+            }
+        }
+        "spTgt" => e.set_attr("spid", &spid.to_string()),
+        "sndTgt" => {
+            if let Some(r) = sound {
+                for (k, v) in e.attrs.iter_mut() {
+                    if crate::read::is_rel_attr(k, v) {
+                        *v = r.to_string();
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    for c in e.elements_mut() {
+        renumber(c, old, new, next, spid, sound, depth + 1);
+    }
+}
+
+fn effect_par(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff, first_in_click: bool) {
     let a = e.a;
     let node = match e.start {
         AnimStart::OnClick => "clickEffect",
@@ -502,7 +584,9 @@ fn effect_par(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff, first_in_click: bo
     w.empty("p:cond", A::new().a("delay", a.delay_ms.min(3_600_000)));
     w.close("p:stCondLst");
     w.open0("p:childTnLst");
-    behaviors(w, x, ids, e);
+    if !kept_behaviours(w, x, o, ids, e) {
+        behaviors(w, x, ids, e);
+    }
     w.close("p:childTnLst");
     w.close("p:cTn");
     w.close("p:par");
@@ -538,7 +622,7 @@ fn group<'a>(effects: Vec<Eff<'a>>) -> Groups<'a> {
     clicks
 }
 
-fn click_pars(w: &mut W, x: &mut Exp, ids: &mut Ids, clicks: &Groups, interactive: bool) {
+fn click_pars(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, clicks: &Groups, interactive: bool) {
     for (ci, (auto, afters)) in clicks.iter().enumerate() {
         w.open0("p:par");
         w.open("p:cTn", A::new().a("id", ids.next()).a("fill", "hold"));
@@ -564,7 +648,7 @@ fn click_pars(w: &mut W, x: &mut Exp, ids: &mut Ids, clicks: &Groups, interactiv
             w.close("p:stCondLst");
             w.open0("p:childTnLst");
             for (i, e) in g.iter().enumerate() {
-                effect_par(w, x, ids, e, i == 0);
+                effect_par(w, x, o, ids, e, i == 0);
             }
             w.close("p:childTnLst");
             w.close("p:cTn");
@@ -578,7 +662,7 @@ fn click_pars(w: &mut W, x: &mut Exp, ids: &mut Ids, clicks: &Groups, interactiv
 }
 
 /// Write `p:timing` for a slide's animations.
-pub fn timing(w: &mut W, x: &mut Exp, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
+pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
     let mut main: Vec<Eff> = vec![];
     let mut triggered: Vec<(u32, Vec<Eff>)> = vec![];
@@ -662,7 +746,7 @@ pub fn timing(w: &mut W, x: &mut Exp, anims: &[Animation], shapes: &[Shape], idm
         w.open("p:seq", A::new().a("concurrent", 1).a("nextAc", "seek"));
         w.open("p:cTn", A::new().a("id", ids.next()).a("dur", "indefinite").a("nodeType", "mainSeq"));
         w.open0("p:childTnLst");
-        click_pars(w, x, &mut ids, &clicks, false);
+        click_pars(w, x, o, &mut ids, &clicks, false);
         w.close("p:childTnLst");
         w.close("p:cTn");
         w.open0("p:prevCondLst");
@@ -711,7 +795,7 @@ pub fn timing(w: &mut W, x: &mut Exp, anims: &[Animation], shapes: &[Shape], idm
         w.empty("p:rtn", A::new().a("val", "all"));
         w.close("p:endSync");
         w.open0("p:childTnLst");
-        click_pars(w, x, &mut ids, &clicks, true);
+        click_pars(w, x, o, &mut ids, &clicks, true);
         w.close("p:childTnLst");
         w.close("p:cTn");
         w.open0("p:nextCondLst");

@@ -1,6 +1,6 @@
 //! Slide transitions (`p:transition`) and animations (`p:timing`).
 
-use deckcraft_model::anim::{AnimClass, AnimStart, Animation, BuildRole, TextBuild, Transition, build_filled, paragraph_build_roles};
+use deckcraft_model::anim::{AnimClass, AnimStart, Animation, BuildRole, KeptBehaviours, TextBuild, Transition, build_filled, paragraph_build_roles};
 use deckcraft_model::{Shape, ShapeKind, TextBody, find_shape, find_shape_mut};
 
 use super::shapes::IdCtx;
@@ -132,7 +132,6 @@ pub fn media_settings(timing: &El, ctx: &IdCtx, shapes: &mut [Shape]) {
 
 /// Flatten the timing tree into the Animation Pane list.
 pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> {
-    let _ = (imp, part);
     let Some(tn) = timing.child("tnLst") else { return vec![] };
     let mut found = vec![];
     collect(tn, None, &mut found, 0);
@@ -209,6 +208,10 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         if let Some(clr) = c.find("animClr").and_then(|x| x.child("to")) {
             a.color = dml::color(clr);
         }
+        if let Some((xml, sound)) = kept_behaviours(imp, part, c, file_id) {
+            a.sound = sound;
+            a.kept = Some(KeptBehaviours { xml, read: Box::new(a.behaviour_settings()) });
+        }
         let grp = c.attr("grpId").unwrap_or("0").to_string();
         let build = paragraph.is_some() && by_para.iter().any(|(s, g)| *s == file_id && *g == grp);
         out.push((a, file_id, grp, build));
@@ -225,12 +228,48 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         let text = effects.first().and_then(|a| find_shape(shapes, a.shape)).and_then(|s| s.text.as_ref());
         match (effects.first(), text) {
             (Some(first), Some(text)) if build && plays_as_build(&effects, text) => {
-                anims.push(Animation { text_build: TextBuild::ByParagraph, paragraph: None, ..(*first).clone() });
+                anims.push(Animation { text_build: TextBuild::ByParagraph, paragraph: None, kept: None, ..(*first).clone() });
             }
             _ => anims.extend(effects.into_iter().cloned()),
         }
     }
     anims
+}
+
+/// The behaviour list of the effect node `c` as kept XML, when the writer can put it back as it
+/// is: every target is the effect's shape (`file_id`), every time node reference (`p:tn`) points
+/// inside the list, and the only relationship is one sound (`p:audio`'s `p:sndTgt`), returned too.
+fn kept_behaviours(imp: &mut Imp, part: &Part, c: &El, file_id: u32) -> Option<(String, Option<deckcraft_model::MediaId>)> {
+    let lst = c.child("childTnLst")?;
+    let mut tgts = vec![];
+    lst.find_all("spTgt", &mut tgts);
+    if tgts.iter().any(|t| t.u32("spid") != Some(file_id)) {
+        return None;
+    }
+    let mut ctns = vec![];
+    lst.find_all("cTn", &mut ctns);
+    let ids: Vec<&str> = ctns.iter().filter_map(|t| t.attr("id")).collect();
+    if ids.len() != ctns.len() {
+        return None;
+    }
+    let mut tns = vec![];
+    lst.find_all("tn", &mut tns);
+    if tns.iter().any(|t| t.attr("val").is_none_or(|v| !ids.contains(&v))) {
+        return None;
+    }
+    let mut snds = vec![];
+    lst.find_all("sndTgt", &mut snds);
+    let sound = match snds.as_slice() {
+        [] => None,
+        [snd] => Some(dml::media_ref(imp, part, snd)?),
+        _ => return None,
+    };
+    let refs = crate::read::rel_refs(lst);
+    let sound_refs = snds.first().map(|s| crate::read::rel_refs(s)).unwrap_or_default();
+    if refs != sound_refs {
+        return None;
+    }
+    Some((part.keep(lst), sound))
 }
 
 /// Are `effects` (paragraph effects of one shape, in file order) what a by-paragraph build of the
@@ -245,7 +284,7 @@ fn plays_as_build(effects: &[&Animation], text: &TextBody) -> bool {
         BuildRole::Unowned => false,
     });
     let Some(first) = effects.first() else { return false };
-    let settings = |a: &Animation| Animation { start: AnimStart::OnClick, paragraph: None, ..a.clone() };
+    let settings = |a: &Animation| Animation { start: AnimStart::OnClick, paragraph: None, kept: None, ..a.clone() };
     let base = settings(first);
     let mut matched = 0;
     for (k, (i, role)) in expected.enumerate() {
