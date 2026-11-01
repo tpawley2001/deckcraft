@@ -4,6 +4,8 @@
 
 > **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied text keeps its picture bullets in another deck; scores unchanged)
+> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (undo right after an automatic correction takes back only the correction; scores unchanged)
+
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied table cells paste as cells; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (notes pages draw each slide’s own placeholders and extra text shapes; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -158,6 +160,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-01 | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | Copied text ranges carry their picture bullets and run sounds: pasting into another presentation brings the media in the same undo step, remapping ids that clash (D0028) |
+| 2026-11-01 | Undo right after an AutoCorrect or AutoFormat change takes back only the change and puts the typed text back; the typing stays its own step (D0029) |
 | 2026-11-01 | Copied table cells paste as a new table or into a selected cell range, preserving cell formatting and plain-text clipboard output (D0026) |
 | 2026-10-31 | PPTX: linked OLE objects stay linked on save (the external `oleObject` relationship is carried and re-created, never fetched) |
 | 2026-11-01 | Title and body placeholders use master text defaults without presentation default italics; explicit run formatting and other-style inheritance are preserved |
@@ -347,6 +350,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | minor | Copied text keeps its picture bullets when pasted into another presentation (D0028). Scores unchanged |
+| 2026-11-01 | minor | Undo right after an AutoCorrect or AutoFormat change takes back only that change and puts the typed text back; the typing before it stays its own step (D0029). Scores unchanged |
 | 2026-11-01 | minor | Copied table cells retain formatting and paste as a new table or into selected cells without resizing the target grid (D0026). Scores unchanged |
 | 2026-11-01 | minor | Title and body-class placeholders stop at master text styles instead of inheriting presentation default italics; other-style and table behavior unchanged. Scores unchanged |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
