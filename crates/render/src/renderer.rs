@@ -62,8 +62,6 @@ pub(crate) struct Frame<'a> {
     pub(crate) fields: SlideFields,
 }
 
-/// A shape being drawn: its resolved geometry, fill, line and effects, in shape space `m` at size
-/// `w` x `h`, shared by the stages of `Renderer::geometry_shape`.
 /// The uniform part of a shape's inner shadow over a see-through fill, as PowerPoint draws it:
 /// the shadow is cut from the fill's inverted alpha, so a fill at alpha `a` gets the shadow colour
 /// at `(1 - a)` of its own alpha across its whole interior. `None` for an opaque fill, no fill or
@@ -76,6 +74,8 @@ fn inner_shadow_interior(d: &ShapeDraw) -> Option<(Rgba, f64)> {
     (k > 1.0 / 512.0).then_some((Rgba::rgb(c.r, c.g, c.b), k))
 }
 
+/// A shape being drawn: its resolved geometry, fill, line and effects, in shape space `m` at size
+/// `w` x `h`, shared by the stages of `Renderer::geometry_shape`.
 struct ShapeDraw<'a, 'ctx> {
     f: &'a Frame<'a>,
     rctx: &'a Ctx<'ctx>,
