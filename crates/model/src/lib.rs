@@ -627,6 +627,10 @@ pub struct Slide {
     pub animations: Vec<Animation>,
     /// Speaker notes.
     pub notes: TextBody,
+    /// The notes page's own shapes besides the slide image and the body: header, footer and date
+    /// placeholders with text, and shapes added in Notes Page view.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes_shapes: Vec<Shape>,
     pub comments: Vec<Comment>,
     /// `clrMapOvr`: a colour map replacing the layout's or master's (`bg1`→`dk1`…); None follows
     /// the layout.
@@ -653,6 +657,7 @@ impl Default for Slide {
             transition: None,
             animations: vec![],
             notes: TextBody::default(),
+            notes_shapes: vec![],
             comments: vec![],
             color_map: None,
             tags: vec![],
@@ -1045,6 +1050,7 @@ impl Presentation {
         for s in &self.slides {
             m = m.max(s.id.0);
             walk(&s.shapes, &mut |sh, _| m = m.max(sh.id.0));
+            walk(&s.notes_shapes, &mut |sh, _| m = m.max(sh.id.0));
         }
         for ma in &self.masters {
             m = m.max(ma.id.0);
