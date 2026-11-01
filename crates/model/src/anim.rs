@@ -248,6 +248,31 @@ pub enum TextBuild {
     ByLetter,
 }
 
+/// Iteration within an effect, independent of paragraph grouping (OOXML `p:iterate`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Iterate {
+    pub unit: IterateUnit,
+    pub backwards: bool,
+    pub delay: IterateDelay,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IterateUnit {
+    Element,
+    Word,
+    Letter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IterateDelay {
+    /// Percent of effect duration between units (10.0 = 10%).
+    Percent(f64),
+    Ms(u32),
+}
+
 /// Most paragraphs a by-paragraph build animates separately; later ones follow the last of them.
 pub const MAX_BUILD_PARAGRAPHS: usize = 1_000;
 
@@ -304,6 +329,8 @@ pub struct Animation {
     pub repeat: u32,
     pub rewind: bool,
     pub text_build: TextBuild,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iterate: Option<Iterate>,
     /// Paragraph index when the effect animates one paragraph of a text body.
     pub paragraph: Option<u32>,
     /// Motion path in slide-relative units (SVG-like `M 0 0 L 0.25 0 E`).
@@ -389,6 +416,7 @@ impl Animation {
             smooth_end: 0.0,
             bounce_end: 0.0,
             kept: None,
+            iterate: None,
             ..self.clone()
         }
     }
@@ -414,6 +442,7 @@ impl Default for Animation {
             repeat: 1,
             rewind: false,
             text_build: TextBuild::AsOne,
+            iterate: None,
             paragraph: None,
             path: None,
             trigger: None,

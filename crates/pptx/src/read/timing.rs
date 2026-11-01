@@ -1,8 +1,8 @@
 //! Slide transitions (`p:transition`) and animations (`p:timing`).
 
 use deckcraft_model::anim::{
-    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, KeptBehaviours, TextBuild, Transition, build_filled,
-    paragraph_build_roles,
+    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, Iterate, IterateDelay, IterateUnit, KeptBehaviours, TextBuild,
+    Transition, build_filled, paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeKind, TextBody, find_shape, find_shape_mut};
 
@@ -17,6 +17,25 @@ fn ms_attr(e: &El, name: &str) -> Option<u32> {
         return None;
     }
     v.parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 86_400_000.0) as u32)
+}
+
+fn iteration(c: &El) -> Option<Iterate> {
+    let it = c.child("iterate")?;
+    let unit = match it.attr("type") {
+        Some("wd") => IterateUnit::Word,
+        Some("lt") => IterateUnit::Letter,
+        _ => IterateUnit::Element,
+    };
+    let value = |e: &El, max: f64| {
+        let n = e.attr("val").and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(0.0);
+        if n.is_nan() { 0.0 } else { n.clamp(0.0, max) }
+    };
+    let delay = if let Some(e) = it.child("tmPct") {
+        IterateDelay::Percent(value(e, 10_000_000.0) / 1000.0)
+    } else {
+        IterateDelay::Ms(value(it.child("tmAbs")?, 86_400_000.0) as u32)
+    };
+    Some(Iterate { unit, backwards: it.bool("backwards").unwrap_or(false), delay })
 }
 
 pub fn transition(imp: &mut Imp, part: &Part, t: &El) -> Option<Transition> {
@@ -181,6 +200,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             duration_ms: max_dur(c, 0).unwrap_or(0),
             delay_ms: c.path(&["stCondLst", "cond"]).and_then(|d| ms_attr(d, "delay")).unwrap_or(0),
             paragraph,
+            iterate: iteration(c),
             trigger: f.trigger.and_then(|t| ctx.lookup(t)),
             preset_id: Some(preset),
             preset_subtype: Some(sub),
@@ -335,6 +355,27 @@ mod tests {
     fn read(xml: &str) -> Option<(u32, GraphicBuild)> {
         let d = crate::xml::parse(xml.as_bytes()).expect("xml");
         graphic_build(&d.root)
+    }
+
+    #[test]
+    fn iteration_values_are_bounded() {
+        for (tag, val, expected) in [
+            ("tmPct", "10000", IterateDelay::Percent(10.0)),
+            ("tmPct", "-1", IterateDelay::Percent(0.0)),
+            ("tmPct", "NaN", IterateDelay::Percent(0.0)),
+            ("tmPct", "inf", IterateDelay::Percent(10_000.0)),
+            ("tmPct", "999999999", IterateDelay::Percent(10_000.0)),
+            ("tmAbs", "999999999", IterateDelay::Ms(86_400_000)),
+            ("tmAbs", "-inf", IterateDelay::Ms(0)),
+        ] {
+            let xml = format!(
+                r#"<p:cTn xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:iterate type="unknown"><p:{tag} val="{val}"/></p:iterate></p:cTn>"#
+            );
+            let d = crate::xml::parse(xml.as_bytes()).unwrap();
+            assert_eq!(iteration(&d.root), Some(Iterate { unit: IterateUnit::Element, backwards: false, delay: expected }));
+        }
+        let old: Animation = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.iterate, None);
     }
 
     #[test]
