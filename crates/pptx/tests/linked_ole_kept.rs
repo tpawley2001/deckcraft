@@ -11,7 +11,11 @@ const IMG_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/rel
 const TARGET: &str = "file:///C:\\Reports\\Q3.xlsx";
 
 fn frame() -> String {
-    let ole = |pic: &str| format!(r#"<p:oleObj name="Worksheet" r:id="rIdLink" imgW="12001554" imgH="7711450" progId="Excel.Sheet.12"><p:link updateAutomatic="1"/>{pic}</p:oleObj>"#);
+    let ole = |pic: &str| {
+        format!(
+            r#"<p:oleObj name="Worksheet" r:id="rIdLink" imgW="12001554" imgH="7711450" progId="Excel.Sheet.12"><p:link updateAutomatic="1"/>{pic}</p:oleObj>"#
+        )
+    };
     let pic = r#"<p:pic><p:nvPicPr><p:cNvPr id="0" name=""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdPrev"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="1262063" y="1049338"/><a:ext cx="4000000" cy="2000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#;
     format!(
         r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="90" name="Object 3"/><p:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="1262063" y="1049338"/><a:ext cx="4000000" cy="2000000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole"><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:v="urn:schemas-microsoft-com:vml" Requires="v">{}</mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent></a:graphicData></a:graphic></p:graphicFrame>"#,
@@ -62,7 +66,7 @@ fn with_linked_object() -> Vec<u8> {
     let rels_name = "ppt/slides/_rels/slide1.xml.rels".to_string();
     let rels = format!(
         r#"<Relationship Id="rIdLink" Type="{OLE_REL}" Target="{}" TargetMode="External"/><Relationship Id="rIdPrev" Type="{IMG_REL}" Target="../media/olepreview1.png"/></Relationships>"#,
-        TARGET.replace('\\', "\\")
+        TARGET
     );
     for (n, d) in list.iter_mut() {
         if n == "ppt/slides/slide1.xml" {
