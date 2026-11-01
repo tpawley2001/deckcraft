@@ -316,6 +316,11 @@ pub fn shapes_media(v: &[Shape]) -> Vec<MediaId> {
     collect(|f| visit::shapes(v, f))
 }
 
+/// The media ids a text body references (picture bullets, run fills, hyperlink sounds), each once.
+pub fn text_media(t: &deckcraft_model::text::TextBody) -> Vec<MediaId> {
+    collect(|f| visit::text(t, f))
+}
+
 fn collect(walk: impl FnOnce(&mut visit::F)) -> Vec<MediaId> {
     let mut seen = HashSet::new();
     let mut out = vec![];

@@ -27,7 +27,7 @@ pub use autocorrect::{AUTOCORRECT, AutoList, correct_word};
 pub(crate) use caret::{apply_leading_tabs, delete_dir};
 use caret::{delete, delete_surrounding, get, insert, move_caret, select, select_all, select_para, select_word, set};
 use editing::{edit, exit};
-pub(crate) use editing::{insert_field, insert_text, paste_body};
+pub(crate) use editing::{insert_field, insert_text, paste_body, paste_body_with_media};
 pub use formatting::format_range;
 use formatting::{fonts_used, replace_font};
 pub(crate) use formatting::{format_body, format_para, format_run, format_run_levels, link_text};
@@ -163,12 +163,23 @@ fn body_mut<'a>(doc: &'a mut Presentation, sel: &Selection, t: &TextSel) -> Opti
 
 /// Edit the active text body and selection; refits auto-sizing text boxes afterwards.
 pub(crate) fn edit_text<T>(s: &mut Session, f: impl FnOnce(&mut TextBody, &mut TextSel) -> T) -> Result<T> {
+    edit_text_prepared(s, |_| Ok(()), |body, t, ()| f(body, t))
+}
+
+/// [`edit_text`], first running `prep` on the document in the same undo step (e.g. to add the
+/// media a pasted body references) and handing its result to `f`.
+pub(crate) fn edit_text_prepared<P, T>(
+    s: &mut Session,
+    prep: impl FnOnce(&mut Presentation) -> Result<P>,
+    f: impl FnOnce(&mut TextBody, &mut TextSel, P) -> T,
+) -> Result<T> {
     let t0 = s.doc()?.selection.text.clone().ok_or_else(|| bad("text", NO_TEXT_POINT))?;
     // Materialise an inherited placeholder box before editing (so autofit can change it).
     let r = s.edit(|doc, sel| {
+        let prepared = prep(doc)?;
         let mut t = t0.clone();
         let body = body_mut(doc, sel, &t).ok_or_else(|| bad("text", "the text being edited is gone"))?;
-        let r = f(body, &mut t);
+        let r = f(body, &mut t, prepared);
         // The saved shrink-on-overflow scale was for the old text: fit the new text afresh. A
         // body whose file carried no `fontScale` keeps none (100 %) here; `fit_shrink_scale`
         // below fills in the computed scale when the new text overflows (#724).
