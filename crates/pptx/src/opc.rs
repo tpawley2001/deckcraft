@@ -29,6 +29,15 @@ pub const NS_P159: &str = "http://schemas.microsoft.com/office/powerpoint/2015/0
 pub const NS_A14: &str = "http://schemas.microsoft.com/office/drawing/2010/main";
 /// Modern (threaded) comments, Office 2018/8 schema.
 pub const NS_P188: &str = "http://schemas.microsoft.com/office/powerpoint/2018/8/main";
+/// Office 2016 drawing extensions (`a16:creationId`, `a16:rowId`, `a16:colId`).
+pub const NS_A16: &str = "http://schemas.microsoft.com/office/drawing/2014/main";
+
+/// Extension uris of the identity ids PowerPoint stamps on objects ([MS-ODRAWXML], [MS-PPTX]).
+pub const EXT_CREATION_ID: &str = "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}";
+pub const EXT_SLIDE_CREATION_ID: &str = "{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}";
+pub const EXT_MOD_ID: &str = "{D42A27DB-BD31-4B8C-83A1-F6EECF244321}";
+pub const EXT_ROW_ID: &str = "{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}";
+pub const EXT_COL_ID: &str = "{9D8B030D-6E8A-4147-A177-3AD203B41FA5}";
 
 pub const RT_BASE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 pub const RT_MEDIA: &str = "http://schemas.microsoft.com/office/2007/relationships/media";

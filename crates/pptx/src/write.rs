@@ -355,12 +355,19 @@ fn ext_children(raw: Option<&str>) -> Option<String> {
 
 /// The slide's extension list, plus the modern-comments anchor when the slide has a threaded
 /// comment part: the rel reference is how PowerPoint finds it.
-fn slide_ext_list(w: &mut W, raw: Option<&str>, comment_rel: Option<&str>) {
+fn slide_ext_list(w: &mut W, raw: Option<&str>, creation_id: Option<&str>, comment_rel: Option<&str>) {
     let mut exts: Vec<String> = raw
         .filter(|r| !r.trim().is_empty())
         .and_then(|raw| crate::xml::parse(format!("<x>{raw}</x>").as_bytes()).ok())
         .map(|d| d.root.elements().filter(|e| e.is("ext") && e.has_attr("uri")).map(|e| e.to_xml()).collect())
         .unwrap_or_default();
+    if let Some(id) = creation_id {
+        let mut e = W::frag();
+        e.open("p:ext", A::new().a("uri", opc::EXT_SLIDE_CREATION_ID));
+        e.empty("p14:creationId", A::new().a("xmlns:p14", NS_P14).a("val", id));
+        e.close("p:ext");
+        exts.push(e.s);
+    }
     if let Some(rid) = comment_rel {
         let mut e = W::frag();
         e.open("p:ext", A::new().a("uri", crate::COMMENTS_EXT_URI));
@@ -829,7 +836,7 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     if !s.animations.is_empty() {
         timing::timing(&mut w, x, o, &s.animations, &s.shapes, &ids);
     }
-    slide_ext_list(&mut w, s.raw_ext.as_deref(), comment_rel);
+    slide_ext_list(&mut w, s.raw_ext.as_deref(), s.creation_id.as_deref(), comment_rel);
     w.close("p:sld");
     w.finish()
 }

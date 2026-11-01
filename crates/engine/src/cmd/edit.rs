@@ -112,6 +112,7 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
         let ((r0, c0), (r1, c1)) = super::table::selected_range(st.selection.cells, id, t).ok_or_else(|| bad("edit.copy", "select table cells"))?;
         let mut block = t.clone();
         block.cols = t.cols.iter().skip(c0).take(c1.saturating_sub(c0).saturating_add(1)).copied().collect();
+        block.col_ids.clear();
         block.rows = t
             .rows
             .iter()
@@ -119,7 +120,7 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
             .take(r1.saturating_sub(r0).saturating_add(1))
             .map(|row| {
                 let cells = row.cells.iter().skip(c0).take(block.cols.len()).cloned().collect();
-                deckcraft_model::table::Row { height: row.height, cells }
+                deckcraft_model::table::Row { height: row.height, cells, id: None }
             })
             .collect();
         let nr = block.n_rows();
@@ -225,6 +226,7 @@ pub(crate) fn reid(cmd: &str, doc: &mut deckcraft_model::Presentation, shapes: &
             let id = ShapeId(doc.alloc_id().ok_or_else(|| bad(cmd, NO_ID_SPACE))?);
             map.insert(s.id, id);
             s.id = id;
+            s.clear_identity();
             if let Some(ch) = s.children_mut() {
                 rec(cmd, doc, ch, map, depth + 1)?;
             }
@@ -339,6 +341,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
             for (k, sl) in clip.slides.iter().enumerate() {
                 let mut sl = sl.clone();
                 sl.id = SlideId(doc.alloc_id().ok_or_else(|| bad("edit.paste", NO_ID_SPACE))?);
+                sl.creation_id = None;
                 let map = reid("edit.paste", doc, &mut sl.shapes)?;
                 remap_animations(&mut sl.animations, &map);
                 crate::media_refs::visit_mut::slide(&mut sl, &mut remap_media(&media));

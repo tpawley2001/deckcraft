@@ -69,8 +69,18 @@ fn transpose(t: &mut Table) {
         x.cell.borders = [tp, b, l, r];
     }
     let widths = std::mem::take(&mut t.cols);
+    // Row and column identity ids follow their row or column.
+    let row_ids: Vec<Option<String>> = t.rows.iter().map(|r| r.id.clone()).collect();
+    let col_ids = std::mem::take(&mut t.col_ids);
     t.cols = heights;
-    t.rows = widths.into_iter().map(|h| deckcraft_model::table::Row { height: h, cells: vec![] }).collect();
+    t.rows = widths
+        .into_iter()
+        .enumerate()
+        .map(|(i, h)| deckcraft_model::table::Row { height: h, cells: vec![], id: col_ids.get(i).cloned().flatten() })
+        .collect();
+    if row_ids.iter().any(Option::is_some) {
+        t.col_ids = row_ids;
+    }
     debug_assert_eq!((t.rows.len(), t.cols.len()), (nc, nr));
     rebuild(t, a);
 }
@@ -131,7 +141,7 @@ fn split_rows(t: &mut Table, y: f64, x0: f64, x1: f64) -> bool {
             if let Some(r) = t.rows.get_mut(k) {
                 r.height = h0;
             }
-            t.rows.insert(k + 1, deckcraft_model::table::Row { height: h1, cells: vec![] });
+            t.rows.insert(k + 1, deckcraft_model::table::Row { height: h1, cells: vec![], id: None });
             for x in &mut a {
                 if x.r > k {
                     x.r += 1;

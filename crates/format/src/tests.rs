@@ -413,7 +413,7 @@ fn outline_includes_table_text() {
     let mut table = Table { cols: vec![200.0, 200.0], ..Default::default() };
     for texts in [["Cell A1", "Cell B1"], ["Cell A2", "Cell B2"]] {
         let cells: Vec<Cell> = texts.iter().map(|t| Cell { text: TextBody::from_text(t), ..Default::default() }).collect();
-        table.rows.push(Row { height: 30.0, cells });
+        table.rows.push(Row { height: 30.0, cells, id: None });
     }
     let mut tbl = Shape { xfrm: Some(Xfrm::new(0.0, 100.0, 400.0, 60.0)), ..Default::default() };
     tbl.kind = ShapeKind::Table(table);

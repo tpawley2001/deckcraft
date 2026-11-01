@@ -364,6 +364,13 @@ pub struct Shape {
     /// Unmodelled XML kept for round-trip (extension lists etc.).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// The object's identity id (`a16:creationId`, a GUID kept as read): modern comments anchor to
+    /// it. A copy has none (no two objects share one).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creation_id: Option<String>,
+    /// A table frame's modification id (`p14:modId`), kept as read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_id: Option<String>,
     /// On a SmartArt group: the diagram's text outline, from which its shapes are regenerated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagram: Option<Diagram>,
@@ -441,6 +448,8 @@ impl Default for Shape {
             hover: None,
             tags: vec![],
             raw_ext: None,
+            creation_id: None,
+            mod_id: None,
             diagram: None,
         }
     }
@@ -465,6 +474,18 @@ impl Shape {
         match &self.kind {
             ShapeKind::Group { children, .. } => children,
             _ => &[],
+        }
+    }
+    /// Drop this shape's identity ids (its own, and a table's row and column ids), as on a copy:
+    /// PowerPoint never shares one between two objects. Children are left alone.
+    pub fn clear_identity(&mut self) {
+        self.creation_id = None;
+        self.mod_id = None;
+        if let ShapeKind::Table(t) = &mut self.kind {
+            t.col_ids.clear();
+            for r in &mut t.rows {
+                r.id = None;
+            }
         }
     }
     pub fn children_mut(&mut self) -> Option<&mut Vec<Shape>> {
@@ -647,6 +668,10 @@ pub struct Slide {
     /// Unmodelled XML kept for round-trip (custom data).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// The slide's identity id (`p14:creationId`, kept as read): modern comments anchor to it. A
+    /// copy has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creation_id: Option<String>,
 }
 
 impl Default for Slide {
@@ -667,6 +692,7 @@ impl Default for Slide {
             color_map: None,
             tags: vec![],
             raw_ext: None,
+            creation_id: None,
         }
     }
 }

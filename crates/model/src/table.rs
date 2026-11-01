@@ -39,6 +39,9 @@ impl Cell {
 pub struct Row {
     pub height: f64,
     pub cells: Vec<Cell>,
+    /// The row's identity id (`a16:rowId`), kept as read; a new row has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -61,6 +64,10 @@ pub struct Table {
     /// `a:tblPr rtl`: the first grid column is on the right.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rtl: bool,
+    /// Column identity ids (`a16:colId`), kept as read, by column (empty when the file has none);
+    /// a new column has none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub col_ids: Vec<Option<String>>,
 }
 
 impl Default for Table {
@@ -77,6 +84,7 @@ impl Default for Table {
             band_col: false,
             background: None,
             rtl: false,
+            col_ids: vec![],
         }
     }
 }
@@ -88,7 +96,7 @@ impl Table {
         let cw = if cols > 0 { width / cols as f64 } else { width };
         Table {
             cols: vec![cw; cols],
-            rows: (0..rows).map(|_| Row { height: row_height, cells: (0..cols).map(|_| Cell::new("")).collect() }).collect(),
+            rows: (0..rows).map(|_| Row { height: row_height, cells: (0..cols).map(|_| Cell::new("")).collect(), id: None }).collect(),
             ..Default::default()
         }
     }
@@ -115,7 +123,7 @@ impl Table {
         let at = at.min(self.rows.len());
         let merges = self.merges();
         let h = self.rows.get(at.saturating_sub(1)).map(|r| r.height).unwrap_or(30.0);
-        self.rows.insert(at, Row { height: h, cells: (0..self.cols.len()).map(|_| Cell::new("")).collect() });
+        self.rows.insert(at, Row { height: h, cells: (0..self.cols.len()).map(|_| Cell::new("")).collect(), id: None });
         self.set_merges(merges.into_iter().map(|m| m.insert_row(at)));
     }
     /// Insert an empty column before `at`. A merge the new column falls inside grows to cover it.
@@ -124,6 +132,10 @@ impl Table {
         let merges = self.merges();
         let w = self.cols.get(at.saturating_sub(1)).copied().unwrap_or(80.0);
         self.cols.insert(at, w);
+        if !self.col_ids.is_empty() {
+            self.col_ids.resize(self.cols.len().saturating_sub(1), None);
+            self.col_ids.insert(at, None);
+        }
         for r in &mut self.rows {
             let i = at.min(r.cells.len());
             r.cells.insert(i, Cell::new(""));
@@ -159,6 +171,9 @@ impl Table {
             }
         }
         self.cols.remove(at);
+        if at < self.col_ids.len() {
+            self.col_ids.remove(at);
+        }
         for r in &mut self.rows {
             if at < r.cells.len() {
                 r.cells.remove(at);
@@ -302,6 +317,7 @@ impl Table {
     /// Make every row have exactly `cols.len()` cells (repair after loading).
     pub fn normalize(&mut self) {
         let n = self.cols.len();
+        self.col_ids.truncate(n);
         for r in &mut self.rows {
             r.cells.resize_with(n, || Cell::new(""));
             for c in &mut r.cells {
@@ -641,5 +657,21 @@ mod tests {
         }
         assert!(t.split(0, 0));
         assert_eq!(t.cell(0, 0).map(|c| (c.grid_span, c.row_span)), Some((1, 1)));
+    }
+
+    #[test]
+    fn inserted_rows_and_columns_take_no_identity_id() {
+        let mut t = Table::new(2, 2, 200.0, 30.0);
+        t.col_ids = vec![Some("20000".into()), Some("20001".into())];
+        for (i, r) in t.rows.iter_mut().enumerate() {
+            r.id = Some(format!("1000{i}"));
+        }
+        t.insert_col(1);
+        t.insert_row(0);
+        assert_eq!(t.col_ids, [Some("20000".into()), None, Some("20001".into())]);
+        let rows: Vec<Option<&str>> = t.rows.iter().map(|r| r.id.as_deref()).collect();
+        assert_eq!(rows, [None, Some("10000"), Some("10001")]);
+        assert!(t.delete_col(0));
+        assert_eq!(t.col_ids, [None, Some("20001".into())]);
     }
 }
