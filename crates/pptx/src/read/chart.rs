@@ -5,7 +5,8 @@ use deckcraft_model::style::Fill;
 
 use crate::xml::El;
 
-/// Fills of chart parts never reference images we keep; read colour and pattern fills only.
+/// Colour, gradient and pattern fills of chart parts. Picture fills need the chart part's
+/// relationships and are read by [`area_pictures`].
 fn simple_fill(sp: Option<&El>) -> Option<Fill> {
     let sp = sp?;
     for e in sp.elements() {
@@ -123,6 +124,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     c.legend_overlay = ch.child("legend").and_then(|l| l.child("overlay")).and_then(|o| o.bool("val")).unwrap_or(false);
     c.chart_fill = simple_fill(root.child("spPr"));
     c.plot_fill = simple_fill(pa.child("spPr"));
+    c.chart_line = simple_line(root.child("spPr"));
 
     let mut kinds: Vec<ChartType> = vec![];
     // The value axis the first plot group uses is the primary one; a group on another value axis
@@ -483,6 +485,34 @@ fn text_color(e: Option<&El>) -> Option<deckcraft_model::ColorRef> {
         None
     }
     rec(e?, 0)
+}
+
+/// The `a:blipFill` of a chart or plot area's `c:spPr`, if that is its fill.
+pub(crate) fn area_blip(sp: Option<&El>) -> Option<&El> {
+    sp?.elements().find(|e| matches!(e.local(), "noFill" | "solidFill" | "gradFill" | "blipFill" | "pattFill")).filter(|e| e.is("blipFill"))
+}
+
+/// Picture and texture fills of the chart area and the plot area (`a:blipFill` in their
+/// `c:spPr`), with the image resolved through the chart part's own relationships and registered
+/// as media, as for shapes.
+pub(crate) fn area_pictures(imp: &mut super::Imp, chart_part: &str, bytes: &[u8], c: &mut Chart) {
+    if !bytes.windows(8).any(|w| w == b"blipFill") {
+        return;
+    }
+    let Ok(doc) = crate::xml::parse(bytes) else { return };
+    let part = super::Part::new(imp.pkg, chart_part, &doc);
+    let mut root = doc.root;
+    super::resolve_mc(&mut root, 0);
+    if let Some(b) = area_blip(root.child("spPr"))
+        && let Some(f @ Fill::Picture(_)) = super::dml::fill_el(imp, &part, b)
+    {
+        c.chart_fill = Some(f);
+    }
+    if let Some(b) = area_blip(root.path(&["chart", "plotArea", "spPr"]))
+        && let Some(f @ Fill::Picture(_)) = super::dml::fill_el(imp, &part, b)
+    {
+        c.plot_fill = Some(f);
+    }
 }
 
 const MAX_KEPT_PARTS: usize = 256;

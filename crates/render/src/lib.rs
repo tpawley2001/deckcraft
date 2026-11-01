@@ -123,6 +123,8 @@ mod mt_tests {
 }
 
 #[cfg(test)]
+mod tests_chart_area;
+#[cfg(test)]
 mod tests_chart_style;
 
 #[cfg(test)]
