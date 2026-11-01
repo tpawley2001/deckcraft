@@ -118,3 +118,6 @@ mod mt_tests {
         assert_ne!(img.pixel(30, 30), [255, 255, 255, 255]);
     }
 }
+
+#[cfg(test)]
+mod tests_chart_style;
