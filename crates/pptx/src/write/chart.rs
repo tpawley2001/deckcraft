@@ -597,6 +597,7 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
     back.raw = c.raw.clone();
     // The sidecar is not modelled chart state.
     back.kept = c.kept.clone();
+    back.theme_override = c.theme_override.clone();
     if &back != c {
         return None;
     }
@@ -623,6 +624,7 @@ pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
             me.raw = None;
             // The sidecar is not modelled chart state. Comparing it would throw away an unchanged chart.
             me.kept = Default::default();
+            me.theme_override = None;
             if back == me {
                 let mut keep = doc.root;
                 // Without the parts those elements point at, PowerPoint repairs the file.
@@ -783,18 +785,19 @@ fn kept_name(original: &str, n: u32) -> String {
 /// Write an unchanged chart's own relationships and the parts they reach. Each kept part is
 /// written under a fresh name ([`kept_name`]) and the relationships between kept parts are
 /// rewritten to those names; a relationship to anything that was not kept is dropped.
+/// Theme overrides are also written when `preserved` is false: data edits do not change the theme.
 /// `n_kept` numbers kept parts across the package.
-pub fn write_kept(pkg: &mut crate::opc::PackageOut, chart_name: &str, c: &Chart, n_kept: &mut u32) {
+pub fn write_kept(pkg: &mut crate::opc::PackageOut, chart_name: &str, c: &Chart, n_kept: &mut u32, preserved: bool) {
     use std::collections::HashMap;
 
     use crate::opc::{RelsOut, norm, relative, rels_path};
 
-    if c.kept.rels.is_empty() {
+    if (!preserved || c.kept.rels.is_empty()) && c.theme_override.is_none() {
         return;
     }
     // Original part name (normalized) → the name written.
     let mut names: HashMap<String, String> = HashMap::new();
-    for p in c.kept.parts.iter().filter(|p| kept_payload(&p.name)) {
+    for p in c.kept.parts.iter().filter(|p| preserved && kept_payload(&p.name)) {
         let key = norm(&p.name);
         if names.contains_key(&key) {
             continue;
@@ -807,13 +810,21 @@ pub fn write_kept(pkg: &mut crate::opc::PackageOut, chart_name: &str, c: &Chart,
         names.insert(key, new);
     }
     let mut rels = RelsOut::default();
-    for r in &c.kept.rels {
+    for r in c.kept.rels.iter().filter(|_| preserved) {
         if r.external {
             rels.items.push((r.id.clone(), r.rel_type.clone(), r.target.clone(), true));
         } else if let Some(new) = names.get(&norm(&r.part)) {
             rels.items.push((r.id.clone(), r.rel_type.clone(), relative(chart_name, new), false));
         } else {
             log::warn!("pptx: chart relationship {} has no kept part; dropped", r.id);
+        }
+    }
+    if let Some(theme) = &c.theme_override {
+        *n_kept += 1;
+        let name = format!("ppt/theme/themeOverride{n_kept}.xml");
+        pkg.xml_part(&name, "application/vnd.openxmlformats-officedocument.themeOverride+xml", theme.raw.clone());
+        if let Some(id) = (0..=rels.items.len()).map(|i| format!("rIdThemeOverride{i}")).find(|id| !rels.items.iter().any(|r| &r.0 == id)) {
+            rels.items.push((id, crate::opc::THEME_OVERRIDE_REL.into(), relative(chart_name, &name), false));
         }
     }
     pkg.rels(chart_name, &rels);
@@ -823,7 +834,7 @@ pub fn write_kept(pkg: &mut crate::opc::PackageOut, chart_name: &str, c: &Chart,
     }
     let mut seen_payloads = std::collections::HashSet::new();
     // The kept parts' own relationships, pointed at the new names.
-    for p in c.kept.parts.iter().filter(|p| kept_payload(&p.name)) {
+    for p in c.kept.parts.iter().filter(|p| preserved && kept_payload(&p.name)) {
         let norm_name = norm(&p.name);
         if !seen_payloads.insert(norm_name.clone()) {
             continue;

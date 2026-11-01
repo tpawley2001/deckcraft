@@ -310,6 +310,12 @@ fn axis_ticks((lo, hi, st): (f64, f64, f64)) -> impl Iterator<Item = f64> {
 }
 
 pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) {
+    let local = c.theme_override.as_ref().and_then(|t| t.colors.as_ref()).map(|colors| {
+        let mut local = rctx.clone();
+        local.color_override = Some(colors.clone());
+        local
+    });
+    let rctx = local.as_ref().unwrap_or(rctx);
     match c.kind {
         // Histograms and Pareto charts are drawn as the column (and line) chart of their bins.
         ChartType::Histogram | ChartType::Pareto => {

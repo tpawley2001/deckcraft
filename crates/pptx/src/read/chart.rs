@@ -473,6 +473,9 @@ pub(crate) fn capture_kept(imp: &mut super::Imp, chart_part: &str) -> deckcraft_
     // The chart document itself is rewritten; don't store a second copy of it.
     let mut seen = std::collections::HashMap::from([(key.clone(), true)]);
     for r in imp.pkg.rels(chart_part).items {
+        if r.ty == crate::opc::THEME_OVERRIDE_REL {
+            continue;
+        }
         if !safe_rel(&r.id, &r.ty, &r.target_raw) {
             log::warn!("pptx: skipping chart relationship {}", r.id);
             continue;
@@ -587,6 +590,18 @@ fn text_size(e: Option<&El>) -> Option<f64> {
     }
     let e = e?;
     rec(e, "rPr", 0).or_else(|| rec(e, "defRPr", 0))
+}
+
+/// Follow the chart-local theme relationship without treating it as slide theme state.
+pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Option<deckcraft_model::chart::ChartThemeOverride> {
+    let rel = imp.pkg.rels(chart_part).items.into_iter().find(|r| !r.external && r.ty == crate::opc::THEME_OVERRIDE_REL)?;
+    let bytes = imp.pkg.xml_bytes(&rel.target)?;
+    let doc = crate::xml::parse(bytes).ok()?;
+    if !doc.root.is("themeOverride") || bytes.len() > MAX_KEPT_TOTAL_BYTES.saturating_sub(imp.kept_sidecar_bytes) {
+        return None;
+    }
+    imp.kept_sidecar_bytes += bytes.len();
+    Some(deckcraft_model::chart::ChartThemeOverride { colors: doc.root.child("clrScheme").map(super::theme::read_color_scheme), raw: bytes.to_vec() })
 }
 
 #[cfg(test)]
