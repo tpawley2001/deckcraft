@@ -446,7 +446,7 @@ fn normalize(paths: &mut [CustomPath], w: f64, h: f64) {
 
 /// Fits the box around the outline, keeping the drawing where it is on the slide.
 fn refit(sh: &mut Shape) {
-    let (Some(x), Geom::Custom { paths }) = (sh.xfrm, &mut sh.geom) else { return };
+    let (Some(x), Geom::Custom { paths, text_rect, sites }) = (sh.xfrm, &mut sh.geom) else { return };
     let mut all: Vec<Vec<Seg>> = paths.iter().map(|p| parse(&p.d)).collect();
     let mut bb: Option<deckcraft_geom::Rect> = None;
     for s in all.iter_mut().flatten() {
@@ -470,6 +470,16 @@ fn refit(sh: &mut Shape) {
         p.d = write(segs);
         p.w = w;
         p.h = h;
+    }
+    // The text box and connection sites stay where they are on the slide.
+    let fx = |f: f64| (f * x.w - bb.x0) / w;
+    let fy = |f: f64| (f * x.h - bb.y0) / h;
+    if let Some([l, t, r, b]) = text_rect {
+        *text_rect = Some([fx(*l), fy(*t), fx(*r), fy(*b)]);
+    }
+    for c in sites.iter_mut() {
+        c.x = fx(c.x);
+        c.y = fy(c.y);
     }
     sh.xfrm = Some(Xfrm { x: c.x - w / 2.0, y: c.y - h / 2.0, w, h, ..x });
 }
@@ -502,7 +512,7 @@ pub(crate) fn prepare(s: &mut Session, id: ShapeId) -> Result<()> {
     let st = s.doc()?;
     let Some(sh) = st.shape(id) else { return Ok(()) };
     let Some(x) = sh.xfrm else { return Ok(()) };
-    let ready = matches!(&sh.geom, Geom::Custom { paths } if paths.iter().all(|p| p.w == x.w && p.h == x.h));
+    let ready = matches!(&sh.geom, Geom::Custom { paths, .. } if paths.iter().all(|p| p.w == x.w && p.h == x.h));
     if ready {
         return Ok(());
     }
@@ -510,10 +520,10 @@ pub(crate) fn prepare(s: &mut Session, id: ShapeId) -> Result<()> {
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("shape.editPoints", "no slide"))?;
         if let Some(sh) = deckcraft_model::find_shape_mut(list, id) {
             match &mut sh.geom {
-                Geom::Custom { paths } => normalize(paths, x.w, x.h),
+                Geom::Custom { paths, .. } => normalize(paths, x.w, x.h),
                 Geom::Preset { .. } => {
                     let paths = to_custom(sh, x.w, x.h);
-                    sh.geom = Geom::Custom { paths };
+                    sh.geom = Geom::custom(paths);
                 }
             }
         }
@@ -537,7 +547,7 @@ fn edit_points(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// Vertices of every path of `sh` in slide points.
 pub fn slide_vertices(doc: &deckcraft_model::Presentation, sel: &crate::Selection, sh: &Shape) -> Vec<Vec<Point>> {
-    let Geom::Custom { paths } = &sh.geom else { return vec![] };
+    let Geom::Custom { paths, .. } = &sh.geom else { return vec![] };
     let x = xfrm_of(doc, sel, sh);
     let a = x.affine();
     paths
@@ -560,7 +570,7 @@ fn points(s: &mut Session, p: &Value) -> Result<Value> {
     let paths: Vec<Vec<[f64; 2]>> =
         slide_vertices(&st.doc, &st.selection, sh).into_iter().map(|v| v.into_iter().map(|q| [q.x, q.y]).collect()).collect();
     let (mut types, mut kinds): (Vec<Vec<&str>>, Vec<Vec<Option<&str>>>) = (vec![], vec![]);
-    if let Geom::Custom { paths } = &sh.geom {
+    if let Geom::Custom { paths, .. } = &sh.geom {
         for cp in paths {
             let segs = parse(&cp.d);
             let vs = vertices(&segs);
@@ -585,7 +595,7 @@ pub(crate) fn edit_path(
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad(cmd, "no slide"))?;
         let sh = deckcraft_model::find_shape_mut(list, id).ok_or_else(|| bad(cmd, "no such shape"))?;
         let x = sh.xfrm.ok_or_else(|| bad(cmd, "the shape has no position"))?;
-        let Geom::Custom { paths } = &mut sh.geom else { return Err(bad(cmd, "not a freeform")) };
+        let Geom::Custom { paths, .. } = &mut sh.geom else { return Err(bad(cmd, "not a freeform")) };
         let cp = paths.get_mut(path).ok_or_else(|| bad(cmd, "no such path"))?;
         let mut segs = parse(&cp.d);
         let vs = vertices(&segs);
@@ -716,7 +726,7 @@ fn nearest_on_segment(segs: &[Seg], si: usize, p0: Point, scale: (f64, f64), loc
 
 /// The segment of `sh`'s outline near slide point `p`: (path, index of the vertex ending it, t).
 pub fn segment_at(doc: &deckcraft_model::Presentation, sel: &crate::Selection, sh: &Shape, p: Point, tol: f64) -> Option<(usize, usize, f64)> {
-    let Geom::Custom { paths } = &sh.geom else { return None };
+    let Geom::Custom { paths, .. } = &sh.geom else { return None };
     let x = xfrm_of(doc, sel, sh);
     let local = x.affine().inverse() * p;
     let mut best: Option<(f64, usize, usize, f64)> = None;
@@ -872,7 +882,7 @@ pub fn slide_handles(
     path: usize,
     index: usize,
 ) -> Option<(Option<Point>, Option<Point>, Point)> {
-    let Geom::Custom { paths } = &sh.geom else { return None };
+    let Geom::Custom { paths, .. } = &sh.geom else { return None };
     let cp = paths.get(path)?;
     let x = xfrm_of(doc, sel, sh);
     let (sx, sy) = (if cp.w > 0.0 { x.w / cp.w } else { 1.0 }, if cp.h > 0.0 { x.h / cp.h } else { 1.0 });
@@ -928,7 +938,7 @@ fn move_handle(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// The type of vertex `index` of path `path` of `sh`.
 pub fn kind_of(sh: &Shape, path: usize, index: usize) -> Option<&'static str> {
-    let Geom::Custom { paths } = &sh.geom else { return None };
+    let Geom::Custom { paths, .. } = &sh.geom else { return None };
     let segs = parse(&paths.get(path)?.d);
     let si = *vertices(&segs).get(index)?;
     Some(point_kind(&segs, si))
@@ -1002,7 +1012,7 @@ fn delete_segment(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// The point where the segment ending at vertex `index` of path `path` of `sh` starts.
 pub fn segment_start_of(sh: &Shape, path: usize, index: usize) -> Option<usize> {
-    let Geom::Custom { paths } = &sh.geom else { return None };
+    let Geom::Custom { paths, .. } = &sh.geom else { return None };
     let segs = parse(&paths.get(path)?.d);
     let vs = vertices(&segs);
     let j = ending_segment(&segs, *vs.get(index)?)?;
@@ -1019,7 +1029,7 @@ fn forget_kinds(s: &mut Session, path: usize) {
 
 /// Whether the segment ending at vertex `index` of path `path` of `sh` is straight or curved.
 pub fn segment_kind_of(sh: &Shape, path: usize, index: usize) -> Option<&'static str> {
-    let Geom::Custom { paths } = &sh.geom else { return None };
+    let Geom::Custom { paths, .. } = &sh.geom else { return None };
     let segs = parse(&paths.get(path)?.d);
     let si = *vertices(&segs).get(index)?;
     segment_kind(&segs, ending_segment(&segs, si)?)
@@ -1027,7 +1037,7 @@ pub fn segment_kind_of(sh: &Shape, path: usize, index: usize) -> Option<&'static
 
 /// Whether the outline through vertex `index` of path `path` of `sh` is closed.
 pub fn closed_at(sh: &Shape, path: usize, index: usize) -> Option<bool> {
-    let Geom::Custom { paths } = &sh.geom else { return None };
+    let Geom::Custom { paths, .. } = &sh.geom else { return None };
     let segs = parse(&paths.get(path)?.d);
     let si = *vertices(&segs).get(index)?;
     let (_, to) = subpath(&segs, si);

@@ -218,9 +218,7 @@ fn arm_pyramid(l: &L, out: &mut Vec<Item>) {
         let (it, ib) = ((w - wt) / 2.0, (w - wb) / 2.0);
         let path = format!("M {it:.2} 0 L {:.2} 0 L {:.2} {bh:.2} L {ib:.2} {bh:.2} Z", w - it, w - ib);
         let mut sh = text_shape("rect", Xfrm::new(x, area.y + i as f64 * h, w, bh), &l.nodes(g), true);
-        sh.geom = Geom::Custom {
-            paths: vec![deckcraft_model::CustomPath { w, h: bh, d: path, fill: deckcraft_geom::preset::FillMode::Norm, stroke: true }],
-        };
+        sh.geom = Geom::custom(vec![deckcraft_model::CustomPath { w, h: bh, d: path, fill: deckcraft_geom::preset::FillMode::Norm, stroke: true }]);
         // Keep the text inside the sloped sides: inset it to a bit past the band's mid width.
         // The tip band is a triangle: its text sits at the wide end, inset to the width there.
         let tip = wt.min(wb) < 1e-6;
@@ -458,9 +456,8 @@ fn arm_segmented_pyramid(l: &L, out: &mut Vec<Item>) {
             } else {
                 format!("M {:.2} 0 L {tw:.2} {th:.2} L 0 {th:.2} Z", tw / 2.0)
             };
-            sh.geom = Geom::Custom {
-                paths: vec![deckcraft_model::CustomPath { w: tw, h: th, d: path, fill: deckcraft_geom::preset::FillMode::Norm, stroke: true }],
-            };
+            sh.geom =
+                Geom::custom(vec![deckcraft_model::CustomPath { w: tw, h: th, d: path, fill: deckcraft_geom::preset::FillMode::Norm, stroke: true }]);
             if let Some(b) = &mut sh.text {
                 // The text in the triangle's wide half.
                 b.body.inset_l = Some(tw * 0.22);

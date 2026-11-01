@@ -215,7 +215,7 @@ fn preset_geom(pg: &El) -> Geom {
 /// (`inherit_placeholder_geometry`).
 fn mark_inherited_geometry(s: &mut Shape, pr: Option<&El>) {
     if s.ph.is_some() && pr.is_none_or(|pr| pr.child("prstGeom").is_none() && pr.child("custGeom").is_none()) {
-        s.geom = Geom::Custom { paths: vec![] };
+        s.geom = Geom::custom(vec![]);
     }
 }
 
@@ -230,7 +230,8 @@ fn sp_pr(imp: &mut Imp, part: &Part, s: &mut Shape, pr: &El) {
         let (w, h) = s.xfrm.map(|x| (deckcraft_geom::pt_to_emu(x.w) as f64, deckcraft_geom::pt_to_emu(x.h) as f64)).unwrap_or((21600.0, 21600.0));
         let paths = crate::custgeom::read_cust_geom(cg, w, h);
         if !paths.is_empty() {
-            s.geom = Geom::Custom { paths };
+            let (text_rect, sites) = crate::custgeom::read_cust_extras(cg, w, h);
+            s.geom = Geom::Custom { paths, text_rect, sites };
         }
     }
     s.fill = dml::fill_of(imp, part, pr);
@@ -721,6 +722,9 @@ fn text_area(geom: &Geom, w: f64, h: f64) -> deckcraft_geom::Rect {
     match geom {
         Geom::Preset { name, adj } => {
             preset::build(name, w, h, adj).or_else(|| preset::build("rect", w, h, &[])).map(|g| g.text_rect).unwrap_or(full)
+        }
+        Geom::Custom { text_rect: Some([l, t, r, b]), .. } if [l, t, r, b].iter().all(|v| v.is_finite()) => {
+            deckcraft_geom::Rect::new(l * w, t * h, r * w, b * h).abs()
         }
         Geom::Custom { .. } => full,
     }

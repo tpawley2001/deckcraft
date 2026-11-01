@@ -40,7 +40,7 @@ pub(super) fn smooth_corners(s: &mut Session, p: &Value) -> Result<Value> {
         // A custom outline qualifies only when it is a squircle this command drew with `radius`
         // (re-smoothing as the slider moves), never an arbitrary freeform.
         let custom = match (&sh.geom, radius) {
-            (Geom::Custom { paths }, Some(r)) => match paths.as_slice() {
+            (Geom::Custom { paths, .. }, Some(r)) => match paths.as_slice() {
                 [only] => (0..=100).any(|k| deckcraft_geom::squircle::path_d(only.w, only.h, r, f64::from(k) / 100.0) == only.d),
                 _ => false,
             },
@@ -51,14 +51,12 @@ pub(super) fn smooth_corners(s: &mut Session, p: &Value) -> Result<Value> {
             (None, Some(r)) => r,
             _ => return Err(bad(CMD, "only rectangles, rounded rectangles and shapes already smoothed with this `radius` can be smoothed")),
         };
-        sh.geom = Geom::Custom {
-            paths: vec![deckcraft_model::CustomPath {
-                w: x.w,
-                h: x.h,
-                d: deckcraft_geom::squircle::path_d(x.w, x.h, r, smoothing),
-                ..Default::default()
-            }],
-        };
+        sh.geom = Geom::custom(vec![deckcraft_model::CustomPath {
+            w: x.w,
+            h: x.h,
+            d: deckcraft_geom::squircle::path_d(x.w, x.h, r, smoothing),
+            ..Default::default()
+        }]);
         Ok(())
     })
 }

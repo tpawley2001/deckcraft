@@ -115,15 +115,13 @@ pub(super) fn freeform(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit(|doc, sel| {
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("shape.freeform", "no slide"))?;
         let sh = deckcraft_model::find_shape_mut(list, id).ok_or_else(|| bad("shape.freeform", "insert failed"))?;
-        sh.geom = Geom::Custom {
-            paths: vec![deckcraft_model::CustomPath {
-                w,
-                h,
-                d: d.clone(),
-                fill: if closed { deckcraft_geom::preset::FillMode::Norm } else { deckcraft_geom::preset::FillMode::None },
-                stroke: true,
-            }],
-        };
+        sh.geom = Geom::custom(vec![deckcraft_model::CustomPath {
+            w,
+            h,
+            d: d.clone(),
+            fill: if closed { deckcraft_geom::preset::FillMode::Norm } else { deckcraft_geom::preset::FillMode::None },
+            stroke: true,
+        }]);
         sh.xfrm = Some(deckcraft_geom::Xfrm::new(bb.x0, bb.y0, w, h));
         sh.kind = deckcraft_model::ShapeKind::Shape;
         sh.name = format!("Freeform {}", id.0);
