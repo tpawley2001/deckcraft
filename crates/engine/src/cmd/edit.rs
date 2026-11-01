@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use deckcraft_model::text::TextBody;
-use deckcraft_model::{MediaId, Shape, ShapeId, Slide, SlideId};
+use deckcraft_model::{MediaId, Shape, ShapeId, ShapeKind, Slide, SlideId, Table};
 use serde_json::{Value, json};
 
 use super::{
@@ -102,9 +102,44 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
         s.clipboard = crate::Clipboard { slides, media, plain: plain.clone(), ..Default::default() };
         return Ok(plain);
     }
-    // Selected table cells copy as their text: a tab between cells and a paragraph per row.
+    // Keep a structured cell block alongside the tab-separated text for other apps.
     if let Some(plain) = super::table::selected_cells_text(st).filter(|_| p.get("id").is_none() && p.get("ids").is_none()) {
-        s.clipboard = crate::Clipboard { text: Some(TextBody::from_text(&plain)), plain: plain.clone(), ..Default::default() };
+        let (id, ..) = st.selection.cells.ok_or_else(|| bad("edit.copy", "select table cells"))?;
+        let sh = st.shape(id).ok_or_else(|| bad("edit.copy", "no table"))?;
+        let ShapeKind::Table(t) = &sh.kind else { return Err(bad("edit.copy", "not a table")) };
+        let ((r0, c0), (r1, c1)) = super::table::selected_range(st.selection.cells, id, t).ok_or_else(|| bad("edit.copy", "select table cells"))?;
+        let mut block = t.clone();
+        block.cols = t.cols.iter().skip(c0).take(c1.saturating_sub(c0).saturating_add(1)).copied().collect();
+        block.rows = t
+            .rows
+            .iter()
+            .skip(r0)
+            .take(r1.saturating_sub(r0).saturating_add(1))
+            .map(|row| {
+                let cells = row.cells.iter().skip(c0).take(block.cols.len()).cloned().collect();
+                deckcraft_model::table::Row { height: row.height, cells }
+            })
+            .collect();
+        let nr = block.n_rows();
+        let nc = block.n_cols();
+        for (r, row) in block.rows.iter_mut().enumerate() {
+            for (c, cell) in row.cells.iter_mut().enumerate() {
+                cell.row_span = cell.row_span.max(1).min(u32::try_from(nr.saturating_sub(r)).unwrap_or(u32::MAX));
+                cell.grid_span = cell.grid_span.max(1).min(u32::try_from(nc.saturating_sub(c)).unwrap_or(u32::MAX));
+            }
+        }
+        let x = xfrm_of(&st.doc, &st.selection, sh);
+        let wrapper = Shape { kind: ShapeKind::Table(block.clone()), ..Default::default() };
+        let mids = crate::media_refs::shapes_media(&[wrapper]);
+        let media = st.doc.media.iter().filter(|m| mids.contains(&m.id)).cloned().collect();
+        s.clipboard = crate::Clipboard {
+            cells: Some(block),
+            cells_source: Some((id, (x.x, x.y))),
+            media,
+            text: Some(TextBody::from_text(&plain)),
+            plain: plain.clone(),
+            ..Default::default()
+        };
         return Ok(plain);
     }
     let shapes: Vec<Shape> = st
@@ -286,6 +321,9 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         return paste_plain(s, &plain);
     }
     let clip = s.clipboard.clone();
+    if let Some(cells) = &clip.cells {
+        return paste_cells(s, cells, &clip);
+    }
     if !clip.slides.is_empty() {
         let at = s.doc()?.selection.slide + 1;
         return s.edit(|doc, sel| {
@@ -358,6 +396,71 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         return paste_plain(s, &t);
     }
     ok()
+}
+
+/// Paste a cell block without changing the destination grid or its merges.
+fn paste_cells(s: &mut Session, cells: &Table, clip: &crate::Clipboard) -> Result<Value> {
+    let st = s.doc()?;
+    let target = st.selection.cells.filter(|c| st.selection.shapes == [c.0]).and_then(|(id, ..)| {
+        let ShapeKind::Table(t) = &st.shape(id)?.kind else { return None };
+        let (start, _) = super::table::selected_range(st.selection.cells, id, t)?;
+        Some((id, start))
+    });
+    if let Some((id, (r0, c0))) = target {
+        return s.edit(|doc, sel| {
+            let media = bring_media("edit.paste", doc, &clip.media)?;
+            let mut source = Shape { kind: ShapeKind::Table(cells.clone()), ..Default::default() };
+            crate::media_refs::visit_mut::shapes(std::slice::from_mut(&mut source), &mut remap_media(&media));
+            let ShapeKind::Table(source) = source.kind else { return Err(bad("edit.paste", "not a table")) };
+            let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad("edit.paste", "no slide"))?;
+            let sh = deckcraft_model::find_shape_mut(shapes, id).ok_or_else(|| bad("edit.paste", "no table"))?;
+            let ShapeKind::Table(t) = &mut sh.kind else { return Err(bad("edit.paste", "not a table")) };
+            let nr = source.n_rows().min(t.n_rows().saturating_sub(r0));
+            let nc = source.n_cols().min(t.n_cols().saturating_sub(c0));
+            for (r, row) in source.rows.iter().take(nr).enumerate() {
+                for (c, copied) in row.cells.iter().take(nc).enumerate() {
+                    if let Some(cell) = t.cell_mut(r0.saturating_add(r), c0.saturating_add(c))
+                        && !cell.is_covered()
+                    {
+                        let spans = (cell.grid_span, cell.row_span, cell.h_merge, cell.v_merge);
+                        *cell = copied.clone();
+                        (cell.grid_span, cell.row_span, cell.h_merge, cell.v_merge) = spans;
+                    }
+                }
+            }
+            sel.cells = Some((id, (r0, c0), (r0.saturating_add(nr.saturating_sub(1)), c0.saturating_add(nc.saturating_sub(1)))));
+            Ok(json!({"ids": [id]}))
+        });
+    }
+    let same_slide = clip.cells_source.is_some_and(|(id, _)| st.shape(id).is_some());
+    let source_exists = clip.cells_source.is_some_and(|(id, _)| st.doc.slides.iter().any(|sl| deckcraft_model::find_shape(&sl.shapes, id).is_some()));
+    let size = st.doc.slide_size;
+    s.clipboard.pastes = s.clipboard.pastes.saturating_add(1);
+    let off = if same_slide { s.prefs.duplicate_offset * f64::from(s.clipboard.pastes) } else { 0.0 };
+    let (w, h) = (cells.width(), cells.height());
+    let (x, y) = clip
+        .cells_source
+        .filter(|_| source_exists)
+        .map(|(_, (x, y))| (x + off, y + off))
+        .unwrap_or(((size.width - w) / 2.0, (size.height - h) / 2.0));
+    s.edit(|doc, sel| {
+        let media = bring_media("edit.paste", doc, &clip.media)?;
+        let id = ShapeId(doc.alloc_id().ok_or_else(|| bad("edit.paste", NO_ID_SPACE))?);
+        let (taken, count) = super::current_names(doc, sel);
+        let mut shape = Shape {
+            id,
+            name: super::insert::first_free_name("Table", &taken, count),
+            xfrm: Some(deckcraft_geom::Xfrm::new(x, y, w, h)),
+            kind: ShapeKind::Table(cells.clone()),
+            ..Default::default()
+        };
+        crate::media_refs::visit_mut::shapes(std::slice::from_mut(&mut shape), &mut remap_media(&media));
+        crate::shapes_mut(doc, sel).ok_or_else(|| bad("edit.paste", "no slide"))?.push(shape);
+        sel.shapes = vec![id];
+        sel.text = None;
+        sel.cells = None;
+        Ok(json!({"ids": [id]}))
+    })
 }
 
 fn paste_external_body(s: &mut Session, body: &TextBody) -> Result<Value> {
