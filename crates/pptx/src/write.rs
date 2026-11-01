@@ -13,7 +13,8 @@ use deckcraft_geom::Xfrm;
 use deckcraft_model::text::{ListStyle, Paragraph, TextBody};
 use deckcraft_model::theme::Theme;
 use deckcraft_model::{
-    Background, Comment, Layout, LayoutId, Master, MediaId, PhType, Placeholder, Presentation, Shape, ShapeId, Slide, SlideId, defaults,
+    Background, Comment, HeaderFooterFlags, Layout, LayoutId, Master, MediaId, PhType, Placeholder, Presentation, Shape, ShapeId, Slide, SlideId,
+    defaults,
 };
 
 use crate::PptxError;
@@ -612,6 +613,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         root_open(&mut w, "p:notesMaster", A::new());
         csld(&mut w, &mut x, &mut no, "", nm.background.as_ref(), &nm.shapes, &[]);
         clr_map(&mut w, &nm.color_map);
+        header_footer_flags(&mut w, p.notes_master.as_deref().and_then(|m| m.header_footer.as_ref()));
         dml::list_style(&mut w, &mut x, &mut no, "p:notesStyle", &nm.style);
         w.close("p:notesMaster");
         x.pkg.xml_part(notes_master, CT_NOTES_MASTER, w.finish());
@@ -636,6 +638,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         root_open(&mut w, "p:handoutMaster", A::new());
         csld(&mut w, &mut x, &mut ho, &hm.name, hm.background.as_ref(), &hm.shapes, &[]);
         clr_map(&mut w, &hm.color_map);
+        header_footer_flags(&mut w, hm.header_footer.as_ref());
         w.close("p:handoutMaster");
         x.pkg.xml_part(handout_path, CT_HANDOUT_MASTER, w.finish());
         x.pkg.rels(handout_path, &ho.rels);
@@ -782,9 +785,17 @@ fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
     if let Some(t) = &l.transition {
         timing::transition(&mut w, x, o, t);
     }
+    header_footer_flags(&mut w, l.header_footer.as_ref());
     ext_list(&mut w, ext_children(l.raw_ext.as_deref()).as_deref());
     w.close("p:sldLayout");
     w.finish()
+}
+
+/// `p:hf`, with only the attributes the file had; nothing when None.
+fn header_footer_flags(w: &mut W, hf: Option<&HeaderFooterFlags>) {
+    if let Some(hf) = hf {
+        w.empty("p:hf", A::new().b("sldNum", hf.slide_number).b("hdr", hf.header).b("ftr", hf.footer).b("dt", hf.date));
+    }
 }
 
 fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -> Vec<u8> {
@@ -800,6 +811,7 @@ fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -
     if let Some(t) = &m.transition {
         timing::transition(&mut w, x, o, t);
     }
+    header_footer_flags(&mut w, m.header_footer.as_ref());
     // Only the styles the master has. A master without them (LibreOffice writes none) inherits
     // the presentation's default text style; filling in our defaults here changed every
     // placeholder's size, bullets and kerning on the next open.

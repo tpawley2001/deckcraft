@@ -762,8 +762,42 @@ pub struct Layout {
     /// (dark "section" layouts map `bg1` to `dk1`); None follows the master.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color_map: Option<Vec<(String, String)>>,
+    /// `p:hf`: which header/footer placeholders this layout's Header & Footer settings show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_footer: Option<HeaderFooterFlags>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+}
+
+/// `p:hf` on a master or layout (ECMA-376 Part 1 §19.3.1.25): whether the slide number, header,
+/// footer and date placeholders are shown. Each flag is None when the file left the attribute
+/// out (the schema default is true), so it is written back exactly as read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HeaderFooterFlags {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slide_number: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub footer: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date: Option<bool>,
+}
+
+impl HeaderFooterFlags {
+    pub fn shows_slide_number(&self) -> bool {
+        self.slide_number.unwrap_or(true)
+    }
+    pub fn shows_header(&self) -> bool {
+        self.header.unwrap_or(true)
+    }
+    pub fn shows_footer(&self) -> bool {
+        self.footer.unwrap_or(true)
+    }
+    pub fn shows_date(&self) -> bool {
+        self.date.unwrap_or(true)
+    }
 }
 
 /// Which placeholders slides show in the footer row (Header & Footer dialog).
@@ -799,6 +833,9 @@ pub struct Master {
     pub layouts: Vec<Layout>,
     /// `bg1`→`lt1` etc. Default mapping when empty.
     pub color_map: Vec<(String, String)>,
+    /// `p:hf`: which header/footer placeholders the Header & Footer settings show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_footer: Option<HeaderFooterFlags>,
     pub preserve: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
