@@ -1253,22 +1253,40 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
 
 fn view_props_xml(p: &Presentation) -> Vec<u8> {
     let mut w = W::new();
-    root_open(&mut w, "p:viewPr", A::new());
-    w.open0("p:normalViewPr");
-    w.empty("p:restoredLeft", A::new().a("sz", 15620));
-    w.empty("p:restoredTop", A::new().a("sz", 94660));
-    w.close("p:normalViewPr");
-    if !p.guides.is_empty() {
-        // Drawing guides; `pos` is in eighths of a point (576 per inch).
+    let kept = p.view_props_kept.as_ref();
+    let raw = |f: fn(&deckcraft_model::KeptViewProps) -> &Option<String>| kept.and_then(|k| f(k).as_deref()).filter(|x| !x.trim().is_empty());
+    root_open(
+        &mut w,
+        "p:viewPr",
+        A::new().o("lastView", kept.and_then(|k| k.last_view.as_deref())).b("showComments", kept.and_then(|k| k.show_comments)),
+    );
+    // Schema order (§19.2.2.18): normalViewPr, slideViewPr, outlineViewPr, notesTextViewPr,
+    // sorterViewPr, notesViewPr, gridSpacing, extLst.
+    if let Some(x) = raw(|k| &k.normal) {
+        w.raw(x);
+    } else {
+        w.open0("p:normalViewPr");
+        w.empty("p:restoredLeft", A::new().a("sz", 15620));
+        w.empty("p:restoredTop", A::new().a("sz", 94660));
+        w.close("p:normalViewPr");
+    }
+    let flags = kept.map(|k| (k.snap_to_grid, k.snap_to_objects, k.show_guides)).unwrap_or_default();
+    let slide_view = raw(|k| &k.slide_view);
+    if !p.guides.is_empty() || slide_view.is_some() || flags != (None, None, None) {
         w.open0("p:slideViewPr");
-        w.open0("p:cSldViewPr");
-        w.open0("p:cViewPr");
-        w.open0("p:scale");
-        w.empty("a:sx", A::new().a("n", 100).a("d", 100));
-        w.empty("a:sy", A::new().a("n", 100).a("d", 100));
-        w.close("p:scale");
-        w.empty("p:origin", A::new().a("x", 0).a("y", 0));
-        w.close("p:cViewPr");
+        w.open("p:cSldViewPr", A::new().b("snapToGrid", flags.0).b("snapToObjects", flags.1).b("showGuides", flags.2));
+        if let Some(x) = slide_view {
+            w.raw(x);
+        } else {
+            w.open0("p:cViewPr");
+            w.open0("p:scale");
+            w.empty("a:sx", A::new().a("n", 100).a("d", 100));
+            w.empty("a:sy", A::new().a("n", 100).a("d", 100));
+            w.close("p:scale");
+            w.empty("p:origin", A::new().a("x", 0).a("y", 0));
+            w.close("p:cViewPr");
+        }
+        // Drawing guides; `pos` is in eighths of a point (576 per inch).
         w.open0("p:guideLst");
         for g in p.guides.iter().take(1000) {
             let pos = (g.pos * 8.0).round().clamp(-1.0e9, 1.0e9) as i64;
@@ -1279,7 +1297,17 @@ fn view_props_xml(p: &Presentation) -> Vec<u8> {
         w.close("p:cSldViewPr");
         w.close("p:slideViewPr");
     }
-    w.empty("p:gridSpacing", A::new().a("cx", 76200).a("cy", 76200));
+    for x in [raw(|k| &k.outline), raw(|k| &k.notes_text), raw(|k| &k.sorter), raw(|k| &k.notes)].into_iter().flatten() {
+        w.raw(x);
+    }
+    if let Some(x) = raw(|k| &k.grid_spacing) {
+        w.raw(x);
+    } else {
+        w.empty("p:gridSpacing", A::new().a("cx", 76200).a("cy", 76200));
+    }
+    if let Some(x) = raw(|k| &k.ext_lst) {
+        w.raw(x);
+    }
     w.close("p:viewPr");
     w.finish()
 }

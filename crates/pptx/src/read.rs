@@ -721,16 +721,18 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
     let pkg = imp.pkg;
     if let Some(r) = pres_part.rels.first_of("viewProps")
         && let Some(d) = pkg.xml(&r.target)
-        && let Some(lst) = d.root.find("slideViewPr").and_then(|v| v.find("guideLst"))
     {
-        p.guides = lst
-            .children_named("guide")
-            .filter_map(|g| {
-                let pos = g.attr("pos").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) / 8.0;
-                pos.is_finite().then_some(deckcraft_model::DrawGuide { vertical: g.attr("orient") != Some("horz"), pos })
-            })
-            .take(1000)
-            .collect();
+        if let Some(lst) = d.root.find("slideViewPr").and_then(|v| v.find("guideLst")) {
+            p.guides = lst
+                .children_named("guide")
+                .filter_map(|g| {
+                    let pos = g.attr("pos").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) / 8.0;
+                    pos.is_finite().then_some(deckcraft_model::DrawGuide { vertical: g.attr("orient") != Some("horz"), pos })
+                })
+                .take(1000)
+                .collect();
+        }
+        p.view_props_kept = kept_view_props(&Part::new(pkg, &r.target, &d), &d);
     }
     if let Some(r) = pres_part.rels.first_of("presProps")
         && let Some(d) = pkg.xml(&r.target)
@@ -746,6 +748,37 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
             p.pres_props_kept = Some(kept);
         }
     }
+}
+
+/// View types `lastView` may name (ST_ViewType, ECMA-376 Part 1 §19.7.55).
+const VIEW_TYPES: [&str; 8] =
+    ["sldView", "sldMasterView", "notesView", "handoutView", "notesMasterView", "outlineView", "sldSorterView", "sldThumbnailView"];
+
+/// View settings of `p:viewPr` (§19.2.2.18) other than the guides, kept as read.
+fn kept_view_props(part: &Part, d: &Doc) -> Option<deckcraft_model::KeptViewProps> {
+    let root = &d.root;
+    // The written `p:viewPr` declares `a`, `r` and `p`, so kept children needn't repeat them.
+    let std = [("xmlns:a", crate::opc::NS_A), ("xmlns:r", crate::opc::NS_R), ("xmlns:p", crate::opc::NS_P)];
+    let ns: Vec<(String, String)> = part.ns.iter().filter(|(k, v)| !std.contains(&(k.as_str(), v.as_str()))).cloned().collect();
+    let keep_el = |e: &El| keep_xml(e, &ns);
+    let keep = |name: &str| root.child(name).map(keep_el);
+    let slide = root.child("slideViewPr").and_then(|v| v.child("cSldViewPr"));
+    let kept = deckcraft_model::KeptViewProps {
+        last_view: root.attr("lastView").filter(|v| VIEW_TYPES.contains(v)).map(str::to_string),
+        show_comments: root.bool("showComments"),
+        normal: keep("normalViewPr"),
+        snap_to_grid: slide.and_then(|c| c.bool("snapToGrid")),
+        snap_to_objects: slide.and_then(|c| c.bool("snapToObjects")),
+        show_guides: slide.and_then(|c| c.bool("showGuides")),
+        slide_view: slide.and_then(|c| c.child("cViewPr")).map(keep_el),
+        outline: keep("outlineViewPr"),
+        notes_text: keep("notesTextViewPr"),
+        sorter: keep("sorterViewPr"),
+        notes: keep("notesViewPr"),
+        grid_spacing: keep("gridSpacing"),
+        ext_lst: keep("extLst"),
+    };
+    (kept != deckcraft_model::KeptViewProps::default()).then_some(kept)
 }
 
 /// Theme, background, shapes and colour map shared by the notes and handout masters.

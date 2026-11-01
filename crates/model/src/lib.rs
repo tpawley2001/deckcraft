@@ -1171,6 +1171,57 @@ pub struct Presentation {
     /// Presentation properties (`ppt/presProps.xml`) DeckCraft doesn't edit, kept as read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pres_props_kept: Option<KeptPresProps>,
+    /// View settings (`ppt/viewProps.xml`) DeckCraft doesn't edit, kept as read. Guides are
+    /// modelled in [`Presentation::guides`] instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view_props_kept: Option<KeptViewProps>,
+}
+
+/// View settings from `p:viewPr` (ECMA-376 Part 1 §19.2.2.18) kept for round trip: the view the
+/// file reopens in, the pane sizes and each view's zoom. Raw children carry the namespace
+/// declarations they need.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeptViewProps {
+    /// `lastView` (ST_ViewType, §19.7.55): the view the file reopens in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_view: Option<String>,
+    /// `showComments`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_comments: Option<bool>,
+    /// `p:normalViewPr`: thumbnail and notes pane sizes (§19.2.2.11).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub normal: Option<String>,
+    /// `snapToGrid` of the slide view's `p:cSldViewPr` (§19.2.2.3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snap_to_grid: Option<bool>,
+    /// `snapToObjects` of the slide view's `p:cSldViewPr`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snap_to_objects: Option<bool>,
+    /// `showGuides` of the slide view's `p:cSldViewPr`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_guides: Option<bool>,
+    /// `p:cViewPr` of the slide view: zoom and scroll origin (§19.2.2.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slide_view: Option<String>,
+    /// `p:outlineViewPr` (§19.2.2.13).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<String>,
+    /// `p:notesTextViewPr` (§19.2.2.10).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes_text: Option<String>,
+    /// `p:sorterViewPr` (§19.2.2.17).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sorter: Option<String>,
+    /// `p:notesViewPr` (§19.2.2.9).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// `p:gridSpacing` (§19.2.2.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid_spacing: Option<String>,
+    /// `p:extLst` of `p:viewPr`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ext_lst: Option<String>,
 }
 
 /// Children of `p:presentationPr` (ECMA-376 Part 1 §19.2.1.27) kept as XML for round trip, each
