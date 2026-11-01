@@ -14,7 +14,12 @@ fn deck() -> Vec<u8> {
     let mut slide = defaults::new_slide(&mut p, layout).expect("slide");
     for (i, name) in ["Macro", "Pres", "Ole", "Nothing"].iter().enumerate() {
         let id = ShapeId(p.alloc_id().expect("id"));
-        slide.shapes.push(Shape { id, name: (*name).into(), xfrm: Some(Xfrm::new(50.0 + 120.0 * i as f64, 100.0, 100.0, 60.0)), ..Default::default() });
+        slide.shapes.push(Shape {
+            id,
+            name: (*name).into(),
+            xfrm: Some(Xfrm::new(50.0 + 120.0 * i as f64, 100.0, 100.0, 60.0)),
+            ..Default::default()
+        });
     }
     p.slides.push(Arc::new(slide));
     deckcraft_pptx::export(&p).expect("export")
