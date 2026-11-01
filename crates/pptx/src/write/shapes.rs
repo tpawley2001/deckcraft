@@ -285,7 +285,33 @@ fn sp_pr_tag(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool, tag: &s
             w.raw(&xml);
         }
     }
+    sp_pr_ext(w, s);
     w.close(tag);
+}
+
+/// The kept `a:spPr/a:extLst` (last child of `spPr`, ECMA-376 Part 1 §20.1.2.2.35). A remembered
+/// fill (`a14:hiddenFill`) is only meaningful while the shape has no fill, and a remembered line
+/// (`a14:hiddenLine`) while its line is No line; otherwise they're dropped.
+fn sp_pr_ext(w: &mut W, s: &Shape) {
+    let Some(raw) = s.sp_pr_ext.as_deref().filter(|r| !r.trim().is_empty()) else { return };
+    let Ok(d) = crate::xml::parse(format!("<x>{raw}</x>").as_bytes()) else { return };
+    let no_fill = s.fill == Some(Fill::None);
+    let no_line = s.line.as_ref().is_some_and(|l| l.fill == Some(Fill::None));
+    let exts: Vec<String> = d
+        .root
+        .elements()
+        .filter(|e| e.is("ext") && e.has_attr("uri"))
+        .filter(|e| (no_fill || e.child("hiddenFill").is_none()) && (no_line || e.child("hiddenLine").is_none()))
+        .map(|e| e.to_xml())
+        .collect();
+    if exts.is_empty() {
+        return;
+    }
+    w.open0("a:extLst");
+    for e in exts {
+        w.raw(&e);
+    }
+    w.close("a:extLst");
 }
 
 /// Write the children of a shape tree.

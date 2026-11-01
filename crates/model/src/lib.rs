@@ -437,6 +437,10 @@ pub struct Shape {
     /// A table frame's modification id (`p14:modId`), kept as read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mod_id: Option<String>,
+    /// Shape properties' extension list children (`a:spPr/a:extLst`), e.g. PowerPoint's remembered
+    /// fill/line, kept for round trip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sp_pr_ext: Option<String>,
     /// On a SmartArt group: the diagram's text outline, from which its shapes are regenerated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagram: Option<Diagram>,
@@ -517,6 +521,7 @@ impl Default for Shape {
             raw_ext: None,
             creation_id: None,
             mod_id: None,
+            sp_pr_ext: None,
             diagram: None,
         }
     }
