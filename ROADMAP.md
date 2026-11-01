@@ -2,7 +2,7 @@
 
 **Stage: alpha** · next: beta, ~20 points and ~120–210 h away
 
-> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged)
+> **Last updated:** 2026-11-01 · **Change:** minor (Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied text keeps its picture bullets in another deck; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied table cells paste as cells; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -154,6 +154,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-01 | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | Copied text ranges carry their picture bullets and run sounds: pasting into another presentation brings the media in the same undo step, remapping ids that clash (D0028) |
 | 2026-11-01 | Copied table cells paste as a new table or into a selected cell range, preserving cell formatting and plain-text clipboard output (D0026) |
@@ -341,6 +342,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | minor | Copied text keeps its picture bullets when pasted into another presentation (D0028). Scores unchanged |
 | 2026-11-01 | minor | Copied table cells retain formatting and paste as a new table or into selected cells without resizing the target grid (D0026). Scores unchanged |

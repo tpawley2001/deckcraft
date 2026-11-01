@@ -185,26 +185,39 @@ fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
 
 /// Locking attributes. Lock writes the full set PowerPoint writes for the element's kind (and
 /// reads back as locked): see `read::shapes::is_locked`.
-fn locks(w: &mut W, tag: &str, s: &Shape, extra: A) {
-    let a = extra.t("noGrp", s.ph.is_some() || s.locked);
-    let a = match tag {
-        "a:grpSpLocks" => a.t("noUngrp", s.locked).t("noRot", s.locked).t("noMove", s.locked).t("noResize", s.locked),
-        _ => {
-            let a = a
-                .t("noRot", s.locked)
-                .t("noMove", s.locked)
-                .t("noResize", s.locked)
-                .t("noEditPoints", s.locked)
-                .t("noAdjustHandles", s.locked)
-                .t("noChangeArrowheads", s.locked)
-                .t("noChangeShapeType", s.locked);
-            if tag == "a:picLocks" { a.t("noCrop", s.locked) } else { a }
-        }
-    };
-    if a.v.is_empty() {
-        return;
+fn locks(w: &mut W, tag: &str, s: &Shape) {
+    let f = s.lock_flags;
+    let picture = tag == "a:picLocks";
+    let group = tag == "a:grpSpLocks";
+    let frame = tag == "a:graphicFrameLocks";
+    let mut a = A::new()
+        .t("noGrp", f.no_grp || s.ph.is_some() || s.locked || frame)
+        .t("noSelect", f.no_select)
+        .t("noChangeAspect", f.no_change_aspect || picture)
+        .t("noMove", f.no_move || s.locked)
+        .t("noResize", f.no_resize || s.locked);
+    if !frame {
+        a = a.t("noRot", f.no_rot || s.locked);
     }
-    w.empty(tag, a);
+    if group {
+        a = a.t("noUngrp", f.no_ungrp || s.locked);
+    } else if frame {
+        a = a.t("noDrilldown", f.no_drilldown || s.locked);
+    } else {
+        a = a
+            .t("noEditPoints", f.no_edit_points || s.locked)
+            .t("noAdjustHandles", f.no_adjust_handles || s.locked)
+            .t("noChangeArrowheads", f.no_change_arrowheads || s.locked)
+            .t("noChangeShapeType", f.no_change_shape_type || s.locked);
+        if picture {
+            a = a.t("noCrop", f.no_crop || s.locked);
+        } else if tag == "a:spLocks" {
+            a = a.t("noTextEdit", f.no_text_edit);
+        }
+    }
+    if !a.v.is_empty() {
+        w.empty(tag, a);
+    }
 }
 
 fn style(w: &mut W, st: &ShapeStyle) {
@@ -298,7 +311,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             w.open0("p:nvPicPr");
             cnvpr(w, x, o, id, s);
             w.open0("p:cNvPicPr");
-            locks(w, "a:picLocks", s, A::new().a("noChangeAspect", "1"));
+            locks(w, "a:picLocks", s);
             w.close("p:cNvPicPr");
             nv_pr(w, x, o, s);
             w.close("p:nvPicPr");
@@ -328,7 +341,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             w.open0("p:nvGrpSpPr");
             cnvpr(w, x, o, id, s);
             w.open0("p:cNvGrpSpPr");
-            locks(w, "a:grpSpLocks", s, A::new());
+            locks(w, "a:grpSpLocks", s);
             w.close("p:cNvGrpSpPr");
             nv_pr(w, x, o, s);
             w.close("p:nvGrpSpPr");
@@ -352,11 +365,11 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             cnvpr(w, x, o, id, s);
             let st = start.and_then(|(sid, site)| cx.ids.get(sid).map(|i| (i, site)));
             let en = end.and_then(|(sid, site)| cx.ids.get(sid).map(|i| (i, site)));
-            if st.is_none() && en.is_none() && !s.locked {
+            if st.is_none() && en.is_none() && !s.locked && s.ph.is_none() && s.lock_flags.is_empty() {
                 w.empty0("p:cNvCxnSpPr");
             } else {
                 w.open0("p:cNvCxnSpPr");
-                locks(w, "a:cxnSpLocks", s, A::new());
+                locks(w, "a:cxnSpLocks", s);
                 if let Some((i, site)) = st {
                     w.empty("a:stCxn", A::new().a("id", i).a("idx", site));
                 }
@@ -640,10 +653,10 @@ fn sp(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, math: bool) {
     if s.text_box {
         cnv = cnv.a("txBox", "1");
     }
-    let lock = s.ph.is_some() || s.locked;
+    let lock = s.ph.is_some() || s.locked || !s.lock_flags.is_empty();
     if lock {
         w.open("p:cNvSpPr", cnv);
-        locks(w, "a:spLocks", s, A::new());
+        locks(w, "a:spLocks", s);
         w.close("p:cNvSpPr");
     } else {
         w.empty("p:cNvSpPr", cnv);
@@ -682,7 +695,7 @@ fn frame_open(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
     w.open0("p:nvGraphicFramePr");
     cnvpr(w, x, o, id, s);
     w.open0("p:cNvGraphicFramePr");
-    w.empty("a:graphicFrameLocks", A::new().a("noGrp", "1").t("noDrilldown", s.locked).t("noMove", s.locked).t("noResize", s.locked));
+    locks(w, "a:graphicFrameLocks", s);
     w.close("p:cNvGraphicFramePr");
     nv_pr(w, x, o, s);
     w.close("p:nvGraphicFramePr");
@@ -798,7 +811,7 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &deckcraft_
     }
     cnvpr(w, x, o, id, &s2);
     w.open0("p:cNvPicPr");
-    w.empty("a:picLocks", A::new().a("noChangeAspect", "1"));
+    locks(w, "a:picLocks", s);
     w.close("p:cNvPicPr");
     w.open0("p:nvPr");
     if let Some(ph) = &s.ph {
@@ -919,7 +932,7 @@ fn shape_with_id(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, i
         w.open0("p:nvPicPr");
         cnvpr(w, x, o, id, s);
         w.open0("p:cNvPicPr");
-        w.empty("a:picLocks", A::new().a("noChangeAspect", "1"));
+        locks(w, "a:picLocks", s);
         w.close("p:cNvPicPr");
         w.empty0("p:nvPr");
         w.close("p:nvPicPr");
@@ -1023,6 +1036,49 @@ mod tests {
     use super::*;
 
     /// PowerPoint asks to repair a `star5` whose guide list lacks `hf`/`vf` (found black-box).
+    #[test]
+    fn lock_attributes_are_filtered_by_element_kind() {
+        let shape = Shape {
+            lock_flags: deckcraft_model::LockFlags {
+                no_grp: true,
+                no_ungrp: true,
+                no_select: true,
+                no_rot: true,
+                no_change_aspect: true,
+                no_move: true,
+                no_resize: true,
+                no_edit_points: true,
+                no_adjust_handles: true,
+                no_change_arrowheads: true,
+                no_change_shape_type: true,
+                no_text_edit: true,
+                no_crop: true,
+                no_drilldown: true,
+            },
+            ..Default::default()
+        };
+        for (tag, allowed) in [
+            (
+                "a:spLocks",
+                "noGrp noSelect noRot noChangeAspect noMove noResize noEditPoints noAdjustHandles noChangeArrowheads noChangeShapeType noTextEdit",
+            ),
+            (
+                "a:picLocks",
+                "noGrp noSelect noRot noChangeAspect noMove noResize noEditPoints noAdjustHandles noChangeArrowheads noChangeShapeType noCrop",
+            ),
+            ("a:cxnSpLocks", "noGrp noSelect noRot noChangeAspect noMove noResize noEditPoints noAdjustHandles noChangeArrowheads noChangeShapeType"),
+            ("a:grpSpLocks", "noGrp noUngrp noSelect noRot noChangeAspect noMove noResize"),
+            ("a:graphicFrameLocks", "noGrp noDrilldown noSelect noChangeAspect noMove noResize"),
+        ] {
+            let mut w = W::frag();
+            locks(&mut w, tag, &shape);
+            for attr in allowed.split_whitespace() {
+                assert!(w.s.contains(&format!("{attr}=\"1\"")), "{tag}: {}", w.s);
+            }
+            assert_eq!(w.s.matches("=\"1\"").count(), allowed.split_whitespace().count(), "{tag}: {}", w.s);
+        }
+    }
+
     #[test]
     fn preset_guides_are_complete() {
         let mut w = W::frag();

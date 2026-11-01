@@ -382,6 +382,29 @@ fn lock(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn set_locked(sh: &mut deckcraft_model::Shape, to: bool, depth: usize) {
+    if sh.locked && !to {
+        let f = &mut sh.lock_flags;
+        f.no_grp = false;
+        f.no_move = false;
+        f.no_resize = false;
+        match sh.kind {
+            ShapeKind::Group { .. } => {
+                f.no_ungrp = false;
+                f.no_rot = false;
+            }
+            ShapeKind::Table(_) | ShapeKind::Chart(_) => f.no_drilldown = false,
+            _ => {
+                f.no_rot = false;
+                f.no_edit_points = false;
+                f.no_adjust_handles = false;
+                f.no_change_arrowheads = false;
+                f.no_change_shape_type = false;
+                if matches!(sh.kind, ShapeKind::Picture { .. } | ShapeKind::Media(_)) {
+                    f.no_crop = false;
+                }
+            }
+        }
+    }
     sh.locked = to;
     if depth > 64 {
         return;

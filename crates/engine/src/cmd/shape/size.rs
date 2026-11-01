@@ -31,7 +31,7 @@ struct SizeSpec {
     pub(crate) rot: Option<f64>,
     scale_w: Option<f64>,
     scale_h: Option<f64>,
-    lock: bool,
+    lock: Option<bool>,
 }
 
 impl SizeSpec {
@@ -42,7 +42,7 @@ impl SizeSpec {
         self.h.is_some() || self.scale_h.is_some()
     }
     fn any(self) -> bool {
-        self.x.is_some() || self.y.is_some() || self.width_set() || self.height_set() || self.rot.is_some()
+        self.x.is_some() || self.y.is_some() || self.width_set() || self.height_set() || self.rot.is_some() || self.lock.is_some()
     }
 }
 
@@ -67,8 +67,8 @@ fn in_range(v: Option<f64>, key: &str, lo: f64, hi: f64) -> Result<Option<f64>> 
 
 fn size_spec(p: &Value) -> Result<SizeSpec> {
     let lock = match p.get("lockAspect") {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
         Some(_) => return Err(bad(SIZE_POS, "`lockAspect` must be true or false")),
     };
     Ok(SizeSpec {
@@ -105,7 +105,7 @@ fn apply_size(x: &mut deckcraft_geom::Xfrm, spec: SizeSpec) {
     if let Some(h) = spec.h {
         nh = h;
     }
-    if spec.lock && (spec.width_set() || spec.height_set()) {
+    if spec.lock == Some(true) && (spec.width_set() || spec.height_set()) {
         if spec.width_set() {
             nh = if ar > 0.0 { nw / ar } else { nh };
         } else {
@@ -128,16 +128,16 @@ fn apply_size(x: &mut deckcraft_geom::Xfrm, spec: SizeSpec) {
 pub(super) fn size_position(s: &mut Session, p: &Value) -> Result<Value> {
     let spec = size_spec(p)?;
     if !spec.any() {
-        let (x, y, w, h, rot) = {
+        let (x, y, w, h, rot, lock) = {
             let st = s.doc()?;
             let id = targets(s, p)?.first().copied().ok_or_else(|| bad(SIZE_POS, "nothing selected"))?;
             let sh = st.shape(id).ok_or_else(|| bad(SIZE_POS, "no such shape"))?;
             let x = xfrm_of(&st.doc, &st.selection, sh);
-            (x.x, x.y, x.w, x.h, x.rot)
+            (x.x, x.y, x.w, x.h, x.rot, sh.lock_flags.no_change_aspect || matches!(sh.kind, deckcraft_model::ShapeKind::Picture { .. }))
         };
         s.ui_requests.push(crate::UiRequest::Dialog {
             id: "sizePosition".into(),
-            params: json!({"x": x, "y": y, "w": w, "h": h, "rot": rot, "scaleW": 100.0, "scaleH": 100.0, "lockAspect": false}),
+            params: json!({"x": x, "y": y, "w": w, "h": h, "rot": rot, "scaleW": 100.0, "scaleH": 100.0, "lockAspect": lock}),
         });
         return Ok(Value::Null);
     }
@@ -153,7 +153,7 @@ pub(super) fn size_position(s: &mut Session, p: &Value) -> Result<Value> {
                 let mut x = xfrm_of(&st.doc, &st.selection, sh);
                 let before = x;
                 apply_size(&mut x, spec);
-                x != before
+                x != before || spec.lock.is_some_and(|lock| sh.lock_flags.no_change_aspect != lock)
             })
         })
     };
@@ -161,6 +161,9 @@ pub(super) fn size_position(s: &mut Session, p: &Value) -> Result<Value> {
         return Ok(Value::Null);
     }
     edit_geometry(s, p, SIZE_POS, |sh| {
+        if let Some(lock) = spec.lock {
+            sh.lock_flags.no_change_aspect = lock;
+        }
         if let Some(x) = sh.xfrm.as_mut() {
             apply_size(x, spec);
         }
@@ -256,6 +259,86 @@ mod size_position_tests {
         // An explicit width wins over a scale on the same axis.
         s.execute("shape.sizePosition", &json!({"w": 80.0, "scaleW": 50.0})).unwrap();
         assert_eq!(geom(&mut s, id).2, 80.0);
+    }
+
+    #[test]
+    fn aspect_setting_is_remembered_exported_and_undone_with_size() {
+        use deckcraft_model::ShapeId;
+        use std::io::{Cursor, Read};
+
+        let (mut s, id) = deck();
+        let n = undos(&s);
+        s.execute("shape.sizePosition", &json!({"w": 300.0, "lockAspect": true})).unwrap();
+        assert_eq!(undos(&s), n + 1);
+        assert!(s.doc().unwrap().shape(ShapeId(id)).unwrap().lock_flags.no_change_aspect);
+        s.execute("shape.sizePosition", &json!({})).unwrap();
+        match s.ui_requests.last().unwrap() {
+            crate::UiRequest::Dialog { params, .. } => assert_eq!(params["lockAspect"], true),
+            other => panic!("expected a dialog, got {other:?}"),
+        }
+        let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
+        let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+        let mut xml = String::new();
+        zip.by_name("ppt/slides/slide1.xml").unwrap().read_to_string(&mut xml).unwrap();
+        assert!(xml.contains("<a:spLocks noChangeAspect=\"1\""), "{xml}");
+        let back = deckcraft_pptx::import(&bytes).unwrap();
+        assert!(back.slides[0].shapes[0].lock_flags.no_change_aspect);
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(!s.doc().unwrap().shape(ShapeId(id)).unwrap().lock_flags.no_change_aspect);
+        assert_eq!(geom(&mut s, id).2, 200.0);
+        // Changing only the checkbox is also an undoable edit.
+        s.execute("shape.sizePosition", &json!({"lockAspect": true})).unwrap();
+        s.execute("shape.sizePosition", &json!({"lockAspect": false})).unwrap();
+        assert!(!s.doc().unwrap().shape(ShapeId(id)).unwrap().lock_flags.no_change_aspect);
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(s.doc().unwrap().shape(ShapeId(id)).unwrap().lock_flags.no_change_aspect);
+    }
+
+    #[test]
+    fn aspect_setting_survives_native_serialization_and_duplication() {
+        use deckcraft_model::Shape;
+        let old: Shape = serde_json::from_value(json!({})).unwrap();
+        assert!(old.lock_flags.is_empty());
+        assert!(serde_json::to_value(&old).unwrap().get("lockFlags").is_none());
+        let (mut s, _) = deck();
+        s.execute("shape.sizePosition", &json!({"lockAspect": true})).unwrap();
+        let shape = &s.doc().unwrap().doc.slides[0].shapes[0];
+        let back: Shape = serde_json::from_value(serde_json::to_value(shape).unwrap()).unwrap();
+        assert_eq!(shape.lock_flags, back.lock_flags);
+        s.execute("edit.duplicate", &json!({})).unwrap();
+        let shapes = &s.doc().unwrap().doc.slides[0].shapes;
+        assert_eq!(shapes.len(), 2);
+        assert!(shapes.iter().all(|sh| sh.lock_flags.no_change_aspect));
+    }
+
+    #[test]
+    fn picture_dialog_defaults_to_locked_aspect() {
+        let (mut s, id) = deck();
+        s.doc_mut().unwrap().doc.slides[0].shapes[0].kind = deckcraft_model::ShapeKind::Picture { fill: Default::default() };
+        s.execute("shape.sizePosition", &json!({"id": id})).unwrap();
+        match s.ui_requests.last().unwrap() {
+            crate::UiRequest::Dialog { params, .. } => assert_eq!(params["lockAspect"], true),
+            other => panic!("expected a dialog, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn unlock_after_round_trip_keeps_independent_flags() {
+        use deckcraft_model::{LockFlags, ShapeId};
+        let (mut s, id) = deck();
+        s.doc_mut().unwrap().doc.slides[0].shapes[0].lock_flags =
+            LockFlags { no_change_aspect: true, no_text_edit: true, no_select: true, ..Default::default() };
+        s.execute("shape.lock", &json!({"locked": true})).unwrap();
+        let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
+        s.doc_mut().unwrap().doc = deckcraft_pptx::import(&bytes).unwrap();
+        s.execute("shape.lock", &json!({"id": id, "locked": false})).unwrap();
+        let sh = s.doc().unwrap().shape(ShapeId(id)).unwrap();
+        assert!(!sh.locked);
+        assert_eq!(sh.lock_flags, LockFlags { no_change_aspect: true, no_text_edit: true, no_select: true, ..Default::default() });
+        let bytes = deckcraft_pptx::export(&s.doc().unwrap().doc).unwrap();
+        let back = deckcraft_pptx::import(&bytes).unwrap();
+        assert!(!back.slides[0].shapes[0].locked);
+        assert_eq!(back.slides[0].shapes[0].lock_flags, sh.lock_flags);
     }
 
     #[test]

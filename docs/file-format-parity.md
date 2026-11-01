@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged)
+> **Last updated:** 2026-11-01 · **Change:** minor (Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged)
 
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (custom geometry keeps its text rectangle and connection sites; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -96,6 +96,7 @@ the round trip even though DeckCraft doesn't model it.
 | Notes slides and notes master | yes | yes | Header, footer, date and slide-number text on the notes master is kept. A notes slide's own header, footer and date placeholders with text and its added shapes (text boxes, pictures) are kept, and a notes slide whose body is empty but has them is written (`crates/pptx/tests/notes_page_shapes.rs`); their text is drawn on Notes Page and in PDF notes pages, with own placeholders overriding the master; added shape fills, lines and pictures remain pending. Edited in View ▸ Notes Master. Notes keep their run and paragraph formatting (bold, italic, underline, size, levels, indents, bullets), shown and kept when edited in the notes pane and Notes Page (`crates/pptx/tests/it/notes.rs`). PDF notes pages print them as plain text; levels and bullets inherited from a custom notes master aren't shown |
 | Handout master | yes | yes | Header, footer, date and slide-number text is kept. Edited in View ▸ Handout Master |
 | Shapes: preset geometry (~180 presets), custom geometry, groups, connectors | yes | yes | Presets re-derived in `crates/geom/src/preset.rs` (and `preset/extra.rs`). Outlines, dashes, arrowheads and ink inside a group, and text, keep their size in points whatever the group's child-coordinate scale (#233). Custom geometry keeps its text rectangle (`a:rect`) and connection sites (`a:cxnLst`), evaluated through its guides and stored as fractions of the shape box: text is laid out in that rectangle, connectors glue to the sites by index, and both are written back (`crates/pptx/tests/custgeom_sites.rs`); guides and adjust handles are flattened to numbers |
+| Shape locks | yes | yes | Per-shape DrawingML flags retained for shapes, pictures, connectors, groups and graphic frames; aspect setting remembered in Size and Position. Partial locks are retained without enforcing editor restrictions. |
 | Fills: solid, gradient, picture (stretch/tile/crop), pattern, group | yes | yes | |
 | Lines: dash, compound, caps, joins, arrowheads | yes | yes | |
 | Text: runs, paragraphs, bullets, numbering, levels, autofit, columns, vertical, RTL, script fonts, fields, hyperlinks | yes | yes | Round-trip tests incl. `justLow`, date fields and paragraph `defRPr` (the defaults a placeholder's runs inherit, including a link). A click or hover action keeps its sound, `endSnd`, and a custom show's "Show and return". Gradient and outline on a run, autofit, columns, vertical and RTL text, tab stops and line spacing round-trip (`corpus_style.rs`) |
@@ -139,6 +140,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | trivial | Header & footer flags (`p:hf`) on masters, layouts, the notes master and the handout master survive saving (`header_footer_flags_kept.rs`) |
 | 2026-11-01 | minor | Themes: a theme's custom colours (`a:custClrLst`) and its own `a:extLst` (`thm15:themeFamily`, which names the theme in the Design tab) survive a save, written in schema order after `objectDefaults`/`extraClrSchemeLst`. Tests in `crates/pptx/tests/theme_custom_colors_kept.rs` and `theme_ext_namespace_kept.rs` |
