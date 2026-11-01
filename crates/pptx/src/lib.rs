@@ -110,6 +110,7 @@ pub(crate) fn mime_for(name: &str) -> &'static str {
         "svg" => "image/svg+xml",
         "emf" => "image/x-emf",
         "wmf" => "image/x-wmf",
+        "wdp" => "image/vnd.ms-photo",
         "webp" => "image/webp",
         "mp4" | "m4v" => "video/mp4",
         "mov" => "video/quicktime",

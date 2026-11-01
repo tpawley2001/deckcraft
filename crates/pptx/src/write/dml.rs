@@ -112,7 +112,8 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         || adj.clear_color.is_some()
         || adj.bilevel.is_some()
         || adj.alpha_inv
-        || pf.artistic.is_some();
+        || pf.artistic.is_some()
+        || pf.img_layer.is_some();
     let a = if linked { A::new().a("r:link", &rid) } else { A::new().a("r:embed", &rid) };
     if has_kids {
         w.open("a:blip", a);
@@ -147,20 +148,36 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         if adj.brightness != 0.0 || adj.contrast != 0.0 {
             w.empty("a:lum", A::new().a("bright", pct(adj.brightness.clamp(-1.0, 1.0))).a("contrast", pct(adj.contrast.clamp(-1.0, 1.0))));
         }
-        // Artistic effect: the blip is the processed picture; the original rides in an
-        // `a14:imgLayer` with the effect's name, as PowerPoint writes it.
-        if let Some(art) = &pf.artistic
-            && art.effect.starts_with("artistic")
-            && art.effect.chars().all(|c| c.is_ascii_alphanumeric())
-            && let Some(orig) = x.media_rel(o, art.original, "image")
-        {
+        // Imported layers retain every effect; command-created artistic effects use the
+        // existing single-effect representation. Originals are opaque media.
+        let original = pf
+            .img_layer
+            .as_ref()
+            .map(|l| l.original)
+            .or_else(|| pf.artistic.as_ref().filter(|a| a.effect.starts_with("artistic") && valid_effect_name(&a.effect)).map(|a| a.original));
+        let kind = if original.and_then(|id| x.p.media(id)).is_some_and(|m| m.content_type == "image/vnd.ms-photo") {
+            "http://schemas.microsoft.com/office/2007/relationships/hdphoto"
+        } else {
+            "image"
+        };
+        if let Some(orig) = original.and_then(|id| x.media_rel(o, id, kind)) {
             w.open0("a:extLst");
             w.open("a:ext", A::new().a("uri", "{BEBA8EAE-BF5A-486C-A8C5-ECC9F3942E4B}"));
             w.open("a14:imgProps", A::new().a("xmlns:a14", crate::opc::NS_A14));
             w.open("a14:imgLayer", A::new().a("r:embed", &orig));
-            w.open0("a14:imgEffect");
-            w.empty0(&format!("a14:{}", art.effect));
-            w.close("a14:imgEffect");
+            if let Some(layer) = &pf.img_layer {
+                for effect in &layer.effects {
+                    if valid_effect_name(&effect.name) {
+                        w.open0("a14:imgEffect");
+                        w.empty_attrs(&format!("a14:{}", effect.name), &effect.attrs);
+                        w.close("a14:imgEffect");
+                    }
+                }
+            } else if let Some(art) = &pf.artistic {
+                w.open0("a14:imgEffect");
+                w.empty0(&format!("a14:{}", art.effect));
+                w.close("a14:imgEffect");
+            }
             w.close("a14:imgLayer");
             w.close("a14:imgProps");
             w.close("a:ext");
@@ -834,6 +851,10 @@ pub fn paragraph(w: &mut W, x: &mut Exp, o: &mut Out, p: &Paragraph, math: bool,
 
 pub fn has_math(tb: &TextBody) -> bool {
     tb.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind, RunKind::Math { omml } if !omml.is_empty()))
+}
+
+fn valid_effect_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]

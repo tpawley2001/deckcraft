@@ -470,6 +470,19 @@ impl W {
         self.attrs(&a);
         self.s.push_str("/>");
     }
+    /// Empty element with ordered, dynamically named attributes.
+    pub fn empty_attrs(&mut self, name: &str, attrs: &[(String, String)]) {
+        self.s.push('<');
+        self.s.push_str(name);
+        for (key, value) in attrs {
+            if key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_' || c == ':')
+                && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '-' | '.'))
+            {
+                let _ = write!(self.s, " {}=\"{}\"", esc_attr(key), esc_attr(value));
+            }
+        }
+        self.s.push_str("/>");
+    }
     pub fn empty0(&mut self, name: &str) {
         self.s.push('<');
         self.s.push_str(name);
@@ -499,6 +512,15 @@ impl W {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordered_dynamic_attributes_are_escaped() {
+        let attrs = vec![("second".into(), "<&\"".into()), ("first".into(), "two".into())];
+        let mut w = W::frag();
+        w.empty_attrs("a14:effect", &attrs);
+        assert_eq!(w.s, "<a14:effect second=\"&lt;&amp;&quot;\" first=\"two\"/>");
+        assert_eq!(parse(w.s.as_bytes()).unwrap().root.attrs, attrs);
+    }
 
     #[test]
     fn literal_cr_lf_and_lone_cr_read_as_lf_but_char_ref_stays() {
