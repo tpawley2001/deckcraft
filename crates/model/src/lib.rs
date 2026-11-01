@@ -748,6 +748,9 @@ pub struct Layout {
     pub kind: LayoutType,
     pub shapes: Vec<Shape>,
     pub background: Option<Background>,
+    /// Transition inherited by slides without their own transition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<anim::Transition>,
     pub show_master_shapes: bool,
     pub preserve: bool,
     /// `clrMapOvr`: a colour map replacing the master's for this layout and the slides using it
@@ -782,6 +785,9 @@ pub struct Master {
     pub theme: Theme,
     pub shapes: Vec<Shape>,
     pub background: Option<Background>,
+    /// Transition inherited by slides without their own transition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<anim::Transition>,
     pub title_style: text::ListStyle,
     pub body_style: text::ListStyle,
     pub other_style: text::ListStyle,
@@ -1095,6 +1101,17 @@ impl Presentation {
             return Some((m, Some(l)));
         }
         self.masters.first().map(|m| (m.as_ref(), m.layouts.first()))
+    }
+    /// Slide transition, then layout, then master. An explicit `none` overrides inheritance.
+    pub fn effective_transition(&self, slide_index: usize) -> Option<&anim::Transition> {
+        self.transition_for(self.slide_at(slide_index)?)
+    }
+    /// Resolve a transition for a slide, including detached slides used by previews.
+    pub fn transition_for<'a>(&'a self, slide: &'a Slide) -> Option<&'a anim::Transition> {
+        slide.transition.as_ref().or_else(|| {
+            let (master, layout) = self.master_for(slide)?;
+            layout.and_then(|l| l.transition.as_ref()).or(master.transition.as_ref())
+        })
     }
     pub fn first_master(&self) -> Option<&Master> {
         self.masters.first().map(AsRef::as_ref)

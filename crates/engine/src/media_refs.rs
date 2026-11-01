@@ -228,6 +228,11 @@ macro_rules! walkers {
         pub fn layout(l: &$($m)? Layout, f: &mut F) {
             shapes(&$($m)? l.shapes, f);
             background(&$($m)? l.background, f);
+            if let Some(t) = &$($m)? l.transition
+                && let Some(id) = &$($m)? t.sound
+            {
+                f(id);
+            }
         }
 
         pub fn theme(t: &$($m)? Theme, f: &mut F) {
@@ -247,6 +252,11 @@ macro_rules! walkers {
             theme(&$($m)? m.theme, f);
             shapes(&$($m)? m.shapes, f);
             background(&$($m)? m.background, f);
+            if let Some(t) = &$($m)? m.transition
+                && let Some(id) = &$($m)? t.sound
+            {
+                f(id);
+            }
             list(&$($m)? m.title_style, f);
             list(&$($m)? m.body_style, f);
             list(&$($m)? m.other_style, f);

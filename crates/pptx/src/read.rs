@@ -1111,6 +1111,9 @@ fn read_master(imp: &mut Imp, path: &str, doc: &Doc, docs: &HashMap<String, Doc>
         m.theme = theme::read_theme(imp, &tp, &td.root);
     }
     m.id = MasterId(imp.alloc());
+    if let Some(t) = root.child("transition") {
+        m.transition = Some(timing::transition(imp, &part, t).unwrap_or_default());
+    }
     if let Some(cm) = root.child("clrMap") {
         m.color_map = color_map(cm);
     }
@@ -1192,6 +1195,9 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
         }
     }
     l.color_map = color_map_override(root);
+    if let Some(t) = root.child("transition") {
+        l.transition = Some(timing::transition(imp, part, t).unwrap_or_default());
+    }
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
         l.raw_ext = Some(ext.elements().map(|e| part.keep(e)).collect());
     }
@@ -1227,7 +1233,7 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
         }
     }
     if let Some(t) = root.child("transition") {
-        s.transition = timing::transition(imp, part, t);
+        s.transition = Some(timing::transition(imp, part, t).unwrap_or_default());
     }
     if let Some(t) = root.child("timing") {
         s.animations = timing::animations(imp, part, &ctx, t, &s.shapes);

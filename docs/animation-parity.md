@@ -1,10 +1,15 @@
 # Transitions and animations: parity with PowerPoint
 
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-01 · **Change:** trivial (unedited effects keep their file behaviours on save; previous: minor, going back in the show reverses the left slide's transition, #1531; previous: minor, Animation Pane ▸ Play From plays from the selected effect; previous: community PR wave 2026-10-14: interactive-deck triggers, canvas preview, the Animation Pane timeline, repeat and bounce end round-trip; duplicated rows and headers folded; previous: major, transitions measured frame by frame against PowerPoint for Windows' video export) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-10-31 · **Change:** minor (layout and master transitions round-trip and supply slide defaults; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 Transitions and animations are what make a deck a presentation, and the part of PowerPoint people
 notice first when it's missing. Scores roll up into [target-app-parity.md](target-app-parity.md)
 (Transitions ~80% ready, Animations ~65%); gaps are in [gaps.md](gaps.md).
+
+Layout and master transitions round-trip, including unknown effect XML. Slides use their own
+transition, then the layout’s, then the master’s; an explicit None overrides inherited effects.
+The show, timing, sound and previews use the same resolution.
 
 ## Transitions: 48 of 48
 
@@ -95,6 +100,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-01 | trivial | PPTX: an unedited effect writes back the behaviours it was read with (ids renumbered, targets remapped), so unmodelled presets no longer save as a Fade; editing the effect, option, duration or target regenerates them. Scores unchanged |
+| 2026-10-31 | minor | preserve layout/master transitions; slides inherit layout then master, with explicit none taking precedence. Scores unchanged |
 | 2026-10-29 | minor | Going back in the show plays the transition of the slide being left, reversed, instead of the previous slide's entrance transition (#1531); new row in the transition features. Scores unchanged |
 | 2026-10-22 | minor | Animation Pane ▸ Play From: with an effect selected, the preview starts at that effect on the play-all clock; the row says yes and the estimate drops to ~14–26 h |
 | 2026-10-15 | trivial | PPTX interactive sequences preserve later On Click effects and one click per paragraph; no change to playback or feature scores |

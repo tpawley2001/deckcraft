@@ -9,7 +9,7 @@ use super::{
 /// Render transition preview, gallery, options, sound, and timing controls for the current
 /// slide.
 pub(super) fn transitions(app: &mut SlideApp, ui: &mut Ui) {
-    let cur = app.session.active().and_then(|d| d.current_slide().and_then(|s| s.transition.clone()));
+    let cur = app.session.active().and_then(|d| d.doc.effective_transition(d.selection.slide).cloned());
     let kind = cur.as_ref().map(|t| t.kind.clone()).unwrap_or_else(|| "none".into());
     group(ui, |ui| {
         if big_button(ui, Icon::Preview, "Preview", true).clicked() {

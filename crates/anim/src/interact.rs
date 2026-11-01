@@ -259,7 +259,7 @@ impl ShowState {
     /// A click that is on no shape with an action: next animation step, then next slide, unless the
     /// slide has "advance on click" off, which leaves only the animation steps.
     fn background_click(&mut self, pres: &Presentation) -> Click {
-        let advance = pres.slides.get(self.slide).and_then(|s| s.transition.as_ref()).is_none_or(|t| t.advance_on_click);
+        let advance = pres.effective_transition(self.slide).is_none_or(|t| t.advance_on_click);
         let steps_left = self.playing || self.step < ShowState::steps(pres, self.slide);
         if advance || steps_left { Click::Show(self.next(pres)) } else { Click::None }
     }

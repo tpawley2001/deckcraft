@@ -69,7 +69,7 @@ pub fn composite_transition(old: Option<&Image>, new: &Image, parts: Option<&Sli
 /// rendered shape by shape like the show does.
 pub fn render_transition(pres: &Presentation, index: usize, t: f64, opts: &RenderOpts) -> Image {
     let Some(slide) = pres.slides.get(index) else { return Image::default() };
-    let (kind, option) = slide.transition.as_ref().map(|tr| (tr.kind.as_str(), tr.option.as_str())).unwrap_or(("none", ""));
+    let (kind, option) = pres.effective_transition(index).map(|tr| (tr.kind.as_str(), tr.option.as_str())).unwrap_or(("none", ""));
     let prev = index.checked_sub(1).filter(|i| pres.slides.get(*i).is_some());
     if kind == "morph"
         && let Some(from) = prev

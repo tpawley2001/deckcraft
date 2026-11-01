@@ -13,7 +13,7 @@ pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc:
         return;
     }
     show.media_slide = cur;
-    let trans = cur.and_then(|i| doc.slides.get(i)).and_then(|s| s.transition.as_ref());
+    let trans = cur.and_then(|i| doc.effective_transition(i));
     let sound = trans.and_then(|t| t.sound);
     let sound_loop = trans.is_some_and(|t| t.sound_loop);
     // [Stop Previous Sound] ends a transition sound still playing.

@@ -484,9 +484,7 @@ impl Show {
                 // (#1531); a queued Back that a later step overtook keeps the forward one.
                 let back = self.state.backward && self.state.slide == i && from.is_some_and(|f| f != i);
                 let (kind, option, dur) = doc
-                    .slides
-                    .get(if back { from.unwrap_or(i) } else { i })
-                    .and_then(|s| s.transition.as_ref())
+                    .effective_transition(if back { from.unwrap_or(i) } else { i })
                     .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
                     .unwrap_or(("none".into(), String::new(), 0.0));
                 // Morph needs no reversing: a Morph from the old slide to the new one is the
