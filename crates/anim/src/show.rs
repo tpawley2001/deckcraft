@@ -410,7 +410,7 @@ impl ShowState {
         if !pres.show.use_timings || self.ended {
             return None;
         }
-        pres.slides.get(self.slide).and_then(|s| s.transition.as_ref()).and_then(|t| t.advance_after_ms).map(|ms| ms as f64 / 1000.0)
+        pres.effective_transition(self.slide).and_then(|t| t.advance_after_ms).map(|ms| ms as f64 / 1000.0)
     }
 
     /// Should the show advance now, `elapsed` seconds after the slide appeared? Waits for the

@@ -197,7 +197,7 @@ fn list(app: &mut SlideApp, ui: &mut Ui) {
         if hidden {
             p.line_segment([pos2(row.min.x + 8.0, img.min.y + 18.0), pos2(row.min.x + 20.0, img.min.y + 6.0)], Stroke::new(1.0, t.text_dim));
         }
-        let has_anim = doc.slides.get(i).is_some_and(|s| !s.animations.is_empty() || s.transition.as_ref().is_some_and(|tr| tr.kind != "none"));
+        let has_anim = doc.slides.get(i).is_some_and(|s| !s.animations.is_empty() || doc.effective_transition(i).is_some_and(|tr| tr.kind != "none"));
         if has_anim {
             p.text(pos2(row.min.x + 14.0, img.min.y + 20.0), Align2::CENTER_TOP, "★", theme::font(10.0), t.text_faint);
         }

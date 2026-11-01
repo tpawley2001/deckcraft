@@ -241,7 +241,7 @@ pub fn morph_frame(pres: &Presentation, a: &Slide, b: &Slide, t: f64, hidden_b: 
     walk(&a.shapes, &mut |x, _| next = next.max(x.id.0.saturating_add(1)));
     walk(&b.shapes, &mut |x, _| next = next.max(x.id.0.saturating_add(1)));
     let mut f = MorphFrame { mix: s, ..Default::default() };
-    let by = b.transition.as_ref().map(|tr| tr.option.as_str()).unwrap_or("");
+    let by = pres.transition_for(b).map(|tr| tr.option.as_str()).unwrap_or("");
     let (by_text, chars) = (by == "words" || by == "characters", by == "characters");
     let has_text = |x: &Shape| x.text.as_ref().is_some_and(|t| !t.is_empty()) && !matches!(x.kind, ShapeKind::Group { .. } | ShapeKind::Table(_));
     let mut text = Vec::new();

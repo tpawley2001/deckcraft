@@ -62,14 +62,25 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let list = slide_indices(s, p, "transition.set")?;
     s.edit(|doc, _| {
         for i in list {
+            let inherited = doc.effective_transition(i).cloned();
+            let template_transition = doc
+                .slide_at(i)
+                .and_then(|sl| doc.master_for(sl))
+                .is_some_and(|(m, l)| m.transition.is_some() || l.is_some_and(|l| l.transition.is_some()));
             if let Some(sl) = doc.slides.get_mut(i) {
                 let sl = Arc::make_mut(sl);
-                let mut t = sl.transition.clone().unwrap_or_default();
+                let mut t = sl.transition.clone().or_else(|| inherited.clone()).unwrap_or_default();
                 t.kind = info.0.to_string();
                 t.option = option.clone();
                 t.duration_ms = duration.unwrap_or(info.3);
                 t.raw = None;
-                sl.transition = if info.0 == "none" && t.advance_after_ms.is_none() && t.advance_on_click && t.sound.is_none() && !t.stop_sound {
+                sl.transition = if inherited.is_none()
+                    && info.0 == "none"
+                    && t.advance_after_ms.is_none()
+                    && t.advance_on_click
+                    && t.sound.is_none()
+                    && !t.stop_sound
+                {
                     None
                 } else {
                     Some(t)

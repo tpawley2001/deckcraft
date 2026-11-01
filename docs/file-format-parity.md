@@ -2,6 +2,7 @@
 
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-31 · **Change:** minor (pictures without image content retain their kind, formatting and device hairline frame; scores unchanged; previous: minor, chart `c:style` picks the default series colours; previous: minor, native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: seven owned PPTX corpus files, embedded fonts, EMF/WMF clip regions, threaded comments (#70), chart trendlines and workbooks (#335), SmartArt written as a diagram, tags and custom XML kept, picture export DPI; duplicated rows and headers folded; previous: trivial, lines in scaled groups, #233) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-31 · **Change:** minor (chart theme override colours rendered and original parts retained); previous: minor (native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: seven owned PPTX corpus files, embedded fonts, EMF/WMF clip regions, threaded comments (#70), chart trendlines and workbooks (#335), SmartArt written as a diagram, tags and custom XML kept, picture export DPI; duplicated rows and headers folded; previous: trivial, lines in scaled groups, #233) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-31 · **Last updated:** 2026-10-31 · **Change:** minor (layout and master transitions round-trip and supply slide defaults; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
 Gaps are itemized in [gaps.md](gaps.md#file-formats). Dimension score: **~58% ready**
@@ -67,6 +68,9 @@ intermediate build that required inline `bytes` cannot read the new referenced r
 | Embedded fonts | yes | yes | `p:embeddedFontLst` read and written. TrueType, OpenType and Embedded OpenType faces are used to draw; MicroType Express subsets are kept and written back, not drawn |
 | 3-D models (`.glb`) | yes | kept | The model part round-trips (`p:contentPart`, including an `mc:AlternateContent` choice and its fallback picture). Not drawn as a mesh and not inserted from the ribbon |
 
+Layout and master `p:transition` elements are retained, including unknown effects and durations;
+slides without their own transition inherit them without gaining a slide transition on save.
+
 ## PPTX coverage (PresentationML / DrawingML)
 
 What `crates/pptx` reads and writes, from ECMA-376. "Kept" means the XML is preserved untouched for
@@ -128,6 +132,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-10-31 | minor | Charts: `c:style` 1–48 chooses grayscale, colorful or monochrome-of-accent default series colours; monochrome spreads n series from shade 58 % to tint 58 % of the accent (matches PowerPoint within 8 per channel for four series). Series value labels on stacked and percent-stacked bars are centred in their segment and show the series' value. Synthetic tests in `crates/render/src/tests_chart_style.rs` |
 | 2026-10-31 | minor | chart theme override colours drive scheme fills and the default palette; original theme override bytes, relationships and content types survive save, including chart data edits. Scores unchanged |
 | 2026-11-01 | trivial | The presentation's printer settings part (ECMA-376 Part 1 §13.3.11) is kept byte for byte on save |
+| 2026-10-31 | minor | preserve layout/master transitions; slides inherit layout then master, with explicit none taking precedence. Scores unchanged |
 | 2026-10-18 | minor | Native chart payloads use referenced ZIP members and share media byte/item limits; old inline sidecars remain readable. Synthetic tests cover multi-megabyte layout, all shape owners, shared budgets, missing/corrupt members and invalid references. Scores and milestone scope unchanged |
 | 2026-10-15 | trivial | Native `.deckcraft` files serialize a nonempty chart `kept` sidecar (relationships, part names, content types and bytes). Older files without it still load; empty sidecars are omitted. Headless PPTX → edit → native save/reopen → PPTX checks keep the workbook and drawing bytes; editing chart data still drops the stale workbook |
 | 2026-10-15 | trivial | PPTX interactive timing sequences keep later On Click steps and paragraph click builds (`trigger_steps.rs`); mixed starts and independent buttons survive import/edit/save/reopen |

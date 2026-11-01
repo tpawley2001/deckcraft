@@ -370,3 +370,39 @@ fn pirate_themes_follow_the_defaults_and_use_the_suite_palette() {
     assert_eq!((map.fonts.major.latin.as_str(), map.fonts.minor.latin.as_str()), ("Playfair Display", "Lato"));
     assert_eq!((night.fonts.major.latin.as_str(), night.fonts.minor.latin.as_str()), ("Merriweather", "Open Sans"));
 }
+
+#[test]
+fn effective_transition_follows_slide_layout_master_precedence() {
+    use crate::anim::Transition;
+    use std::sync::Arc;
+    let mut p = Presentation::default();
+    assert!(p.effective_transition(0).is_none());
+    let layout_id = p.slides[0].layout;
+    let m = Arc::make_mut(&mut p.masters[0]);
+    m.transition = Some(Transition { kind: "wipe".into(), ..Default::default() });
+    assert_eq!(p.effective_transition(0).unwrap().kind, "wipe");
+    let m = Arc::make_mut(&mut p.masters[0]);
+    let l = m.layouts.iter_mut().find(|l| l.id == layout_id).unwrap();
+    l.transition = Some(Transition { kind: "fade".into(), ..Default::default() });
+    assert_eq!(p.effective_transition(0).unwrap().kind, "fade");
+    Arc::make_mut(&mut p.slides[0]).transition = Some(Transition { kind: "zoom".into(), ..Default::default() });
+    assert_eq!(p.effective_transition(0).unwrap().kind, "zoom");
+    Arc::make_mut(&mut p.slides[0]).transition = Some(Transition::default());
+    assert_eq!(p.effective_transition(0).unwrap().kind, "none");
+    assert!(p.effective_transition(usize::MAX).is_none());
+    Arc::make_mut(&mut p.slides[0]).transition = None;
+    Arc::make_mut(&mut p.masters[0]).layouts.iter_mut().find(|l| l.id == layout_id).unwrap().transition = Some(Transition::default());
+    assert_eq!(p.effective_transition(0).unwrap().kind, "none");
+    p.masters.clear();
+    assert!(p.effective_transition(0).is_none());
+}
+
+#[test]
+fn missing_layout_and_master_transitions_deserialize_as_none() {
+    let layout: crate::Layout = serde_json::from_str("{}").unwrap();
+    let master: crate::Master = serde_json::from_str("{}").unwrap();
+    assert!(layout.transition.is_none());
+    assert!(master.transition.is_none());
+    assert!(serde_json::to_value(layout).unwrap().get("transition").is_none());
+    assert!(serde_json::to_value(master).unwrap().get("transition").is_none());
+}

@@ -3,6 +3,8 @@
 > **Generated:** 2026-10-14 (Pictures styles and borders reviewed 2026-10-31 after the missing-image framing fix, remains D; bullets/numbering remain D after empty-line marker review; summary by `cargo xtask parity`; rows re-scored by the 2026-10-14 community PR wave, duplicate Thesaurus, AutoCorrect, Artistic effects and Corrections rows folded; Preview in editor re-scored 2026-10-13; earlier rows re-scored 2026-10-10 against PowerPoint for Mac 16.113.4; video/animated GIF row re-scored 2026-10-11, #171) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Generated:** 2026-10-14 (chart styles and colours reviewed 2026-10-31, remain P; bullets/numbering remain D after empty-line marker review; summary by `cargo xtask parity`; rows re-scored by the 2026-10-14 community PR wave, duplicate Thesaurus, AutoCorrect, Artistic effects and Corrections rows folded; Preview in editor re-scored 2026-10-13; earlier rows re-scored 2026-10-10 against PowerPoint for Mac 16.113.4; video/animated GIF row re-scored 2026-10-11, #171) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
+> **Last updated:** 2026-10-31 · transition inheritance covered; existing D scores unchanged.
+
 The summary between `<!-- SUMMARY -->
 **Weighted breadth parity: 84%** over 191 features.
 
@@ -198,7 +200,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Media | Icons, 3-D models, stock content | P2 | M |
 | Media | Embedded objects (OLE): insert; foreign objects kept on round trip | P2 | P |
 | Transitions | Transition gallery (fade, push, wipe, split, cover, uncover, zoom, morph…) | P0 | D |
-| Transitions | Effect options and duration | P0 | D |
+| Transitions | Effect options and duration, including layout/master inheritance | P0 | D |
 | Transitions | Advance on click / after time, apply to all | P0 | D |
 | Transitions | Transition sounds | P2 | D |
 | Transitions | Morph | P1 | D |
@@ -241,3 +243,4 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 |---|---|---|
 | 2026-10-31 | trivial | Missing-image pictures retain their kind and draw a device hairline. Picture styles and borders remains D; summary scores unchanged |
 | 2026-10-31 | minor | chart theme overrides read, rendered and retained. Chart styles and colours remains P; summary scores unchanged |
+| 2026-10-31 | minor | layout/master transition inheritance covered; scores unchanged |

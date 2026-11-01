@@ -764,6 +764,9 @@ fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
     );
     csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[]);
     clr_map_ovr(&mut w, l.color_map.as_deref());
+    if let Some(t) = &l.transition {
+        timing::transition(&mut w, x, o, t);
+    }
     ext_list(&mut w, ext_children(l.raw_ext.as_deref()).as_deref());
     w.close("p:sldLayout");
     w.finish()
@@ -779,6 +782,9 @@ fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -
         w.empty("p:sldLayoutId", A::new().a("id", id).a("r:id", rid));
     }
     w.close("p:sldLayoutIdLst");
+    if let Some(t) = &m.transition {
+        timing::transition(&mut w, x, o, t);
+    }
     // Only the styles the master has. A master without them (LibreOffice writes none) inherits
     // the presentation's default text style; filling in our defaults here changed every
     // placeholder's size, bullets and kerning on the next open.
