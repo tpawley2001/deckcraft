@@ -231,6 +231,7 @@ pub struct Series {
     pub point_fills: Vec<(usize, Fill)>,
     pub data_labels: Option<bool>,
     pub smooth: bool,
+    /// Marker symbol; scatter series retain "none" to distinguish hidden markers from defaults.
     pub marker: Option<String>,
     /// Combo charts: this series' own type.
     pub kind: Option<ChartType>,
