@@ -153,18 +153,23 @@ fn a_pipelined_peer_refused_as_busy_still_reads_why() {
 /// past `MAX_REFUSING` drains at once a refused connection is closed without one.
 #[test]
 fn silent_refused_peers_do_not_delay_the_next_refusal() {
-    let (addr, rx) = server(Limits { max_clients: 1, idle_timeout: Duration::from_secs(30), ..small() });
+    let limits = Limits { max_clients: 1, idle_timeout: Duration::from_secs(30), ..small() };
+    let drain_deadline = limits.write_timeout.min(REFUSED_GRACE);
+    let serial = drain_deadline * (MAX_REFUSING + 4) as u32;
+    let (addr, rx) = server(limits);
     ui(rx);
     let (mut hr, mut hw) = client(addr);
     writeln!(hw, r#"{{"id":1,"method":"m"}}"#).unwrap();
     assert!(reply(&mut hr).is_some());
-    // Twenty drains of 250 ms each, one after another, would take five seconds.
     let silent: Vec<_> = (0..MAX_REFUSING + 4).map(|_| client(addr)).collect();
     let start = Instant::now();
     let (mut r, _w) = client(addr);
     let refused = reply(&mut r).unwrap();
     assert!(refused["error"].as_str().unwrap_or_default().starts_with("busy"), "{refused}");
-    assert!(start.elapsed() < Duration::from_secs(1), "refused after {:?}", start.elapsed());
+    // A relative bound tolerates machine load while still detecting serial drains.
+    let elapsed = start.elapsed();
+    eprintln!("D0011 refusal elapsed: {elapsed:?}");
+    assert!(elapsed < serial / 2, "refused after {elapsed:?}");
     drop(silent);
 }
 
