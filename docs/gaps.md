@@ -230,8 +230,10 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   found by running three classroom game decks (Jeopardy-style boards, hide-and-reveal, score
   counters): a click on a shape whose action is "play sound" (`ppaction://media`, 126 and 486
   shapes in two decks) does nothing; triggers that start on `onStopAudio` or `begin` conditions are
-  not read as triggers; click boxes are the shape's bounding box (a hexagon's corners count).
-  Slide-show click targets now follow animated translations and scales, including text links.
+  not read as triggers. Slide-show click targets follow each shape's geometry (preset or custom
+  path, after rotation, flips and group transforms; a shape without a fill still takes clicks
+  inside its outline; lines take clicks within their stroke), not its bounding box, and follow
+  animated translations and scales, including text links.
   Trigger sequences now keep their separate
   click steps on PPTX save, including paragraph builds (`crates/pptx/tests/it/trigger_steps.rs`).
 - **Impact:** games built around sound effects on buttons or audio-triggered effects do not play

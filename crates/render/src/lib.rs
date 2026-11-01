@@ -121,3 +121,6 @@ mod mt_tests {
 
 #[cfg(test)]
 mod tests_chart_style;
+
+#[cfg(test)]
+mod tests_hit;
