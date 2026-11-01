@@ -70,7 +70,11 @@ fn with_override(bytes: &[u8]) -> Vec<u8> {
         )),
     }
     let ct = list.iter_mut().find(|(n, _)| n == "[Content_Types].xml").expect("content types");
-    let s = String::from_utf8(ct.1.clone()).unwrap().replacen("</Types>", &format!(r#"<Override PartName="/ppt/theme/themeOverride1.xml" ContentType="{CT}"/></Types>"#), 1);
+    let s = String::from_utf8(ct.1.clone()).unwrap().replacen(
+        "</Types>",
+        &format!(r#"<Override PartName="/ppt/theme/themeOverride1.xml" ContentType="{CT}"/></Types>"#),
+        1,
+    );
     ct.1 = s.into_bytes();
     list.push(("ppt/theme/themeOverride1.xml".into(), OVERRIDE.as_bytes().to_vec()));
     pack(&list)
