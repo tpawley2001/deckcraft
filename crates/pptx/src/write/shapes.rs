@@ -270,7 +270,10 @@ fn sp_pr_tag(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool, tag: &s
     if let Some(xf) = &s.xfrm {
         dml::xfrm(w, "a:xfrm", xf, None);
     }
-    if geom && (s.xfrm.is_some() || s.ph.is_none() || !matches!(&s.geom, Geom::Preset { name, adj } if name == "rect" && adj.is_empty())) {
+    if geom
+        && (s.xfrm.is_some() || s.ph.is_none() || !matches!(&s.geom, Geom::Preset { name, adj } if name == "rect" && adj.is_empty()))
+        && !crate::custgeom::write_source(w, s)
+    {
         geometry(w, &s.geom, s.xfrm.map(|x| (x.w, x.h)).unwrap_or((0.0, 0.0)));
     }
     if let Some(f) = &s.fill {
