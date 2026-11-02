@@ -67,13 +67,9 @@ fn timing(spid: &str) -> String {
 fn insert_timing(xml: &str, t: &str) -> String {
     let after = xml.find("</p:cSld>").expect("cSld");
     let rest = &xml[after..];
-    let at = ["<p:hf", "<p:txStyles", "<p:extLst"]
-        .iter()
-        .filter_map(|tag| rest.find(tag))
-        .min()
-        .or_else(|| rest.rfind("</p:sld"))
-        .expect("root close")
-        + after;
+    let at =
+        ["<p:hf", "<p:txStyles", "<p:extLst"].iter().filter_map(|tag| rest.find(tag)).min().or_else(|| rest.rfind("</p:sld")).expect("root close")
+            + after;
     format!("{}{t}{}", &xml[..at], &xml[at..])
 }
 
@@ -131,7 +127,7 @@ fn layout_timing_survives_two_saves_in_schema_order() {
     let t = &xml[xml.find("<p:timing").unwrap()..xml.find("</p:timing>").unwrap()];
     assert!(t.contains("presetID=\"10\""), "{t}");
     assert!(t.contains(&spid), "timeline must still target the same shape id: {t}");
-    assert!(t.contains("<p:bldP") , "build list kept: {t}");
+    assert!(t.contains("<p:bldP"), "build list kept: {t}");
     // The target id still names a shape on that layout.
     assert!(shape_ids(xml).iter().any(|(id, _)| *id == f.layout_spid), "spid {} missing from layout", f.layout_spid);
     // Schema order: after cSld/clrMapOvr/transition, before hf/extLst.
