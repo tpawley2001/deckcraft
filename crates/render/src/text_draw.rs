@@ -1,5 +1,5 @@
 use super::geometry::{blur, color, pre_translate, scale_of};
-use super::opts::ParaState;
+use super::opts::{ParaState, TextStates};
 use super::{
     Affine, Arc, BezPath, Ctx, FontDb, HashMap, Opts, PhType, Rect, RenderContext, Rgba, Shape, TextBody, Vec2, colr, paint, peniko, resolve,
 };
@@ -103,7 +103,13 @@ pub fn draw_layout(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, tr: 
 
 /// Draw a laid-out text block with per-paragraph animation states.
 pub fn draw_layout_with(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, tr: Rect, m: Affine, paras: &[(usize, ParaState)]) {
-    let para = |i: usize| paras.iter().find(|(p, _)| *p == i).map(|(_, s)| *s).unwrap_or_default();
+    draw_layout_states(ctx, l, tr, m, TextStates { paras, units: &[] });
+}
+
+/// Draw a laid-out text block with per-paragraph and per-unit (word or letter) animation states.
+/// A glyph's state never moves the others: hiding a letter leaves the line as it is.
+pub fn draw_layout_states(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, tr: Rect, m: Affine, states: TextStates) {
+    let para = |i: usize| states.para(i);
     let m = text_transform(m, tr, l.rotation);
     let deco = |ctx: &mut RenderContext, d: &deckcraft_text::Deco| {
         let ps = para(d.para);
@@ -122,7 +128,11 @@ pub fn draw_layout_with(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout,
         for run in &l.runs {
             let ps = para(run.para);
             if ps.visible && ps.opacity > 0.001 {
-                text_effect(ctx, run, pass, m * Affine::translate(ps.offset), ps.opacity);
+                let place = |gi: usize| {
+                    let g = states.glyph(run, gi);
+                    (g.visible && g.opacity > 0.001).then(|| g.offset - ps.offset)
+                };
+                text_effect(ctx, run, pass, m * Affine::translate(ps.offset), ps.opacity, &place);
             }
         }
     }
@@ -137,28 +147,33 @@ pub fn draw_layout_with(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout,
         if (run.alpha <= 0.0 || run.color.a == 0) && run.outline.is_none() {
             continue;
         }
-        let ps = para(run.para);
-        if !ps.visible || ps.opacity <= 0.001 {
-            continue;
+        if states.units.is_empty() {
+            let ps = para(run.para);
+            if !ps.visible || ps.opacity <= 0.001 {
+                continue;
+            }
         }
-        let m = m * Affine::translate(ps.offset);
         // A gradient fill starts over on every line and spans that line's text (from its top to
         // its bottom, from its first to its last character), as in PowerPoint.
-        let mut grads: Vec<(usize, peniko::Gradient)> = Vec::new();
-        for (gid, x, y) in &run.glyphs {
-            let at = m * glyph_place(run, *gid, *x, *y);
+        let mut grads: Vec<((usize, u64), peniko::Gradient)> = Vec::new();
+        for (gi, (gid, x, y)) in run.glyphs.iter().enumerate() {
+            let ps = states.glyph(run, gi);
+            if !ps.visible || ps.opacity <= 0.001 {
+                continue;
+            }
+            let at = m * Affine::translate(ps.offset) * glyph_place(run, *gid, *x, *y);
             let Some(g) = run.gradient.as_ref().filter(|g| !g.stops.is_empty()) else {
                 draw_glyph(ctx, run, *gid, at, ps.opacity);
                 continue;
             };
-            let li = line_at(l, run.para, *y);
-            if !grads.iter().any(|(i, _)| *i == li) {
+            let key = (line_at(l, run.para, *y), ps.opacity.to_bits());
+            if !grads.iter().any(|(k, _)| *k == key) {
                 let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
                 let stops = g.stops.iter().map(|s| (s.pos, s.color.resolve(&scheme, None))).collect();
-                let bounds = l.lines.get(li).and_then(line_bounds).unwrap_or(tr);
-                grads.push((li, paint::gradient(&g.shape, stops, bounds, run.alpha * ps.opacity)));
+                let bounds = l.lines.get(key.0).and_then(line_bounds).unwrap_or(tr);
+                grads.push((key, paint::gradient(&g.shape, stops, bounds, run.alpha * ps.opacity)));
             }
-            let fill = grads.iter().find(|(i, _)| *i == li).map(|(_, g)| (g, Affine::translate((-*x, -*y))));
+            let fill = grads.iter().find(|(k, _)| *k == key).map(|(_, g)| (g, Affine::translate((-*x, -*y))));
             draw_glyph_with(ctx, run, *gid, at, ps.opacity, fill);
         }
     }
@@ -284,7 +299,15 @@ enum TextEffect {
 }
 
 /// Draw `run`'s shadow or glow (if it has one) under its glyphs, placed by `m`.
-fn text_effect(ctx: &mut RenderContext, run: &deckcraft_text::GlyphRun, which: TextEffect, m: Affine, opacity: f64) {
+/// `place` gives each glyph's extra offset (shape-local points), `None` for a glyph not drawn.
+fn text_effect(
+    ctx: &mut RenderContext,
+    run: &deckcraft_text::GlyphRun,
+    which: TextEffect,
+    m: Affine,
+    opacity: f64,
+    place: &dyn Fn(usize) -> Option<Vec2>,
+) {
     let Some(fx) = run.effects else { return };
     let k = run.size / run.face.upem.max(1.0);
     let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
@@ -303,13 +326,14 @@ fn text_effect(ctx: &mut RenderContext, run: &deckcraft_text::GlyphRun, which: T
     ctx.set_transform(Affine::IDENTITY);
     ctx.push_layer(None, None, Some(alpha as f32), None, Some(blur(sigma)));
     ctx.set_paint(color(c.with_alpha(255), 1.0));
-    for (gid, x, y) in &run.glyphs {
+    for (gi, (gid, x, y)) in run.glyphs.iter().enumerate() {
+        let Some(extra) = place(gi) else { continue };
         let path = glyph(&run.face, *gid);
         if path.elements().is_empty() {
             continue;
         }
         // The offset is in slide space: a shadow falls the same way whatever the text's rotation.
-        let at = pre_translate(m * glyph_place(run, *gid, *x, *y), offset * px) * skew * Affine::scale(k);
+        let at = pre_translate(m * Affine::translate(extra) * glyph_place(run, *gid, *x, *y), offset * px) * skew * Affine::scale(k);
         ctx.set_transform(at);
         ctx.fill_path(&path);
         if grow > 0.0 {

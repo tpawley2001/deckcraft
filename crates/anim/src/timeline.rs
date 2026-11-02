@@ -3,9 +3,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use deckcraft_model::anim::{BuildRole, TextBuild, paragraph_build_roles};
+use deckcraft_model::anim::{BuildRole, IterateDelay, IterateUnit, TextBuild, paragraph_build_roles};
 use deckcraft_model::style::Fill;
-use deckcraft_model::{AnimClass, AnimStart, Animation, ColorScheme, MediaId, Rgba, SchemeSlot, Shape, ShapeId, Slide, Xfrm};
+use deckcraft_model::{AnimClass, AnimStart, Animation, ColorScheme, MediaId, Rgba, SchemeSlot, Shape, ShapeId, Slide, TextBody, Xfrm};
 
 use crate::AnimState;
 use crate::effects::{EffectSpec, exit_base, motion_path};
@@ -14,6 +14,10 @@ use crate::effects::{EffectSpec, exit_base, motion_path};
 pub const PARAGRAPH_STAGGER: f64 = 0.5;
 const MAX_EFFECTS: usize = 100_000;
 const MAX_ITERATIONS: f64 = 1.0e6;
+/// Most text units of one effect that start one after another; later ones start with the last of them.
+const MAX_UNIT_STARTS: usize = 2_000;
+/// Longest delay between text units (seconds).
+const MAX_UNIT_DELAY: f64 = 1.0e6;
 
 /// Which sequence an effect belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -90,6 +94,36 @@ struct Effect {
     /// per paragraph.
     spec: Arc<EffectSpec>,
     after: After,
+    /// Text units the effect plays one after another (by word or letter), in text order, each with
+    /// its start after the effect's own start (seconds). `None`: the effect plays as one.
+    units: Option<Arc<Vec<(TextUnit, f64)>>>,
+}
+
+impl Effect {
+    /// Timing of the effect as it plays on `unit`: the unit's own start, or the effect's start for
+    /// text in none of its units.
+    fn timing_for(&self, unit: Option<TextUnit>) -> EffectTiming {
+        let mut t = self.timing.clone();
+        if let (Some(u), Some(units)) = (unit, self.units.as_ref()) {
+            let i = units.partition_point(|(x, _)| (x.para, x.start) <= (u.para, u.start));
+            if let Some((x, off)) = i.checked_sub(1).and_then(|i| units.get(i))
+                && x.para == u.para
+                && u.start < x.end
+            {
+                t.start += off;
+            }
+        }
+        t
+    }
+}
+
+/// A run of one paragraph's plain text that an effect iterating by word or letter animates on its own:
+/// chars `start..end` (Unicode scalar values, end exclusive) of paragraph `para`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TextUnit {
+    pub para: usize,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// A slide's animations laid out in time.
@@ -282,7 +316,10 @@ impl Timeline {
                     if k == 0 {
                         first_start = start;
                     }
-                    let end = start + span;
+                    let paras_of = |p: usize| tl.groups.iter().filter(move |g| g.0 == a.shape && g.2 == p).map(|g| g.1);
+                    let units = shape.and_then(|s| s.text.as_ref()).and_then(|body| effect_units(a, dur, body, *para, &paras_of));
+                    let last_unit = units.as_ref().map_or(0.0, |u| u.iter().fold(0.0f64, |m, (_, o)| m.max(*o)));
+                    let end = start + last_unit + span;
                     max_end = max_end.max(end);
                     let step = steps.len().saturating_sub(1);
                     if let Some(s) = steps.last_mut() {
@@ -308,6 +345,7 @@ impl Timeline {
                         },
                         spec: Arc::clone(&spec),
                         after: after.clone(),
+                        units,
                     });
                 }
             }
@@ -451,6 +489,31 @@ impl Timeline {
         v
     }
 
+    /// Text units of `shape` animated on their own by effects that iterate by word or letter
+    /// (`p:iterate`), sorted by paragraph and start.
+    pub fn unit_targets(&self, shape: ShapeId) -> Vec<TextUnit> {
+        let mut v: Vec<TextUnit> = self
+            .effects
+            .iter()
+            .filter(|e| e.timing.shape == shape)
+            .filter_map(|e| e.units.as_ref())
+            .flat_map(|u| u.iter().map(|(x, _)| *x))
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// The state of one text unit of `shape`; `step` and `t` as for [`Timeline::state`]. Unlike a
+    /// paragraph's state it is not relative to the shape: it is the shape's state with each effect
+    /// iterating by word or letter started at the unit's turn, composed with the state of the
+    /// unit's paragraph played the same way.
+    pub fn unit_state(&self, shape: ShapeId, unit: TextUnit, step: usize, t: f64) -> AnimState {
+        let whole = self.state_impl(shape, None, step, t, &[], &[], Some(unit));
+        let para = self.state_impl(shape, Some(unit.para), step, t, &[], &[], Some(unit));
+        whole.compose(&para).sanitized()
+    }
+
     /// Shapes with any effect.
     pub fn animated_shapes(&self) -> Vec<ShapeId> {
         let mut v: Vec<ShapeId> = Vec::new();
@@ -487,6 +550,20 @@ impl Timeline {
         triggers: &[TriggerPlay],
         stamps: &[StepStamp],
     ) -> AnimState {
+        self.state_impl(shape, para, step, t, triggers, stamps, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn state_impl(
+        &self,
+        shape: ShapeId,
+        para: Option<usize>,
+        step: usize,
+        t: f64,
+        triggers: &[TriggerPlay],
+        stamps: &[StepStamp],
+        unit: Option<TextUnit>,
+    ) -> AnimState {
         let para = para.map(|p| self.groups.iter().find(|g| g.0 == shape && g.1 == p).map(|g| g.2).unwrap_or(p));
         let mine = self.effects.iter().filter(|e| e.timing.shape == shape && e.timing.paragraph == para);
         let base_color = self.colors.iter().find(|(s, _)| *s == shape).map(|(_, c)| *c).unwrap_or(Rgba::rgb(0x15, 0x60, 0x82));
@@ -516,7 +593,8 @@ impl Timeline {
             };
             let cur = st.tint.unwrap_or(base_color);
             let revert = e.timing.rewind || e.timing.auto_reverse;
-            match status(&e.timing, pstep, pt) {
+            let timing = e.timing_for(unit);
+            match status(&timing, pstep, pt) {
                 Status::NotStarted => {}
                 Status::Active(p) => {
                     if e.timing.class == AnimClass::Entrance || e.timing.class == AnimClass::Exit {
@@ -580,6 +658,71 @@ fn status(e: &EffectTiming, step: usize, t: f64) -> Status {
     let c = if c.is_finite() { c } else { 0.0 };
     let p = if c > dur { 2.0 - c / dur } else { c / dur };
     Status::Active(p.clamp(0.0, 1.0))
+}
+
+/// The timed units of effect `a` (duration `dur`) on paragraph `para` (`None`: the whole text) of
+/// `body`, the paragraphs grouped under `para` included; `None` unless it iterates by word or letter.
+fn effect_units<I: Iterator<Item = usize>>(
+    a: &Animation,
+    dur: f64,
+    body: &TextBody,
+    para: Option<usize>,
+    grouped: &dyn Fn(usize) -> I,
+) -> Option<Arc<Vec<(TextUnit, f64)>>> {
+    let it = a.iterate?;
+    if it.unit == IterateUnit::Element {
+        return None;
+    }
+    let delay = match it.delay {
+        IterateDelay::Percent(p) => p / 100.0 * dur,
+        IterateDelay::Ms(ms) => secs(ms),
+    };
+    let delay = finite_or(delay, 0.0).clamp(0.0, MAX_UNIT_DELAY);
+    let which: Vec<usize> = match para {
+        Some(p) => std::iter::once(p).chain(grouped(p)).collect(),
+        None => (0..body.paragraphs.len()).collect(),
+    };
+    let u = timed_units(body, &which, it.unit, it.backwards, delay);
+    (!u.is_empty()).then(|| Arc::new(u))
+}
+
+/// The units of paragraphs `which` of `body` an effect iterating by `kind` plays, in text order,
+/// each with its start after the effect's start: `delay` seconds apart in play order (reversed
+/// when `backwards`), the units past [`MAX_UNIT_STARTS`] starting with the last of those.
+fn timed_units(body: &TextBody, which: &[usize], kind: IterateUnit, backwards: bool, delay: f64) -> Vec<(TextUnit, f64)> {
+    let mut units: Vec<TextUnit> = Vec::new();
+    for &p in which {
+        let Some(para) = body.paragraphs.get(p) else { continue };
+        let mut word: Option<usize> = None;
+        let mut n = 0;
+        for (i, c) in para.text().chars().enumerate() {
+            n = i + 1;
+            if c.is_whitespace() {
+                if let Some(s) = word.take() {
+                    units.push(TextUnit { para: p, start: s, end: i });
+                }
+            } else if kind == IterateUnit::Letter {
+                units.push(TextUnit { para: p, start: i, end: i + 1 });
+            } else if word.is_none() {
+                word = Some(i);
+            }
+        }
+        if let Some(s) = word {
+            units.push(TextUnit { para: p, start: s, end: n });
+        }
+    }
+    units.sort_unstable();
+    units.dedup();
+    let count = units.len();
+    let last = MAX_UNIT_STARTS - 1;
+    units
+        .into_iter()
+        .enumerate()
+        .map(|(i, u)| {
+            let k = if backwards { count - 1 - i } else { i };
+            (u, k.min(last) as f64 * delay)
+        })
+        .collect()
 }
 
 /// Shapes by id in the order `Slide::shape` searches (a shape before its children, groups at most

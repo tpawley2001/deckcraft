@@ -1234,6 +1234,23 @@ fn redder(px: [u8; 4]) -> i32 {
     px[0] as i32 - px[1].max(px[2]) as i32
 }
 
+/// Text faded in by letter: the preview shows the first letter fading while the last waits its turn.
+#[test]
+fn preview_plays_text_by_letter() {
+    let mut session = Session::with_new();
+    let text = session.execute("shape.insert", &json!({"preset": "rect", "rect": [40.0, 40.0, 220.0, 80.0]})).unwrap()["id"].as_u64().unwrap();
+    session.execute("text.set", &json!({"id": text, "text": "Hi you"})).unwrap();
+    session.execute("animation.set", &json!({"effect": "fade", "duration": 1000, "textBuild": "byLetter", "iterateDelayPct": 10.0})).unwrap();
+    let doc = session.active().unwrap().doc.clone();
+    let tl = deckcraft_anim::ShowState::timeline(&doc, 0);
+    let st = preview::shape_state_at(&tl, deckcraft_model::ShapeId(text as u32), 0.05);
+    let keys: Vec<(usize, usize, usize)> = st.units.iter().map(|(k, _)| *k).collect();
+    assert_eq!(keys, vec![(0, 0, 1), (0, 1, 2), (0, 3, 4), (0, 4, 5), (0, 5, 6)]);
+    let first = st.units[0].1;
+    assert!(first.visible && first.opacity > 0.9, "the first letter is as far as the shape: {first:?}");
+    assert!(!st.units[4].1.visible, "the last letter starts at 0.4 s");
+}
+
 /// A fade entrance is hidden at the start of the preview clock and opaque once it has played.
 #[test]
 fn preview_hides_an_entrance_until_it_plays() {
