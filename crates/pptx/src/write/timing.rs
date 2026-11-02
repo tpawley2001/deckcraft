@@ -11,6 +11,39 @@ use super::{Exp, Out};
 use crate::opc::{NS_A, NS_MC, NS_P, NS_P14, NS_P15, NS_P159, NS_R};
 use crate::xml::{A, El, W};
 
+/// Additional namespaces used by a kept layout/master timeline. Standard prefixes are already bound.
+pub fn kept_namespaces(raw: Option<&str>) -> Vec<(String, String)> {
+    let mut attrs = vec![];
+    if let Some(raw) = raw
+        && let Ok(doc) = crate::xml::parse(raw.as_bytes())
+    {
+        for (key, value) in doc.ns_decls() {
+            if !matches!(key.as_str(), "xmlns:p" | "xmlns:a" | "xmlns:r" | "xmlns") {
+                attrs.push((key, value));
+            }
+        }
+    }
+    attrs
+}
+
+/// A deleted shape invalidates the entire opaque timeline, including paragraph/graphic builds.
+pub fn kept_timing(w: &mut W, raw: Option<&str>, ids: &IdMap) {
+    let Some(raw) = raw else { return };
+    let Ok(doc) = crate::xml::parse(raw.as_bytes()) else { return };
+    if !doc.root.is("timing") {
+        return;
+    }
+    let present: std::collections::HashSet<u32> = ids.map.values().copied().collect();
+    let mut targets = vec![];
+    for name in ["spTgt", "bldP", "bldGraphic"] {
+        doc.root.find_all(name, &mut targets);
+    }
+    if targets.iter().any(|t| t.attr("spid").and_then(|id| id.trim().parse::<u32>().ok()).is_none_or(|id| !present.contains(&id))) {
+        return;
+    }
+    w.raw(raw);
+}
+
 pub fn transition(w: &mut W, x: &mut Exp, o: &mut Out, t: &Transition) {
     let adv_click = (!t.advance_on_click).then_some("0");
     let adv_tm = t.advance_after_ms.map(|v| v.min(86_400_000));
@@ -915,4 +948,43 @@ fn bld_graphic(w: &mut W, spid: u32, grp: u32, g: &GraphicBuild) {
         }
     }
     w.close("p:bldGraphic");
+}
+
+#[cfg(test)]
+mod kept_timing_tests {
+    use super::*;
+
+    #[test]
+    fn missing_build_target_drops_whole_timeline() {
+        let ids = IdMap::build(&[Shape { id: ShapeId(42), ..Default::default() }]);
+        for build in ["bldP", "bldGraphic"] {
+            for target in ["42", "99", "invalid"] {
+                let raw = format!(
+                    r#"<p:timing xmlns:p="{NS_P}"><p:tnLst><p:spTgt spid="42"/></p:tnLst><p:bldLst><p:{build} spid="{target}"/></p:bldLst></p:timing>"#
+                );
+                let mut w = W::new();
+                kept_timing(&mut w, Some(&raw), &ids);
+                let out = String::from_utf8(w.finish()).expect("XML");
+                assert_eq!(out.contains("<p:timing"), target == "42", "{build}: {target}");
+                if target == "42" {
+                    assert!(out.ends_with(&raw), "kept XML must be unchanged");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn extension_namespaces_are_available_on_the_part_root() {
+        let raw = format!(
+            r#"<p:timing xmlns:p="{NS_P}" xmlns:mc="{NS_MC}" xmlns:p14="{NS_P14}"><mc:AlternateContent><mc:Choice Requires="p14"><p14:test/></mc:Choice></mc:AlternateContent></p:timing>"#
+        );
+        let attrs = kept_namespaces(Some(&raw));
+        let mut w = W::new();
+        w.empty_attrs("p:sldLayout", &attrs);
+        let doc = crate::xml::parse(&w.finish()).expect("XML");
+        let ns = doc.ns_decls();
+        assert!(ns.contains(&("xmlns:p14".into(), NS_P14.into())));
+        assert!(ns.contains(&("xmlns:mc".into(), NS_MC.into())));
+        assert!(!ns.iter().any(|(k, _)| k == "xmlns:p"));
+    }
 }

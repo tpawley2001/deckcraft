@@ -1176,6 +1176,7 @@ fn read_master(imp: &mut Imp, path: &str, doc: &Doc, docs: &HashMap<String, Doc>
     if m.name.is_empty() {
         m.name = m.theme.name.clone();
     }
+    m.raw_timing = timing::kept_timing(&part, root);
     m.header_footer = header_footer_flags(root);
     if let Some(ts) = root.child("txStyles") {
         if let Some(s) = ts.child("titleStyle") {
@@ -1247,6 +1248,7 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
     if let Some(t) = root.child("transition") {
         l.transition = Some(timing::transition(imp, part, t).unwrap_or_default());
     }
+    l.raw_timing = timing::kept_timing(part, root);
     l.header_footer = header_footer_flags(root);
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
         l.raw_ext = Some(ext.elements().map(|e| part.keep(e)).collect());

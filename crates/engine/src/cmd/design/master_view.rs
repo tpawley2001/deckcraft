@@ -254,6 +254,7 @@ pub(super) fn insert_layout(s: &mut Session, p: &Value) -> Result<Value> {
                 shapes: title.into_iter().collect(),
                 background: None,
                 transition: None,
+                raw_timing: None,
                 show_master_shapes: true,
                 preserve: true,
                 color_map: None,

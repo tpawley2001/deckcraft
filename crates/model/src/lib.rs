@@ -854,6 +854,9 @@ pub struct Layout {
     /// Transition inherited by slides without their own transition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition: Option<anim::Transition>,
+    /// `p:timing` (ECMA-376 Part 1 §19.3.1.48) kept verbatim: animations authored on this layout/master.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_timing: Option<String>,
     pub show_master_shapes: bool,
     pub preserve: bool,
     /// `clrMapOvr`: a colour map replacing the master's for this layout and the slides using it
@@ -925,6 +928,9 @@ pub struct Master {
     /// Transition inherited by slides without their own transition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition: Option<anim::Transition>,
+    /// `p:timing` (ECMA-376 Part 1 §19.3.1.48) kept verbatim: animations authored on this layout/master.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_timing: Option<String>,
     pub title_style: text::ListStyle,
     pub body_style: text::ListStyle,
     pub other_style: text::ListStyle,

@@ -11,6 +11,20 @@ use super::{Imp, Part, dml};
 use crate::maps;
 use crate::xml::El;
 
+/// Keep layout/master timing separate from slide playback, ignoring the empty tmRoot scaffold.
+pub fn kept_timing(part: &Part, root: &El) -> Option<String> {
+    let t = root.child("timing")?;
+    let empty_root = t.child("tnLst").is_some_and(|list| {
+        let mut nodes = list.elements();
+        let Some(par) = nodes.next().filter(|e| e.is("par")) else { return false };
+        nodes.next().is_none() && par.child("cTn").is_some_and(|c| c.attr("nodeType") == Some("tmRoot") && c.child("childTnLst").is_none())
+    });
+    if empty_root && t.child("bldLst").is_none() {
+        return None;
+    }
+    Some(part.keep(t))
+}
+
 fn ms_attr(e: &El, name: &str) -> Option<u32> {
     let v = e.attr(name)?.trim();
     if v == "indefinite" {
