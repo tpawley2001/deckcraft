@@ -4,7 +4,7 @@
 //! A `standard` grouping puts each series in its own row going back in depth.
 
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{Chart, View3d, axis_scale};
+use deckcraft_model::chart::{Chart, View3d, axis_scale, value_axis_max_intervals};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
@@ -197,7 +197,7 @@ fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).clamp(1, 100_000);
     let rows = if view.series_rows && !stacked { ns } else { 1 };
     let axis_len = if horiz { area.width() } else { area.height() };
-    let max_intervals = (axis_len / if horiz { base * 6.0 } else { base * 1.9 }).floor().clamp(2.0, 12.0) as usize;
+    let max_intervals = value_axis_max_intervals(axis_len, base, horiz);
     let (min, max, step) = c.axis_scale(false, max_intervals).unwrap_or_else(|| axis_scale(0.0, 1.0, None, None, None, max_intervals, true));
     let n_ticks = if step > 0.0 { (((max - min) / step).round() as i64).clamp(1, 50) } else { 1 };
     let ticks: Vec<f64> = (0..=n_ticks).map(|k| min + k as f64 * step).collect();

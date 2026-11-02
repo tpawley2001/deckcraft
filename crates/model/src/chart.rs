@@ -1021,8 +1021,16 @@ pub fn axis_scale(
 
 /// How many major intervals PowerPoint's automatic unit allows on a value axis `axis_len` points long
 /// whose tick labels are `label_pt` points.
-pub fn value_axis_max_intervals(_axis_len: f64, _label_pt: f64, _horizontal: bool) -> usize {
-    todo!("value_axis_max_intervals")
+///
+/// A vertical axis allows one interval per 1.3 label heights, at most 10; a horizontal one keeps one per
+/// six label heights, at most 12. Always at least 2 (degenerate inputs included).
+pub fn value_axis_max_intervals(axis_len: f64, label_pt: f64, horizontal: bool) -> usize {
+    let (pitch, cap) = if horizontal { (6.0, 12.0) } else { (1.3, 10.0) };
+    let n = axis_len / (label_pt * pitch);
+    if !(axis_len.is_finite() && label_pt.is_finite() && axis_len > 0.0 && label_pt > 0.0 && n.is_finite()) {
+        return 2;
+    }
+    n.floor().clamp(2.0, cap) as usize
 }
 
 /// "Nice" axis scale: (min, max, major step) covering [lo, hi].

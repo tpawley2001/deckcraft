@@ -202,6 +202,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   lines, outside value-axis tick marks, `tx1` text. Their own `c:spPr/a:ln` lines are drawn and
   written back when the chart is rebuilt; charts made in DeckCraft save their D9D9D9 / BFBFBF
   lines and grey text explicitly, so they reopen unchanged. Tick-mark style (`c:majorTickMark`) is not yet read.
+- A vertical value axis without a fixed unit allows PowerPoint's number of major intervals (one per
+  1.3 label heights, at most 10): a tall chart of 1.8..5.0 draws 0..6 in steps of 1, not halves.
+  Horizontal value axes keep the older, unmeasured rule.
 - **Evidence:** checklist rows "Edit chart data" (P0, partial), "Chart elements" (partial), "Other
   chart types" (partial); `chartex` parts (waterfall, funnel, treemap, sunburst, histogram, Pareto,
   box & whisker) are read, drawn, inserted, edited and saved as `chartEx` (kept unchanged, else
@@ -419,6 +422,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-10-31 | trivial | Removed the control-server timing-test gap: the refusal bound is half the serial drain cost, allowing load while detecting serialized drains |
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
 | 2026-11-01 | minor | 3-D column and bar charts (`c:bar3DChart`) drawn in 3-D: walls, floor, wall gridlines, box bars with lighter tops and darker sides, `standard` series in depth rows labelled on the right. Cylinders, cones and pyramids draw as boxes; walls and floor take no fill of their own; other 3-D chart types are still flat |
+| 2026-11-02 | minor | Vertical value axes without a fixed unit pick PowerPoint's gridline spacing (at most 10 intervals, one per 1.3 label heights); measured on three PowerPoint renders. Scores unchanged |
 | 2026-11-02 | minor | 3-D column and bar charts fill the plot area as PowerPoint does (box height fitted to the area, depth rows counted against a category band, PowerPoint's perspective) and draw their category, value and series axis lines with outward tick marks. Scores unchanged |
 | 2026-10-31 | minor | Cambria text drawn with Caladea 1.001 is narrower than PowerPoint: font-input gap recorded |
 | 2026-10-31 | minor | chart theme override colours drive scheme fills and the default palette; original theme override bytes, relationships and content types survive save, including chart data edits. Scores unchanged |
