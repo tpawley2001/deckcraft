@@ -807,6 +807,9 @@ pub struct LevelStyle {
 pub struct ListStyle {
     /// Levels 1–9 (index 0–8); `None` = not specified.
     pub levels: Vec<Option<LevelStyle>>,
+    /// `a:defPPr`, kept for round trip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<LevelStyle>,
 }
 
 impl ListStyle {
@@ -823,7 +826,7 @@ impl ListStyle {
         }
     }
     pub fn is_empty(&self) -> bool {
-        self.levels.iter().all(Option::is_none)
+        self.default.is_none() && self.levels.iter().all(Option::is_none)
     }
 }
 
@@ -885,6 +888,20 @@ mod tests {
             let json = serde_json::to_string(&props).expect("serialize");
             assert_eq!(serde_json::from_str::<RunProps>(&json).expect("deserialize"), props);
         }
+    }
+
+    #[test]
+    fn list_style_default_round_trips_and_old_json_loads() {
+        let ls = ListStyle {
+            default: Some(LevelStyle { para: ParaProps { align: Some(Align::Center), ..Default::default() }, ..Default::default() }),
+            ..Default::default()
+        };
+        assert!(!ls.is_empty());
+        let json = serde_json::to_string(&ls).expect("serialize");
+        assert_eq!(serde_json::from_str::<ListStyle>(&json).expect("deserialize"), ls);
+        let old: ListStyle = serde_json::from_str(r#"{"levels":[null]}"#).expect("old json");
+        assert_eq!(old.default, None);
+        assert!(!serde_json::to_string(&old).expect("serialize").contains("default"));
     }
 
     fn all_text_effects() -> RunProps {

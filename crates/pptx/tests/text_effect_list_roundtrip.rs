@@ -37,6 +37,7 @@ fn explicit_lists_replace_parent_effects_through_two_saves() {
                     run: RunProps { effects_own: Some(true), shadow: Some(shadow), soft_edge: Some(3.0), ..Default::default() },
                     ..Default::default()
                 })],
+                ..Default::default()
             },
             paragraphs: vec![
                 Paragraph { runs: vec![Run::with("Empty", empty.clone()), Run::new("Inherited"), Run::with("Glow", own)], ..Default::default() },

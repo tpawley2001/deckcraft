@@ -819,6 +819,10 @@ pub fn list_style(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, ls: &ListStyle
         return;
     }
     w.open0(tag);
+    if let Some(l) = &ls.default {
+        let def = (l.run != RunProps::default()).then_some(&l.run);
+        ppr(w, x, o, "a:defPPr", None, &l.para, def);
+    }
     for (i, l) in ls.levels.iter().enumerate().take(9) {
         if let Some(l) = l {
             let t = format!("a:lvl{}pPr", i + 1);

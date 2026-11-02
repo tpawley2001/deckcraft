@@ -167,6 +167,7 @@ the round trip even though DeckCraft doesn't model it.
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-02 | minor | D0068: legacy diagram frames (`com:legacyDrawing spid`) keep the slide's VML drawing and its diagram-text part on PPTX save, so the spid always names a VML shape; a frame without one is left out (`legacy_drawing_vml_kept.rs`). Rendering and scores unchanged |
+| 2026-11-02 | trivial | Default paragraph properties (`a:defPPr`, with the default text language in its `a:defRPr`) survive PPTX save in `p:defaultTextStyle`, master text styles and every `a:lstStyle`, written before `a:lvl1pPr` (`defppr_kept.rs`). Rendering and scores unchanged |
 | 2026-11-02 | minor | Audio and video keep volume, mute, loop until stopped, hide while not playing and play full screen on PPTX save: one `p:video`/`p:audio` media node per media shape in the slide timing (`media_node_written.rs`, #74). Scores unchanged |
 | 2026-11-02 | minor | D0059: preserve text body vertical/horizontal overflow and WordArt origin, including explicit false and absence; rendering and parity scores unchanged |
 | 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
