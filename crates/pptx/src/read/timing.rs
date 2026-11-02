@@ -235,8 +235,9 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         }
         let grp = c.attr("grpId").unwrap_or("0").to_string();
         a.graphic_build = graphic.iter().find(|(s, g)| *s == file_id && g.group == grp).map(|(_, g)| g.clone());
+        a.sound = sub_sound(imp, part, c);
         if let Some((xml, sound)) = kept_behaviours(imp, part, c, file_id) {
-            a.sound = sound;
+            a.sound = sound.or(a.sound);
             a.kept = Some(KeptBehaviours { xml, read: Box::new(a.behaviour_settings()) });
         }
         let build = paragraph.is_some() && by_para.iter().any(|(s, g)| *s == file_id && *g == grp);
@@ -279,6 +280,26 @@ fn graphic_build(b: &El) -> Option<(u32, GraphicBuild)> {
     };
     let group = b.attr("grpId").unwrap_or("0").to_string();
     Some((spid, GraphicBuild { group, kind, ui_expand: b.bool("uiExpand").unwrap_or(false) }))
+}
+
+/// The sound the effect node `c` plays (Effect Options > Sound): PowerPoint writes it in the
+/// node's sub-time-node list (ECMA-376 Part 1 §19.5.83) as one `p:audio` (§19.5.2) whose
+/// `p:cMediaNode` targets a `p:sndTgt` (§19.5.73). Anything else there is ignored.
+fn sub_sound(imp: &mut Imp, part: &Part, c: &El) -> Option<deckcraft_model::MediaId> {
+    let mut items = c.child("subTnLst")?.elements();
+    let audio = items.next().filter(|e| e.local() == "audio")?;
+    if items.next().is_some() {
+        return None;
+    }
+    let snd = audio.path(&["cMediaNode", "tgtEl", "sndTgt"])?;
+    let m = dml::media_ref(imp, part, snd)?;
+    // The part is named `mediaN`; the sound's own name (as the dialog shows it) is `name`.
+    if let Some(name) = snd.attr("name").map(crate::opc::file_of).filter(|n| !n.trim().is_empty())
+        && let Some(item) = imp.media.iter_mut().find(|i| i.id == m && i.link.is_none())
+    {
+        item.name = name.to_string();
+    }
+    Some(m)
 }
 
 /// The behaviour list of the effect node `c` as kept XML, when the writer can put it back as it

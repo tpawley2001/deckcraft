@@ -462,24 +462,23 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
 
 /// Write the behaviours read from the file for an unedited animation, their time node ids
 /// renumbered into this tree's sequence, their targets the shape's written id and their sound
-/// the written relationship. `false`, with nothing written, when they don't apply.
-fn kept_behaviours(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff) -> bool {
+/// the written relationship. `None`, with nothing written, when they don't apply; otherwise
+/// whether they wrote the animation's sound.
+fn kept_behaviours(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff) -> Option<bool> {
     let a = e.a;
     if e.paragraph != a.paragraph {
-        return false;
+        return None;
     }
-    let Some(xml) = a.unedited_behaviours() else { return false };
-    let Ok(doc) = crate::xml::parse(xml.as_bytes()) else { return false };
+    let xml = a.unedited_behaviours()?;
+    let doc = crate::xml::parse(xml.as_bytes()).ok()?;
     let mut root = doc.root;
     let mut snds = vec![];
     root.find_all("sndTgt", &mut snds);
+    // A sound read from the effect's `p:subTnLst` is written there again, not in these.
     let sound = match (snds.len(), a.sound) {
-        (0, None) => None,
-        (1, Some(m)) => match x.media_rel(o, m, "audio") {
-            Some(r) => Some(r),
-            None => return false,
-        },
-        _ => return false,
+        (0, _) => None,
+        (1, Some(m)) => Some(x.media_rel(o, m, "audio")?),
+        _ => return None,
     };
     let mut ctns = vec![];
     root.find_all("cTn", &mut ctns);
@@ -506,7 +505,39 @@ fn kept_behaviours(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff) 
         c.attrs.extend(decls.iter().cloned());
         w.raw(&c.to_xml());
     }
-    true
+    Some(sound.is_some())
+}
+
+/// The effect's sound in its sub-time-node list (ECMA-376 Part 1 §19.5.83), as PowerPoint writes
+/// it: one `p:audio` whose media node starts with the effect node `effect_id` and stops on the
+/// slide's stop-audio event, targeting the sound's audio relationship.
+fn sub_sound(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, effect_id: u32, m: deckcraft_model::MediaId) {
+    let Some(r) = x.media_rel(o, m, "audio") else { return };
+    let name = x.p.media(m).map(|i| i.name.clone()).unwrap_or_default();
+    let name = if name.is_empty() { "sound.wav".to_string() } else { name };
+    w.open0("p:subTnLst");
+    w.open0("p:audio");
+    w.open0("p:cMediaNode");
+    w.open("p:cTn", A::new().a("id", ids.next()).a("display", 0).a("masterRel", "sameClick"));
+    w.open0("p:stCondLst");
+    w.open("p:cond", A::new().a("evt", "begin").a("delay", 0));
+    w.val("p:tn", effect_id);
+    w.close("p:cond");
+    w.close("p:stCondLst");
+    w.open0("p:endCondLst");
+    w.open("p:cond", A::new().a("evt", "onStopAudio").a("delay", 0));
+    w.open0("p:tgtEl");
+    w.empty0("p:sldTgt");
+    w.close("p:tgtEl");
+    w.close("p:cond");
+    w.close("p:endCondLst");
+    w.close("p:cTn");
+    w.open0("p:tgtEl");
+    w.empty("p:sndTgt", A::new().a("r:embed", r).a("name", name));
+    w.close("p:tgtEl");
+    w.close("p:cMediaNode");
+    w.close("p:audio");
+    w.close("p:subTnLst");
 }
 
 fn renumber(e: &mut El, old: &[String], new: &[u32], next: &mut usize, spid: u32, sound: Option<&str>, depth: usize) {
@@ -566,11 +597,12 @@ fn effect_par(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff, first
     // `bounceEnd` is a positive percentage (100000 = 100%), same scale as accel/decel. The model stores 0–1.
     let bounce =
         (a.bounce_end.is_finite() && a.bounce_end > 0.0).then(|| (a.bounce_end.clamp(0.0, 1.0) * 100_000.0).round() as i64).filter(|n| *n > 0);
+    let effect_id = ids.next();
     w.open0("p:par");
     w.open(
         "p:cTn",
         A::new()
-            .a("id", ids.next())
+            .a("id", effect_id)
             .a("presetID", preset)
             .a("presetClass", a.class.xml())
             .a("presetSubtype", sub)
@@ -603,10 +635,17 @@ fn effect_par(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff, first
         w.close("p:iterate");
     }
     w.open0("p:childTnLst");
-    if !kept_behaviours(w, x, o, ids, e) {
-        behaviors(w, x, ids, e);
-    }
+    let kept_sound = match kept_behaviours(w, x, o, ids, e) {
+        Some(wrote_sound) => wrote_sound,
+        None => {
+            behaviors(w, x, ids, e);
+            false
+        }
+    };
     w.close("p:childTnLst");
+    if let Some(m) = a.sound.filter(|_| !kept_sound) {
+        sub_sound(w, x, o, ids, effect_id, m);
+    }
     w.close("p:cTn");
     w.close("p:par");
 }
