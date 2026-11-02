@@ -612,8 +612,7 @@ fn blend_ends_match_the_slides_and_mixes_backdrops() {
     };
     let mut p = deck_with(vec![sh.clone()]);
     let mut dark = (*p.slides[0]).clone();
-    dark.background =
-        Some(deckcraft_model::Background::Fill { fill: deckcraft_model::Fill::solid(ColorRef::rgb(deckcraft_color::Rgba::rgb(0, 0, 0))) });
+    dark.background = Some(deckcraft_model::Background::fill(deckcraft_model::Fill::solid(ColorRef::rgb(deckcraft_color::Rgba::rgb(0, 0, 0)))));
     p.slides.push(std::sync::Arc::new(dark));
     let o = RenderOpts { scale: 0.5, ..Default::default() };
     let shapes = vec![(sh, false)];
@@ -1043,6 +1042,8 @@ fn a_shape_filled_with_the_background_shows_the_slide_background() {
     let mut p = deck_with(vec![panel, window]);
     let stop = |pos, v| GradientStop { pos, color: ColorRef::rgb(deckcraft_color::Rgba::rgb(v, v, v)) };
     std::sync::Arc::make_mut(&mut p.slides[0]).background = Some(deckcraft_model::Background::Fill {
+        bw_mode: None,
+        shade_to_title: None,
         fill: Fill::Gradient(Gradient {
             tile: [0.0; 4],
             stops: vec![stop(0.0, 0), stop(0.5, 0), stop(1.0, 200)],
@@ -1069,13 +1070,13 @@ fn a_background_is_laid_over_white() {
     let mut p = deck_with(vec![]);
     let media = p.add_media("bg.png", "image/png", png.into_inner()).expect("media");
     let pf = PictureFill { media, mode: PictureMode::Stretch { fill_rect: [0.5, 0.5, 0.0, 0.0] }, ..Default::default() };
-    std::sync::Arc::make_mut(&mut p.slides[0]).background = Some(deckcraft_model::Background::Fill { fill: Fill::Picture(pf) });
+    std::sync::Arc::make_mut(&mut p.slides[0]).background = Some(deckcraft_model::Background::fill(Fill::Picture(pf)));
     let img = render_slide(&p, 0, &RenderOpts { scale: 0.5, ..Default::default() });
     assert_eq!(img.pixel(20, 20), [255, 255, 255, 255], "white where the picture doesn't reach");
     let q = img.pixel(400, 230);
     assert!(q[2] > 190 && q[0] < 10 && q[3] == 255, "{q:?}");
     let see_through = ColorRef::rgb(deckcraft_color::Rgba { r: 0, g: 0, b: 0, a: 128 });
-    std::sync::Arc::make_mut(&mut p.slides[0]).background = Some(deckcraft_model::Background::Fill { fill: Fill::solid(see_through) });
+    std::sync::Arc::make_mut(&mut p.slides[0]).background = Some(deckcraft_model::Background::fill(Fill::solid(see_through)));
     let img = render_slide(&p, 0, &RenderOpts { scale: 0.5, ..Default::default() });
     let g = img.pixel(20, 20);
     assert!(g[3] == 255 && (g[0] as i32 - 127).abs() <= 3, "half-transparent black over white is grey: {g:?}");
@@ -1096,7 +1097,7 @@ fn a_transparent_background_leaves_the_slide_background_out() {
     };
     let bg_filled = Shape { id: ShapeId(785), xfrm: Some(Xfrm::new(500.0, 100.0, 200.0, 100.0)), fill: Some(Fill::Background), ..Default::default() };
     let mut p = deck_with(vec![red, bg_filled]);
-    std::sync::Arc::make_mut(&mut p.slides[0]).background = Some(deckcraft_model::Background::Fill { fill: Fill::solid(blue) });
+    std::sync::Arc::make_mut(&mut p.slides[0]).background = Some(deckcraft_model::Background::fill(Fill::solid(blue)));
     let opaque = render_slide(&p, 0, &RenderOpts { scale: 1.0, ..Default::default() });
     assert_eq!(opaque.pixel(20, 20), [0, 0, 200, 255], "without the option the background draws");
     let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, transparent_background: true, ..Default::default() });

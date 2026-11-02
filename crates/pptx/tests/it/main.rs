@@ -1,6 +1,7 @@
 mod anchor;
 mod anim_auto_reverse;
 mod anim_kept_edits;
+mod background_meta;
 mod chart_area_picture;
 mod chart_embed;
 mod comments;

@@ -190,6 +190,8 @@ fn two_masters() -> Presentation {
     second.theme.fonts.major.latin = "Georgia".into();
     second.theme.fonts.minor.latin = "Verdana".into();
     second.background = Some(deckcraft_model::Background::Fill {
+        bw_mode: None,
+        shade_to_title: None,
         fill: deckcraft_model::Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_model::Rgba::rgb(0x10, 0x10, 0x18))),
     });
     for l in &mut second.layouts {

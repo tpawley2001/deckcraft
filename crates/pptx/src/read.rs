@@ -1199,13 +1199,19 @@ fn table_styles(imp: &mut Imp, part: &Part, root: &El) -> Vec<deckcraft_model::t
 
 fn background(imp: &mut Imp, part: &Part, csld: &El) -> Option<Background> {
     let bg = csld.child("bg")?;
+    let bw_mode = bg.attr("bwMode").and_then(deckcraft_model::bw_mode).map(str::to_string);
     if let Some(pr) = bg.child("bgPr") {
-        return Some(Background::Fill { fill: dml::fill_of(imp, part, pr).unwrap_or(deckcraft_model::Fill::None) });
+        return Some(Background::Fill {
+            fill: dml::fill_of(imp, part, pr).unwrap_or(deckcraft_model::Fill::None),
+            bw_mode,
+            shade_to_title: pr.bool("shadeToTitle"),
+        });
     }
     let r = bg.child("bgRef")?;
     Some(Background::Ref {
         idx: r.u32("idx").unwrap_or(1001),
         color: dml::color(r).unwrap_or(deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Bg1)),
+        bw_mode,
     })
 }
 

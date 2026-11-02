@@ -285,10 +285,13 @@ fn timing_root_open(w: &mut W, tag: &str, extra: A, raw: Option<&str>) {
 }
 
 fn background(w: &mut W, x: &mut Exp, o: &mut Out, bg: &Background) {
-    w.open0("p:bg");
+    let bw_mode = match bg {
+        Background::Fill { bw_mode, .. } | Background::Ref { bw_mode, .. } => bw_mode.as_deref().and_then(deckcraft_model::bw_mode),
+    };
+    w.open("p:bg", A::new().o("bwMode", bw_mode));
     match bg {
-        Background::Fill { fill } => {
-            w.open0("p:bgPr");
+        Background::Fill { fill, shade_to_title, .. } => {
+            w.open("p:bgPr", A::new().b("shadeToTitle", *shade_to_title));
             match fill {
                 deckcraft_model::Fill::Background | deckcraft_model::Fill::Group => w.empty0("a:noFill"),
                 f => dml::fill(w, x, o, f),
@@ -296,7 +299,7 @@ fn background(w: &mut W, x: &mut Exp, o: &mut Out, bg: &Background) {
             w.empty0("a:effectLst");
             w.close("p:bgPr");
         }
-        Background::Ref { idx, color } => {
+        Background::Ref { idx, color, .. } => {
             let idx = if (1..=3).contains(idx) || (1001..=1003).contains(idx) { *idx } else { 1001 };
             w.open("p:bgRef", A::new().a("idx", idx));
             dml::color(w, color);
@@ -484,7 +487,7 @@ fn notes_master_write(p: &Presentation) -> Option<NotesMasterWrite> {
     if !has_notes && nm.is_none() {
         return None;
     }
-    let default_bg = || Background::Ref { idx: 1001, color: deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Bg1) };
+    let default_bg = || Background::style_ref(1001, deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Bg1));
     Some(match kept {
         Some(m) => NotesMasterWrite {
             shapes: m.shapes.clone(),

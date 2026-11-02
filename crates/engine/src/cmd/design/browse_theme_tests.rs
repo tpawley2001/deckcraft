@@ -48,7 +48,7 @@ fn brand_template() -> (String, Vec<u8>, deckcraft_model::Xfrm) {
                 xfrm: Some(deckcraft_model::Xfrm { x: 600.0, y: 20.0, w: 100.0, h: 40.0, ..Default::default() }),
                 ..Default::default()
             });
-            m.background = Some(Background::Fill { fill: Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x0A, 0x2B, 0x4C))) });
+            m.background = Some(Background::fill(Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x0A, 0x2B, 0x4C)))));
             for l in &mut m.layouts {
                 l.name = format!("Brand {}", l.name);
             }
@@ -79,7 +79,7 @@ fn a_template_brings_its_master_and_layouts_and_slides_follow() {
     let m = &doc.masters[0];
     assert_ne!(m.id, before.masters[0].id);
     assert!(m.layouts.iter().all(|l| l.name.starts_with("Brand ")));
-    assert!(matches!(m.background, Some(Background::Fill { fill: Fill::Solid { .. } })));
+    assert!(matches!(m.background, Some(Background::Fill { fill: Fill::Solid { .. }, .. })));
     let pic = m.shapes.iter().find(|sh| sh.name == "Logo").expect("the master's logo comes along");
     let deckcraft_model::ShapeKind::Picture { fill } = &pic.kind else { panic!("logo is a picture") };
     assert_eq!(doc.media(fill.media).map(|m| m.data.as_ref().clone()), Some(logo));

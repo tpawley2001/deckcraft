@@ -354,8 +354,8 @@ pub fn text_color(ctx: &Ctx, r: &RunProps) -> Rgba {
 pub fn background(ctx: &Ctx, slide: Option<&Slide>) -> (Fill, Option<Rgba>) {
     let bg = slide.and_then(|s| s.background.as_ref()).or(ctx.layout.and_then(|l| l.background.as_ref())).or(ctx.master.background.as_ref());
     match bg {
-        Some(Background::Fill { fill }) => (fill.clone(), None),
-        Some(Background::Ref { idx, color }) => {
+        Some(Background::Fill { fill, .. }) => (fill.clone(), None),
+        Some(Background::Ref { idx, color, .. }) => {
             let ph = ctx.color(color, None);
             let f = if *idx >= 1001 {
                 ctx.master.theme.format.bg_fills.get((*idx - 1001) as usize).cloned()
