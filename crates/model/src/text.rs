@@ -807,9 +807,10 @@ pub struct LevelStyle {
 pub struct ListStyle {
     /// Levels 1–9 (index 0–8); `None` = not specified.
     pub levels: Vec<Option<LevelStyle>>,
-    /// `a:defPPr`, kept for round trip.
+    /// `a:defPPr`, kept for round trip. Boxed so `ListStyle` (inline in every text body) stays small
+    /// for deeply nested groups.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub default: Option<LevelStyle>,
+    pub default: Option<Box<LevelStyle>>,
 }
 
 impl ListStyle {
@@ -893,7 +894,7 @@ mod tests {
     #[test]
     fn list_style_default_round_trips_and_old_json_loads() {
         let ls = ListStyle {
-            default: Some(LevelStyle { para: ParaProps { align: Some(Align::Center), ..Default::default() }, ..Default::default() }),
+            default: Some(Box::new(LevelStyle { para: ParaProps { align: Some(Align::Center), ..Default::default() }, ..Default::default() })),
             ..Default::default()
         };
         assert!(!ls.is_empty());
