@@ -596,6 +596,7 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
             "ln" => p.outline = Some(line(imp, part, e)),
             n if FILL_NAMES.contains(&n) => p.fill = fill_el(imp, part, e),
             "effectLst" => {
+                p.effects_own = Some(true);
                 let fx = effects(e);
                 p.shadow = fx.outer_shadow;
                 p.inner_shadow = fx.inner_shadow;
