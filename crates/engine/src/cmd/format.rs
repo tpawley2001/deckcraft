@@ -346,7 +346,8 @@ mod tests {
             let mut s = shape();
             let hints = FontAttrs { charset: Some(2), ..Default::default() };
             s.edit(|doc, sel| {
-                let sh = crate::shapes_mut(doc, sel).unwrap().first_mut().unwrap();
+                let id = *sel.shapes.first().unwrap();
+                let sh = deckcraft_model::find_shape_mut(crate::shapes_mut(doc, sel).unwrap(), id).unwrap();
                 let r = &mut sh.text.as_mut().unwrap().paragraphs[0].runs[0].props;
                 r.font = Some("Old".into());
                 r.font_attrs = Some(Box::new(RunFontAttrs { latin: Some(hints.clone()), sym: Some(hints.clone()), ..Default::default() }));
