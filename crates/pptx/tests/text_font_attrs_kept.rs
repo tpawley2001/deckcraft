@@ -91,6 +91,7 @@ fn element<'a>(xml: &'a str, tag: &str, name: &str) -> &'a str {
 }
 
 /// The `a:rPr` of the run whose text is `text`.
+#[expect(dead_code, reason = "helper kept for run-level checks")]
 fn rpr<'a>(el: &'a str, text: &str) -> &'a str {
     let t = el.find(&format!("<a:t>{text}</a:t>")).expect("run text");
     let i = el[..t].rfind("<a:rPr").expect("rPr");
