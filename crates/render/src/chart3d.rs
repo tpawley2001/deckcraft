@@ -10,7 +10,9 @@ use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
 use vello_cpu::RenderContext;
 
-use crate::chart::{LabelStyle, Paint, bar_data_label, bar_outline, bar_paint, clamp_soft, label, positive_span};
+use crate::chart::{
+    IMPLICIT_LINE, IMPLICIT_TICK, LabelStyle, Paint, bar_data_label, bar_outline, bar_paint, chart_line, clamp_soft, label, positive_span,
+};
 use crate::color;
 
 type V3 = [f64; 3];
@@ -56,9 +58,11 @@ impl Camera {
                 oblique: Some((ox, oy)),
             };
         }
-        // Field of view in degrees: the file counts half-degrees.
+        // Field of view in degrees: the file counts half-degrees. The camera stands where the
+        // box's bounding sphere spans the whole angle from the view's centre, which foreshortens
+        // the box as PowerPoint does.
         let fov = (fin(v.perspective, 30.0).clamp(0.0, 240.0) / 2.0).to_radians();
-        let dist = (fov > 0.01).then(|| radius / (fov / 2.0).tan().max(1e-3) + radius);
+        let dist = (fov > 0.01).then(|| radius / fov.tan().max(1e-3) + radius);
         Camera { right: [ca, 0.0, sa], up: [-sa * sb, cb, ca * sb], forward: [-sa * cb, -sb, ca * cb], centre, dist, oblique: None }
     }
 
@@ -139,12 +143,11 @@ struct Scene<'a> {
     lv: f64,
     depth: f64,
     cam: Camera,
-    /// Fit of the projected box: its unfitted (x0, y1), the scale and the page offset.
-    fit: (f64, f64, f64, f64, f64),
-    /// Label gutters left and right of the box, and the box's page rectangle.
+    /// Fit of the projected box: the scale and the page offset.
+    fit: (f64, f64, f64),
+    /// Room for the labels left of the box's front-left edge and right of its series axis.
     left: f64,
     right: f64,
-    inner: Rect,
 }
 
 impl Scene<'_> {
@@ -167,8 +170,8 @@ impl Scene<'_> {
 
     fn page(&self, p: V3) -> Point {
         let (x, y) = self.cam.project(p);
-        let (bx0, by1, s, ox, oy) = self.fit;
-        Point::new(ox + (x - bx0) * s, oy + (by1 - y) * s)
+        let (s, ox, oy) = self.fit;
+        Point::new(ox + x * s, oy - y * s)
     }
 
     fn poly(&self, pts: &[V3]) -> BezPath {
@@ -199,20 +202,28 @@ fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
     let n_ticks = if step > 0.0 { (((max - min) / step).round() as i64).clamp(1, 50) } else { 1 };
     let ticks: Vec<f64> = (0..=n_ticks).map(|k| min + k as f64 * step).collect();
 
-    // Label gutters around the box.
-    let chars = |s: &str| s.chars().count() as f64 * base * 0.55 + base * 0.6;
-    let value_w = if c.y_hidden { base * 0.5 } else { ticks.iter().map(|v| chars(&c.axis_label(false, *v))).fold(0.0, f64::max) };
-    let cat_w = (0..ncat.min(1000)).map(|i| chars(c.categories.get(i).map_or("", String::as_str))).fold(0.0, f64::max);
-    let series_w = if rows > 1 { c.series.iter().map(|s| chars(&s.name)).fold(0.0, f64::max) } else { base * 0.5 };
-    let left = clamp_soft(if horiz { cat_w } else { value_w }, base * 0.5, area.width() * 0.3);
-    let right = clamp_soft(series_w, base * 0.5, area.width() * 0.3);
-    let inner = Rect::new(area.x0 + left, area.y0 + base * 0.5, area.x1 - right, area.y1 - base * 1.8);
-    if inner.width() < 4.0 || inner.height() < 4.0 {
-        return None;
-    }
+    // Room for the labels: the front-left edge carries the value labels (the category labels for
+    // bars), the front floor edge the others, and the series axis the series names; each sits a
+    // tick mark and a small gap away from its axis.
+    let off = IMPLICIT_TICK + base * 0.3;
+    let text_w = |s: &str| s.chars().count() as f64 * base * 0.55;
+    let value_w = if c.y_hidden { 0.0 } else { ticks.iter().map(|v| text_w(&c.axis_label(false, *v))).fold(0.0, f64::max) };
+    let cat_w = (0..ncat.min(1000)).map(|i| text_w(c.categories.get(i).map_or("", String::as_str))).fold(0.0, f64::max);
+    let series_w = if rows > 1 { c.series.iter().map(|s| text_w(&s.name)).fold(0.0, f64::max) } else { 0.0 };
+    let left = clamp_soft(off + if horiz { cat_w } else { value_w }, base * 0.5, area.width() * 0.3);
+    let right = off + series_w;
+    let margins = Margins {
+        pad: base * 0.5,
+        left,
+        // One line of labels under the floor's front edge, and half a line's pad.
+        below: off + base * 1.7,
+        // The series names start right of the series axis; they may run on into the pad.
+        series: if rows > 1 { off + base } else { 0.0 },
+    };
 
-    // Box sizes in category bands: a band holds its bars plus one gap; a row is as deep as
-    // `depthPercent` of its bars' width, and adds `gapDepth` of that depth.
+    // Box sizes in category bands: a band holds its bars plus one gap; a depth row is
+    // `depthPercent` of a band deep (§21.2.2.48 counts the depth against the chart's base, so the
+    // gap width doesn't change it), its bars and a `gapDepth` of their depth.
     let gap = c.gap_width.clamp(0.0, 5.0);
     let clustered = rows == 1 && !stacked && ns > 1;
     let n = if clustered { ns as f64 } else { 1.0 };
@@ -221,27 +232,30 @@ fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
     let bstep = bar * (1.0 - ov);
     let group = bar + bstep * (n - 1.0);
     let fin = |x: f64, d: f64| if x.is_finite() { x } else { d };
-    // Side-by-side series share one row, as deep as their group is wide.
-    let bar_depth = group * fin(view.depth_percent, 100.0).clamp(20.0, 2000.0) / 100.0;
-    let pitch = bar_depth * (1.0 + fin(view.gap_depth, 150.0).clamp(0.0, 500.0) / 100.0);
+    // Side-by-side series share one row.
+    let pitch = fin(view.depth_percent, 100.0).clamp(20.0, 2000.0) / 100.0;
+    let bar_depth = pitch / (1.0 + fin(view.gap_depth, 150.0).clamp(0.0, 500.0) / 100.0);
     let lc = ncat as f64;
-    let aspect = (inner.height() / inner.width()).clamp(0.1, 10.0);
-    let lv = if horiz { lc / aspect } else { lc * aspect };
     let depth = pitch * rows as f64;
-    let size = if horiz { [lv, lc, depth] } else { [lc, lv, depth] };
-    let cam = Camera::new(&view, [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0], dot(size, size).sqrt() / 2.0);
+    let size_of = |lv: f64| if horiz { [lv, lc, depth] } else { [lc, lv, depth] };
 
-    // Fit the projected box into `inner`.
-    let corners: Vec<(f64, f64)> = (0..8)
-        .map(|k| {
-            cam.project([if k & 1 == 0 { 0.0 } else { size[0] }, if k & 2 == 0 { 0.0 } else { size[1] }, if k & 4 == 0 { 0.0 } else { size[2] }])
-        })
-        .collect();
-    let (bx0, bx1) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.0), b.max(p.0)));
-    let (by0, by1) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
-    let s = (inner.width() / positive_span(bx1 - bx0)).min(inner.height() / positive_span(by1 - by0));
-    let ox = inner.x0 + (inner.width() - (bx1 - bx0) * s) / 2.0;
-    let oy = inner.y0 + (inner.height() - (by1 - by0) * s) / 2.0;
+    // The value extent is free (PowerPoint scales the height to the plot area): pick the one whose
+    // projected box, with its labels, fills `area` across and down at the same scale.
+    let fits = |lv: f64| fit_box(&view, size_of(lv), area, &margins);
+    let excess = |lv: f64| fits(lv).map_or(0.0, |f| f.across - f.down);
+    let (mut lo, mut hi) = ((lc * 0.05).ln(), (lc * 20.0).ln());
+    let lo_sign = excess(lo.exp()) > 0.0;
+    for _ in 0..48 {
+        let mid = (lo + hi) / 2.0;
+        if (excess(mid.exp()) > 0.0) == lo_sign {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let lv = ((lo + hi) / 2.0).exp();
+    let f = fits(lv)?;
+    let cam = f.cam;
     Some(Scene {
         c,
         horiz,
@@ -261,11 +275,74 @@ fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
         lv,
         depth,
         cam,
-        fit: (bx0, by1, s, ox, oy),
+        fit: (f.scale, f.x, f.y),
         left,
         right,
-        inner,
     })
+}
+
+/// Page room around the projected box: `pad` on every side of it, `left` left of its front-left
+/// edge, `below` under its front floor edge and `series` right of its series axis.
+struct Margins {
+    pad: f64,
+    left: f64,
+    below: f64,
+    series: f64,
+}
+
+/// A box fitted to the page: its camera, the largest scales across and down that keep it and its
+/// margins inside the area, and the page offset at the smaller one.
+struct Fit {
+    cam: Camera,
+    across: f64,
+    down: f64,
+    scale: f64,
+    x: f64,
+    y: f64,
+}
+
+/// The largest scale that keeps every point at unscaled position `u` with room `before` and
+/// `after` it inside `0..len`; `None` when nothing fits.
+fn fit_axis(pts: &[(f64, f64, f64)], len: f64) -> Option<f64> {
+    let mut s = f64::MAX;
+    for &(ui, before, _) in pts {
+        for &(uj, _, after) in pts {
+            if uj - ui > 1e-9 {
+                s = s.min((len - before - after) / (uj - ui));
+            }
+        }
+    }
+    (s.is_finite() && s > 0.0).then_some(s)
+}
+
+/// The offset that centres the points of [`fit_axis`] in `0..len` at scale `s`.
+fn centre_axis(pts: &[(f64, f64, f64)], len: f64, s: f64) -> f64 {
+    let lo = pts.iter().map(|&(u, before, _)| before - u * s).fold(f64::MIN, f64::max);
+    let hi = pts.iter().map(|&(u, _, after)| len - after - u * s).fold(f64::MAX, f64::min);
+    (lo + hi) / 2.0
+}
+
+/// Fits a box of world `size` seen through `view` into `area`.
+fn fit_box(view: &View3d, size: V3, area: Rect, m: &Margins) -> Option<Fit> {
+    let cam = Camera::new(view, [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0], dot(size, size).sqrt() / 2.0);
+    // Each point with its room (left, right, above, below).
+    let mut pts: Vec<(V3, [f64; 4])> = (0..8)
+        .map(|k| {
+            let p = [if k & 1 == 0 { 0.0 } else { size[0] }, if k & 2 == 0 { 0.0 } else { size[1] }, if k & 4 == 0 { 0.0 } else { size[2] }];
+            (p, [m.pad; 4])
+        })
+        .collect();
+    pts.push(([0.0, 0.0, 0.0], [m.left, 0.0, 0.0, m.below]));
+    pts.push(([size[0], 0.0, 0.0], [0.0, m.series, 0.0, m.below]));
+    pts.push(([size[0], 0.0, size[2]], [0.0, m.series, 0.0, 0.0]));
+    let proj: Vec<((f64, f64), [f64; 4])> = pts.iter().map(|(p, r)| (cam.project(*p), *r)).collect();
+    let across: Vec<(f64, f64, f64)> = proj.iter().map(|((x, _), r)| (*x, r[0], r[1])).collect();
+    let down: Vec<(f64, f64, f64)> = proj.iter().map(|((_, y), r)| (-*y, r[2], r[3])).collect();
+    let sx = fit_axis(&across, area.width())?;
+    let sy = fit_axis(&down, area.height())?;
+    let scale = sx.min(sy);
+    let (x, y) = (area.x0 + centre_axis(&across, area.width(), scale), area.y0 + centre_axis(&down, area.height(), scale));
+    Some(Fit { cam, across: sx, down: sy, scale, x, y })
 }
 
 /// Draws a 3-D column or bar chart into `area` (the chart's space left after title, legend and
@@ -277,6 +354,7 @@ pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ar
     // Back to front.
     bars.sort_by(|a, b| b.key.0.total_cmp(&a.key.0).then(b.key.1.total_cmp(&a.key.1)));
     let labels: Vec<(String, Point)> = bars.iter().filter_map(|b| draw_box(ctx, &sc, m, b)).collect();
+    draw_axes(ctx, rctx, &sc, m);
     draw_axis_labels(ctx, rctx, &sc, m, base, text_col);
     for (t, p) in labels {
         let style = LabelStyle { size: base * 0.9, align: Align::Center, anchor: Anchor::Bottom, col: text_col, bold: false };
@@ -413,14 +491,54 @@ fn draw_box(ctx: &mut RenderContext, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Opt
     b.label.clone().map(|t| (t, sc.page(at)))
 }
 
+/// The box's axis lines with outward tick marks: along the front floor edge (the category axis,
+/// the value axis for bars), up the front-left edge (the value axis, the category axis for bars)
+/// and, with depth rows, back along the right floor edge (the series axis). Each takes its axis'
+/// own line, else PowerPoint's grey; a hidden value axis draws none.
+fn draw_axes(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
+    let c = sc.c;
+    let size = sc.size();
+    let cat_line = chart_line(rctx, c.cat_axis_line.as_ref(), IMPLICIT_LINE);
+    let val_line = chart_line(rctx, c.val_axis_line.as_ref(), IMPLICIT_LINE).filter(|_| !c.y_hidden);
+    let cat_ticks: Vec<f64> = (0..=sc.ncat.min(1000)).map(|i| i as f64).collect();
+    let val_ticks: Vec<f64> = sc.ticks.iter().map(|t| sc.val_at(*t)).collect();
+    let (floor, floor_ticks, edge, edge_ticks) =
+        if sc.horiz { (val_line, val_ticks, cat_line, cat_ticks) } else { (cat_line, cat_ticks, val_line, val_ticks) };
+    // Each axis: its line (start, end), where along it its ticks fall, and their page direction.
+    let mut axes: Vec<(Option<(Rgba, f64)>, V3, V3, Vec<V3>, (f64, f64))> = vec![
+        (floor, [0.0; 3], [size[0], 0.0, 0.0], floor_ticks.iter().map(|&t| [t, 0.0, 0.0]).collect(), (0.0, 1.0)),
+        (edge, [0.0; 3], [0.0, size[1], 0.0], edge_ticks.iter().map(|&t| [0.0, t, 0.0]).collect(), (-1.0, 0.0)),
+    ];
+    if sc.rows > 1 {
+        let ticks = (0..=sc.rows).map(|k| [size[0], 0.0, k as f64 * sc.pitch]).collect();
+        axes.push((Some(IMPLICIT_LINE), [size[0], 0.0, 0.0], [size[0], 0.0, sc.depth], ticks, (1.0, 0.0)));
+    }
+    ctx.set_transform(m);
+    for (line, a, b, ticks, (dx, dy)) in axes {
+        let Some((col, width)) = line else { continue };
+        let mut path = BezPath::new();
+        path.move_to(sc.page(a));
+        path.line_to(sc.page(b));
+        for t in ticks {
+            let p = sc.page(t);
+            path.move_to(p);
+            path.line_to((p.x + dx * IMPLICIT_TICK, p.y + dy * IMPLICIT_TICK));
+        }
+        ctx.set_paint(color(col, 1.0));
+        ctx.set_stroke(kurbo::Stroke::new(width));
+        ctx.stroke_path(&path);
+    }
+}
+
 /// Value labels up the front edge of the side wall (along the front of the floor for bars),
 /// category labels along the front of the floor (of the side wall for bars) and, with depth rows,
 /// series labels on the right.
 fn draw_axis_labels(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine, base: f64, text_col: Rgba) {
     let style = |align, anchor| LabelStyle { size: base, align, anchor, col: text_col, bold: false };
     // A label right-aligned left of `p`, or centred below it.
-    let left_of = |p: Point| Rect::new(p.x - sc.left, p.y - base, p.x - base * 0.3, p.y + base);
-    let below = |p: Point, half: f64| Rect::new(p.x - half, p.y + base * 0.3, p.x + half, p.y + base * 1.6);
+    let off = IMPLICIT_TICK + base * 0.3;
+    let left_of = |p: Point| Rect::new(p.x - sc.left, p.y - base, p.x - off, p.y + base);
+    let below = |p: Point, half: f64| Rect::new(p.x - half, p.y + off, p.x + half, p.y + off + base * 1.3);
     if !sc.c.y_hidden {
         for &t in &sc.ticks {
             let p = sc.page(sc.wp(0.0, sc.val_at(t), 0.0));
@@ -430,7 +548,9 @@ fn draw_axis_labels(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affi
             label(ctx, rctx, m, &text, r, st);
         }
     }
-    let half = (sc.inner.width() / sc.lc).max(base * 2.0) / 2.0;
+    let size = sc.size();
+    let half = (sc.page([size[0], 0.0, 0.0]).x - sc.page([0.0; 3]).x).abs() / sc.lc / 2.0;
+    let half = half.max(base);
     for i in 0..sc.ncat.min(1000) {
         let name = sc.cat_name(i);
         if name.is_empty() {
@@ -441,10 +561,9 @@ fn draw_axis_labels(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affi
         label(ctx, rctx, m, &name, r, st);
     }
     if sc.rows > 1 {
-        let size = sc.size();
         for (si, sr) in sc.c.series.iter().enumerate() {
             let p = sc.page([size[0], 0.0, si as f64 * sc.pitch + sc.pitch / 2.0]);
-            let r = Rect::new(p.x + base * 0.4, p.y - base, p.x + sc.right + base, p.y + base);
+            let r = Rect::new(p.x + off, p.y - base, p.x + sc.right + base, p.y + base);
             label(ctx, rctx, m, &sr.name, r, style(Align::Left, Anchor::Middle));
         }
     }

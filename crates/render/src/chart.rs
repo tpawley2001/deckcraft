@@ -361,14 +361,14 @@ pub fn default_text_color() -> ColorRef {
 
 /// The line PowerPoint draws for gridlines and axes of an imported chart that gives them no
 /// formatting of their own: 868686 at 0.75 pt.
-const IMPLICIT_LINE: (Rgba, f64) = (Rgba::rgb(0x86, 0x86, 0x86), 0.75);
+pub(crate) const IMPLICIT_LINE: (Rgba, f64) = (Rgba::rgb(0x86, 0x86, 0x86), 0.75);
 
 /// Length in points of the value axis' implicit outside tick marks.
-const IMPLICIT_TICK: f64 = 5.5;
+pub(crate) const IMPLICIT_TICK: f64 = 5.5;
 
 /// A chart line's colour and width: the file's own (`None` when it has `a:noFill`), else
 /// `fallback`. A line without a fill of its own takes the fallback's colour.
-fn chart_line(ctx: &Ctx, line: Option<&deckcraft_model::Line>, fallback: (Rgba, f64)) -> Option<(Rgba, f64)> {
+pub(crate) fn chart_line(ctx: &Ctx, line: Option<&deckcraft_model::Line>, fallback: (Rgba, f64)) -> Option<(Rgba, f64)> {
     let Some(l) = line else { return Some(fallback) };
     let col = match &l.fill {
         Some(Fill::None) => return None,
