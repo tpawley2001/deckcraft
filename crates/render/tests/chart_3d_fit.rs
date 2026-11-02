@@ -16,6 +16,9 @@ const FILLS: [Rgba; 3] =
 fn chart() -> Chart {
     let mut c = Chart::sample(ChartType::Column);
     c.title = None;
+    // The reference deck's c:bar3DChart has no c:gapWidth, so ECMA-376 §21.2.2.75's default (150%)
+    // applies; `Chart::sample` carries PowerPoint's new-chart 219%.
+    c.gap_width = 1.5;
     c.legend = Some("r".into());
     c.gridlines = true;
     c.y_hidden = false;
