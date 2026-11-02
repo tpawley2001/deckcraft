@@ -58,6 +58,7 @@ bytes, the `hdphoto` relationship and `wdp` content type survive saving without 
 Empty layers with a valid original are retained; missing originals drop the layer.
 Compression markers (`a:blip/@cstate`, the `a14:useLocalDpi` blip extension and `blipFill/@dpi`)
 are kept as data on save; images are never recompressed.
+A picture's `p:cNvPicPr/@preferRelativeResize` is kept as read (true, false or absent) on save.
 
 
 Native files retain a nonempty chart `kept` sidecar: relationships, part names, content types
@@ -170,6 +171,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-02 | minor | D0062: photo album settings and individual photo flags retained through PPTX and native saves; absent metadata stays absent. Scores unchanged |
 | 2026-11-02 | trivial | D0063: slide master placeholder animation switch (`p:sld/@showMasterPhAnim`) survives PPTX and native saves, preserving explicit false, true and absence. Playback and scores unchanged |
 | 2026-11-02 | minor | D0064: original custom geometry survives PPTX and native saves while model geometry is unchanged, including resize/rotation; geometry edits invalidate it. No handle UI; scores unchanged |
+| 2026-11-02 | trivial | Picture `cNvPicPr/@preferRelativeResize` survives saving, absent stays absent (`picture_relative_resize_kept.rs`). Scores unchanged |
 | 2026-11-02 | trivial | Slide size name (`p:sldSz/@type`, kept while the size is unchanged), presentation options (`showSpecialPlsOnTitleSld`, `autoCompressPictures`, `strictFirstAndLastChars`, `removePersonalInfoOnSave`, `saveSubsetFonts`, `compatMode`, `bookmarkIdSeed`), `userDrawn` on layouts and shapes, `bwMode` and `a:bodyPr/@compatLnSpc` survive PPTX save (`pres_layout_flags_kept.rs`). Rendering and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |

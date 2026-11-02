@@ -496,6 +496,10 @@ pub struct Shape {
     /// grayscale and black-and-white, as read. Only the schema's tokens; see [`BW_MODES`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bw_mode: Option<String>,
+    /// On a picture: `p:cNvPicPr/@preferRelativeResize` (ECMA-376 Part 1 §19.3.1.11), whether
+    /// resizing is relative to the picture's original size. `None`: not written. Kept as read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefer_relative_resize: Option<bool>,
 }
 
 /// The ST_BlackWhiteMode tokens (ECMA-376 Part 1 §20.1.10.10).
@@ -647,6 +651,7 @@ impl Default for Shape {
             user_drawn: false,
             is_photo: None,
             bw_mode: None,
+            prefer_relative_resize: None,
         }
     }
 }
