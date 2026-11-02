@@ -42,9 +42,10 @@ fn clips(nodes: impl Fn(u32, u32) -> String) -> Vec<MediaClip> {
         f.read_to_end(&mut d).expect("read");
         if f.name() == "ppt/slides/slide1.xml" {
             let s = String::from_utf8(d).expect("utf8");
-            assert!(!s.contains("<p:timing"));
-            let end = s.rfind("</p:sld>").expect("end");
-            d = format!("{}{timing}{}", &s[..end], &s[end..]).into_bytes();
+            // The export writes its own media nodes; swap in the hand-made timing tree instead.
+            let start = s.find("<p:timing>").expect("media nodes written");
+            let end = s.find("</p:timing>").expect("timing closed") + "</p:timing>".len();
+            d = format!("{}{timing}{}", &s[..start], &s[end..]).into_bytes();
         }
         out.start_file(f.name(), zip::write::SimpleFileOptions::default()).expect("start");
         out.write_all(&d).expect("write");
