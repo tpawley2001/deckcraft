@@ -13,6 +13,91 @@ use deckcraft_model::{CustomPath, CustomSite};
 
 use crate::xml::{A, El, W};
 
+/// Keep a self-contained geometry fragment after the part's bounded XML parsing.
+pub fn keep_source(part: &crate::read::Part, cg: &El, geom: &deckcraft_model::Geom) -> Option<deckcraft_model::CustomGeometrySource> {
+    let mut cg = cg.clone();
+    // The general fragment keeper adds prefixed declarations; also retain an inherited default.
+    if !cg.attrs.iter().any(|(k, _)| k == "xmlns")
+        && let Some((k, v)) = part.ns.iter().find(|(k, _)| k == "xmlns")
+    {
+        cg.attrs.push((k.clone(), v.clone()));
+    }
+    let xml = part.keep_inner(&cg);
+    valid_source(&xml).then_some(())?;
+    Some(deckcraft_model::CustomGeometrySource { xml, fingerprint: deckcraft_model::geometry_fingerprint(geom)? })
+}
+
+/// Validate again on export because native model data can supply the fragment directly.
+/// Geometry is self-contained: no relationship attributes (including external links) are allowed.
+fn valid_source(xml: &str) -> bool {
+    use quick_xml::{NsReader, events::Event, name::ResolveResult};
+    if xml.len() > crate::opc::MAX_XML_PART {
+        return false;
+    }
+    let mut reader = NsReader::from_str(xml);
+    let mut depth = 0usize;
+    let mut nodes = 0usize;
+    let mut root_seen = false;
+    loop {
+        let Ok((ns, event)) = reader.read_resolved_event() else { return false };
+        let start = matches!(&event, Event::Start(_));
+        match event {
+            Event::Start(e) | Event::Empty(e) => {
+                nodes = nodes.saturating_add(1);
+                if nodes > crate::xml::MAX_NODES || depth >= crate::xml::MAX_DEPTH || matches!(ns, ResolveResult::Unknown(_)) {
+                    return false;
+                }
+                if depth == 0 {
+                    if root_seen
+                        || e.local_name().as_ref() != b"custGeom"
+                        || !matches!(ns, ResolveResult::Bound(n) if n.as_ref() == crate::opc::NS_A.as_bytes())
+                    {
+                        return false;
+                    }
+                    root_seen = true;
+                }
+                for attr in e.attributes() {
+                    let Ok(attr) = attr else { return false };
+                    if attr.normalized_value(quick_xml::XmlVersion::default()).is_err() {
+                        return false;
+                    }
+                    let (ns, _) = reader.resolver().resolve_attribute(attr.key);
+                    if matches!(ns, ResolveResult::Unknown(_))
+                        || matches!(ns, ResolveResult::Bound(n) if n.as_ref() == crate::opc::NS_R.as_bytes()
+                            || n.as_ref() == b"http://purl.oclc.org/ooxml/officeDocument/relationships")
+                    {
+                        return false;
+                    }
+                }
+                if start {
+                    depth += 1;
+                }
+            }
+            Event::End(_) => {
+                let Some(next) = depth.checked_sub(1) else { return false };
+                depth = next;
+            }
+            Event::DocType(_) | Event::Decl(_) => return false,
+            Event::Text(t) if depth == 0 && t.as_ref().iter().any(|b| !b.is_ascii_whitespace()) => return false,
+            Event::Eof => return root_seen && depth == 0,
+            _ => {}
+        }
+    }
+}
+
+/// Write original formulas and handles only if evaluated geometry has not been edited.
+pub fn write_source(w: &mut W, shape: &deckcraft_model::Shape) -> bool {
+    if let Some(source) = &shape.custom_geometry_source
+        && matches!(shape.geom, deckcraft_model::Geom::Custom { .. })
+        && deckcraft_model::geometry_fingerprint(&shape.geom) == Some(source.fingerprint)
+        && valid_source(&source.xml)
+    {
+        w.raw(&source.xml);
+        return true;
+    }
+    false
+}
+
 const DEG: f64 = 60_000.0;
 
 /// Guide variables for one shape.
@@ -471,6 +556,19 @@ pub fn write_cust_geom(w: &mut W, paths: &[CustomPath], text_rect: Option<[f64; 
 mod tests {
     use super::*;
     use crate::xml::parse;
+
+    #[test]
+    fn original_geometry_requires_a_bounded_self_contained_fragment() {
+        let root = format!("<a:custGeom xmlns:a=\"{}\">", crate::opc::NS_A);
+        assert!(valid_source(&format!("{root}<a:avLst/></a:custGeom>")));
+        for body in ["<unknown:path/>", "<a:avLst></a:pathLst>", "<a:path r:id=\"external\"/>", "<a:gd name=\"&unknown;\"/>"] {
+            assert!(!valid_source(&format!("{root}{body}</a:custGeom>")), "{body}");
+        }
+        assert!(!valid_source(&format!("<?xml version=\"1.0\"?>{root}</a:custGeom>")));
+        assert!(!valid_source(&format!("{root}</a:custGeom>{root}</a:custGeom>")));
+        let deep = format!("{root}{}{}</a:custGeom>", "<a:ext>".repeat(crate::xml::MAX_DEPTH), "</a:ext>".repeat(crate::xml::MAX_DEPTH));
+        assert!(!valid_source(&deep));
+    }
 
     #[test]
     fn formulas() {

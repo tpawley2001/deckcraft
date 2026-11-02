@@ -220,6 +220,36 @@ impl Geom {
     }
 }
 
+/// Original custom geometry and a semantic fingerprint of the evaluated model geometry.
+/// Shape transforms are deliberately excluded: resizing must retain symbolic formulas.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomGeometrySource {
+    pub xml: String,
+    pub fingerprint: u64,
+}
+
+/// FNV-1a over the serialized geometry, including paths, text rectangle and connection sites.
+/// Streaming avoids allocating a second copy of potentially large custom paths.
+pub fn geometry_fingerprint(geom: &Geom) -> Option<u64> {
+    struct Fingerprint(u64);
+    impl std::io::Write for Fingerprint {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            for b in bytes {
+                self.0 ^= u64::from(*b);
+                self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+            }
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut fingerprint = Fingerprint(0xcbf2_9ce4_8422_2325);
+    serde_json::to_writer(&mut fingerprint, geom).ok()?;
+    Some(fingerprint.0)
+}
+
 /// One sub-path of a custom geometry: SVG-like commands in path units.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -405,6 +435,9 @@ pub struct Shape {
     pub xfrm: Option<Xfrm>,
     pub kind: ShapeKind,
     pub geom: Geom,
+    /// Original DrawingML custom geometry, reusable only while `geom` matches its fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_geometry_source: Option<CustomGeometrySource>,
     pub ph: Option<Placeholder>,
     /// `None`: inherited (placeholder chain or style); `Some(Fill::None)`: no fill.
     pub fill: Option<Fill>,
@@ -587,6 +620,7 @@ impl Default for Shape {
             xfrm: None,
             kind: ShapeKind::Shape,
             geom: Geom::default(),
+            custom_geometry_source: None,
             ph: None,
             fill: None,
             line: None,

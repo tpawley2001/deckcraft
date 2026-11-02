@@ -350,15 +350,15 @@ fn sp_pr(imp: &mut Imp, part: &Part, s: &mut Shape, pr: &El) {
     if let Some(x) = pr.child("xfrm") {
         s.xfrm = Some(dml::xfrm(x).0);
     }
+    s.custom_geometry_source = None;
     if let Some(pg) = pr.child("prstGeom") {
         s.geom = preset_geom(pg);
     } else if let Some(cg) = pr.child("custGeom") {
         let (w, h) = s.xfrm.map(|x| (deckcraft_geom::pt_to_emu(x.w) as f64, deckcraft_geom::pt_to_emu(x.h) as f64)).unwrap_or((21600.0, 21600.0));
         let paths = crate::custgeom::read_cust_geom(cg, w, h);
-        if !paths.is_empty() {
-            let (text_rect, sites) = crate::custgeom::read_cust_extras(cg, w, h);
-            s.geom = Geom::Custom { paths, text_rect, sites };
-        }
+        let (text_rect, sites) = crate::custgeom::read_cust_extras(cg, w, h);
+        s.geom = Geom::Custom { paths, text_rect, sites };
+        s.custom_geometry_source = crate::custgeom::keep_source(part, cg, &s.geom);
     }
     s.fill = dml::fill_of(imp, part, pr);
     if let Some(ln) = pr.child("ln") {

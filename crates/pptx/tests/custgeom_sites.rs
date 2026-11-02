@@ -93,15 +93,31 @@ fn attr<'a>(el: &'a str, name: &str) -> &'a str {
 fn connection_sites_survive_two_saves() {
     let slide = saved_slide(&with_shapes(&freeform(true)));
     let cg = cust_geom(&slide);
-    let sites: Vec<&str> = cg.split("<a:cxn ").skip(1).collect();
+    let sites: Vec<&str> = cg.match_indices("<a:cxn ").map(|(i, _)| &cg[i..]).collect();
     assert_eq!(sites.len(), 3, "{cg}");
-    let want = [("16200000", 1_000_000, 0), ("0", 2_000_000, 500_000), ("5400000", 500_000, 1_000_000)];
+    let want = [("16200000", "hc", "t"), ("0", "r", "vc"), ("5400000", "q", "b")];
     for (s, (ang, x, y)) in sites.iter().zip(want) {
         assert_eq!(attr(s, "ang"), ang, "{s}");
         let pos = &s[s.find("<a:pos").expect("pos")..];
-        assert_eq!(attr(pos, "x").parse::<i64>().expect("x is a number"), x, "{s}");
-        assert_eq!(attr(pos, "y").parse::<i64>().expect("y is a number"), y, "{s}");
+        assert_eq!(attr(pos, "x"), x, "{s}");
+        assert_eq!(attr(pos, "y"), y, "{s}");
     }
+    // Preserve the numerical rendering contract as well as the original guide references.
+    let p = import_saved_slide(&slide);
+    let deckcraft_model::Geom::Custom { sites, .. } = &p.slides[0].shapes[0].geom else { panic!("custom geometry") };
+    for (site, (ang, x, y)) in sites.iter().zip([(270.0, 1_000_000.0, 0.0), (0.0, 2_000_000.0, 500_000.0), (90.0, 500_000.0, 1_000_000.0)]) {
+        assert_eq!((site.ang, site.x * 2_000_000.0, site.y * 1_000_000.0), (ang, x, y));
+    }
+}
+
+fn import_saved_slide(slide: &str) -> deckcraft_model::Presentation {
+    let mut list = entries(&deck());
+    for (name, bytes) in &mut list {
+        if name == "ppt/slides/slide1.xml" {
+            *bytes = slide.as_bytes().to_vec();
+        }
+    }
+    deckcraft_pptx::import(&pack(&list)).expect("import saved geometry")
 }
 
 #[test]
@@ -110,7 +126,10 @@ fn text_rectangle_survives_two_saves() {
     let cg = cust_geom(&slide);
     let rect = &cg[cg.find("<a:rect ").expect("a:rect")..];
     let rect = &rect[..rect.find("/>").unwrap()];
-    assert_eq!((attr(rect, "l"), attr(rect, "t"), attr(rect, "r"), attr(rect, "b")), ("500000", "0", "2000000", "1000000"));
+    assert_eq!((attr(rect, "l"), attr(rect, "t"), attr(rect, "r"), attr(rect, "b")), ("q", "t", "r", "b"));
+    let p = import_saved_slide(&slide);
+    let deckcraft_model::Geom::Custom { text_rect: Some([l, t, r, b]), .. } = p.slides[0].shapes[0].geom else { panic!("text rectangle") };
+    assert_eq!((l * 2_000_000.0, t * 1_000_000.0, r * 2_000_000.0, b * 1_000_000.0), (500_000.0, 0.0, 2_000_000.0, 1_000_000.0));
     // Schema order (CT_CustomGeometry2D): avLst, gdLst, ahLst, cxnLst, rect, pathLst.
     let order: Vec<usize> = ["<a:avLst", "<a:gdLst", "<a:ahLst", "<a:cxnLst", "<a:rect", "<a:pathLst"]
         .iter()

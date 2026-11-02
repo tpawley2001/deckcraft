@@ -7,6 +7,7 @@
 > **Last updated:** 2026-11-02 · **Change:** minor (text overflow and WordArt origin preserved; scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** trivial (table cell overflow and centered-anchor metadata preserved; scores unchanged)
 
+> **Last updated:** 2026-11-02 · **Change:** minor (D0064: custom geometry formulas and handles retained on save; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (font hints retained on PPTX save; scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** trivial (slide master placeholder animation switch preserved; playback and scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged)
@@ -171,6 +172,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-02 | D0061: table cells preserve optional horizontal overflow and centered-anchor settings through PPTX and native saves. Layout and scores unchanged |
 | 2026-11-02 | D0062: PPTX photo album layout, frame and flags and each shape’s photo membership survive PPTX and native saves. Scores unchanged |
 | 2026-11-02 | D0063: slide master placeholder animation switch (`p:sld/@showMasterPhAnim`) survives PPTX and native saves, preserving explicit false, true and absence. Playback and scores unchanged |
+| 2026-11-02 | D0064: custom geometry formulas, handles and arcs survive PPTX/native saves and resize/rotation; model geometry edits invalidate the retained XML. Scores unchanged |
 | 2026-11-01 | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | Text with an explicit empty effect list stays without inherited shadow or glow and keeps that list on PPTX save; a glow-only list also replaces inherited effects |
 | 2026-11-01 | Text, bullet and theme fonts retain classification and charset hints in PPTX; changing a face clears its old hints. Scores unchanged |
@@ -370,6 +372,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-02 | trivial | D0061: table cell horizontal overflow and centered-anchor attributes survive PPTX and native saves, including absent values and explicit false. Layout and scores unchanged |
 | 2026-11-02 | trivial | D0062: photo album preservation progress entry; scores unchanged |
 | 2026-11-02 | trivial | D0063: slide master placeholder animation switch (`p:sld/@showMasterPhAnim`) survives PPTX and native saves, preserving explicit false, true and absence. Playback and scores unchanged |
+| 2026-11-02 | minor | D0064: custom geometry formulas, adjustment handles and arcs retained until geometry edits; resize/rotation retain them. Scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Text, bullet and theme fonts retain classification and charset hints in PPTX; changing a face clears its old hints. Scores unchanged |
