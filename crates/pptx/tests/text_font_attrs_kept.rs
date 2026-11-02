@@ -90,14 +90,6 @@ fn element<'a>(xml: &'a str, tag: &str, name: &str) -> &'a str {
     panic!("no {tag} named {name} in {xml}");
 }
 
-/// The `a:rPr` of the run whose text is `text`.
-#[expect(dead_code, reason = "helper kept for run-level checks")]
-fn rpr<'a>(el: &'a str, text: &str) -> &'a str {
-    let t = el.find(&format!("<a:t>{text}</a:t>")).expect("run text");
-    let i = el[..t].rfind("<a:rPr").expect("rPr");
-    &el[i..t]
-}
-
 /// Give the theme's major and minor latin fonts a panose (PowerPoint's themes always carry one).
 fn with_theme_font_attrs(xml: &str) -> String {
     let mut out = xml.to_string();
