@@ -1,0 +1,147 @@
+#![allow(dead_code)]
+use deckcraft_model::{LayoutType, defaults};
+use quick_xml::{NsReader, events::Event, name::ResolveResult};
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read, Write};
+use std::sync::Arc;
+const P: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
+const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+const SLIDE: &str = "ppt/slides/slide1.xml";
+const PRES: &str = "ppt/presentation.xml";
+#[derive(Debug)]
+struct Element {
+    path: Vec<(String, String)>,
+    attrs: BTreeMap<String, String>,
+}
+fn parse(xml: &str) -> Vec<Element> {
+    let mut reader = NsReader::from_str(xml);
+    let mut path = Vec::new();
+    let mut out = Vec::new();
+    loop {
+        let (ns, event) = reader.read_resolved_event().expect("well-formed XML");
+        let is_start = matches!(&event, Event::Start(_));
+        match event {
+            Event::Start(e) | Event::Empty(e) => {
+                let uri = match ns {
+                    ResolveResult::Bound(n) => String::from_utf8(n.as_ref().to_vec()).expect("namespace"),
+                    ResolveResult::Unbound => String::new(),
+                    ResolveResult::Unknown(_) => panic!("unbound prefix"),
+                };
+                let name = String::from_utf8(e.local_name().as_ref().to_vec()).expect("name");
+                let attrs = e
+                    .attributes()
+                    .map(|a| {
+                        let a = a.expect("attribute");
+                        (
+                            String::from_utf8(a.key.as_ref().to_vec()).expect("key"),
+                            a.normalized_value(quick_xml::XmlVersion::default()).expect("value").into_owned(),
+                        )
+                    })
+                    .collect();
+                let mut here = path.clone();
+                here.push((uri, name));
+                if is_start {
+                    path = here.clone();
+                }
+                out.push(Element { path: here, attrs });
+            }
+            Event::End(_) => {
+                path.pop().expect("balanced XML");
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    assert!(path.is_empty());
+    out
+}
+fn selected<'a>(els: &'a [Element], suffix: &[(&str, &str)]) -> Vec<&'a Element> {
+    els.iter()
+        .filter(|e| {
+            e.path.len() >= suffix.len() && e.path[e.path.len() - suffix.len()..].iter().zip(suffix).all(|((ns, n), (s, t))| ns == s && n == t)
+        })
+        .collect()
+}
+fn attr(xml: &str, path: &[(&str, &str)], key: &str, value: &str) {
+    let els = parse(xml);
+    let found = selected(&els, path);
+    assert_eq!(found.len(), 1, "unique scoped element {path:?}: {found:?}");
+    assert_eq!(found[0].attrs.get(key).map(String::as_str), Some(value), "{path:?}/@{key}");
+}
+fn absent(xml: &str, path: &[(&str, &str)], key: &str) {
+    let els = parse(xml);
+    let found = selected(&els, path);
+    assert_eq!(found.len(), 1);
+    assert!(!found[0].attrs.contains_key(key), "unexpected {key}");
+}
+fn base() -> Vec<u8> {
+    let mut p = defaults::new_presentation(None);
+    p.slides.clear();
+    let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
+    let s = defaults::new_slide(&mut p, layout).expect("slide");
+    p.slides.push(Arc::new(s));
+    deckcraft_pptx::export(&p).expect("export")
+}
+fn part(bytes: &[u8], name: &str) -> String {
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).expect("zip");
+    let mut s = String::new();
+    z.by_name(name).expect("part").read_to_string(&mut s).expect("UTF-8");
+    s
+}
+fn patch(bytes: &[u8], name: &str, f: impl Fn(&str) -> String) -> Vec<u8> {
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).expect("zip");
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for i in 0..z.len() {
+        let mut e = z.by_index(i).expect("entry");
+        let n = e.name().to_owned();
+        let mut b = Vec::new();
+        e.read_to_end(&mut b).expect("read");
+        if n == name {
+            b = f(std::str::from_utf8(&b).expect("xml")).into_bytes();
+        }
+        out.start_file(n, zip::write::SimpleFileOptions::default()).expect("start");
+        out.write_all(&b).expect("write");
+    }
+    out.finish().expect("finish").into_inner()
+}
+fn slide(root_attrs: &str, bg: &str, shapes: &str) -> Vec<u8> {
+    let xml = format!(
+        r#"<p:sld xmlns:p="{P}" xmlns:a="{A}" {root_attrs}><p:cSld>{bg}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#
+    );
+    parse(&xml);
+    patch(&base(), SLIDE, |_| xml.clone())
+}
+fn shape(body: &str, paras: &str, geometry: &str) -> String {
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="probe"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/></a:xfrm>{geometry}</p:spPr><p:txBody><a:bodyPr {body}/><a:lstStyle/>{paras}</p:txBody></p:sp>"#
+    )
+}
+fn twice(bytes: &[u8], name: &str) -> String {
+    let mut b = bytes.to_vec();
+    for _ in 0..2 {
+        let p = deckcraft_pptx::import(&b).expect("import");
+        b = deckcraft_pptx::export(&p).expect("save");
+    }
+    part(&b, name)
+}
+
+#[test]
+fn language_and_normalization_stay_on_each_property_element() {
+    let para = r#"<a:p><a:pPr><a:defRPr altLang="ja-JP" normalizeH="1"/></a:pPr><a:r><a:rPr altLang="de-DE" normalizeH="0"/><a:t>Probe</a:t></a:r><a:endParaRPr altLang="ru-RU" normalizeH="1"/></a:p>"#;
+    let xml = twice(&slide("", "", &shape("", para, "")), SLIDE);
+    for (path, lang, norm) in [
+        (vec![(A, "pPr"), (A, "defRPr")], "ja-JP", "1"),
+        (vec![(A, "r"), (A, "rPr")], "de-DE", "0"),
+        (vec![(A, "p"), (A, "endParaRPr")], "ru-RU", "1"),
+    ] {
+        attr(&xml, &path, "altLang", lang);
+        attr(&xml, &path, "normalizeH", norm);
+    }
+}
+#[test]
+fn normalization_absence_is_preserved() {
+    let xml = twice(&slide("", "", &shape("", "<a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Probe</a:t></a:r></a:p>", "")), SLIDE);
+    for k in ["altLang", "normalizeH"] {
+        absent(&xml, &[(A, "r"), (A, "rPr")], k);
+    }
+}

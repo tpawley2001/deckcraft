@@ -425,3 +425,18 @@ fn outline_includes_table_text() {
     assert!(out.contains("Cell A1\tCell B1"), "{out}");
     assert!(out.contains("Cell A2\tCell B2"), "{out}");
 }
+
+#[test]
+fn native_save_keeps_alternate_language_and_height_metadata() {
+    use deckcraft_model::text::RunProps;
+    let mut p = defaults::new_presentation(None);
+    for normalize_h in [None, Some(false), Some(true)] {
+        let props = RunProps { alt_lang: Some("ja-JP".into()), normalize_h, ..Default::default() };
+        p.default_text_style.set(0, deckcraft_model::text::LevelStyle { run: props.clone(), ..Default::default() });
+        let mut q = p.clone();
+        for _ in 0..2 {
+            q = load(&save(&q).expect("save")).expect("load");
+            assert_eq!(q.default_text_style.levels[0].as_ref().expect("level").run, props);
+        }
+    }
+}

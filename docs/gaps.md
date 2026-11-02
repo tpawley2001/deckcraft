@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-02 · **Change:** minor (D0060: alternate language and height normalization preserved; scores unchanged)
+
 > **Last updated:** 2026-11-01 · **Change:** minor (font hints retained on PPTX save; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
@@ -71,6 +73,8 @@ revision history.
 - **Estimate:** 1–2 h (RSS sampling per platform).
 
 ## File formats
+
+Run alternate language and optional height normalization now survive PPTX saves in their original scope (D0060); rendering and proofing support are unchanged.
 
 Theme `sysClr` slots retain their system names and RGB fallbacks on save; editing a slot writes RGB for that slot.
 
@@ -404,6 +408,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Text, bullet and theme font hints now survive PPTX saves; substitution and rendering gaps remain |
