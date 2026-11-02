@@ -4,7 +4,7 @@ pub(super) fn background(app: &mut SlideApp, ui: &mut Ui) {
     let sc = scheme(app);
     let bg = app.session.active().and_then(|d| d.current_slide().and_then(|s| s.background.clone()));
     let fill = match &bg {
-        Some(deckcraft_model::Background::Fill { fill }) => Some(fill.clone()),
+        Some(deckcraft_model::Background::Fill { fill, .. }) => Some(fill.clone()),
         _ => None,
     };
     let kind = match &fill {

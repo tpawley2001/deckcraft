@@ -816,12 +816,32 @@ pub fn parent_of(shapes: &[Shape], id: ShapeId) -> Option<Option<ShapeId>> {
 pub enum Background {
     Fill {
         fill: Fill,
+        /// `p:bg/@bwMode` (ECMA-376 Part 1 §19.3.1.1, ST_BlackWhiteMode), as read; see [`bw_mode`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bw_mode: Option<String>,
+        /// `p:bgPr/@shadeToTitle` (§19.3.1.2), as read; `None` when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shade_to_title: Option<bool>,
     },
     /// Theme background style reference (1001–1003) with a colour.
     Ref {
         idx: u32,
         color: ColorRef,
+        /// `p:bg/@bwMode` (§19.3.1.1), as read; see [`bw_mode`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bw_mode: Option<String>,
     },
+}
+
+impl Background {
+    /// A direct fill background with no black-and-white or shade-to-title settings.
+    pub fn fill(fill: Fill) -> Self {
+        Background::Fill { fill, bw_mode: None, shade_to_title: None }
+    }
+    /// A theme style reference background with no black-and-white setting.
+    pub fn style_ref(idx: u32, color: ColorRef) -> Self {
+        Background::Ref { idx, color, bw_mode: None }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

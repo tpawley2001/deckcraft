@@ -18,22 +18,25 @@ pub(super) fn background(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(t) = transparency {
             set_solid_transparency(&mut c, t);
         }
-        BgOp::Set(Some(Background::Fill { fill: Fill::solid(c) }))
+        BgOp::Set(Some(Background::fill(Fill::solid(c))))
     } else if let Some(i) = style {
         // Background styles: 3 theme bg fills × 4 colours (bg1, bg2, tx1, tx2).
         let slots =
             [deckcraft_color::SchemeSlot::Bg1, deckcraft_color::SchemeSlot::Bg2, deckcraft_color::SchemeSlot::Tx2, deckcraft_color::SchemeSlot::Tx1];
         let i = i.clamp(1, 12) - 1;
         BgOp::Set(Some(Background::Ref {
+            bw_mode: None,
             idx: 1001 + (i / 4) as u32,
             color: deckcraft_model::ColorRef::scheme(slots.get(i % 4).copied().unwrap_or(deckcraft_color::SchemeSlot::Bg1)),
         }))
     } else if let Some(g) = p.get("gradient") {
         let mut g = crate::cmd::shape::gradient_param(g).ok_or_else(|| bad("design.background", "gradient needs two or more `stops`"))?;
         g.rotate_with_shape = false;
-        BgOp::Set(Some(Background::Fill { fill: Fill::Gradient(g) }))
+        BgOp::Set(Some(Background::fill(Fill::Gradient(g))))
     } else if let Some(pt) = p.get("pattern") {
         BgOp::Set(Some(Background::Fill {
+            bw_mode: None,
+            shade_to_title: None,
             fill: Fill::Pattern(deckcraft_model::style::PatternFill {
                 preset: pt.get("preset").and_then(Value::as_str).unwrap_or("pct50").to_string(),
                 fg: pt.get("fg").and_then(color_value).unwrap_or(deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Accent1)),
@@ -52,7 +55,7 @@ pub(super) fn background(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(t) = transparency {
             set_picture_transparency(&mut pf, t);
         }
-        BgOp::Set(Some(Background::Fill { fill: Fill::Picture(pf) }))
+        BgOp::Set(Some(Background::fill(Fill::Picture(pf))))
     } else if props.is_some() || transparency.is_some() {
         BgOp::Adjust
     } else {
@@ -67,8 +70,8 @@ pub(super) fn background(s: &mut Session, p: &Value) -> Result<Value> {
         let next = {
             let st = s.doc()?;
             let current = background_of(&st.doc, &st.selection, index);
-            let picture = matches!(current, Some(Background::Fill { fill: Fill::Picture(_) }));
-            let solid = matches!(current, Some(Background::Fill { fill: Fill::Solid { .. } }));
+            let picture = matches!(current, Some(Background::Fill { fill: Fill::Picture(_), .. }));
+            let solid = matches!(current, Some(Background::Fill { fill: Fill::Solid { .. }, .. }));
             if props.is_some() && !picture {
                 return Err(bad("design.background", "picture options need a picture background"));
             }
@@ -210,7 +213,7 @@ fn copy_slide_background(s: &mut Session) -> Result<Value> {
 
 fn adjust_background(bg: &mut Background, props: Option<&Value>, transparency: Option<f64>) {
     match bg {
-        Background::Fill { fill: Fill::Picture(pf) } => {
+        Background::Fill { fill: Fill::Picture(pf), .. } => {
             if let Some(pp) = props {
                 apply_picture_props(pf, pp);
             }
@@ -218,7 +221,7 @@ fn adjust_background(bg: &mut Background, props: Option<&Value>, transparency: O
                 set_picture_transparency(pf, t);
             }
         }
-        Background::Fill { fill: Fill::Solid { color } } => {
+        Background::Fill { fill: Fill::Solid { color }, .. } => {
             if let Some(t) = transparency {
                 set_solid_transparency(color, t);
             }

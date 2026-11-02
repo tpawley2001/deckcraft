@@ -28,7 +28,7 @@ fn harness(mut app: SlideApp) -> Harness<'static, SlideApp> {
 
 fn picture_mode(h: &Harness<'_, SlideApp>) -> PictureMode {
     match &h.state().session.active().unwrap().doc.slides[0].background {
-        Some(Background::Fill { fill: Fill::Picture(pf) }) => pf.mode.clone(),
+        Some(Background::Fill { fill: Fill::Picture(pf), .. }) => pf.mode.clone(),
         other => panic!("expected a picture background, got {other:?}"),
     }
 }
@@ -70,7 +70,7 @@ fn apply_to_all_copies_the_picture() {
     h.get_by_label("Apply to All").click();
     h.run_steps(2);
     let doc = &h.state().session.active().unwrap().doc;
-    assert!(matches!(doc.slides[1].background, Some(Background::Fill { fill: Fill::Picture(_) })));
+    assert!(matches!(doc.slides[1].background, Some(Background::Fill { fill: Fill::Picture(_), .. })));
     assert_eq!(doc.slides[1].background, doc.slides[0].background);
     assert_eq!(doc.masters[0].background, doc.slides[0].background);
 }

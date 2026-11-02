@@ -30,7 +30,7 @@ fn png() -> String {
 
 fn picture(s: &Session) -> deckcraft_model::style::PictureFill {
     match &s.doc().unwrap().doc.slides[0].background {
-        Some(Background::Fill { fill: Fill::Picture(pf) }) => pf.clone(),
+        Some(Background::Fill { fill: Fill::Picture(pf), .. }) => pf.clone(),
         other => panic!("expected a picture background, got {other:?}"),
     }
 }
@@ -250,7 +250,7 @@ fn background_picture_options_tile_transparency_and_copy() {
 
     s.execute("design.background", &json!({"color": "accent1", "transparency": 0.25})).unwrap();
     match &s.doc().unwrap().doc.slides[0].background {
-        Some(Background::Fill { fill: Fill::Solid { color } }) => assert!((color.alpha() - 0.75).abs() < 1e-4, "{}", color.alpha()),
+        Some(Background::Fill { fill: Fill::Solid { color }, .. }) => assert!((color.alpha() - 0.75).abs() < 1e-4, "{}", color.alpha()),
         other => panic!("expected a solid background, got {other:?}"),
     }
     let n = undo_len(&s);
@@ -349,7 +349,7 @@ fn background_copy_from_slide_following_master_preserves_master_and_layout_backg
     s.execute("file.new", &json!({"theme": "Nocturne"})).unwrap();
     s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
 
-    let custom_layout_bg = Background::Fill { fill: Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x22, 0x22, 0x22))) };
+    let custom_layout_bg = Background::fill(Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x22, 0x22, 0x22))));
     s.edit(|doc, _| {
         let m = Arc::make_mut(&mut doc.masters[0]);
         m.layouts[0].background = Some(custom_layout_bg.clone());
@@ -392,7 +392,7 @@ fn background_reset_all_preserves_master_and_layout_backgrounds() {
     s.execute("file.new", &json!({"theme": "Nocturne"})).unwrap();
     s.execute("slide.new", &json!({"layout": "titleAndContent"})).unwrap();
 
-    let custom_layout_bg = Background::Fill { fill: Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x33, 0x33, 0x33))) };
+    let custom_layout_bg = Background::fill(Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x33, 0x33, 0x33))));
     s.edit(|doc, _| {
         let m = Arc::make_mut(&mut doc.masters[0]);
         m.layouts[0].background = Some(custom_layout_bg.clone());
@@ -434,7 +434,7 @@ fn background_all_only_touches_used_masters() {
     s.execute("file.new", &json!({"theme": "Nocturne"})).unwrap();
 
     // Add a second master to presentation
-    let second_master_bg = Background::Fill { fill: Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x55, 0x55, 0x55))) };
+    let second_master_bg = Background::fill(Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x55, 0x55, 0x55))));
     s.edit(|doc, _| {
         let mut m2 = (*doc.masters[0]).clone();
         m2.id = deckcraft_model::MasterId(999);
@@ -465,7 +465,7 @@ fn background_all_clears_layout_overrides_even_if_slides_and_master_match() {
     assert_eq!(s.doc().unwrap().doc.masters[0].background, s.doc().unwrap().doc.slides[0].background);
 
     // Add a layout override on layout 0
-    let custom_bg = Background::Fill { fill: Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x12, 0x34, 0x56))) };
+    let custom_bg = Background::fill(Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(0x12, 0x34, 0x56))));
     s.edit(|doc, _| {
         let m = Arc::make_mut(&mut doc.masters[0]);
         m.layouts[0].background = Some(custom_bg);

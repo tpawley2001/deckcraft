@@ -340,7 +340,7 @@ mod tests {
                 ..Default::default()
             },
         ];
-        slide.background = Some(Background::Fill { fill: Fill::Picture(PictureFill { media: id(4), ..Default::default() }) });
+        slide.background = Some(Background::fill(Fill::Picture(PictureFill { media: id(4), ..Default::default() })));
         slide.transition = Some(deckcraft_model::anim::Transition { sound: Some(id(7)), ..Default::default() });
         let bytes = deckcraft_format::save(&src).expect("save");
 

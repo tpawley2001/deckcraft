@@ -536,7 +536,7 @@ mod tests {
         let id = ShapeId(p.alloc_id().expect("id"));
         let mut s = (*p.slides.first().cloned().unwrap_or_default()).clone();
         s.shapes.push(Shape { id, kind: ShapeKind::Table(t), ..Default::default() });
-        s.background = Some(Background::Fill { fill: Fill::Picture(PictureFill { media: back, ..Default::default() }) });
+        s.background = Some(Background::fill(Fill::Picture(PictureFill { media: back, ..Default::default() })));
         s.transition = Some(Transition { kind: "fade".into(), sound: Some(sound), ..Default::default() });
         p.slides = vec![Arc::new(s)];
         p
@@ -553,7 +553,7 @@ mod tests {
         let bytes = |id: MediaId| doc.media(id).unwrap().data.as_ref().clone();
         let table = sl.shapes.iter().find_map(|x| if let ShapeKind::Table(t) = &x.kind { Some(t) } else { None }).unwrap();
         let Some(Fill::Picture(cell)) = &table.rows[0].cells[0].fill else { panic!("no cell picture") };
-        let Some(Background::Fill { fill: Fill::Picture(back) }) = &sl.background else { panic!("no background picture") };
+        let Some(Background::Fill { fill: Fill::Picture(back), .. }) = &sl.background else { panic!("no background picture") };
         let sound = sl.transition.as_ref().and_then(|t| t.sound).unwrap();
         assert_eq!(
             [bytes(cell.media), bytes(back.media), bytes(sound)],
@@ -561,7 +561,7 @@ mod tests {
         );
         // The open deck's own slide is untouched.
         let own = &doc.slides[0];
-        let Some(Background::Fill { fill: Fill::Picture(back) }) = &own.background else { panic!("no background picture") };
+        let Some(Background::Fill { fill: Fill::Picture(back), .. }) = &own.background else { panic!("no background picture") };
         assert_eq!(bytes(back.media), b"open background");
     }
 

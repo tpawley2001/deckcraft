@@ -609,7 +609,7 @@ fn slides_share_one_backdrop_raster_and_keep_their_pixels() {
         let s = Arc::make_mut(slide);
         s.shapes.clear();
         let c = if i % 2 == 0 { deckcraft_model::Rgba::rgb(20, 90, 160) } else { deckcraft_model::Rgba::rgb(230, 230, 210) };
-        s.background = Some(deckcraft_model::Background::Fill { fill: deckcraft_model::Fill::solid(deckcraft_model::ColorRef::rgb(c)) });
+        s.background = Some(deckcraft_model::Background::fill(deckcraft_model::Fill::solid(deckcraft_model::ColorRef::rgb(c))));
     }
     let stored = images(&p);
     assert_eq!(stored.iter().map(|(pages, ..)| pages.clone()).collect::<Vec<_>>(), [vec![0, 2], vec![1, 3]]);

@@ -198,7 +198,7 @@ pub fn rich_deck() -> Presentation {
     let mut bgs = shape(&mut p, "Uses background", 450.0, 400.0, 60.0, 60.0);
     bgs.fill = Some(Fill::Background);
     s.shapes.extend([a, b, c, g, cx, tb, bgs]);
-    s.background = Some(Background::Fill { fill: Fill::solid(ColorRef::rgb(Rgba::rgb(250, 248, 240))) });
+    s.background = Some(Background::fill(Fill::solid(ColorRef::rgb(Rgba::rgb(250, 248, 240)))));
     s.transition = Some(Transition { kind: "morph".into(), option: "words".into(), duration_ms: 2000, ..Default::default() });
     let ids: Vec<ShapeId> = s.shapes.iter().map(|x| x.id).collect();
     s.animations = vec![

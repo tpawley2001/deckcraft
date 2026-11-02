@@ -473,7 +473,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         name: theme.name.clone(),
         theme,
         shapes: mshapes,
-        background: Some(Background::Ref { idx: 1001, color: ColorRef::scheme(SchemeSlot::Bg1) }),
+        background: Some(Background::style_ref(1001, ColorRef::scheme(SchemeSlot::Bg1))),
         transition: None,
         raw_timing: None,
         title_style,

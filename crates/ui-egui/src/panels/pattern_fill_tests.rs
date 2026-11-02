@@ -45,7 +45,7 @@ fn shape_pattern(h: &Harness<'_, SlideApp>, id: ShapeId) -> PatternFill {
 
 fn background_pattern(h: &Harness<'_, SlideApp>) -> PatternFill {
     match &h.state().session.active().unwrap().doc.slides[0].background {
-        Some(Background::Fill { fill: Fill::Pattern(pt) }) => pt.clone(),
+        Some(Background::Fill { fill: Fill::Pattern(pt), .. }) => pt.clone(),
         other => panic!("expected a pattern background, got {other:?}"),
     }
 }

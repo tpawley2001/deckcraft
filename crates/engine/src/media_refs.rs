@@ -209,7 +209,7 @@ macro_rules! walkers {
         }
 
         fn background(b: &$($m)? Option<Background>, f: &mut F) {
-            if let Some(Background::Fill { fill: x }) = b {
+            if let Some(Background::Fill { fill: x, .. }) = b {
                 fill(x, f);
             }
         }
@@ -385,7 +385,7 @@ mod tests {
         };
         let group = Shape { kind: ShapeKind::Group { children: vec![pic, clip], child: Default::default() }, ..Default::default() };
         s.shapes = vec![group, filled];
-        s.background = Some(Background::Fill { fill: Fill::Picture(pf(9008)) });
+        s.background = Some(Background::fill(Fill::Picture(pf(9008))));
         p.slides = vec![Arc::new(s)];
         if let Some(m) = p.masters.first_mut() {
             Arc::make_mut(m).theme.format.bg_fills.push(Fill::Picture(pf(9009)));
