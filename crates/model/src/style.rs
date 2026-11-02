@@ -184,6 +184,17 @@ pub struct PictureFill {
     /// Imported image layer. The displayed media already includes these effects.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub img_layer: Option<ImgLayer>,
+    /// Compression state the image was saved with (`a:blip/@cstate`: `email`, `screen`, `print`,
+    /// `hqprint` or `none`). Kept as data; DeckCraft never recompresses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compression: Option<String>,
+    /// `a14:useLocalDpi`: `true` keeps this picture's own resolution, `false` uses the document's
+    /// default resolution.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub use_local_dpi: Option<bool>,
+    /// DPI the picture was rendered or compressed at (`blipFill/@dpi`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dpi: Option<u32>,
 }
 
 /// Original image and ordered corrections retained without decoding or rendering them.

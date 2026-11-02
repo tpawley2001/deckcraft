@@ -151,6 +151,18 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
         }
         pf.img_layer = Some(deckcraft_model::style::ImgLayer { original, effects });
     }
+    pf.dpi = bf.attr("dpi").and_then(|v| v.trim().parse().ok());
+    pf.compression =
+        blip.and_then(|b| b.attr("cstate")).filter(|c| matches!(*c, "email" | "screen" | "print" | "hqprint" | "none")).map(str::to_string);
+    pf.use_local_dpi = blip
+        .and_then(|b| b.child("extLst"))
+        .and_then(|x| x.elements().find(|e| e.local() == "ext" && e.attr("uri") == Some(crate::opc::LOCAL_DPI_URI)))
+        .and_then(|e| e.child("useLocalDpi"))
+        .and_then(|e| match e.attr("val").map(str::trim) {
+            Some("1" | "true") => Some(true),
+            Some("0" | "false") => Some(false),
+            _ => None,
+        });
     if let Some(b) = blip {
         for e in b.elements() {
             match e.local() {

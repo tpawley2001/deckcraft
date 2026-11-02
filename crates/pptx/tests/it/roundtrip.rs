@@ -248,6 +248,9 @@ pub fn rich_deck() -> Presentation {
             upright: false,
             artistic: None,
             img_layer: None,
+            compression: None,
+            use_local_dpi: None,
+            dpi: None,
         },
     };
     let mut tiled = shape(&mut p, "Tiled", 350.0, 120.0, 200.0, 150.0);

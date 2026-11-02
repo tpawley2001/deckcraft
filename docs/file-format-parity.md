@@ -45,6 +45,8 @@ Picture `a14:imgLayer` effects (including saturation, colour temperature, bright
 sharpen/soften and artistic effects) retain their order and attributes. Original HD Photo
 bytes, the `hdphoto` relationship and `wdp` content type survive saving without decoding.
 Empty layers with a valid original are retained; missing originals drop the layer.
+Compression markers (`a:blip/@cstate`, the `a14:useLocalDpi` blip extension and `blipFill/@dpi`)
+are kept as data on save; images are never recompressed.
 
 
 Native files retain a nonempty chart `kept` sidecar: relationships, part names, content types
@@ -160,6 +162,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | trivial | Underline line (`a:uLn`) and "follow text" underline line and colour (`a:uLnTx`, `a:uFillTx`) survive saving (`underline_line_kept.rs`) |
 | 2026-11-01 | minor | D0040: text iteration (`p:iterate`) preserves word/letter units, delay and direction, including paragraph builds; playback unchanged. Scores unchanged |
+| 2026-11-02 | trivial | Picture compression markers (`cstate`, `a14:useLocalDpi`, `blipFill@dpi`) survive saving (`picture_compression_kept.rs`) |
 | 2026-11-01 | minor | Picture imgLayer effects and opaque HD Photo originals retained on PPTX save; rendering scores unchanged |
 | 2026-11-01 | trivial | Header & footer flags (`p:hf`) on masters, layouts, the notes master and the handout master survive saving (`header_footer_flags_kept.rs`) |
 | 2026-11-01 | minor | Themes: a theme's custom colours (`a:custClrLst`) and its own `a:extLst` (`thm15:themeFamily`, which names the theme in the Design tab) survive a save, written in schema order after `objectDefaults`/`extraClrSchemeLst`. Tests in `crates/pptx/tests/theme_custom_colors_kept.rs` and `theme_ext_namespace_kept.rs` |
