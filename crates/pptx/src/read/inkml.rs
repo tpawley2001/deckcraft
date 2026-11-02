@@ -403,8 +403,8 @@ mod tests {
     fn first_and_second_differences_persist_per_channel() {
         // 100,200 → '5 '-3 → 105,197 → "1 "0 → velocity 6,-3 → 111,194 → (still second) 0 0 → 117,191.
         assert_eq!(xy("100 200,'5'-3,\"1\"0,0 0"), vec![(100.0, 200.0), (105.0, 197.0), (111.0, 194.0), (117.0, 191.0)]);
-        // `!` returns to explicit values.
-        assert_eq!(xy("1 1,'1'1,!7 8"), vec![(1.0, 1.0), (2.0, 2.0), (7.0, 8.0)]);
+        // `!` returns that channel (only) to explicit values.
+        assert_eq!(xy("1 1,'1'1,!7 8,!7!8"), vec![(1.0, 1.0), (2.0, 2.0), (7.0, 10.0), (7.0, 8.0)]);
     }
 
     #[test]
