@@ -523,7 +523,7 @@ struct NotesMasterWrite {
 fn notes_master_write(p: &Presentation) -> Option<NotesMasterWrite> {
     let nm = p.notes_master.as_deref();
     let kept = nm.filter(|m| !m.shapes.is_empty());
-    let has_notes = p.slides.iter().any(|s| !s.notes.is_empty() || !s.notes_shapes.is_empty());
+    let has_notes = p.slides.iter().any(writes_notes);
     if !has_notes && nm.is_none() {
         return None;
     }
@@ -764,13 +764,13 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         if let Some(lp) = layout_parts.get(&s.layout) {
             so.rels.add("slideLayout", &opc::relative(&sname, lp), false);
         }
-        if !s.notes.is_empty() || !s.notes_shapes.is_empty() {
+        if writes_notes(s) {
             let nname = format!("ppt/notesSlides/notesSlide{}.xml", i + 1);
             so.rels.add("notesSlide", &opc::relative(&sname, &nname), false);
             let mut no = Out::new(&nname);
             no.rels.add("notesMaster", &opc::relative(&nname, notes_master), false);
             no.rels.add("slide", &opc::relative(&nname, &sname), false);
-            let xml = notes_xml(&mut x, &mut no, &s.notes, &s.notes_shapes);
+            let xml = notes_xml(&mut x, &mut no, s);
             x.pkg.xml_part(&nname, CT_NOTES, xml);
             x.pkg.rels(&nname, &no.rels);
         }
@@ -964,14 +964,22 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     w.finish()
 }
 
+/// Whether the slide gets a notes part: notes text or own shapes besides a lone slide number
+/// (PowerPoint recreates such a notes page on demand).
+fn writes_notes(s: &Arc<Slide>) -> bool {
+    !s.notes.is_empty() || s.notes_shapes.iter().any(|sh| sh.ph_type() != Some(PhType::SlideNum))
+}
+
 /// A notes slide: the slide image, the body, then the page's own shapes.
-fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody, extra: &[Shape]) -> Vec<u8> {
+fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
+    let (notes, extra) = (&s.notes, &s.notes_shapes);
     let mut w = W::new();
     root_open(&mut w, "p:notes", A::new());
     let img = Shape {
         id: ShapeId(2),
         name: "Slide Image Placeholder 1".into(),
         ph: Some(Placeholder { kind: PhType::SlideImage, ..Default::default() }),
+        xfrm: s.notes_image_xfrm,
         ..Default::default()
     };
     let mut tb = notes.clone();
@@ -980,6 +988,7 @@ fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody, extra: &[Shape]) -> Vec
         id: ShapeId(3),
         name: "Notes Placeholder 2".into(),
         ph: Some(Placeholder { kind: PhType::Body, idx: 1, ..Default::default() }),
+        xfrm: s.notes_body_xfrm,
         text: Some(tb),
         ..Default::default()
     };

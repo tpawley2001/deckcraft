@@ -879,9 +879,17 @@ pub struct Slide {
     /// Speaker notes.
     pub notes: TextBody,
     /// The notes page's own shapes besides the slide image and the body: header, footer and date
-    /// placeholders with text, and shapes added in Notes Page view.
+    /// placeholders with text, the slide number placeholder, and shapes added in Notes Page view.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes_shapes: Vec<Shape>,
+    /// The notes page's own slide image position (`p:spPr/a:xfrm`, ECMA-376 Part 1 §19.3.1.37,
+    /// §20.1.7.6); None inherits the notes master's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_image_xfrm: Option<Xfrm>,
+    /// The notes page's own notes body position (`p:spPr/a:xfrm`, §19.3.1.37, §20.1.7.6); None
+    /// inherits the notes master's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_body_xfrm: Option<Xfrm>,
     pub comments: Vec<Comment>,
     /// `clrMapOvr`: a colour map replacing the layout's or master's (`bg1`→`dk1`…); None follows
     /// the layout.
@@ -914,6 +922,8 @@ impl Default for Slide {
             animations: vec![],
             notes: TextBody::default(),
             notes_shapes: vec![],
+            notes_image_xfrm: None,
+            notes_body_xfrm: None,
             comments: vec![],
             color_map: None,
             tags: vec![],
