@@ -242,6 +242,8 @@ pub struct ParaProps {
     pub space_after: Option<Spacing>,
     pub bullet: Option<Bullet>,
     pub bullet_font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bullet_font_attrs: Option<FontAttrs>,
     pub bullet_font_follow_text: Option<bool>,
     /// `None` = follow text colour.
     pub bullet_color: Option<ColorRef>,
@@ -280,6 +282,7 @@ impl ParaProps {
                 self.bullet_font_follow_text = Some(true);
             } else {
                 self.bullet_font.clone_from(&p.bullet_font);
+                self.bullet_font_attrs.clone_from(&p.bullet_font_attrs);
             }
         }
         if self.bullet_color_follow_text == Some(false) || self.bullet_color.is_some() {
@@ -430,6 +433,31 @@ pub struct Hyperlink {
     pub zoom_return: Option<crate::SlideId>,
 }
 
+/// DrawingML font classification and character encoding hints.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FontAttrs {
+    pub panose: Option<String>,
+    pub pitch_family: Option<i8>,
+    pub charset: Option<i8>,
+}
+
+impl FontAttrs {
+    pub fn is_empty(&self) -> bool {
+        self.panose.is_none() && self.pitch_family.is_none() && self.charset.is_none()
+    }
+}
+
+/// Hints belong to the typeface in the corresponding script slot.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RunFontAttrs {
+    pub latin: Option<FontAttrs>,
+    pub ea: Option<FontAttrs>,
+    pub cs: Option<FontAttrs>,
+    pub sym: Option<FontAttrs>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct RunProps {
@@ -438,6 +466,8 @@ pub struct RunProps {
     pub font_ea: Option<String>,
     pub font_cs: Option<String>,
     pub font_sym: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_attrs: Option<Box<RunFontAttrs>>,
     /// Size in points.
     pub size: Option<f64>,
     pub bold: Option<bool>,
@@ -485,11 +515,19 @@ impl RunProps {
         macro_rules! take {
             ($($f:ident),*) => { $( if self.$f.is_none() { self.$f.clone_from(&p.$f); } )* };
         }
+        macro_rules! take_font {
+            ($($face:ident => $slot:ident),*) => { $(
+                if self.$face.is_none() {
+                    self.$face.clone_from(&p.$face);
+                    let attrs = p.font_attrs.as_ref().and_then(|a| a.$slot.clone());
+                    if attrs.is_some() || self.font_attrs.is_some() {
+                        self.font_attrs.get_or_insert_with(Default::default).$slot = attrs;
+                    }
+                }
+            )* };
+        }
+        take_font!(font => latin, font_ea => ea, font_cs => cs, font_sym => sym);
         take!(
-            font,
-            font_ea,
-            font_cs,
-            font_sym,
             size,
             bold,
             italic,
@@ -834,5 +872,87 @@ mod tests {
         assert_eq!(explicit_false.bullet_font, parent.bullet_font);
         assert_eq!(explicit_false.bullet_color, parent.bullet_color);
         assert_eq!(explicit_false.bullet_size, parent.bullet_size);
+    }
+}
+
+#[cfg(test)]
+mod font_attrs_tests {
+    use super::*;
+
+    fn hints() -> FontAttrs {
+        FontAttrs { panose: Some("020b0603020202020204".into()), pitch_family: Some(34), charset: Some(2) }
+    }
+
+    #[test]
+    fn run_font_hints_inherit_with_each_typeface() {
+        let parent = RunProps {
+            font: Some("Parent Latin".into()),
+            font_ea: Some("Parent EA".into()),
+            font_cs: Some("Parent CS".into()),
+            font_sym: Some("Parent Symbol".into()),
+            font_attrs: Some(Box::new(RunFontAttrs { latin: Some(hints()), ea: Some(hints()), cs: Some(hints()), sym: Some(hints()) })),
+            ..Default::default()
+        };
+        let mut inherited = RunProps::default();
+        inherited.inherit(&parent);
+        assert_eq!(inherited, parent);
+        for slot in 0..4 {
+            for own_hints in [None, Some(FontAttrs { charset: Some(0), ..Default::default() })] {
+                let mut child = RunProps::default();
+                let face = match slot {
+                    0 => &mut child.font,
+                    1 => &mut child.font_ea,
+                    2 => &mut child.font_cs,
+                    _ => &mut child.font_sym,
+                };
+                *face = Some("Child".into());
+                let a = child.font_attrs.get_or_insert_with(Default::default);
+                let attrs = match slot {
+                    0 => &mut a.latin,
+                    1 => &mut a.ea,
+                    2 => &mut a.cs,
+                    _ => &mut a.sym,
+                };
+                *attrs = own_hints.clone();
+                child.inherit(&parent);
+                let a = child.font_attrs.as_ref().unwrap();
+                let slots = [&a.latin, &a.ea, &a.cs, &a.sym];
+                for (i, attrs) in slots.into_iter().enumerate() {
+                    assert_eq!(*attrs, if i == slot { own_hints.clone() } else { Some(hints()) });
+                }
+            }
+        }
+        // Per-slot choices are independent within the shared allocation.
+        let mut mixed = RunProps { font: Some("Child".into()), ..Default::default() };
+        mixed.inherit(&parent);
+        let a = mixed.font_attrs.as_ref().unwrap();
+        assert_eq!(a.latin, None);
+        assert_eq!(a.ea, Some(hints()));
+        assert_eq!(a.cs, Some(hints()));
+        assert_eq!(a.sym, Some(hints()));
+        let mut no_hints = parent.clone();
+        no_hints.font_attrs = None;
+        let mut orphan = RunProps { font_attrs: parent.font_attrs.clone(), ..Default::default() };
+        orphan.inherit(&no_hints);
+        assert_eq!(orphan.font_attrs, Some(Box::default()));
+    }
+
+    #[test]
+    fn bullet_font_hints_inherit_with_the_typeface() {
+        let parent = ParaProps { bullet_font: Some("Parent".into()), bullet_font_attrs: Some(hints()), ..Default::default() };
+        let mut child = ParaProps::default();
+        child.inherit(&parent);
+        assert_eq!(child, parent);
+        let mut explicit = ParaProps { bullet_font: Some("Parent".into()), ..Default::default() };
+        explicit.inherit(&parent);
+        assert_eq!(explicit.bullet_font_attrs, None);
+        explicit.bullet_font_attrs = Some(hints());
+        let before = explicit.clone();
+        explicit.inherit(&parent);
+        assert_eq!(explicit, before);
+        let mut follow = ParaProps { bullet_font_follow_text: Some(true), ..Default::default() };
+        follow.inherit(&parent);
+        assert_eq!(follow.bullet_font, None);
+        assert_eq!(follow.bullet_font_attrs, None);
     }
 }

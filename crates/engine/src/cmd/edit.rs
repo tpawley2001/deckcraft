@@ -550,8 +550,20 @@ pub(crate) fn bake_theme(shapes: &mut [Shape], scheme: &deckcraft_color::ColorSc
                     o.insert("rgb".into(), rgb);
                     return;
                 }
+                // Font hints describe the original face, so discard them when baking changes it.
+                let slots = [("font", "latin"), ("fontEa", "ea"), ("fontCs", "cs"), ("fontSym", "sym"), ("bulletFont", "")];
+                let before = slots.map(|(key, _)| o.get(key).cloned());
                 for x in o.values_mut() {
                     rec(x, scheme, fonts, depth + 1);
+                }
+                for ((key, slot), old) in slots.into_iter().zip(before) {
+                    if o.get(key) != old.as_ref() {
+                        if key == "bulletFont" {
+                            o.remove("bulletFontAttrs");
+                        } else if let Some(a) = o.get_mut("fontAttrs").and_then(Value::as_object_mut) {
+                            a.remove(slot);
+                        }
+                    }
                 }
             }
             Value::Array(a) => a.iter_mut().for_each(|x| rec(x, scheme, fonts, depth + 1)),

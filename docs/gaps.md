@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-01 · **Change:** minor (font hints retained on PPTX save; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (text animated by word or letter plays unit by unit)
@@ -402,6 +403,7 @@ Detail in [localization-parity.md](localization-parity.md).
 |---|---|---|
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
+| 2026-11-01 | minor | Text, bullet and theme font hints now survive PPTX saves; substitution and rendering gaps remain |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | minor | Text animated by word or by letter plays unit by unit in the slide show and preview. Scores unchanged |

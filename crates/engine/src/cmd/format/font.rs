@@ -47,7 +47,12 @@ pub(super) fn subscript(s: &mut Session, p: &Value) -> Result<Value> {
 
 pub(super) fn font(s: &mut Session, p: &Value) -> Result<Value> {
     let f = str_param(p, "family").ok_or_else(|| bad("format.font", "missing `family`"))?.to_string();
-    format_run(s, &move |r| r.font = Some(f.clone()))
+    format_run(s, &move |r| {
+        r.font = Some(f.clone());
+        if let Some(a) = &mut r.font_attrs {
+            a.latin = None;
+        }
+    })
 }
 
 pub(super) fn size(s: &mut Session, p: &Value) -> Result<Value> {
@@ -286,6 +291,9 @@ impl FontEdits {
     fn write(&self, r: &mut RunProps) {
         if let Some(f) = &self.family {
             r.font = Some(f.clone());
+            if let Some(a) = &mut r.font_attrs {
+                a.latin = None;
+            }
         }
         if let Some(v) = self.size {
             r.size = Some(v);

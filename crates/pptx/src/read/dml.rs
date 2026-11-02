@@ -7,8 +7,8 @@ use deckcraft_model::style::{
     LineJoin, PatternFill, PictureFill, PictureMode, Reflection, Shadow,
 };
 use deckcraft_model::text::{
-    Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind, RunProps, Spacing,
-    Strike, TabStop, TextBody, TextDir, UnderlineLine,
+    Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, FontAttrs, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind,
+    RunProps, Spacing, Strike, TabStop, TextBody, TextDir, UnderlineLine,
 };
 
 use super::{Imp, Part};
@@ -454,7 +454,10 @@ pub fn ppr(imp: &mut Imp, part: &Part, p: &El) -> (Option<u8>, ParaProps, Option
                     pp.bullet = Some(Bullet::Picture { media: m });
                 }
             }
-            "buFont" => pp.bullet_font = e.attr("typeface").map(String::from),
+            "buFont" => {
+                pp.bullet_font = e.attr("typeface").map(String::from);
+                pp.bullet_font_attrs = font_attrs(e);
+            }
             "buFontTx" => pp.bullet_font_follow_text = Some(true),
             "buClr" => pp.bullet_color = color(e),
             "buClrTx" => pp.bullet_color_follow_text = Some(true),
@@ -563,6 +566,15 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+pub(super) fn font_attrs(e: &El) -> Option<FontAttrs> {
+    let attrs = FontAttrs {
+        panose: e.attr("panose").filter(|s| s.len() == 20 && s.bytes().all(|b| b.is_ascii_hexdigit())).map(String::from),
+        pitch_family: e.attr("pitchFamily").and_then(|s| s.parse::<i8>().ok()),
+        charset: e.attr("charset").and_then(|s| s.parse::<i8>().ok()),
+    };
+    (!attrs.is_empty()).then_some(attrs)
+}
+
 fn typeface(e: &El) -> Option<String> {
     let t = e.attr("typeface").filter(|t| !t.is_empty())?;
     Some(t.chars().take(256).collect())
@@ -612,10 +624,34 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
             "uFill" if p.underline_color.is_none() && p.underline_fill_follows_text.is_none() => {
                 p.underline_color = e.child("solidFill").and_then(color)
             }
-            "latin" => p.font = typeface(e),
-            "ea" => p.font_ea = typeface(e),
-            "cs" => p.font_cs = typeface(e),
-            "sym" => p.font_sym = typeface(e),
+            "latin" => {
+                p.font = typeface(e);
+                let attrs = font_attrs(e);
+                if attrs.is_some() || p.font_attrs.is_some() {
+                    p.font_attrs.get_or_insert_with(Default::default).latin = attrs;
+                }
+            }
+            "ea" => {
+                p.font_ea = typeface(e);
+                let attrs = font_attrs(e);
+                if attrs.is_some() || p.font_attrs.is_some() {
+                    p.font_attrs.get_or_insert_with(Default::default).ea = attrs;
+                }
+            }
+            "cs" => {
+                p.font_cs = typeface(e);
+                let attrs = font_attrs(e);
+                if attrs.is_some() || p.font_attrs.is_some() {
+                    p.font_attrs.get_or_insert_with(Default::default).cs = attrs;
+                }
+            }
+            "sym" => {
+                p.font_sym = typeface(e);
+                let attrs = font_attrs(e);
+                if attrs.is_some() || p.font_attrs.is_some() {
+                    p.font_attrs.get_or_insert_with(Default::default).sym = attrs;
+                }
+            }
             "hlinkClick" => p.link = hyperlink(imp, part, e),
             "hlinkMouseOver" => p.hover = hyperlink(imp, part, e),
             _ => {}
@@ -759,6 +795,22 @@ mod tests {
         assert_eq!(parse_miter_limit("malformed"), None);
         assert_eq!(parse_miter_limit("2147483648"), None);
         assert_eq!(parse_miter_limit("2147483.648%"), None);
+    }
+
+    #[test]
+    fn font_hints_validate_panose_and_signed_bytes() {
+        let d = parse(br#"<a:latin panose="020b0603020202020204" pitchFamily="-128" charset="127"/>"#).unwrap();
+        assert_eq!(
+            font_attrs(&d.root),
+            Some(FontAttrs { panose: Some("020b0603020202020204".into()), pitch_family: Some(-128), charset: Some(127) })
+        );
+        for panose in ["", "020B", "020b06030202020202040", "020b060302020202020g", "é020b06030202020202"] {
+            let xml = format!(r#"<a:latin panose="{panose}" pitchFamily="128" charset="-129"/>"#);
+            let d = parse(xml.as_bytes()).unwrap();
+            assert_eq!(font_attrs(&d.root), None);
+        }
+        let d = parse(br#"<a:buFont pitchFamily="bad" charset="2"/>"#).unwrap();
+        assert_eq!(font_attrs(&d.root), Some(FontAttrs { charset: Some(2), ..Default::default() }));
     }
 
     #[test]

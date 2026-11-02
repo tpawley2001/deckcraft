@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-01 · **Change:** minor (text, bullet and theme font hints retained on save; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (word/letter iteration retained on PPTX save; playback and scores unchanged)
 
@@ -101,7 +102,7 @@ the round trip even though DeckCraft doesn't model it.
 | Shape locks | yes | yes | Per-shape DrawingML flags retained for shapes, pictures, connectors, groups and graphic frames; aspect setting remembered in Size and Position. Partial locks are retained without enforcing editor restrictions. |
 | Fills: solid, gradient, picture (stretch/tile/crop), pattern, group | yes | yes | |
 | Lines: dash, compound, caps, joins, arrowheads | yes | yes | |
-| Text: runs, paragraphs, bullets, numbering, levels, autofit, columns, vertical, RTL, script fonts, fields, hyperlinks | yes | yes | Round-trip tests incl. `justLow`, date fields and paragraph `defRPr` (the defaults a placeholder's runs inherit, including a link). A click or hover action keeps its sound, `endSnd`, and a custom show's "Show and return". Gradient and outline on a run, autofit, columns, vertical and RTL text, tab stops and line spacing round-trip (`corpus_style.rs`). An underline's own line (`a:uLn`) and the explicit "follow text" line and colour (`a:uLnTx`, `a:uFillTx`) are kept (`underline_line_kept.rs`); the underline line's width and dash are not drawn |
+| Text: runs, paragraphs, bullets, numbering, levels, autofit, columns, vertical, RTL, script fonts, fields, hyperlinks | yes | yes | Text, bullet and theme fonts keep `panose`, `pitchFamily` and `charset` on save; replacing a face clears its old hints. Round-trip tests incl. `justLow`, date fields and paragraph `defRPr` (the defaults a placeholder's runs inherit, including a link). A click or hover action keeps its sound, `endSnd`, and a custom show's "Show and return". Gradient and outline on a run, autofit, columns, vertical and RTL text, tab stops and line spacing round-trip (`corpus_style.rs`). An underline's own line (`a:uLn`) and the explicit "follow text" line and colour (`a:uLnTx`, `a:uFillTx`) are kept (`underline_line_kept.rs`); the underline line's width and dash are not drawn |
 | Effects: shadow, glow, soft edges, reflection | yes | yes | Explicit text effect lists, empty included, replace inherited effects and round-trip. On a run, inner shadow, reflection and soft edges are kept along with the outer shadow and glow; a run's reflection is drawn (mirrored under the baseline, fading by `endPos`, blurred) |
 | 3-D: `scene3d`, `sp3d` | kept | kept | A bevel preset with no `sp3d` of its own is written back on shapes and theme effect styles. Bevels, cameras, face lighting and extrusion sides draw approximately |
 | 3-D text: `bodyPr` `scene3d`, `sp3d` / `flatTx` | kept | kept | Inherited from the layout/master placeholder. Extrusion sides under a turned camera draw behind the glyphs; text bevels are kept only |
@@ -151,6 +152,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Slide, section and summary zooms survive open and save as zooms; Insert ▸ Zoom saves native zooms (`zoom_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | ActiveX controls (media player, Flash, form controls) survive saving with their ActiveX part and binary; controls with only a VML picture (PowerPoint 2003/2007) are drawn at their VML position instead of dropped (`activex_controls_kept.rs`) |
+| 2026-11-01 | minor | Text, bullet and theme font classification and charset hints survive save/reopen; scores unchanged |
 | 2026-11-01 | minor | Colour transforms `a:gamma`, `a:invGamma`, `a:red`/`green`/`blue` and their `Off`s, `a:hue`, `a:sat` and `a:lum` (ECMA-376 §20.1.2.3) are drawn and kept in file order on save (`color_transforms_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |

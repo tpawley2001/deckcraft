@@ -214,20 +214,25 @@ fn next_font_scheme(
     if given.is_none() {
         if let Some(face) = major {
             next.major.latin = face.to_string();
+            next.major.latin_attrs = None;
             if minor.is_none() {
                 next.minor.latin = face.to_string();
+                next.minor.latin_attrs = None;
             }
         }
         if let Some(face) = minor {
             next.minor.latin = face.to_string();
+            next.minor.latin_attrs = None;
         }
         next.name = "Custom".into();
     } else {
         if let Some(face) = major {
             next.major.latin = face.to_string();
+            next.major.latin_attrs = None;
         }
         if let Some(face) = minor {
             next.minor.latin = face.to_string();
+            next.minor.latin_attrs = None;
         }
     }
     Ok(next)

@@ -340,6 +340,31 @@ mod tests {
     }
 
     #[test]
+    fn setting_font_clears_only_latin_hints() {
+        use deckcraft_model::text::{FontAttrs, RunFontAttrs};
+        for command in ["format.font", "format.fontDialog"] {
+            let mut s = shape();
+            let hints = FontAttrs { charset: Some(2), ..Default::default() };
+            s.edit(|doc, sel| {
+                let sh = crate::shapes_mut(doc, sel).unwrap().first_mut().unwrap();
+                let r = &mut sh.text.as_mut().unwrap().paragraphs[0].runs[0].props;
+                r.font = Some("Old".into());
+                r.font_attrs = Some(Box::new(RunFontAttrs { latin: Some(hints.clone()), sym: Some(hints.clone()), ..Default::default() }));
+                Ok(())
+            })
+            .unwrap();
+            s.execute(command, &json!({"family": "Liberation Serif"})).unwrap();
+            let r = props(&s);
+            assert_eq!(r.font.as_deref(), Some("Liberation Serif"));
+            let a = r.font_attrs.as_ref().unwrap();
+            assert_eq!(a.latin, None);
+            assert_eq!(a.sym, Some(hints));
+            s.execute("edit.undo", &json!({})).unwrap();
+            assert!(props(&s).font_attrs.unwrap().latin.is_some());
+        }
+    }
+
+    #[test]
     fn font_dialog_applies_character_formatting_in_one_undo() {
         let mut s = shape();
         let before = s.doc().unwrap().history.undo.len();
