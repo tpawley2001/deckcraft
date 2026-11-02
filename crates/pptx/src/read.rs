@@ -40,6 +40,10 @@ pub struct Imp<'a> {
     pub kept_sidecar_bytes: usize,
     /// Cached kept sidecars by normalized chart part name.
     pub kept_charts: HashMap<String, deckcraft_model::chart::ChartKept>,
+    /// Slides by their `p:sldId/@id` (what a slide zoom names).
+    pub slide_by_file_id: HashMap<u32, SlideId>,
+    /// Each section's slides by its `p14:section/@id` GUID, upper case (what a section zoom names).
+    pub section_by_guid: HashMap<String, Vec<SlideId>>,
 }
 
 impl Imp<'_> {
@@ -316,7 +320,7 @@ fn resolve_mc_rels(el: &mut El, depth: usize, rels: Option<&Rels>) {
         for c in std::mem::take(&mut el.children) {
             match c {
                 Node::El(ac) if ac.is("AlternateContent") => {
-                    if rels.is_some_and(|rels| ac.children_named("Choice").any(|ch| choice_has_model3d(ch, rels))) {
+                    if rels.is_some_and(|rels| ac.children_named("Choice").any(|ch| choice_has_model3d(ch, rels))) || rels.is_some() && is_zoom(&ac) {
                         out.push(Node::El(ac));
                         continue;
                     }
@@ -351,6 +355,13 @@ fn resolve_mc_rels(el: &mut El, depth: usize, rels: Option<&Rels>) {
     for c in el.elements_mut() {
         resolve_mc_rels(c, depth + 1, rels);
     }
+}
+
+/// A zoom PowerPoint wrote as one picture: a Choice with one zoom object, and a Fallback that is a
+/// single `p:pic`. It is left in place for the shape reader (other zooms take their fallback).
+fn is_zoom(ac: &El) -> bool {
+    let one_pic = ac.child("Fallback").is_some_and(|fb| fb.elements().count() == 1 && fb.elements().all(|e| e.is("pic")));
+    one_pic && ac.children_named("Choice").any(|ch| shapes::zoom_object(ch).is_some())
 }
 
 fn load(pkg: &Package, name: &str) -> Option<Doc> {
@@ -409,6 +420,8 @@ pub fn import_theme(bytes: &[u8]) -> Result<(deckcraft_model::theme::Theme, Vec<
         vml_previews: HashMap::new(),
         kept_sidecar_bytes: 0,
         kept_charts: HashMap::new(),
+        slide_by_file_id: HashMap::new(),
+        section_by_guid: HashMap::new(),
     };
     let part = Part::new(&pkg, &theme_path, &doc);
     let theme = theme::read_theme(&mut imp, &part, &doc.root);
@@ -447,9 +460,12 @@ pub fn import_checked(bytes: &[u8]) -> Result<(Presentation, Vec<String>), PptxE
         vml_previews: HashMap::new(),
         kept_sidecar_bytes: 0,
         kept_charts: HashMap::new(),
+        slide_by_file_id: HashMap::new(),
+        section_by_guid: HashMap::new(),
     };
     // Slide ids first so hyperlinks anywhere can point at slides.
     let slide_ids = register_slides(&mut imp, &docs, &slide_entries, &mut lost_slides);
+    register_section_ids(&mut imp, pres_el);
     read_custom_show_names(&mut imp, pres_el);
 
     let mut p = defaults::blank_presentation(defaults::WIDE, Default::default(), false);
@@ -552,9 +568,23 @@ fn register_slides(
         }
         let id = SlideId(imp.alloc());
         imp.slide_by_part.insert(opc::norm(path), id);
+        imp.slide_by_file_id.insert(*file_id, id);
         slide_ids.push((*file_id, path.clone(), id));
     }
     slide_ids
+}
+
+/// Section GUIDs and their slides, so section and summary zooms can find their sections.
+fn register_section_ids(imp: &mut Imp, pres_el: &El) {
+    let Some(sl) = pres_el.child("extLst").and_then(|x| x.find("sectionLst")) else { return };
+    for s in sl.children_named("section").take(10_000) {
+        let Some(guid) = s.attr("id") else { continue };
+        let slides = s
+            .child("sldIdLst")
+            .map(|l| l.children_named("sldId").filter_map(|x| x.u32("id").and_then(|i| imp.slide_by_file_id.get(&i).copied())).collect())
+            .unwrap_or_default();
+        imp.section_by_guid.insert(guid.to_ascii_uppercase(), slides);
+    }
 }
 
 fn read_custom_show_names(imp: &mut Imp, pres_el: &El) {

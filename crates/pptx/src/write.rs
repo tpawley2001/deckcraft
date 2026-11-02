@@ -1018,6 +1018,16 @@ fn author_guid(name: &str) -> String {
 }
 
 /// Sections with every slide in exactly one section, in slide order.
+/// The `p14:section/@id` written for section `i`.
+fn section_guid(i: usize, name: &str) -> String {
+    crate::tables::guid(&format!("section:{i}:{name}"))
+}
+
+/// The id written for the section that starts with slide `index` (what a section zoom names).
+pub(crate) fn section_starting_at(p: &Presentation, index: usize) -> Option<String> {
+    section_slides(p).iter().enumerate().find(|(_, (_, list))| list.first() == Some(&index)).map(|(i, (name, _))| section_guid(i, name))
+}
+
 fn section_slides(p: &Presentation) -> Vec<(String, Vec<usize>)> {
     let mut out: Vec<(String, Vec<usize>)> = p.sections.iter().map(|s| (s.name.clone(), vec![])).collect();
     if out.is_empty() {
@@ -1202,7 +1212,7 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
             inner.open("p:ext", A::new().a("uri", crate::SECTION_EXT_URI));
             inner.open("p14:sectionLst", A::new().a("xmlns:p14", NS_P14));
             for (i, (name, list)) in sections.iter().enumerate() {
-                inner.open("p14:section", A::new().a("name", name).a("id", crate::tables::guid(&format!("section:{i}:{name}"))));
+                inner.open("p14:section", A::new().a("name", name).a("id", section_guid(i, name)));
                 inner.open0("p14:sldIdLst");
                 for si in list {
                     inner.empty("p14:sldId", A::new().a("id", 256 + si));

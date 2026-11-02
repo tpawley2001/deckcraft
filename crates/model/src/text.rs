@@ -423,7 +423,9 @@ pub struct Hyperlink {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stop_sound: bool,
     /// Zoom (Insert ▸ Zoom) with Return to Zoom: in the show, after this slide is shown and
-    /// advanced past, go back to the slide with the zoom. Saved to .pptx as a plain slide link.
+    /// advanced past, go back to the slide with the zoom. The zoom's own slide here means after
+    /// the slide the link jumps to (as a zoom read from .pptx says it). Saved as `returnToParent`
+    /// of the shape's [`crate::Zoom`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoom_return: Option<crate::SlideId>,
 }

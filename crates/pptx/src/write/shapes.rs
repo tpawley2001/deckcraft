@@ -4,8 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use deckcraft_geom::Xfrm;
 use deckcraft_model::style::Fill;
+use deckcraft_model::style::PictureFill;
 use deckcraft_model::table::Table;
-use deckcraft_model::{Geom, PhType, Shape, ShapeId, ShapeKind, ShapeStyle, walk};
+use deckcraft_model::{Geom, PhType, Shape, ShapeId, ShapeKind, ShapeStyle, Zoom, ZoomKind, walk};
 
 use super::dml::{self, emu, emu_pos};
 use super::{Exp, Out};
@@ -343,30 +344,13 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
                 sp(w, x, o, id, s, false);
             }
         }
+        ShapeKind::Picture { fill } if s.zoom.as_ref().and_then(|z| zoom_target(x, z)).is_some() => {
+            let id = cx.id_for(s);
+            zoom(w, x, o, id, s, fill);
+        }
         ShapeKind::Picture { fill } => {
             let id = cx.id_for(s);
-            w.open0("p:pic");
-            w.open0("p:nvPicPr");
-            cnvpr(w, x, o, id, s);
-            w.open0("p:cNvPicPr");
-            locks(w, "a:picLocks", s);
-            w.close("p:cNvPicPr");
-            nv_pr(w, x, o, s);
-            w.close("p:nvPicPr");
-            if x.p.media(fill.media).is_some() {
-                dml::blip_fill(w, x, o, "p:blipFill", fill);
-            } else {
-                w.empty0("p:blipFill");
-            }
-            let mut s2 = s.clone();
-            if matches!(s2.fill, Some(Fill::Picture(_) | Fill::Background | Fill::Group)) {
-                s2.fill = None;
-            }
-            sp_pr(w, x, o, &s2, true);
-            if let Some(st) = &s.style {
-                style(w, st);
-            }
-            w.close("p:pic");
+            picture(w, x, o, id, s, fill);
         }
         ShapeKind::Group { children, child } if s.diagram.is_some() && depth < 32 => {
             if let Some(d) = &s.diagram {
@@ -499,6 +483,106 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
         }
         ShapeKind::Opaque { xml, preview, label, parts, external } => opaque(w, x, o, cx, s, xml, *preview, label, parts, external),
     }
+}
+
+fn picture(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, fill: &PictureFill) {
+    w.open0("p:pic");
+    w.open0("p:nvPicPr");
+    cnvpr(w, x, o, id, s);
+    w.open0("p:cNvPicPr");
+    locks(w, "a:picLocks", s);
+    w.close("p:cNvPicPr");
+    nv_pr(w, x, o, s);
+    w.close("p:nvPicPr");
+    if x.p.media(fill.media).is_some() {
+        dml::blip_fill(w, x, o, "p:blipFill", fill);
+    } else {
+        w.empty0("p:blipFill");
+    }
+    sp_pr(w, x, o, &without_picture_fill(s), true);
+    if let Some(st) = &s.style {
+        style(w, st);
+    }
+    w.close("p:pic");
+}
+
+/// The shape without a fill a picture can't have behind its image.
+fn without_picture_fill(s: &Shape) -> Shape {
+    let mut s2 = s.clone();
+    if matches!(s2.fill, Some(Fill::Picture(_) | Fill::Background | Fill::Group)) {
+        s2.fill = None;
+    }
+    s2
+}
+
+const NS_SLIDE_ZOOM: &str = "http://schemas.microsoft.com/office/powerpoint/2016/slidezoom";
+const NS_SECTION_ZOOM: &str = "http://schemas.microsoft.com/office/powerpoint/2016/sectionzoom";
+const NS_SUMMARY_ZOOM: &str = "http://schemas.microsoft.com/office/powerpoint/2016/summaryzoom";
+const NS_P166: &str = "http://schemas.microsoft.com/office/powerpoint/2016/6/main";
+
+/// What a zoom object names as its target: a slide zoom the target's `p:sldId/@id`, a section
+/// or summary zoom the `p14:section/@id` of the section starting at the target. `None` when the
+/// slide (or such a section) is gone.
+fn zoom_target(x: &Exp, z: &Zoom) -> Option<(&'static str, String)> {
+    let index = x.p.slides.iter().position(|sl| sl.id == z.target)?;
+    match z.kind {
+        ZoomKind::Slide => Some(("sldId", (256 + index).to_string())),
+        ZoomKind::Section | ZoomKind::Summary => super::section_starting_at(x.p, index).map(|g| ("sectionId", g)),
+    }
+}
+
+/// A zoom as PowerPoint writes it ([MS-PPTX] slide, section and summary zoom): the zoom object for
+/// readers that know it, and the linked picture as the fallback for the rest.
+fn zoom(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, fill: &PictureFill) {
+    let Some(z) = &s.zoom else { return };
+    let Some((target_attr, target)) = zoom_target(x, z) else { return };
+    let (prefix, ns, root, obj) = match z.kind {
+        ZoomKind::Slide => ("pslz", NS_SLIDE_ZOOM, "pslz:sldZm", "pslz:sldZmObj"),
+        ZoomKind::Section => ("psez", NS_SECTION_ZOOM, "psez:sectionZm", "psez:sectionZmObj"),
+        ZoomKind::Summary => ("psuz", NS_SUMMARY_ZOOM, "psuz:summZm", "psuz:summZmObj"),
+    };
+    let xmlns = match z.kind {
+        ZoomKind::Slide => "xmlns:pslz",
+        ZoomKind::Section => "xmlns:psez",
+        ZoomKind::Summary => "xmlns:psuz",
+    };
+    w.open("mc:AlternateContent", A::new().a("xmlns:mc", NS_MC));
+    w.open("mc:Choice", A::new().a(xmlns, ns).a("Requires", prefix));
+    // The click link belongs to the fallback picture; the zoom object carries its own target.
+    let mut frame = s.clone();
+    frame.click = None;
+    frame.hover = None;
+    frame_open(w, x, o, id, &frame);
+    w.open("a:graphicData", A::new().a("uri", ns));
+    w.open0(root);
+    let mut a = A::new().a(target_attr, target);
+    if z.kind == ZoomKind::Slide {
+        let cid = x.p.slides.iter().find(|sl| sl.id == z.target).and_then(|sl| sl.creation_id.as_deref()).and_then(|c| c.trim().parse::<u32>().ok());
+        a = a.a("cId", cid.unwrap_or(0));
+    }
+    w.open(obj, a);
+    let mut attrs: Vec<(String, String)> =
+        z.attrs.iter().filter(|(k, _)| !k.starts_with("xmlns") && k != "returnToParent" && k != "transitionDur").cloned().collect();
+    if !attrs.iter().any(|(k, _)| k == "id") {
+        attrs.insert(0, ("id".into(), crate::tables::guid(&format!("zoom:{}:{}", s.id.0, z.target.0))));
+    }
+    attrs.push(("returnToParent".into(), if s.click.as_ref().is_some_and(|l| l.zoom_return.is_some()) { "1" } else { "0" }.into()));
+    attrs.push(("transitionDur".into(), z.transition_ms.to_string()));
+    attrs.push(("xmlns:p166".into(), NS_P166.into()));
+    let zm = format!("{prefix}:zmPr");
+    w.open_attrs(&zm, &attrs);
+    dml::blip_fill(w, x, o, "p166:blipFill", fill);
+    sp_pr_tag(w, x, o, &without_picture_fill(s), true, "p166:spPr");
+    w.close(&zm);
+    w.close(obj);
+    w.close(root);
+    w.close("a:graphicData");
+    frame_close(w);
+    w.close("mc:Choice");
+    w.open0("mc:Fallback");
+    picture(w, x, o, id, s, fill);
+    w.close("mc:Fallback");
+    w.close("mc:AlternateContent");
 }
 
 fn model_rel(x: &mut Exp, o: &mut Out, media: deckcraft_model::MediaId) -> Option<String> {
