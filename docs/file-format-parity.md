@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-01 · **Change:** minor (text, bullet and theme font hints retained on save; scores unchanged)
+> **Last updated:** 2026-11-02 · **Change:** minor (text overflow and WordArt origin preserved; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (word/letter iteration retained on PPTX save; playback and scores unchanged)
 
@@ -108,6 +108,7 @@ the round trip even though DeckCraft doesn't model it.
 | Effects: shadow, glow, soft edges, reflection | yes | yes | Explicit text effect lists, empty included, replace inherited effects and round-trip. On a run, inner shadow, reflection and soft edges are kept along with the outer shadow and glow; a run's reflection is drawn (mirrored under the baseline, fading by `endPos`, blurred) |
 | 3-D: `scene3d`, `sp3d` | kept | kept | A bevel preset with no `sp3d` of its own is written back on shapes and theme effect styles. Bevels, cameras, face lighting and extrusion sides draw approximately |
 | 3-D text: `bodyPr` `scene3d`, `sp3d` / `flatTx` | kept | kept | Inherited from the layout/master placeholder. Extrusion sides under a turned camera draw behind the glyphs; text bevels are kept only |
+| Text body overflow and WordArt origin | kept | kept | `bodyPr` `vertOverflow`, `horzOverflow` and `fromWordArt` retain explicit values (including false) and absence through PPTX and native saves; inherited when absent. Preservation only: no overflow layout or autofit changes (`body_overflow_kept.rs`) |
 | Text warp (`prstTxWarp`) | yes | yes | All 40 presets rendered (`crates/geom/src/warp.rs`); adjust values (`avLst`) round-trip |
 | Pictures without image content | yes | yes | Kind, transform, geometry, fill and line retained; black device hairline frame; empty `p:blipFill` on save (`missing_picture.rs`, `missing_picture_roundtrip.rs`) |
 | Pictures with crop, recolour, duotone, alpha, luminance | yes | yes | |
@@ -151,6 +152,7 @@ the round trip even though DeckCraft doesn't model it.
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-02 | minor | Audio and video keep volume, mute, loop until stopped, hide while not playing and play full screen on PPTX save: one `p:video`/`p:audio` media node per media shape in the slide timing (`media_node_written.rs`, #74). Scores unchanged |
+| 2026-11-02 | minor | D0059: preserve text body vertical/horizontal overflow and WordArt origin, including explicit false and absence; rendering and parity scores unchanged |
 | 2026-11-02 | trivial | Slide size name (`p:sldSz/@type`, kept while the size is unchanged), presentation options (`showSpecialPlsOnTitleSld`, `autoCompressPictures`, `strictFirstAndLastChars`, `removePersonalInfoOnSave`, `saveSubsetFonts`, `compatMode`, `bookmarkIdSeed`), `userDrawn` on layouts and shapes, `bwMode` and `a:bodyPr/@compatLnSpc` survive PPTX save (`pres_layout_flags_kept.rs`). Rendering and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |

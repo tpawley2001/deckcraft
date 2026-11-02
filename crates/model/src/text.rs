@@ -93,6 +93,59 @@ impl TextDir {
     }
 }
 
+/// Text overflow policy preserved from `bodyPr`; rendering is handled separately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VerticalOverflow {
+    Overflow,
+    Ellipsis,
+    Clip,
+}
+
+impl VerticalOverflow {
+    pub fn xml(self) -> &'static str {
+        match self {
+            Self::Overflow => "overflow",
+            Self::Ellipsis => "ellipsis",
+            Self::Clip => "clip",
+        }
+    }
+
+    pub fn from_xml(s: &str) -> Option<Self> {
+        match s {
+            "overflow" => Some(Self::Overflow),
+            "ellipsis" => Some(Self::Ellipsis),
+            "clip" => Some(Self::Clip),
+            _ => None,
+        }
+    }
+}
+
+/// Text overflow policy preserved from `bodyPr`; rendering is handled separately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HorizontalOverflow {
+    Overflow,
+    Clip,
+}
+
+impl HorizontalOverflow {
+    pub fn xml(self) -> &'static str {
+        match self {
+            Self::Overflow => "overflow",
+            Self::Clip => "clip",
+        }
+    }
+
+    pub fn from_xml(s: &str) -> Option<Self> {
+        match s {
+            "overflow" => Some(Self::Overflow),
+            "clip" => Some(Self::Clip),
+            _ => None,
+        }
+    }
+}
+
 /// `bodyPr`: insets in points, anchoring, wrapping, autofit, columns, direction, warp.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -104,6 +157,13 @@ pub struct BodyProps {
     pub anchor: Option<Anchor>,
     pub anchor_ctr: Option<bool>,
     pub wrap: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vert_overflow: Option<VerticalOverflow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub horz_overflow: Option<HorizontalOverflow>,
+    /// Whether the text originated as WordArt, including an explicit false value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_word_art: Option<bool>,
     pub autofit: Option<AutoFit>,
     pub vert: Option<TextDir>,
     /// Extra text rotation in degrees.
@@ -138,6 +198,9 @@ impl BodyProps {
         self.anchor = self.anchor.or(p.anchor);
         self.anchor_ctr = self.anchor_ctr.or(p.anchor_ctr);
         self.wrap = self.wrap.or(p.wrap);
+        self.vert_overflow = self.vert_overflow.or(p.vert_overflow);
+        self.horz_overflow = self.horz_overflow.or(p.horz_overflow);
+        self.from_word_art = self.from_word_art.or(p.from_word_art);
         self.autofit = self.autofit.or(p.autofit);
         self.vert = self.vert.or(p.vert);
         self.rot = self.rot.or(p.rot);

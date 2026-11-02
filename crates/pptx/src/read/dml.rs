@@ -7,8 +7,8 @@ use deckcraft_model::style::{
     LineJoin, PatternFill, PictureFill, PictureMode, Reflection, Shadow,
 };
 use deckcraft_model::text::{
-    Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, FontAttrs, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind,
-    RunProps, Spacing, Strike, TabStop, TextBody, TextDir, UnderlineLine,
+    Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, FontAttrs, HorizontalOverflow, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph,
+    Run, RunKind, RunProps, Spacing, Strike, TabStop, TextBody, TextDir, UnderlineLine, VerticalOverflow,
 };
 
 use super::{Imp, Part};
@@ -366,6 +366,9 @@ pub fn body_pr(b: &El) -> BodyProps {
         anchor: b.attr("anchor").and_then(Anchor::from_xml),
         anchor_ctr: b.bool("anchorCtr"),
         wrap: b.attr("wrap").map(|w| w != "none"),
+        vert_overflow: b.attr("vertOverflow").and_then(VerticalOverflow::from_xml),
+        horz_overflow: b.attr("horzOverflow").and_then(HorizontalOverflow::from_xml),
+        from_word_art: b.bool("fromWordArt"),
         vert: b.attr("vert").and_then(TextDir::from_xml),
         rot: ang(b, "rot"),
         columns: b.u32("numCol").map(|n| n.clamp(1, 16)),
