@@ -5,7 +5,8 @@ use deckcraft_model::style::{
     ColorBase, ColorRef, Compound, Dash, Effects, Fill, GradientFlip, GradientShape, Line, LineAlign, LineCap, LineJoin, PictureFill, PictureMode,
 };
 use deckcraft_model::text::{
-    Action, AutoFit, BodyProps, Bullet, Caps, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strike, TextBody, UnderlineLine,
+    Action, AutoFit, BodyProps, Bullet, Caps, FontAttrs, Hyperlink, ListStyle, ParaProps, Paragraph, RunKind, RunProps, Spacing, Strike, TextBody,
+    UnderlineLine,
 };
 
 use super::{Exp, Out};
@@ -623,7 +624,7 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
     if p.bullet_font.is_none() && p.bullet_font_follow_text == Some(true) {
         w.empty0("a:buFontTx");
     } else if let Some(f) = &p.bullet_font {
-        w.empty("a:buFont", A::new().a("typeface", f));
+        w.empty("a:buFont", font_attrs(A::new().a("typeface", f), p.bullet_font_attrs.as_ref()));
     }
     match &p.bullet {
         Some(Bullet::None) => w.empty0("a:buNone"),
@@ -664,9 +665,16 @@ pub fn ppr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, level: Option<u8>, p:
     w.close(tag);
 }
 
-fn typeface(w: &mut W, tag: &str, f: &Option<String>) {
+pub(super) fn font_attrs(a: A, attrs: Option<&FontAttrs>) -> A {
+    match attrs {
+        Some(f) => a.o("panose", f.panose.as_deref()).o("pitchFamily", f.pitch_family).o("charset", f.charset),
+        None => a,
+    }
+}
+
+fn typeface(w: &mut W, tag: &str, f: &Option<String>, attrs: Option<&FontAttrs>) {
     if let Some(f) = f {
-        w.empty(tag, A::new().a("typeface", f));
+        w.empty(tag, font_attrs(A::new().a("typeface", f), attrs));
     }
 }
 
@@ -761,10 +769,10 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         solid(w, c);
         w.close("a:uFill");
     }
-    typeface(w, "a:latin", &r.font);
-    typeface(w, "a:ea", &r.font_ea);
-    typeface(w, "a:cs", &r.font_cs);
-    typeface(w, "a:sym", &r.font_sym);
+    typeface(w, "a:latin", &r.font, r.font_attrs.as_ref().and_then(|a| a.latin.as_ref()));
+    typeface(w, "a:ea", &r.font_ea, r.font_attrs.as_ref().and_then(|a| a.ea.as_ref()));
+    typeface(w, "a:cs", &r.font_cs, r.font_attrs.as_ref().and_then(|a| a.cs.as_ref()));
+    typeface(w, "a:sym", &r.font_sym, r.font_attrs.as_ref().and_then(|a| a.sym.as_ref()));
     if let Some(h) = &r.link {
         hyperlink(w, x, o, "a:hlinkClick", h);
     }

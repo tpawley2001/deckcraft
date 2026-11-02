@@ -11,6 +11,12 @@ pub struct FontSet {
     pub latin: String,
     pub ea: String,
     pub cs: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latin_attrs: Option<crate::text::FontAttrs>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ea_attrs: Option<crate::text::FontAttrs>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cs_attrs: Option<crate::text::FontAttrs>,
     /// Per-script typefaces (`a:font script="Arab" typeface="…"`), in document order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scripts: Vec<ScriptFont>,

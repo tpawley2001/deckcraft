@@ -10,9 +10,9 @@ use crate::xml::{A, W};
 
 fn font_set(w: &mut W, tag: &str, f: &FontSet) {
     w.open0(tag);
-    w.empty("a:latin", A::new().a("typeface", if f.latin.is_empty() { "Arial" } else { &f.latin }));
-    w.empty("a:ea", A::new().a("typeface", &f.ea));
-    w.empty("a:cs", A::new().a("typeface", &f.cs));
+    w.empty("a:latin", super::dml::font_attrs(A::new().a("typeface", if f.latin.is_empty() { "Arial" } else { &f.latin }), f.latin_attrs.as_ref()));
+    w.empty("a:ea", super::dml::font_attrs(A::new().a("typeface", &f.ea), f.ea_attrs.as_ref()));
+    w.empty("a:cs", super::dml::font_attrs(A::new().a("typeface", &f.cs), f.cs_attrs.as_ref()));
     for sf in &f.scripts {
         w.empty("a:font", A::new().a("script", &sf.script).a("typeface", &sf.typeface));
     }

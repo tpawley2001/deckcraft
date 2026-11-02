@@ -98,6 +98,9 @@ pub fn replace_font(p: &mut Presentation, from: &str, to: &str) -> usize {
         if f.as_deref().is_some_and(|x| x.trim().eq_ignore_ascii_case(from)) {
             *f = Some(to.to_string());
             n = n.saturating_add(1);
+            true
+        } else {
+            false
         }
     };
     replace_list(&mut p.default_text_style, &mut fix);
@@ -118,7 +121,14 @@ pub fn replace_font(p: &mut Presentation, from: &str, to: &str) -> usize {
             replace_shapes(&mut lay.shapes, &mut fix);
         }
         for set in [&mut m.theme.fonts.major, &mut m.theme.fonts.minor] {
-            for face in [&mut set.latin, &mut set.ea, &mut set.cs].into_iter().chain(set.scripts.iter_mut().map(|s| &mut s.typeface)) {
+            for (face, attrs) in [(&mut set.latin, &mut set.latin_attrs), (&mut set.ea, &mut set.ea_attrs), (&mut set.cs, &mut set.cs_attrs)] {
+                if face.trim().eq_ignore_ascii_case(from) {
+                    *face = to.to_string();
+                    *attrs = None;
+                    theme_hits = theme_hits.saturating_add(1);
+                }
+            }
+            for face in set.scripts.iter_mut().map(|s| &mut s.typeface) {
                 if face.trim().eq_ignore_ascii_case(from) {
                     *face = to.to_string();
                     theme_hits = theme_hits.saturating_add(1);
@@ -129,7 +139,7 @@ pub fn replace_font(p: &mut Presentation, from: &str, to: &str) -> usize {
     n.saturating_add(theme_hits)
 }
 
-fn replace_shapes(shapes: &mut [Shape], fix: &mut dyn FnMut(&mut Option<String>)) {
+fn replace_shapes(shapes: &mut [Shape], fix: &mut dyn FnMut(&mut Option<String>) -> bool) {
     for s in shapes {
         if let Some(body) = &mut s.text {
             replace_body(body, fix);
@@ -145,10 +155,12 @@ fn replace_shapes(shapes: &mut [Shape], fix: &mut dyn FnMut(&mut Option<String>)
     }
 }
 
-fn replace_body(body: &mut TextBody, fix: &mut dyn FnMut(&mut Option<String>)) {
+fn replace_body(body: &mut TextBody, fix: &mut dyn FnMut(&mut Option<String>) -> bool) {
     replace_list(&mut body.list_style, fix);
     for para in &mut body.paragraphs {
-        fix(&mut para.props.bullet_font);
+        if fix(&mut para.props.bullet_font) {
+            para.props.bullet_font_attrs = None;
+        }
         replace_run(&mut para.end_props, fix);
         for run in &mut para.runs {
             replace_run(&mut run.props, fix);
@@ -156,15 +168,56 @@ fn replace_body(body: &mut TextBody, fix: &mut dyn FnMut(&mut Option<String>)) {
     }
 }
 
-fn replace_list(l: &mut deckcraft_model::text::ListStyle, fix: &mut dyn FnMut(&mut Option<String>)) {
+fn replace_list(l: &mut deckcraft_model::text::ListStyle, fix: &mut dyn FnMut(&mut Option<String>) -> bool) {
     for lvl in l.levels.iter_mut().flatten() {
-        fix(&mut lvl.para.bullet_font);
+        if fix(&mut lvl.para.bullet_font) {
+            lvl.para.bullet_font_attrs = None;
+        }
         replace_run(&mut lvl.run, fix);
     }
 }
 
-fn replace_run(r: &mut deckcraft_model::text::RunProps, fix: &mut dyn FnMut(&mut Option<String>)) {
-    for f in [&mut r.font, &mut r.font_ea, &mut r.font_cs, &mut r.font_sym] {
-        fix(f);
+fn replace_run(r: &mut deckcraft_model::text::RunProps, fix: &mut dyn FnMut(&mut Option<String>) -> bool) {
+    let changed = [fix(&mut r.font), fix(&mut r.font_ea), fix(&mut r.font_cs), fix(&mut r.font_sym)];
+    if let Some(a) = &mut r.font_attrs {
+        for (changed, attrs) in changed.into_iter().zip([&mut a.latin, &mut a.ea, &mut a.cs, &mut a.sym]) {
+            if changed {
+                *attrs = None;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod font_hint_tests {
+    use super::*;
+    use deckcraft_model::text::{FontAttrs, RunFontAttrs, RunProps};
+
+    #[test]
+    fn replacing_faces_clears_only_the_changed_slots() {
+        let hints = FontAttrs { charset: Some(2), ..Default::default() };
+        let mut r = RunProps {
+            font: Some("Old".into()),
+            font_ea: Some("Keep".into()),
+            font_cs: Some("Old".into()),
+            font_sym: Some("Old".into()),
+            font_attrs: Some(Box::new(RunFontAttrs {
+                latin: Some(hints.clone()),
+                ea: Some(hints.clone()),
+                cs: Some(hints.clone()),
+                sym: Some(hints.clone()),
+            })),
+            ..Default::default()
+        };
+        replace_run(&mut r, &mut |f| {
+            if f.as_deref() == Some("Old") {
+                *f = Some("New".into());
+                true
+            } else {
+                false
+            }
+        });
+        assert_eq!(r.font.as_deref(), Some("New"));
+        assert_eq!(*r.font_attrs.unwrap(), RunFontAttrs { ea: Some(hints), ..Default::default() });
     }
 }

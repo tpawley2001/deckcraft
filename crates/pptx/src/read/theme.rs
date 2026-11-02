@@ -17,7 +17,15 @@ fn font_set(e: Option<&El>) -> FontSet {
                 .collect()
         })
         .unwrap_or_default();
-    FontSet { latin: tf("latin"), ea: tf("ea"), cs: tf("cs"), scripts }
+    FontSet {
+        latin: tf("latin"),
+        ea: tf("ea"),
+        cs: tf("cs"),
+        scripts,
+        latin_attrs: e.and_then(|e| e.child("latin")).and_then(super::dml::font_attrs),
+        ea_attrs: e.and_then(|e| e.child("ea")).and_then(super::dml::font_attrs),
+        cs_attrs: e.and_then(|e| e.child("cs")).and_then(super::dml::font_attrs),
+    }
 }
 
 pub fn read_theme(imp: &mut Imp, part: &Part, root: &El) -> Theme {

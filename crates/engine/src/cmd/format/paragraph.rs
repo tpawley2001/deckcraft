@@ -47,6 +47,7 @@ pub(super) fn bullets(s: &mut Session, p: &Value) -> Result<Value> {
             para.props.bullet = Some(Bullet::Char { char: ch.clone() });
             if explicit_char {
                 para.props.bullet_font = Some("Arial".into());
+                para.props.bullet_font_attrs = None;
                 para.props.bullet_font_follow_text = None;
             }
             if col.is_some() {
