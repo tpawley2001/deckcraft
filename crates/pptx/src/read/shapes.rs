@@ -88,20 +88,113 @@ pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: us
     out
 }
 
-/// ActiveX controls (`p:controls`): each control's picture (`p:pic`), the image PowerPoint shows
-/// for it, as a picture above the slide's shapes. Controls without one are left out.
+/// ActiveX controls (`p:controls`), each a shape drawn as the picture PowerPoint shows for it and
+/// kept (the `p:control`, its ActiveX part and that part's binary) so a save writes it back. The
+/// picture and position are the control's `p:pic` (PowerPoint 2010 on) or, for older files, the
+/// slide's VML drawing shape with the control's `spid`; a control with neither keeps its place at
+/// the slide's corner, `imgW` by `imgH`, drawn with nothing.
 pub fn controls(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, controls: &El) -> Vec<Shape> {
     let mut out = vec![];
     for c in controls.children_named("control") {
         if ctx.count >= MAX_SHAPES {
             break;
         }
-        if let Some(p) = c.child("pic") {
-            ctx.count += 1;
-            out.push(pic(imp, part, ctx, p));
-        }
+        ctx.count += 1;
+        out.push(control(imp, part, ctx, c));
     }
     out
+}
+
+fn control(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, c: &El) -> Shape {
+    let (mut s, preview) = if let Some(p) = c.child("pic") {
+        let s = pic(imp, part, ctx, p);
+        let preview = match &s.kind {
+            ShapeKind::Picture { fill } => imp.media.iter().any(|m| m.id == fill.media).then_some(fill.media),
+            _ => None,
+        };
+        (s, preview)
+    } else {
+        let mut s = base(imp, part, ctx, None);
+        let size = |n: &str| c.attr(n).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && *v > 0.0).map_or(0.0, |v| v / 12700.0);
+        s.xfrm = Some(Xfrm::new(0.0, 0.0, size("imgW"), size("imgH")));
+        // The VML shape id of a control is `_x0000_s` and its `spid`.
+        let spid = c.attr("spid").map(|n| if n.starts_with('_') { n.to_string() } else { format!("_x0000_s{n}") });
+        let found = spid.and_then(|id| vml_shape(imp, part, &id));
+        let preview = found.and_then(|(target, style)| {
+            if let Some(x) = vml_style_box(&style) {
+                s.xfrm = Some(x);
+            }
+            imp.media_for(&target)
+        });
+        (s, preview)
+    };
+    if let Some(n) = c.attr("name").filter(|n| !n.is_empty()) {
+        s.name = n.to_string();
+    }
+    s.ph = None;
+    // The control's part and the parts it points to itself (its `.bin`), the latter under
+    // `<control r:id>/<their own id>`: a save writes them back as the ActiveX part's relationships.
+    // A part we can't carry whole leaves the control a plain picture.
+    let mut parts = Vec::new();
+    if let Some(rid) = c.attr("r:id")
+        && let Some(rel) = part.rels.get(rid).filter(|r| !r.external)
+        && let Some(ax) = imp.media_for(&rel.target)
+    {
+        parts.push((rid.to_string(), rel.ty.clone(), ax));
+        for r in imp.pkg.rels(&rel.target).items {
+            let inner = if r.external || !imp.pkg.rels(&r.target).items.is_empty() { None } else { imp.media_for(&r.target) };
+            let Some(m) = inner else {
+                parts.clear();
+                break;
+            };
+            parts.push((format!("{rid}/{}", r.id), r.ty.clone(), m));
+        }
+    }
+    if parts.is_empty() {
+        if let Some(m) = preview {
+            s.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media: m, ..Default::default() } };
+        }
+        return s;
+    }
+    let label = c.attr("name").unwrap_or("ActiveX control").to_string();
+    s.kind = ShapeKind::Opaque { xml: part.keep(c), preview, label, parts, external: vec![] };
+    s
+}
+
+/// A VML shape's box from its CSS-like `style` (`left`/`margin-left`, `top`/`margin-top`, `width`,
+/// `height`), in points. A length without a unit is in EMU.
+fn vml_style_box(style: &str) -> Option<Xfrm> {
+    let (mut x, mut y, mut w, mut h) = (0.0, 0.0, None, None);
+    for decl in style.split(';') {
+        let Some((k, v)) = decl.split_once(':') else { continue };
+        let Some(v) = vml_length(v.trim()) else { continue };
+        match k.trim().to_ascii_lowercase().as_str() {
+            "left" | "margin-left" => x = v,
+            "top" | "margin-top" => y = v,
+            "width" => w = Some(v),
+            "height" => h = Some(v),
+            _ => {}
+        }
+    }
+    Some(Xfrm::new(x, y, w?, h?))
+}
+
+/// A VML length in points.
+fn vml_length(v: &str) -> Option<f64> {
+    let v = v.to_ascii_lowercase();
+    let split = v.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(v.len());
+    let (num, unit) = v.split_at(split);
+    let n = num.trim().parse::<f64>().ok().filter(|n| n.is_finite())?;
+    let pt = match unit.trim() {
+        "pt" => n,
+        "in" => n * 72.0,
+        "cm" => n * 72.0 / 2.54,
+        "mm" => n * 72.0 / 25.4,
+        "px" => n * 0.75,
+        "" | "emu" => n / 12700.0,
+        _ => return None,
+    };
+    Some(pt)
 }
 
 fn remap_connectors(shapes: &mut [Shape], ctx: &IdCtx, depth: usize) {
@@ -598,21 +691,28 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
 /// The preview picture of an old-style embedded object (`p:oleObj spid` with no `p:pic`): the
 /// `v:imagedata` of the legacy VML drawing shape with that id, as PowerPoint 2007 wrote them.
 fn vml_preview(imp: &mut Imp, part: &Part, spid: &str) -> Option<deckcraft_model::MediaId> {
+    let (target, _) = vml_shape(imp, part, spid)?;
+    imp.media_for(&target)
+}
+
+/// The legacy VML drawing shape with id `spid` that has a picture: (picture part, `style`).
+fn vml_shape(imp: &mut Imp, part: &Part, spid: &str) -> Option<(String, String)> {
     for rel in part.rels.items.iter().filter(|r| r.kind == "vmlDrawing" && !r.external) {
         let key = crate::opc::norm(&rel.target);
         if !imp.vml_previews.contains_key(&key) {
             let index = vml_index(imp.pkg, &rel.target);
             imp.vml_previews.insert(key.clone(), index);
         }
-        let Some(target) = imp.vml_previews.get(&key).and_then(|m| m.get(spid)).cloned() else { continue };
-        return imp.media_for(&target);
+        if let Some(found) = imp.vml_previews.get(&key).and_then(|m| m.get(spid)).cloned() {
+            return Some(found);
+        }
     }
     None
 }
 
-/// Every shape id in a VML drawing with a picture, mapped to that picture's part: parsed once per
-/// drawing however many objects look it up.
-fn vml_index(pkg: &crate::opc::Package, vml: &str) -> std::collections::HashMap<String, String> {
+/// Every shape id in a VML drawing with a picture, mapped to that picture's part and the shape's
+/// `style`: parsed once per drawing however many objects look it up.
+fn vml_index(pkg: &crate::opc::Package, vml: &str) -> std::collections::HashMap<String, (String, String)> {
     let mut out = std::collections::HashMap::new();
     let Some(doc) = pkg.xml(vml) else { return out };
     let rels = pkg.rels(vml);
@@ -626,13 +726,14 @@ fn vml_index(pkg: &crate::opc::Package, vml: &str) -> std::collections::HashMap<
         let Some(img) = s.find("imagedata") else { continue };
         let Some(rid) = img.attr("o:relid").or(img.attr("r:id")) else { continue };
         let Some(r) = rels.get(rid).filter(|r| !r.external) else { continue };
+        let found = (r.target.clone(), s.attr("style").unwrap_or("").to_string());
         if let Some(spid) = s.attr("o:spid")
             && by_spid.insert(spid.to_string())
         {
-            out.insert(spid.to_string(), r.target.clone());
+            out.insert(spid.to_string(), found.clone());
         }
         if let Some(id) = s.attr("id").filter(|id| !out.contains_key(*id)) {
-            out.insert(id.to_string(), r.target.clone());
+            out.insert(id.to_string(), found);
         }
     }
     out
@@ -941,4 +1042,19 @@ fn cell(imp: &mut Imp, part: &Part, tc: &El) -> Cell {
         c.fill = dml::fill_of(imp, part, pr);
     }
     c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vml_style_lengths_in_points() {
+        let x = vml_style_box("position:absolute;margin-left:1in;margin-top:2.54cm;width:96px;height:25.4mm").expect("box");
+        assert!((x.x - 72.0).abs() < 1e-9 && (x.y - 72.0).abs() < 1e-9 && (x.w - 72.0).abs() < 1e-9 && (x.h - 72.0).abs() < 1e-9, "{x:?}");
+        let x = vml_style_box("left:12700;top:0;width:25400;height:10pt").expect("EMU without a unit");
+        assert!((x.x - 1.0).abs() < 1e-9 && (x.w - 2.0).abs() < 1e-9 && (x.h - 10.0).abs() < 1e-9, "{x:?}");
+        assert!(vml_style_box("left:10pt;top:10pt").is_none(), "no size");
+        assert!(vml_style_box("width:nonsense;height:1pt").is_none());
+    }
 }

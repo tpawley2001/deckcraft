@@ -1096,6 +1096,72 @@ fn shape_with_id(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, i
     }
 }
 
+/// An ActiveX control kept from a read deck: its `p:control` element (`xml`) parsed, with the
+/// part its `r:id` names, when that part was kept. Anything else is no control we can write.
+fn kept_control(s: &Shape) -> Option<(crate::xml::El, &[(String, String, deckcraft_model::MediaId)])> {
+    let ShapeKind::Opaque { xml, parts, .. } = &s.kind else { return None };
+    let doc = crate::xml::parse(xml.as_bytes()).ok()?;
+    let rid = doc.root.attr("r:id")?;
+    (doc.root.is("control") && parts.iter().any(|(id, ..)| id == rid)).then_some((doc.root, parts.as_slice()))
+}
+
+/// Whether `s` is written in the slide's `p:controls` rather than its shape tree. A pasted copy of
+/// a control carries its parts and saves as a control of its own, with its own copy of the ActiveX
+/// part; one grouped with other shapes can't sit in `p:controls` and saves as its picture.
+pub fn is_control(s: &Shape) -> bool {
+    kept_control(s).is_some()
+}
+
+/// The slide's ActiveX controls (`p:controls`, after `p:spTree`), each in PowerPoint 2010's form:
+/// the kept ActiveX part (and its binary) under a new relationship, and a `p:pic` with the
+/// control's picture at its current position. No VML drawing is written, so no `spid`.
+pub fn controls(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, list: &[&Shape]) {
+    let mut opened = false;
+    for s in list {
+        let Some((el, parts)) = kept_control(s) else { continue };
+        let Some(rid) = el.attr("r:id") else { continue };
+        let Some((_, _, ax)) = parts.iter().find(|(id, ..)| id == rid) else { continue };
+        let prefix = format!("{rid}/");
+        let inner: Vec<(&str, &str, deckcraft_model::MediaId)> =
+            parts.iter().filter_map(|(id, kind, m)| Some((id.strip_prefix(&prefix)?, kind.as_str(), *m))).collect();
+        let Some(new_rid) = x.activex_rel(o, *ax, &inner) else {
+            log::warn!("pptx: ActiveX control '{}' has lost its part and is not written", s.name);
+            continue;
+        };
+        if !opened {
+            w.open0("p:controls");
+            opened = true;
+        }
+        let name = if s.name.is_empty() { el.attr("name").unwrap_or("") } else { s.name.as_str() };
+        let size = |n: &str, v: f64| el.attr(n).and_then(|a| a.parse::<i64>().ok()).filter(|v| *v > 0).unwrap_or_else(|| emu(v));
+        let (w_pt, h_pt) = s.xfrm.map(|t| (t.w, t.h)).unwrap_or_default();
+        let a = A::new()
+            .a("name", name)
+            .a("r:id", &new_rid)
+            .a("imgW", size("imgW", w_pt))
+            .a("imgH", size("imgH", h_pt))
+            .o("showAsIcon", el.bool("showAsIcon").filter(|b| *b).map(|_| "1"));
+        w.open("p:control", a);
+        let preview = match &s.kind {
+            ShapeKind::Opaque { preview, .. } => *preview,
+            _ => None,
+        };
+        let mut p = (*s).clone();
+        p.ph = None;
+        // A control drawn with nothing still keeps its place: no media has this id, so the
+        // picture is written with an empty `p:blipFill`.
+        p.kind = ShapeKind::Picture {
+            fill: deckcraft_model::style::PictureFill { media: preview.unwrap_or(deckcraft_model::MediaId(u32::MAX)), ..Default::default() },
+        };
+        let id = cx.id_for(s);
+        shape_with_id(w, x, o, cx, &p, id);
+        w.close("p:control");
+    }
+    if opened {
+        w.close("p:controls");
+    }
+}
+
 /// A legacy OLE object finds its preview in the slide's VML drawing through `spid`, and PowerPoint
 /// won't open the slide without it. We don't write that drawing, so write PowerPoint's own
 /// fallback form instead: no `spid`, and the preview as a `p:pic`.
