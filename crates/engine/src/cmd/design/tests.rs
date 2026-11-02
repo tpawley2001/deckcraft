@@ -322,7 +322,7 @@ fn background_all_applies_to_master_and_new_slides_inherit() {
 
     // Slide 0 has new background, master has new background, layouts cleared
     let doc = &s.doc().unwrap().doc;
-    assert!(matches!(doc.slides[0].background, Some(Background::Fill { .., .. })));
+    assert!(matches!(doc.slides[0].background, Some(Background::Fill { .. })));
     assert_eq!(doc.masters[0].background, doc.slides[0].background);
     for l in &doc.masters[0].layouts {
         assert!(l.background.is_none());
