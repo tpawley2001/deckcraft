@@ -4,6 +4,7 @@
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (table cell overflow and centered-anchor metadata preserved; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (font hints retained on PPTX save; scores unchanged)
+> **Last updated:** 2026-11-02 · **Change:** trivial (slide master placeholder animation switch preserved; playback and scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (theme system colours retained on save; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (text animated by word or letter plays unit by unit)
@@ -76,6 +77,8 @@ revision history.
 ## File formats
 
 Run alternate language and optional height normalization now survive PPTX saves in their original scope (D0060); rendering and proofing support are unchanged.
+Slide master placeholder animation switches survive PPTX and native saves (D0063); applying
+them during rendering and playback remains pending.
 
 Theme `sysClr` slots retain their system names and RGB fallbacks on save; editing a slot writes RGB for that slot.
 
@@ -414,6 +417,7 @@ Detail in [localization-parity.md](localization-parity.md).
 |---|---|---|
 | 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-02 | trivial | D0061: table cell horizontal overflow and centered-anchor attributes survive PPTX and native saves, including absent values and explicit false. Layout and scores unchanged |
+| 2026-11-02 | trivial | D0063: slide master placeholder animation switch (`p:sld/@showMasterPhAnim`) survives PPTX and native saves, preserving explicit false, true and absence. Playback and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Text, bullet and theme font hints now survive PPTX saves; substitution and rendering gaps remain |
