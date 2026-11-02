@@ -507,7 +507,8 @@ impl RunProps {
             no_proof
         );
         if self.effects_own != Some(true) {
-            take!(shadow, inner_shadow, glow, reflection, soft_edge, effects_own);
+            take!(shadow, inner_shadow, glow, reflection, soft_edge);
+            self.effects_own = p.effects_own;
         }
         // `a:uFill` and `a:uFillTx` are one choice: an explicit one at this level hides both inherited.
         if self.underline_color.is_none() && self.underline_fill_follows_text.is_none() {
@@ -769,7 +770,7 @@ mod tests {
         for effects_own in [None, Some(false)] {
             let mut run = RunProps { effects_own, soft_edge: Some(7.0), ..Default::default() };
             run.inherit(&parent);
-            assert_eq!(run, RunProps { effects_own: effects_own.or(Some(true)), soft_edge: Some(7.0), ..parent.clone() });
+            assert_eq!(run, RunProps { effects_own: Some(true), soft_edge: Some(7.0), ..parent.clone() });
         }
     }
 
