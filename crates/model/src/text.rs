@@ -121,6 +121,9 @@ pub struct BodyProps {
     pub upright: Option<bool>,
     /// Space before the first paragraph and after the last count too (`spcFirstLastPara`).
     pub space_first_last: Option<bool>,
+    /// PowerPoint's compatible line spacing flag (`compatLnSpc`, ECMA-376 Part 1 §21.1.2.1.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat_ln_spc: Option<bool>,
     /// 3-D text (`a:scene3d` + `a:sp3d` or `a:flatTx`) kept as read, in schema order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw3d: Option<String>,
@@ -147,6 +150,7 @@ impl BodyProps {
         self.rtl_col = self.rtl_col.or(p.rtl_col);
         self.upright = self.upright.or(p.upright);
         self.space_first_last = self.space_first_last.or(p.space_first_last);
+        self.compat_ln_spc = self.compat_ln_spc.or(p.compat_ln_spc);
         if self.raw3d.is_none() {
             self.raw3d.clone_from(&p.raw3d);
         }
