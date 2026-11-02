@@ -463,6 +463,10 @@ pub struct RunProps {
     /// Action on mouse over (Insert ▸ Action ▸ Mouse Over on selected text, `a:hlinkMouseOver`).
     pub hover: Option<Hyperlink>,
     pub lang: Option<String>,
+    /// `Some(true)`: these props carry their own `a:effectLst`; the five effect fields
+    /// are the whole list, empty included, and nothing is inherited for them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects_own: Option<bool>,
     pub shadow: Option<crate::style::Shadow>,
     /// `a:innerShdw` on the run. Outer shadow stays in `shadow`.
     pub inner_shadow: Option<crate::style::Shadow>,
@@ -500,13 +504,11 @@ impl RunProps {
             link,
             hover,
             lang,
-            shadow,
-            inner_shadow,
-            glow,
-            reflection,
-            soft_edge,
             no_proof
         );
+        if self.effects_own != Some(true) {
+            take!(shadow, inner_shadow, glow, reflection, soft_edge, effects_own);
+        }
         // `a:uFill` and `a:uFillTx` are one choice: an explicit one at this level hides both inherited.
         if self.underline_color.is_none() && self.underline_fill_follows_text.is_none() {
             self.underline_color.clone_from(&p.underline_color);
@@ -706,6 +708,70 @@ impl TextBody {
 mod tests {
     use super::*;
     use deckcraft_color::Rgba;
+
+    fn all_text_effects() -> RunProps {
+        let shadow = crate::style::Shadow {
+            color: ColorRef::rgb(Rgba::BLACK),
+            blur: 3.0,
+            dist: 2.0,
+            dir: 45.0,
+            inner: false,
+            sx: 1.0,
+            sy: 1.0,
+            kx: 0.0,
+            ky: 0.0,
+            align: String::new(),
+            rotate_with_shape: false,
+        };
+        RunProps {
+            effects_own: Some(true),
+            shadow: Some(shadow.clone()),
+            inner_shadow: Some(crate::style::Shadow { inner: true, ..shadow }),
+            glow: Some(crate::style::Glow { color: ColorRef::rgb(Rgba::BLACK), radius: 5.0 }),
+            reflection: Some(crate::style::Reflection { blur: 1.0, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.5, dist: 0.0 }),
+            soft_edge: Some(2.0),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn own_empty_effect_list_blocks_all_parent_effects() {
+        let parent = RunProps { bold: Some(true), ..all_text_effects() };
+        let mut own = RunProps { effects_own: Some(true), ..Default::default() };
+        own.inherit(&parent);
+        assert_eq!(own, RunProps { effects_own: Some(true), bold: Some(true), ..Default::default() });
+    }
+
+    #[test]
+    fn own_glow_list_does_not_merge_parent_effects() {
+        let parent = all_text_effects();
+        let mut own = RunProps { effects_own: Some(true), glow: parent.glow.clone(), ..Default::default() };
+        let expected = own.clone();
+        own.inherit(&parent);
+        assert_eq!(own, expected);
+    }
+
+    #[test]
+    fn inherited_effect_list_blocks_more_distant_effects() {
+        for parent in [RunProps { effects_own: Some(true), ..Default::default() }, all_text_effects()] {
+            let mut run = RunProps::default();
+            run.inherit(&parent);
+            assert_eq!(run, parent);
+            let inherited = run.clone();
+            run.inherit(&all_text_effects());
+            assert_eq!(run, inherited);
+        }
+    }
+
+    #[test]
+    fn effects_without_an_owned_list_keep_field_inheritance() {
+        let parent = all_text_effects();
+        for effects_own in [None, Some(false)] {
+            let mut run = RunProps { effects_own, soft_edge: Some(7.0), ..Default::default() };
+            run.inherit(&parent);
+            assert_eq!(run, RunProps { effects_own: effects_own.or(Some(true)), soft_edge: Some(7.0), ..parent.clone() });
+        }
+    }
 
     #[test]
     fn underline_fill_follow_text_and_colour_are_one_choice() {

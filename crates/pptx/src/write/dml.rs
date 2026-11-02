@@ -702,6 +702,7 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
     let has_kids = r.outline.is_some()
         || r.fill.is_some()
         || has_fx
+        || r.effects_own == Some(true)
         || r.highlight.is_some()
         || r.underline_line.is_some()
         || r.underline_fill_follows_text == Some(true)
@@ -726,7 +727,9 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
             f => fill(w, x, o, f),
         }
     }
-    if has_fx {
+    if !has_fx && r.effects_own == Some(true) {
+        w.empty0("a:effectLst");
+    } else if has_fx {
         // Same child order as a shape's effect list: glow, inner shadow, outer shadow, reflection, soft edge.
         effects(
             w,
