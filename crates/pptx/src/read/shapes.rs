@@ -92,20 +92,23 @@ pub fn sp_tree(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, tree: &El, depth: us
 /// kept (the `p:control`, its ActiveX part and that part's binary) so a save writes it back. The
 /// picture and position are the control's `p:pic` (PowerPoint 2010 on) or, for older files, the
 /// slide's VML drawing shape with the control's `spid`; a control with neither keeps its place at
-/// the slide's corner, `imgW` by `imgH`, drawn with nothing.
+/// the slide's corner, `imgW` by `imgH`, drawn with nothing (left out when its part can't be kept
+/// either).
 pub fn controls(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, controls: &El) -> Vec<Shape> {
     let mut out = vec![];
     for c in controls.children_named("control") {
         if ctx.count >= MAX_SHAPES {
             break;
         }
-        ctx.count += 1;
-        out.push(control(imp, part, ctx, c));
+        if let Some(s) = control(imp, part, ctx, c) {
+            ctx.count += 1;
+            out.push(s);
+        }
     }
     out
 }
 
-fn control(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, c: &El) -> Shape {
+fn control(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, c: &El) -> Option<Shape> {
     let (mut s, preview) = if let Some(p) = c.child("pic") {
         let s = pic(imp, part, ctx, p);
         let preview = match &s.kind {
@@ -134,7 +137,8 @@ fn control(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, c: &El) -> Shape {
     s.ph = None;
     // The control's part and the parts it points to itself (its `.bin`), the latter under
     // `<control r:id>/<their own id>`: a save writes them back as the ActiveX part's relationships.
-    // A part we can't carry whole leaves the control a plain picture.
+    // A part we can't carry whole leaves the control a plain picture, and with no picture either
+    // there is nothing to draw or save.
     let mut parts = Vec::new();
     if let Some(rid) = c.attr("r:id")
         && let Some(rel) = part.rels.get(rid).filter(|r| !r.external)
@@ -151,14 +155,12 @@ fn control(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, c: &El) -> Shape {
         }
     }
     if parts.is_empty() {
-        if let Some(m) = preview {
-            s.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media: m, ..Default::default() } };
-        }
-        return s;
+        s.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media: preview?, ..Default::default() } };
+        return Some(s);
     }
     let label = c.attr("name").unwrap_or("ActiveX control").to_string();
     s.kind = ShapeKind::Opaque { xml: part.keep(c), preview, label, parts, external: vec![] };
-    s
+    Some(s)
 }
 
 /// A VML shape's box from its CSS-like `style` (`left`/`margin-left`, `top`/`margin-top`, `width`,
