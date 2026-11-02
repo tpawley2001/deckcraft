@@ -13,7 +13,8 @@ fn overflow_and_origin_survive_json_and_native_saves() {
                 assert_eq!(serde_json::from_slice::<BodyProps>(&json).expect("deserialize body properties"), body);
                 let shape = Shape { text: Some(TextBody { body: body.clone(), ..TextBody::from_text("Neighbor text") }), ..Default::default() };
                 let slide = Slide { shapes: vec![shape, Shape::default()], ..Default::default() };
-                let p = Presentation { slides: vec![Arc::new(slide)], ..Default::default() };
+                let mut p = Presentation { slides: vec![Arc::new(slide)], ..Default::default() };
+                deckcraft_format::repair(&mut p);
                 let bytes = deckcraft_format::save(&p).expect("native save");
                 let restored = deckcraft_format::load(&bytes).expect("native load");
                 assert_eq!(restored, p);
