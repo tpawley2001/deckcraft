@@ -131,12 +131,29 @@ impl Lighting {
             * self.specular
     }
 
+    /// The rig as a camera turned by `turn` sees it: the lights stay put in the scene, so their
+    /// directions turn with the surfaces' normals.
+    pub fn turned(&self, turn: impl Fn([f64; 3]) -> [f64; 3]) -> Lighting {
+        Lighting { lights: self.lights.iter().map(|(l, s)| (turn(*l), *s)).collect(), ..self.clone() }
+    }
+
     /// Colour `c` lit on a surface with unit normal `n`.
     pub fn shade(&self, c: Rgba, n: [f64; 3]) -> Rgba {
+        self.shade_with(c, n, self.factor(n))
+    }
+
+    /// Colour `c` lit on a surface with unit normal `n` that the camera sees edge-on to some
+    /// degree (an extrusion's side): the ambient term, fitted on surfaces facing the viewer, falls
+    /// off with how squarely it faces the viewer (`n.z`).
+    pub fn shade_side(&self, c: Rgba, n: [f64; 3]) -> Rgba {
+        let face_on = n[2].clamp(0.0, 1.0);
+        self.shade_with(c, n, self.factor(n) - self.ambient * (1.0 - face_on))
+    }
+
+    fn shade_with(&self, c: Rgba, n: [f64; 3], f: f64) -> Rgba {
         if self.flat {
             return c;
         }
-        let f = self.factor(n);
         let hi = self.highlight(n) * 255.0;
         let ch = |v: u8, t: f64| (f64::from(v) * f * t + self.lift + hi).round().clamp(0.0, 255.0) as u8;
         Rgba::rgba(ch(c.r, self.tint[0]), ch(c.g, self.tint[1]), ch(c.b, self.tint[2]), c.a)
@@ -180,5 +197,20 @@ mod tests {
         // Sunset is warm.
         let warm = Lighting::from_raw(r#"rig="sunset""#).shade(Rgba::rgb(200, 200, 200), face);
         assert!(warm.r > warm.b);
+    }
+
+    #[test]
+    fn a_side_tilted_towards_the_viewer_is_darker_than_its_colour() {
+        // An up-facing side seen from 30 degrees above, lit by the three-point rig from the top
+        // that stays in the scene: PowerPoint draws it at about 0.75 x its colour.
+        let (s, c) = (30f64.to_radians().sin(), 30f64.to_radians().cos());
+        let tilt = |v: [f64; 3]| [v[0], v[1] * c - v[2] * -s, v[1] * -s + v[2] * c];
+        let l = Lighting::from_raw(r#"<a:lightRig rig="threePt" dir="t"/>"#).turned(tilt);
+        let side = l.shade_side(Rgba::rgb(0xC0, 0x50, 0x4D), tilt([0.0, -1.0, 0.0]));
+        assert!((f64::from(side.r) / 192.0 - 0.75).abs() < 0.08, "{side:?}");
+        assert!(side.r < 0xC0 && side.g < 0x50 + 15, "{side:?}");
+        // Facing the viewer, a side is lit like a face.
+        let front = [0.0, 0.0, 1.0];
+        assert_eq!(l.shade_side(Rgba::rgb(100, 100, 100), front), l.shade(Rgba::rgb(100, 100, 100), front));
     }
 }
