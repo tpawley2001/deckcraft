@@ -1,6 +1,13 @@
 //! Text and bullet font elements keep `panose`, `pitchFamily` and `charset` on save
 //! (`CT_TextFont`, ECMA-376 Part 1 §21.1.2.3.7 latin, §21.1.2.3.3 ea, §21.1.2.3.1 cs,
 //! §21.1.2.3.10 sym, §21.1.2.4.10 buFont).
+//! NOTE FOR THE IMPLEMENTER: this file was not compile-checked when written; fixing a compile error in
+//! its helper code is fine, never its assertions.
+//! SPEC ADDENDUM (overrides the spec's "don't change theme fonts"): also keep panose/pitchFamily/charset
+//! on the theme's `a:majorFont`/`a:minorFont` `a:latin`/`a:ea`/`a:cs` (read/theme.rs and write/theme.rs
+//! `font_set`; `FontSet` in crates/model/src/theme.rs gets `latin_attrs`/`ea_attrs`/`cs_attrs:
+//! Option<FontAttrs>`, reusing `FontAttrs`). `theme_fonts_keep_their_panose` covers it. Still don't touch
+//! font substitution in crates/fonts.
 
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
