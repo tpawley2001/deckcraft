@@ -1019,6 +1019,12 @@ pub fn axis_scale(
     (min, max, step)
 }
 
+/// How many major intervals PowerPoint's automatic unit allows on a value axis `axis_len` points long
+/// whose tick labels are `label_pt` points.
+pub fn value_axis_max_intervals(_axis_len: f64, _label_pt: f64, _horizontal: bool) -> usize {
+    todo!("value_axis_max_intervals")
+}
+
 /// "Nice" axis scale: (min, max, major step) covering [lo, hi].
 pub fn nice_scale(lo: f64, hi: f64) -> (f64, f64, f64) {
     let (lo, hi) = if lo.is_finite() && hi.is_finite() { (lo.min(hi), lo.max(hi)) } else { (0.0, 1.0) };
