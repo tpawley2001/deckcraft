@@ -288,6 +288,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | trivial | 3-D text and shape extrusions: the light rig stays in the scene while the camera turns, and a side's ambient light falls off as it turns edge-on. Up-facing sides under a 30° tilt and the three-point rig from the top come out at ~0.75 × the extrusion colour (PowerPoint's PDF: 0.75), not ~1.17. Percentages unchanged |
 | 2026-10-22 | trivial | Animations shortfall: preview from the selected effect (Play From) is in. Percentages unchanged |
 | 2026-10-17 | trivial | A word no longer breaks after `?`, `!`, `}` or `+` (a URL's query wraps at the edge as in PowerPoint 2016 for Windows), as it already didn't after `/` and `\`. Headline percentages unchanged |
 | 2026-10-16 | trivial | Arrange shortfall: Align to Slide and Align Selected Objects are in the Align menu. Percentages unchanged |

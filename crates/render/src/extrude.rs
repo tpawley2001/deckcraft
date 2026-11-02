@@ -3,7 +3,10 @@
 //! camera's view of the depth axis), and the face is drawn on top as usual.
 //!
 //! Each side (one quad per flattened outline edge) is lit for its own normal by the shape's light
-//! rig and material, and the sides are drawn farthest first. Without a turned camera an extrusion
+//! rig and material, and the sides are drawn farthest first. The rig stays in the scene while the
+//! camera turns, and a side's ambient light falls off as it turns edge-on to the viewer: under a
+//! three-point rig from the top and a camera tilted 30° down, PowerPoint's up-facing sides come out
+//! at about 0.75 × the extrusion colour, darker than it. Without a turned camera an extrusion
 //! points at the viewer and nothing of it shows.
 
 use deckcraft_color::{Rgba, SchemeSlot};
@@ -128,6 +131,8 @@ pub fn draw(
     }
     let polys = crate::pathgrad::polygons(outline);
     let size = w.max(h);
+    // The light rig stays in the scene while the camera turns: turn its lights with the sides.
+    let lit = lit.turned(|l| camera::rotate(cam, l));
     let mut quads: Vec<(f64, BezPath, Rgba)> = vec![];
     for poly in &polys {
         if poly.len() > MAX_EDGES {
@@ -157,7 +162,7 @@ pub fn draw(
             q.line_to(fb + offset);
             q.line_to(fa + offset);
             q.close_path();
-            quads.push((z, q, lit.shade(side, vn)));
+            quads.push((z, q, lit.shade_side(side, vn)));
         }
     }
     let _ = size;
