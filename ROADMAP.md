@@ -1,5 +1,7 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-02 · **Change:** minor (D0060: alternate language and height normalization preserved; scores unchanged)
+
 **Stage: alpha** · next: beta, ~20 points and ~120–210 h away
 
 > **Last updated:** 2026-11-02 · **Change:** minor (text overflow and WordArt origin preserved; scores unchanged)
@@ -159,6 +161,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | Date | What landed |
 |---|---|
 | 2026-11-02 | D0059: text body overflow and WordArt origin retain explicit values and absence in PPTX and native saves; rendering and scores unchanged |
+| 2026-11-02 | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-01 | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | Text with an explicit empty effect list stays without inherited shadow or glow and keeps that list on PPTX save; a glow-only list also replaces inherited effects |
 | 2026-11-01 | Text, bullet and theme fonts retain classification and charset hints in PPTX; changing a face clears its old hints. Scores unchanged |
@@ -354,6 +357,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Text, bullet and theme fonts retain classification and charset hints in PPTX; changing a face clears its old hints. Scores unchanged |

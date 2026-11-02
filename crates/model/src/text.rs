@@ -562,6 +562,12 @@ pub struct RunProps {
     /// Action on mouse over (Insert ▸ Action ▸ Mouse Over on selected text, `a:hlinkMouseOver`).
     pub hover: Option<Hyperlink>,
     pub lang: Option<String>,
+    /// Alternate language tag (`altLang`); preserved without changing proofing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alt_lang: Option<String>,
+    /// Optional character-height normalization (`normalizeH`); preservation only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub normalize_h: Option<bool>,
     /// `Some(true)`: these props carry their own `a:effectLst`; the five effect fields
     /// are the whole list, empty included, and nothing is inherited for them.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -600,6 +606,8 @@ impl RunProps {
             link,
             hover,
             lang,
+            alt_lang,
+            normalize_h,
             no_proof
         );
         if self.effects_own != Some(true) {
@@ -820,6 +828,33 @@ impl TextBody {
 mod tests {
     use super::*;
     use deckcraft_color::Rgba;
+
+    #[test]
+    fn alternate_language_and_height_cascade_without_overwriting_explicit_values() {
+        let parent = RunProps { alt_lang: Some("ja-JP".into()), normalize_h: Some(true), ..Default::default() };
+        let mut inherited = RunProps::default();
+        inherited.inherit(&parent);
+        assert_eq!(inherited, parent);
+        let mut own = RunProps { alt_lang: Some("de-DE".into()), normalize_h: Some(false), ..Default::default() };
+        let before = own.clone();
+        own.inherit(&parent);
+        assert_eq!(own, before);
+        let mut absent = RunProps::default();
+        absent.inherit(&RunProps::default());
+        assert_eq!(absent, RunProps::default());
+    }
+
+    #[test]
+    fn alternate_language_and_height_json_defaults_and_roundtrip() {
+        let old: RunProps = serde_json::from_str(r#"{"lang":"en-US"}"#).expect("older run properties");
+        assert_eq!(old.alt_lang, None);
+        assert_eq!(old.normalize_h, None);
+        for normalize_h in [None, Some(false), Some(true)] {
+            let props = RunProps { alt_lang: Some("ja-JP".into()), normalize_h, ..Default::default() };
+            let json = serde_json::to_string(&props).expect("serialize");
+            assert_eq!(serde_json::from_str::<RunProps>(&json).expect("deserialize"), props);
+        }
+    }
 
     fn all_text_effects() -> RunProps {
         let shadow = crate::style::Shadow {
