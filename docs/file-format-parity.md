@@ -75,6 +75,7 @@ intermediate build that required inline `bytes` cannot read the new referenced r
 | WMV | yes (Windows) | embedded, not playable | |
 | Online video (YouTube embeds) | yes | no | Cloud feature |
 | Embedded OLE objects | yes | kept on round trip (opaque), not insertable or editable | `ShapeKind::Opaque` |
+| ActiveX controls (`p:controls`) | yes | kept on round trip (opaque) with their ActiveX part and binary, written in the PowerPoint 2010 form (`p:pic` inside, no VML); not run | `ShapeKind::Opaque`; old controls take their picture and position from the VML drawing |
 | Linked OLE objects | yes | kept linked on round trip: the external `oleObject` relationship is re-created with its target and `TargetMode="External"`, never fetched | `ShapeKind::Opaque` `external` |
 | Embedded fonts | yes | yes | `p:embeddedFontLst` read and written. TrueType, OpenType and Embedded OpenType faces are used to draw; MicroType Express subsets are kept and written back, not drawn |
 | 3-D models (`.glb`) | yes | kept | The model part round-trips (`p:contentPart`, including an `mc:AlternateContent` choice and its fallback picture). Not drawn as a mesh and not inserted from the ribbon |
@@ -149,6 +150,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Slide, section and summary zooms survive open and save as zooms; Insert ▸ Zoom saves native zooms (`zoom_kept.rs`). Scores unchanged |
+| 2026-11-01 | minor | ActiveX controls (media player, Flash, form controls) survive saving with their ActiveX part and binary; controls with only a VML picture (PowerPoint 2003/2007) are drawn at their VML position instead of dropped (`activex_controls_kept.rs`) |
 | 2026-11-01 | minor | Colour transforms `a:gamma`, `a:invGamma`, `a:red`/`green`/`blue` and their `Off`s, `a:hue`, `a:sat` and `a:lum` (ECMA-376 §20.1.2.3) are drawn and kept in file order on save (`color_transforms_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
