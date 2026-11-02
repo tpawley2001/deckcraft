@@ -719,7 +719,7 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &dec
             style_tag(&mut dw, st, "dsp:style");
         }
         if let Some(tb) = &c.text {
-            dml::text_body(&mut dw, x, &mut dout, "dsp:txBody", tb, false);
+            dml::text_body(&mut dw, x, &mut dout, "dsp:txBody", &shape_text_anchored(&c, tb), false);
         }
         dw.close("dsp:sp");
     }
@@ -829,17 +829,21 @@ fn sp(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, math: bool) {
         style(w, st);
     }
     if let Some(tb) = &s.text {
-        // A shape's text without its own anchor sits in the middle in the model; a file without
-        // one would put it at the top, so say so.
-        if s.ph.is_none() && !s.text_box && tb.body.anchor.is_none() {
-            let mut tb = tb.clone();
-            tb.body.anchor = Some(deckcraft_model::text::Anchor::Middle);
-            dml::text_body(w, x, o, "p:txBody", &tb, math);
-        } else {
-            dml::text_body(w, x, o, "p:txBody", tb, math);
-        }
+        dml::text_body(w, x, o, "p:txBody", &shape_text_anchored(s, tb), math);
     }
     w.close("p:sp");
+}
+
+/// A shape's text without its own anchor sits in the middle in the model; a file without one
+/// would put it at the top, so say so. Placeholders and text boxes keep their body as is.
+fn shape_text_anchored<'a>(s: &Shape, tb: &'a deckcraft_model::text::TextBody) -> std::borrow::Cow<'a, deckcraft_model::text::TextBody> {
+    if s.ph.is_none() && !s.text_box && tb.body.anchor.is_none() {
+        let mut tb = tb.clone();
+        tb.body.anchor = Some(deckcraft_model::text::Anchor::Middle);
+        std::borrow::Cow::Owned(tb)
+    } else {
+        std::borrow::Cow::Borrowed(tb)
+    }
 }
 
 fn frame_open(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
