@@ -31,7 +31,7 @@ fn pack(list: &[(String, Vec<u8>)]) -> Vec<u8> {
 }
 
 fn shapes_xml() -> String {
-    let lst = r#"<a:lstStyle><a:lvl1pPr><a:defRPr>SHDW</a:defRPr></a:lvl1pPr></a:lstStyle>"#;
+    let lst = r#"<a:lstStyle><a:lvl1pPr><a:defRPr><a:effectLst>SHDW</a:effectLst></a:defRPr></a:lvl1pPr></a:lstStyle>"#;
     let p1 = concat!(
         r#"<a:p><a:r><a:rPr lang="en-US" dirty="0"><a:effectLst/></a:rPr><a:t>NoFx</a:t></a:r>"#,
         r#"<a:r><a:rPr lang="en-US" dirty="0"/><a:t>Inherit</a:t></a:r>"#,
@@ -83,13 +83,6 @@ fn element<'a>(xml: &'a str, tag: &str, name: &str) -> &'a str {
         from = end;
     }
     panic!("no {tag} named {name} in {xml}");
-}
-
-/// The `a:rPr` of the run whose text is `text`.
-fn rpr<'a>(el: &'a str, text: &str) -> &'a str {
-    let t = el.find(&format!("<a:t>{text}</a:t>")).expect("run text");
-    let i = el[..t].rfind("<a:rPr").expect("rPr");
-    &el[i..t]
 }
 
 fn shape(p: &deckcraft_model::Presentation) -> &Shape {
