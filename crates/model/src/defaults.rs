@@ -248,6 +248,8 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
             color_map: None,
             header_footer: None,
             raw_ext: None,
+            user_drawn: false,
+            tree_user_drawn: false,
         });
     };
 
@@ -482,6 +484,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         header_footer: None,
         preserve: false,
         raw_ext: None,
+        tree_user_drawn: false,
     };
     (master, b.next + 1)
 }
@@ -526,6 +529,8 @@ pub fn blank_presentation(size: Size, theme: Theme, title_slide: bool) -> Presen
         raw_ext: None,
         pres_props_kept: None,
         view_props_kept: None,
+        slide_size_type: None,
+        options: Default::default(),
     };
     if title_slide {
         // A fresh deck starts at id 256 and this builds a handful of ids, so the slide always

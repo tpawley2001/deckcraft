@@ -308,13 +308,15 @@ fn background(w: &mut W, x: &mut Exp, o: &mut Out, bg: &Background) {
 
 type Tags = [(String, String)];
 
-fn csld(w: &mut W, x: &mut Exp, o: &mut Out, name: &str, bg: Option<&Background>, list: &[Shape], tags: &Tags) -> shapes::IdMap {
+/// The common slide data; `user_drawn` is the shape tree's own `userDrawn` flag.
+#[allow(clippy::too_many_arguments)]
+fn csld(w: &mut W, x: &mut Exp, o: &mut Out, name: &str, bg: Option<&Background>, list: &[Shape], tags: &Tags, user_drawn: bool) -> shapes::IdMap {
     w.open("p:cSld", A::new().o("name", (!name.is_empty()).then_some(name)));
     if let Some(bg) = bg {
         background(w, x, o, bg);
     }
     w.open0("p:spTree");
-    shapes::tree_header(w);
+    shapes::tree_header(w, user_drawn);
     let mut ids = shapes::IdMap::build(list);
     // ActiveX controls go in `p:controls` after the tree (and after `p:custDataLst`).
     let (controls, tree): (Vec<&Shape>, Vec<&Shape>) = list.iter().partition(|s| shapes::is_control(s));
@@ -671,7 +673,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         x.pkg.rels(&tname, &to.rels);
         let mut w = W::new();
         root_open(&mut w, "p:notesMaster", A::new());
-        csld(&mut w, &mut x, &mut no, "", nm.background.as_ref(), &nm.shapes, &[]);
+        csld(&mut w, &mut x, &mut no, "", nm.background.as_ref(), &nm.shapes, &[], false);
         clr_map(&mut w, &nm.color_map);
         header_footer_flags(&mut w, p.notes_master.as_deref().and_then(|m| m.header_footer.as_ref()));
         dml::list_style(&mut w, &mut x, &mut no, "p:notesStyle", &nm.style);
@@ -696,7 +698,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         x.pkg.rels(&tname, &to.rels);
         let mut w = W::new();
         root_open(&mut w, "p:handoutMaster", A::new());
-        csld(&mut w, &mut x, &mut ho, &hm.name, hm.background.as_ref(), &hm.shapes, &[]);
+        csld(&mut w, &mut x, &mut ho, &hm.name, hm.background.as_ref(), &hm.shapes, &[], false);
         clr_map(&mut w, &hm.color_map);
         header_footer_flags(&mut w, hm.header_footer.as_ref());
         w.close("p:handoutMaster");
@@ -838,10 +840,14 @@ fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
     timing_root_open(
         &mut w,
         "p:sldLayout",
-        A::new().o("showMasterSp", (!l.show_master_shapes).then_some("0")).a("type", l.kind.xml()).t("preserve", l.preserve),
+        A::new()
+            .o("showMasterSp", (!l.show_master_shapes).then_some("0"))
+            .a("type", l.kind.xml())
+            .t("preserve", l.preserve)
+            .t("userDrawn", l.user_drawn),
         l.raw_timing.as_deref(),
     );
-    let ids = csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[]);
+    let ids = csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[], l.tree_user_drawn);
     clr_map_ovr(&mut w, l.color_map.as_deref());
     if let Some(t) = &l.transition {
         timing::transition(&mut w, x, o, t);
@@ -863,7 +869,7 @@ fn header_footer_flags(w: &mut W, hf: Option<&HeaderFooterFlags>) {
 fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -> Vec<u8> {
     let mut w = W::new();
     timing_root_open(&mut w, "p:sldMaster", A::new().t("preserve", m.preserve), m.raw_timing.as_deref());
-    let ids = csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[]);
+    let ids = csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[], m.tree_user_drawn);
     clr_map(&mut w, &m.color_map);
     w.open0("p:sldLayoutIdLst");
     for (id, rid) in layouts {
@@ -896,7 +902,7 @@ fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -
 fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> Vec<u8> {
     let mut w = W::new();
     root_open(&mut w, "p:sld", A::new().o("showMasterSp", (!s.show_master_shapes).then_some("0")).o("show", s.hidden.then_some("0")));
-    let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags);
+    let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags, false);
     clr_map_ovr(&mut w, s.color_map.as_deref());
     if let Some(t) = &s.transition {
         timing::transition(&mut w, x, o, t);
@@ -930,7 +936,7 @@ fn notes_xml(x: &mut Exp, o: &mut Out, notes: &TextBody, extra: &[Shape]) -> Vec
     };
     let mut list = vec![img, body];
     list.extend(extra.iter().cloned());
-    csld(&mut w, x, o, "", None, &list, &[]);
+    csld(&mut w, x, o, "", None, &list, &[], false);
     w.open0("p:clrMapOvr");
     w.empty0("a:masterClrMapping");
     w.close("p:clrMapOvr");
@@ -1184,7 +1190,22 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
     let p = x.p;
     let mut w = W::new();
     let first = (p.first_slide_number != 1).then_some(p.first_slide_number.min(9999));
-    root_open(&mut w, "p:presentation", A::new().a("saveSubsetFonts", 1).t("embedTrueTypeFonts", !fonts.is_empty()).o("firstSlideNum", first));
+    let opt = p.options;
+    let bit = |v: Option<bool>| v.map(|b| if b { "1" } else { "0" });
+    root_open(
+        &mut w,
+        "p:presentation",
+        A::new()
+            .o("showSpecialPlsOnTitleSld", bit(opt.show_special_pls_on_title_sld))
+            .o("removePersonalInfoOnSave", bit(opt.remove_personal_info_on_save))
+            .a("saveSubsetFonts", bit(opt.save_subset_fonts).unwrap_or("1"))
+            .t("embedTrueTypeFonts", !fonts.is_empty())
+            .o("firstSlideNum", first)
+            .o("strictFirstAndLastChars", bit(opt.strict_first_and_last_chars))
+            .o("bookmarkIdSeed", opt.bookmark_id_seed.filter(|v| *v >= 1))
+            .o("autoCompressPictures", bit(opt.auto_compress_pictures))
+            .o("compatMode", bit(opt.compat_mode)),
+    );
     w.open0("p:sldMasterIdLst");
     for (id, rid) in masters {
         w.empty("p:sldMasterId", A::new().a("id", id).a("r:id", rid));
@@ -1208,7 +1229,10 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
         w.close("p:sldIdLst");
     }
     let clamp = |v: f64| dml::emu(v).clamp(914_400, 51_206_400);
-    w.empty("p:sldSz", A::new().a("cx", clamp(p.slide_size.width)).a("cy", clamp(p.slide_size.height)));
+    let (cx, cy) = (clamp(p.slide_size.width), clamp(p.slide_size.height));
+    // A size name only while the size is still the one it named.
+    let size_name = p.slide_size_type.as_ref().filter(|t| t.cx == cx && t.cy == cy && deckcraft_model::SLIDE_SIZE_TYPES.contains(&t.name.as_str()));
+    w.empty("p:sldSz", A::new().a("cx", cx).a("cy", cy).o("type", size_name.map(|t| t.name.as_str())));
     w.empty("p:notesSz", A::new().a("cx", dml::emu_pos(p.notes_size.width).max(1)).a("cy", dml::emu_pos(p.notes_size.height).max(1)));
     if !fonts.is_empty() {
         w.open0("p:embeddedFontLst");

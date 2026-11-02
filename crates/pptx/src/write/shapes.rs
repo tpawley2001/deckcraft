@@ -166,11 +166,12 @@ fn cnvpr(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
 }
 
 fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
+    let a = A::new().t("userDrawn", s.user_drawn);
     if s.ph.is_none() && s.tags.is_empty() && s.mod_id.is_none() {
-        w.empty0("p:nvPr");
+        w.empty("p:nvPr", a);
         return;
     }
-    w.open0("p:nvPr");
+    w.open("p:nvPr", a);
     if let Some(ph) = &s.ph {
         let ty = match ph.kind {
             PhType::Obj => None,
@@ -265,7 +266,7 @@ fn sp_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool) {
 }
 
 fn sp_pr_tag(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool, tag: &str) {
-    w.open0(tag);
+    w.open(tag, bw_mode(s));
     if let Some(xf) = &s.xfrm {
         dml::xfrm(w, "a:xfrm", xf, None);
     }
@@ -288,6 +289,11 @@ fn sp_pr_tag(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool, tag: &s
     }
     sp_pr_ext(w, s);
     w.close(tag);
+}
+
+/// `bwMode` of the shape's `spPr` / `grpSpPr`, as read.
+fn bw_mode(s: &Shape) -> A {
+    A::new().o("bwMode", s.bw_mode.as_deref().and_then(deckcraft_model::bw_mode))
 }
 
 /// The kept `a:spPr/a:extLst` (last child of `spPr`, ECMA-376 Part 1 §20.1.2.2.35). A remembered
@@ -367,7 +373,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             w.close("p:cNvGrpSpPr");
             nv_pr(w, x, o, s);
             w.close("p:nvGrpSpPr");
-            w.open0("p:grpSpPr");
+            w.open("p:grpSpPr", bw_mode(s));
             let xf = s.xfrm.unwrap_or(*child);
             dml::xfrm(w, "a:xfrm", &xf, Some(child));
             if let Some(f) = &s.fill {
@@ -979,7 +985,7 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &deckcraft_
     w.open0("p:cNvPicPr");
     locks(w, "a:picLocks", s);
     w.close("p:cNvPicPr");
-    w.open0("p:nvPr");
+    w.open("p:nvPr", A::new().t("userDrawn", s.user_drawn));
     if let Some(ph) = &s.ph {
         let _ = ph;
     }
@@ -1247,11 +1253,11 @@ fn set_cnvpr_id(el: &mut crate::xml::El, id: u32) {
 }
 
 /// The fixed group header every shape tree starts with.
-pub fn tree_header(w: &mut W) {
+pub fn tree_header(w: &mut W, user_drawn: bool) {
     w.open0("p:nvGrpSpPr");
     w.empty("p:cNvPr", A::new().a("id", 1).a("name", ""));
     w.empty0("p:cNvGrpSpPr");
-    w.empty0("p:nvPr");
+    w.empty("p:nvPr", A::new().t("userDrawn", user_drawn));
     w.close("p:nvGrpSpPr");
     w.open0("p:grpSpPr");
     w.open0("a:xfrm");

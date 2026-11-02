@@ -275,6 +275,7 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
                     read_locks(&mut s, e.elements().find(|l| l.local().ends_with("Locks")));
                 }
                 "nvPr" => {
+                    s.user_drawn = e.bool("userDrawn").unwrap_or(false);
                     if let Some(ph) = e.child("ph") {
                         s.ph = Some(Placeholder {
                             kind: ph.attr("type").map(PhType::from_xml).unwrap_or(PhType::Obj),
@@ -337,8 +338,14 @@ fn mark_inherited_geometry(s: &mut Shape, pr: Option<&El>) {
     }
 }
 
+/// `bwMode` of `spPr` / `grpSpPr`, when it is an ST_BlackWhiteMode token.
+fn bw_mode(pr: &El) -> Option<String> {
+    pr.attr("bwMode").and_then(deckcraft_model::bw_mode).map(String::from)
+}
+
 /// `spPr` → transform, geometry, fill, line, effects.
 fn sp_pr(imp: &mut Imp, part: &Part, s: &mut Shape, pr: &El) {
+    s.bw_mode = bw_mode(pr);
     if let Some(x) = pr.child("xfrm") {
         s.xfrm = Some(dml::xfrm(x).0);
     }
@@ -591,6 +598,7 @@ fn grp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> Sha
     let mut s = base(imp, part, ctx, e.child("nvGrpSpPr"));
     let mut child = None;
     if let Some(pr) = e.child("grpSpPr") {
+        s.bw_mode = bw_mode(pr);
         if let Some(x) = pr.child("xfrm") {
             let (xf, ch) = dml::xfrm(x);
             s.xfrm = Some(xf);

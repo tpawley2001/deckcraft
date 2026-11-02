@@ -609,7 +609,9 @@ fn read_presentation_settings(imp: &mut Imp, p: &mut Presentation, pres_part: &P
         let w = sz.i64("cx").map(emu_to_pt).unwrap_or(960.0);
         let h = sz.i64("cy").map(emu_to_pt).unwrap_or(540.0);
         p.slide_size = Size::new(sane_len(w, 960.0), sane_len(h, 540.0));
+        p.slide_size_type = slide_size_type(sz);
     }
+    p.options = presentation_options(pres_el);
     if let Some(sz) = pres_el.child("notesSz") {
         let w = sz.i64("cx").map(emu_to_pt).unwrap_or(540.0);
         let h = sz.i64("cy").map(emu_to_pt).unwrap_or(720.0);
@@ -626,6 +628,30 @@ fn read_presentation_settings(imp: &mut Imp, p: &mut Presentation, pres_part: &P
         p.table_styles = table_styles(imp, &part, &d.root);
         imp.table_style_ids = p.table_styles.iter().map(|s| s.id.clone()).collect();
     }
+}
+
+/// `p:sldSz/@type` with the size it names, when it is an ST_SlideSizeType token.
+fn slide_size_type(sz: &El) -> Option<deckcraft_model::SlideSizeType> {
+    let name = sz.attr("type").and_then(|t| deckcraft_model::SLIDE_SIZE_TYPES.iter().find(|k| **k == t))?;
+    Some(deckcraft_model::SlideSizeType { name: (*name).to_string(), cx: sz.i64("cx")?, cy: sz.i64("cy")? })
+}
+
+/// The options on `p:presentation` (ECMA-376 Part 1 §19.2.1.26) as read.
+fn presentation_options(pres_el: &El) -> deckcraft_model::PresentationOptions {
+    deckcraft_model::PresentationOptions {
+        show_special_pls_on_title_sld: pres_el.bool("showSpecialPlsOnTitleSld"),
+        auto_compress_pictures: pres_el.bool("autoCompressPictures"),
+        strict_first_and_last_chars: pres_el.bool("strictFirstAndLastChars"),
+        remove_personal_info_on_save: pres_el.bool("removePersonalInfoOnSave"),
+        save_subset_fonts: pres_el.bool("saveSubsetFonts"),
+        compat_mode: pres_el.bool("compatMode"),
+        bookmark_id_seed: pres_el.u32("bookmarkIdSeed").filter(|v| *v >= 1),
+    }
+}
+
+/// `userDrawn` on a shape tree's own `p:nvPr`.
+fn tree_user_drawn(tree: &El) -> bool {
+    tree.path(&["nvGrpSpPr", "nvPr"]).and_then(|n| n.bool("userDrawn")).unwrap_or(false)
 }
 
 /// Reads the slide masters and their layouts; a file without a readable master gets a default one.
@@ -1207,6 +1233,7 @@ fn read_master(imp: &mut Imp, path: &str, doc: &Doc, docs: &HashMap<String, Doc>
         if let Some(tree) = csld.child("spTree") {
             let mut ctx = shapes::IdCtx::default();
             m.shapes = shapes::sp_tree(imp, &part, &mut ctx, tree, 0);
+            m.tree_user_drawn = tree_user_drawn(tree);
         }
     }
     if m.name.is_empty() {
@@ -1270,6 +1297,7 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
         kind: LayoutType::from_xml(root.attr("type").unwrap_or("cust")),
         show_master_shapes: root.bool("showMasterSp").unwrap_or(true),
         preserve: root.bool("preserve").unwrap_or(false),
+        user_drawn: root.bool("userDrawn").unwrap_or(false),
         ..Default::default()
     };
     if let Some(csld) = root.child("cSld") {
@@ -1278,6 +1306,7 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
         if let Some(tree) = csld.child("spTree") {
             let mut ctx = shapes::IdCtx::default();
             l.shapes = shapes::sp_tree(imp, part, &mut ctx, tree, 0);
+            l.tree_user_drawn = tree_user_drawn(tree);
         }
     }
     l.color_map = color_map_override(root);

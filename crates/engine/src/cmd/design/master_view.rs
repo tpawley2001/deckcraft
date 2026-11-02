@@ -260,6 +260,8 @@ pub(super) fn insert_layout(s: &mut Session, p: &Value) -> Result<Value> {
                 color_map: None,
                 header_footer: None,
                 raw_ext: None,
+                user_drawn: false,
+                tree_user_drawn: false,
             },
         );
         sel.target = Target::Layout { master: mi, layout: at.min(m.layouts.len().saturating_sub(1)) };

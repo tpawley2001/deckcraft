@@ -147,6 +147,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | trivial | Slide size name (`p:sldSz/@type`, kept while the size is unchanged), presentation options (`showSpecialPlsOnTitleSld`, `autoCompressPictures`, `strictFirstAndLastChars`, `removePersonalInfoOnSave`, `saveSubsetFonts`, `compatMode`, `bookmarkIdSeed`), `userDrawn` on layouts and shapes, `bwMode` and `a:bodyPr/@compatLnSpc` survive PPTX save (`pres_layout_flags_kept.rs`). Rendering and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Slide, section and summary zooms survive open and save as zooms; Insert ▸ Zoom saves native zooms (`zoom_kept.rs`). Scores unchanged |

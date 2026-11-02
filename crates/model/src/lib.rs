@@ -452,6 +452,22 @@ pub struct Shape {
     /// are unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ink_source: Option<InkSource>,
+    /// `p:nvPr/@userDrawn` (ECMA-376 Part 1 §19.3.1.33): the user drew this shape on a layout or
+    /// master, so re-applying the layout keeps it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub user_drawn: bool,
+    /// `bwMode` of the shape's `spPr` / `grpSpPr` (ST_BlackWhiteMode, §20.1.10.10): how it shows in
+    /// grayscale and black-and-white, as read. Only the schema's tokens; see [`BW_MODES`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bw_mode: Option<String>,
+}
+
+/// The ST_BlackWhiteMode tokens (ECMA-376 Part 1 §20.1.10.10).
+pub const BW_MODES: [&str; 11] = ["clr", "auto", "gray", "ltGray", "invGray", "grayWhite", "blackGray", "blackWhite", "black", "white", "hidden"];
+
+/// `token` if it is an ST_BlackWhiteMode value.
+pub fn bw_mode(token: &str) -> Option<&'static str> {
+    BW_MODES.iter().find(|m| **m == token).copied()
 }
 
 /// Which zoom a picture is ([MS-PPTX] slide, section and summary zoom).
@@ -591,6 +607,8 @@ impl Default for Shape {
             diagram: None,
             zoom: None,
             ink_source: None,
+            user_drawn: false,
+            bw_mode: None,
         }
     }
 }
@@ -936,6 +954,12 @@ pub struct Layout {
     pub header_footer: Option<HeaderFooterFlags>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// `p:sldLayout/@userDrawn` (ECMA-376 Part 1 §19.3.1.39), kept as read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub user_drawn: bool,
+    /// `userDrawn` on the shape tree's own `p:nvPr`, kept as read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tree_user_drawn: bool,
 }
 
 /// `p:hf` on a master or layout (ECMA-376 Part 1 §19.3.1.25): whether the slide number, header,
@@ -1011,6 +1035,9 @@ pub struct Master {
     pub preserve: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// `userDrawn` on the shape tree's own `p:nvPr`, kept as read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tree_user_drawn: bool,
 }
 
 impl Master {
@@ -1249,6 +1276,78 @@ pub struct Presentation {
     /// modelled in [`Presentation::guides`] instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub view_props_kept: Option<KeptViewProps>,
+    /// The slide size's name as read (`p:sldSz/@type`): written back while the size is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slide_size_type: Option<SlideSizeType>,
+    /// Options on `p:presentation` (ECMA-376 Part 1 §19.2.1.26) as read.
+    #[serde(skip_serializing_if = "PresentationOptions::is_empty")]
+    pub options: PresentationOptions,
+}
+
+/// A named slide size (ST_SlideSizeType, ECMA-376 Part 1 §19.7.18) and the size, in EMU, it was
+/// read with. Once the slide size differs, the name no longer applies (the size is custom).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SlideSizeType {
+    /// The token, e.g. `screen4x3`, `screen16x9`, `letter`, `A4`.
+    pub name: String,
+    pub cx: i64,
+    pub cy: i64,
+}
+
+/// The ST_SlideSizeType tokens (ECMA-376 Part 1 §19.7.18).
+pub const SLIDE_SIZE_TYPES: [&str; 16] = [
+    "screen4x3",
+    "letter",
+    "A4",
+    "35mm",
+    "overhead",
+    "banner",
+    "custom",
+    "ledger",
+    "A3",
+    "B4ISO",
+    "B5ISO",
+    "B4JIS",
+    "B5JIS",
+    "hagakiCard",
+    "screen16x9",
+    "screen16x10",
+];
+
+/// Presentation options on `p:presentation`. Each is None when the file left the attribute out,
+/// so it is written back exactly as read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PresentationOptions {
+    /// `showSpecialPlsOnTitleSld`: false hides the date, footer and slide number placeholders on
+    /// title slides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_special_pls_on_title_sld: Option<bool>,
+    /// `autoCompressPictures`: false keeps pictures uncompressed on save.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_compress_pictures: Option<bool>,
+    /// `strictFirstAndLastChars`: East Asian line-breaking rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strict_first_and_last_chars: Option<bool>,
+    /// `removePersonalInfoOnSave`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remove_personal_info_on_save: Option<bool>,
+    /// `saveSubsetFonts`; None writes DeckCraft's default (true).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub save_subset_fonts: Option<bool>,
+    /// `compatMode`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat_mode: Option<bool>,
+    /// `bookmarkIdSeed`: the next bookmark id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bookmark_id_seed: Option<u32>,
+}
+
+impl PresentationOptions {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// View settings from `p:viewPr` (ECMA-376 Part 1 §19.2.2.18) kept for round trip: the view the
