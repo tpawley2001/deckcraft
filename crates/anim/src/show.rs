@@ -397,9 +397,10 @@ impl ShowState {
         let from = self.slide;
         let jump = self.follow(pres, &link.action, last_viewed);
         if let Some(until) = link.zoom_return.and_then(|id| pres.slides.iter().position(|s| s.id == id))
-            && matches!(jump, LinkJump::Show(ShowAction::Slide(_)))
+            && let LinkJump::Show(ShowAction::Slide(to)) = &jump
         {
-            self.zoom = Some((from, until));
+            // Returning "after the zoom's own slide" means after the slide jumped to.
+            self.zoom = Some((from, if until == from { *to } else { until }));
         }
         jump
     }

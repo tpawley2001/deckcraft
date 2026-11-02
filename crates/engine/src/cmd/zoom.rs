@@ -3,14 +3,14 @@
 //! A zoom is a picture of the target slide that jumps to it in the slide show. With Return to
 //! Zoom (on for summary and section zooms, as in PowerPoint) the show comes back to the zoom
 //! slide after the target slide, or the target section's last slide. In .pptx a zoom is saved as
-//! the linked picture PowerPoint itself writes as the fallback for older versions.
+//! PowerPoint's zoom object, with the linked picture as the fallback for older versions.
 
 use std::sync::Arc;
 
 use deckcraft_geom::Xfrm;
 use deckcraft_model::style::PictureFill;
 use deckcraft_model::text::{Action, Hyperlink, TextBody};
-use deckcraft_model::{LayoutType, Shape, ShapeId, ShapeKind, SlideId, defaults};
+use deckcraft_model::{LayoutType, Shape, ShapeId, ShapeKind, SlideId, Zoom, ZoomKind, defaults};
 use serde_json::{Value, json};
 
 use super::{CommandSpec, NO_ID_SPACE, bad, bool_or, cmd, has_slide, str_param};
@@ -125,6 +125,11 @@ fn zoom(s: &mut Session, p: &Value) -> Result<Value> {
         })
         .collect();
     let summary = kind == "summary";
+    let zoom_kind = match kind {
+        "section" => ZoomKind::Section,
+        "summary" => ZoomKind::Summary,
+        _ => ZoomKind::Slide,
+    };
     let first_target = targets.iter().map(|t| t.index).min().unwrap_or(0);
     s.edit(|doc, sel| {
         let aspect = size.width / size.height.max(1.0);
@@ -164,6 +169,7 @@ fn zoom(s: &mut Session, p: &Value) -> Result<Value> {
                     sound: None,
                     stop_sound: false,
                 }),
+                zoom: Some(Zoom { kind: zoom_kind, target: t.slide, transition_ms: 1000, attrs: vec![] }),
                 ..Default::default()
             });
         }

@@ -127,6 +127,7 @@ the round trip even though DeckCraft doesn't model it.
 | Presentation properties DeckCraft doesn't edit (`p:webPr`, `p:prnPr`, `p:clrMru` recent colours, `p:extLst` image size and quality) | kept as XML | yes | Written back in schema order around `p:showPr`; `pres_props_kept.rs` |
 | Shape properties' extension list (`a:spPr/a:extLst`: remembered `a14:hiddenFill`/`hiddenLine`/`hiddenEffects`, other tools' `ext`s) | kept as XML | yes | Written last in `spPr`; a remembered fill/line is dropped once the shape has a fill/line again; `sp_pr_ext_kept.rs` |
 | View settings DeckCraft doesn't edit (`p:viewPr` last view and comments flag, pane sizes, each view's zoom, snap and show-guides flags, grid spacing) | kept as XML | yes | Guides stay modelled; a new deck writes the old defaults; `view_props_kept.rs` |
+| Zoom objects (slide `pslz`, section `psez`, summary `psuz` in `mc:AlternateContent`) | yes | yes | Read as the fallback linked picture plus the zoom (target, Return to Zoom, transition duration, other `zmPr` attributes); written back as PowerPoint writes them, and Insert ▸ Zoom saves the same way. A zoom whose slide or section is gone saves as the plain picture. A summary zoom with several sections in one object still opens as its fallback pictures (`zoom_kept.rs`) |
 | Printer settings part (`ppt/printerSettings/*.bin`) | kept verbatim | yes | Opaque bytes, never interpreted; `printer_settings_survive_two_saves` |
 | VBA | no | no | |
 | Encryption (password to open) | no | no | |
@@ -147,6 +148,7 @@ the round trip even though DeckCraft doesn't model it.
 |---|---|---|
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
+| 2026-11-01 | minor | Slide, section and summary zooms survive open and save as zooms; Insert ▸ Zoom saves native zooms (`zoom_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | Colour transforms `a:gamma`, `a:invGamma`, `a:red`/`green`/`blue` and their `Off`s, `a:hue`, `a:sat` and `a:lum` (ECMA-376 §20.1.2.3) are drawn and kept in file order on save (`color_transforms_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |

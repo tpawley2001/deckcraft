@@ -444,6 +444,36 @@ pub struct Shape {
     /// On a SmartArt group: the diagram's text outline, from which its shapes are regenerated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagram: Option<Diagram>,
+    /// On a picture: it is a zoom (Insert ▸ Zoom). The picture and its click link are what the
+    /// show uses; this says how to save it as PowerPoint's own zoom object.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<Zoom>,
+}
+
+/// Which zoom a picture is ([MS-PPTX] slide, section and summary zoom).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ZoomKind {
+    #[default]
+    Slide,
+    Section,
+    Summary,
+}
+
+/// A zoom object as PowerPoint saves it. Return to Zoom is the picture's click link
+/// [`text::Hyperlink::zoom_return`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Zoom {
+    pub kind: ZoomKind,
+    /// The slide shown: a slide zoom's slide, or the first slide of a section or summary zoom's
+    /// section.
+    pub target: SlideId,
+    /// Zoom transition duration (`transitionDur`), in milliseconds.
+    pub transition_ms: u32,
+    /// The other zoom properties (`zmPr`: `id`, `imageType`, `showBg`…), as read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attrs: Vec<(String, String)>,
 }
 
 /// A SmartArt diagram's data: its layout and its outline of nodes (the Text Pane).
@@ -523,6 +553,7 @@ impl Default for Shape {
             mod_id: None,
             sp_pr_ext: None,
             diagram: None,
+            zoom: None,
         }
     }
 }

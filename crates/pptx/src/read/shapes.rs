@@ -8,7 +8,7 @@ use deckcraft_geom::{Xfrm, preset};
 use deckcraft_model::style::{ColorRef, Effects, Fill};
 use deckcraft_model::table::{Cell, Row, Table};
 use deckcraft_model::text::{Anchor, TextDir};
-use deckcraft_model::{Geom, MediaClip, PhType, Placeholder, Shape, ShapeId, ShapeKind, ShapeStyle};
+use deckcraft_model::{Geom, MediaClip, PhType, Placeholder, Shape, ShapeId, ShapeKind, ShapeStyle, Zoom, ZoomKind};
 
 use super::{Imp, Part, dml};
 use crate::xml::El;
@@ -345,6 +345,13 @@ fn content_part(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<S
 /// A 3-D model wrapped in `mc:AlternateContent`: the model choice, plus the fallback picture.
 /// If the model part is missing, the fallback picture is the shape.
 fn read_model_alternate(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Shape> {
+    if let Some((kind, obj)) = e.children_named("Choice").find_map(zoom_object)
+        && let Some(p) = e.child("Fallback").and_then(|fb| fb.elements().find(|c| c.is("pic")))
+    {
+        let mut s = pic(imp, part, ctx, p);
+        read_zoom(imp, part, &mut s, kind, obj);
+        return Some(s);
+    }
     if let Some(content) = e.children_named("Choice").find_map(find_content_part)
         && let Some(mut s) = content_part(imp, part, ctx, content)
     {
@@ -359,6 +366,58 @@ fn read_model_alternate(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> 
         return Some(s);
     }
     e.child("Fallback").and_then(|fb| fb.elements().find(|c| c.is("pic")).map(|p| pic(imp, part, ctx, p)))
+}
+
+/// The zoom an `mc:Choice` holds when it is a single zoom object ([MS-PPTX] slide, section and
+/// summary zoom): its kind and its `sldZmObj` / `sectionZmObj` / `summZmObj`.
+pub fn zoom_object(choice: &El) -> Option<(ZoomKind, &El)> {
+    let (kind, tag) = match choice.attr("Requires")?.trim() {
+        "pslz" => (ZoomKind::Slide, "sldZmObj"),
+        "psez" => (ZoomKind::Section, "sectionZmObj"),
+        "psuz" => (ZoomKind::Summary, "summZmObj"),
+        _ => return None,
+    };
+    let data = choice.child("graphicFrame")?.path(&["graphic", "graphicData"])?;
+    let mut objs = vec![];
+    data.find_all(tag, &mut objs);
+    match objs.as_slice() {
+        [one] => Some((kind, *one)),
+        _ => None,
+    }
+}
+
+/// The zoom of a picture read from a zoom's Fallback. Return to Zoom (`returnToParent`) becomes
+/// the click link's [`deckcraft_model::text::Hyperlink::zoom_return`]: the zoom's own slide for a
+/// slide zoom, the section's last slide for a section or summary zoom. A target that is not in the
+/// file leaves a plain linked picture.
+fn read_zoom(imp: &Imp, part: &Part, s: &mut Shape, kind: ZoomKind, obj: &El) {
+    let (target, last) = match kind {
+        ZoomKind::Slide => {
+            let Some(t) = obj.u32("sldId").and_then(|i| imp.slide_by_file_id.get(&i).copied()) else { return };
+            let own = imp.slide_by_part.get(&crate::opc::norm(&part.name)).copied();
+            (t, own.unwrap_or(t))
+        }
+        ZoomKind::Section | ZoomKind::Summary => {
+            let slides = obj.attr("sectionId").and_then(|g| imp.section_by_guid.get(&g.trim().to_ascii_uppercase()));
+            let (Some(first), Some(last)) = (slides.and_then(|l| l.first()), slides.and_then(|l| l.last())) else { return };
+            (*first, *last)
+        }
+    };
+    let zm = obj.child("zmPr");
+    let back = zm.and_then(|z| z.bool("returnToParent")).unwrap_or(false);
+    let attrs = zm
+        .map(|z| z.attrs.iter().filter(|(k, _)| !k.starts_with("xmlns") && k != "returnToParent" && k != "transitionDur").take(64).cloned().collect())
+        .unwrap_or_default();
+    s.zoom = Some(Zoom { kind, target, transition_ms: zm.and_then(|z| z.u32("transitionDur")).unwrap_or(1000), attrs });
+    let link = s.click.get_or_insert_with(|| deckcraft_model::text::Hyperlink {
+        action: deckcraft_model::text::Action::Slide { slide: target },
+        tooltip: String::new(),
+        highlight_click: false,
+        sound: None,
+        stop_sound: false,
+        zoom_return: None,
+    });
+    link.zoom_return = back.then_some(last);
 }
 
 fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {

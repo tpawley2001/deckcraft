@@ -1106,6 +1106,24 @@ fn show_returns_to_the_zoom_slide() {
     assert_eq!(s.next(&p), ShowAction::Slide(5));
 }
 
+/// A zoom read from .pptx returns to its own slide: after the slide it jumps to.
+#[test]
+fn zoom_returning_to_its_own_slide_comes_back_after_the_target() {
+    use deckcraft_model::text::{Action, Hyperlink};
+    let p = pres(6);
+    let link = Hyperlink {
+        action: Action::Slide { slide: SlideId(1004) },
+        tooltip: String::new(),
+        highlight_click: false,
+        zoom_return: Some(SlideId(1000)),
+        sound: None,
+        stop_sound: false,
+    };
+    let mut s = ShowState::new(&p);
+    assert_eq!(s.follow_link(&p, &link, None), LinkJump::Show(ShowAction::Slide(4)));
+    assert_eq!(s.next(&p), ShowAction::Slide(0), "back to the zoom");
+}
+
 #[test]
 fn custom_show_resolves_duplicate_ids_to_the_first_slide() {
     let mut p = pres(3);
