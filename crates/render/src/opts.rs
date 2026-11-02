@@ -15,11 +15,25 @@ pub struct ShapeState {
     pub tint: Option<Rgba>,
     /// Per-paragraph states of by-paragraph text builds (paragraph index, state).
     pub paras: Vec<(usize, ParaState)>,
+    /// States of text units (words or letters) animated one after another: (paragraph, first
+    /// char, end char) in chars of the paragraph's text, sorted, each state relative to the shape
+    /// like a paragraph's. A glyph in a unit takes the unit's state instead of its paragraph's.
+    pub units: Vec<((usize, usize, usize), ParaState)>,
 }
 
 impl Default for ShapeState {
     fn default() -> Self {
-        ShapeState { visible: true, opacity: 1.0, offset: Vec2::ZERO, scale: (1.0, 1.0), rotate: 0.0, clip: None, tint: None, paras: vec![] }
+        ShapeState {
+            visible: true,
+            opacity: 1.0,
+            offset: Vec2::ZERO,
+            scale: (1.0, 1.0),
+            rotate: 0.0,
+            clip: None,
+            tint: None,
+            paras: vec![],
+            units: vec![],
+        }
     }
 }
 
@@ -30,6 +44,42 @@ pub struct ParaState {
     pub opacity: f64,
     /// Translation in shape-local points.
     pub offset: Vec2,
+}
+
+/// The animation states of a shape's text: per paragraph, and per text unit.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TextStates<'a> {
+    pub paras: &'a [(usize, ParaState)],
+    pub units: &'a [((usize, usize, usize), ParaState)],
+}
+
+impl TextStates<'_> {
+    /// State of paragraph `i`.
+    pub fn para(&self, i: usize) -> ParaState {
+        self.paras.iter().find(|(p, _)| *p == i).map(|(_, s)| *s).unwrap_or_default()
+    }
+
+    /// State of the glyph drawing char `ci` (`None`: a bullet) of paragraph `para`: its unit's,
+    /// else its paragraph's.
+    pub fn char_state(&self, para: usize, ci: Option<usize>) -> ParaState {
+        if let Some(ci) = ci
+            && !self.units.is_empty()
+        {
+            let i = self.units.partition_point(|((p, s, _), _)| (*p, *s) <= (para, ci));
+            if let Some(((p, _, e), st)) = i.checked_sub(1).and_then(|i| self.units.get(i))
+                && *p == para
+                && ci < *e
+            {
+                return *st;
+            }
+        }
+        self.para(para)
+    }
+
+    /// State of glyph `gi` of `run`.
+    pub fn glyph(&self, run: &deckcraft_text::GlyphRun, gi: usize) -> ParaState {
+        self.char_state(run.para, run.cells.get(gi).map(|c| c.0))
+    }
 }
 
 impl Default for ParaState {

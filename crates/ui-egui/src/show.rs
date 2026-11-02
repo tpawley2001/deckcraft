@@ -586,6 +586,7 @@ fn state_for(tl: &Timeline, id: ShapeId, step: usize, t: f64, plays: &[TriggerPl
                 (p, ParaState { visible: a.visible, opacity: a.opacity, offset: deckcraft_geom::Vec2::new(a.offset_x, a.offset_y) })
             })
             .collect(),
+        units: crate::canvas::preview::unit_states(tl, id, step, t, &a),
     }
 }
 

@@ -9,7 +9,7 @@ use deckcraft_text::{GlyphRun, TextLayout};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape as _};
 use vello_cpu::{RenderContext, peniko};
 
-use crate::{ParaState, color, glyph, scale_of, text_transform};
+use crate::{ParaState, TextStates, color, glyph, scale_of, text_transform};
 
 /// Most points one warped glyph may have (a hostile size or zoom can't explode the work).
 const MAX_POINTS: usize = 40_000;
@@ -106,8 +106,8 @@ struct Item<'a> {
 }
 
 /// Draw `l` (laid out in text rect `tr`, shape transform `m`) through `warp`.
-pub(crate) fn draw(ctx: &mut RenderContext, l: &TextLayout, tr: Rect, m: Affine, paras: &[(usize, ParaState)], warp: &Warp) {
-    let para = |i: usize| paras.iter().find(|(p, _)| *p == i).map(|(_, s)| *s).unwrap_or_default();
+pub(crate) fn draw(ctx: &mut RenderContext, l: &TextLayout, tr: Rect, m: Affine, states: TextStates, warp: &Warp) {
+    let para = |i: usize| states.para(i);
     let m = text_transform(m, tr, l.rotation);
     let n = l.lines.len();
     let mut ink: Vec<Option<Rect>> = vec![None; n];
@@ -116,7 +116,7 @@ pub(crate) fn draw(ctx: &mut RenderContext, l: &TextLayout, tr: Rect, m: Affine,
     for run in &l.runs {
         let k = run.size / run.face.upem.max(1.0);
         let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
-        for (gid, x, y) in &run.glyphs {
+        for (gi, (gid, x, y)) in run.glyphs.iter().enumerate() {
             let Some(li) = line_of(l, run.para, *y) else { continue };
             if let Some(o) = off.get_mut(li) {
                 *o = Some(o.map_or(ref_offset(run), |v| v.max(ref_offset(run))));
@@ -134,7 +134,7 @@ pub(crate) fn draw(ctx: &mut RenderContext, l: &TextLayout, tr: Rect, m: Affine,
             if let Some(slot) = ink.get_mut(li) {
                 *slot = Some(slot.map_or(b, |r| r.union(b)));
             }
-            items.push(Item { run, path, line: li, state: para(run.para) });
+            items.push(Item { run, path, line: li, state: states.glyph(run, gi) });
         }
     }
     let lines: Vec<WarpLine> = l

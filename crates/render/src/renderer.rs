@@ -1,11 +1,11 @@
 use super::geometry::{
     Caster, blur, border_outside, camera_turn, color, drawable, fill_opacity, outside_line, scale_of, shadow_local, shape_geometry,
 };
-use super::opts::{RenderOpts, ShapeState, SlideFields};
+use super::opts::{RenderOpts, ShapeState, SlideFields, TextStates};
 use super::raster::Image;
 use super::slide::{SlidePart, needs_filters, output_size};
 use super::stroke::{arrowheads, head_trims, stroke, trim_ends};
-use super::text_draw::{draw_layout_with, draw_text, line_bounds, preview_empty_bullets, prompt_body, text_transform, text_warp};
+use super::text_draw::{draw_layout_states, draw_text, line_bounds, preview_empty_bullets, prompt_body, text_transform, text_warp};
 use super::*;
 
 pub struct Renderer {
@@ -1129,12 +1129,12 @@ impl Renderer {
                     self.track(tm, b.inflate(pad, pad));
                 }
                 match text_warp(rctx, s, tr).filter(|_| l.rotation == 0.0) {
-                    Some(w) => warp::draw(ctx, &l, tr, m, &st.paras, &w),
+                    Some(w) => warp::draw(ctx, &l, tr, m, TextStates { paras: &st.paras, units: &st.units }, &w),
                     None => {
                         if let Some(raw) = resolve::body(rctx, s).raw3d.as_deref() {
                             text_draw::draw_extrusion(ctx, rctx, &l, tr, m, raw, &st.paras);
                         }
-                        draw_layout_with(ctx, &l, tr, m, &st.paras);
+                        draw_layout_states(ctx, &l, tr, m, TextStates { paras: &st.paras, units: &st.units });
                     }
                 }
             } else if f.opts.edit && s.ph.is_some() {
