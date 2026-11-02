@@ -149,9 +149,9 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Slide, section and summary zooms survive open and save as zooms; Insert ▸ Zoom saves native zooms (`zoom_kept.rs`). Scores unchanged |
-| 2026-11-01 | minor | Ink drawn in PowerPoint (`p:contentPart` with an InkML part) opens as ink instead of its empty fallback picture and saves back as the same part (`ink_content_part.rs`). Scores unchanged |
 | 2026-11-01 | minor | Colour transforms `a:gamma`, `a:invGamma`, `a:red`/`green`/`blue` and their `Off`s, `a:hue`, `a:sat` and `a:lum` (ECMA-376 §20.1.2.3) are drawn and kept in file order on save (`color_transforms_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
+| 2026-11-01 | minor | Ink drawn in PowerPoint (`p:contentPart` with an InkML part) opens as ink instead of its empty fallback picture and saves back as the same part (`ink_content_part.rs`). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
 | 2026-11-01 | trivial | Underline line (`a:uLn`) and "follow text" underline line and colour (`a:uLnTx`, `a:uFillTx`) survive saving (`underline_line_kept.rs`) |
 | 2026-11-01 | minor | D0040: text iteration (`p:iterate`) preserves word/letter units, delay and direction, including paragraph builds; playback unchanged. Scores unchanged |
