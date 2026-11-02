@@ -444,3 +444,17 @@ fn missing_layout_and_master_transitions_deserialize_as_none() {
     assert!(serde_json::to_value(layout).unwrap().get("transition").is_none());
     assert!(serde_json::to_value(master).unwrap().get("transition").is_none());
 }
+
+#[test]
+fn picture_relative_resize_preference_round_trips_through_json() {
+    for v in [None, Some(false), Some(true)] {
+        let s = Shape { kind: ShapeKind::Picture { fill: Default::default() }, prefer_relative_resize: v, ..Default::default() };
+        let j = serde_json::to_string(&s).unwrap();
+        assert_eq!(j.contains("preferRelativeResize"), v.is_some(), "{j}");
+        let back: Shape = serde_json::from_str(&j).unwrap();
+        assert_eq!(back.prefer_relative_resize, v);
+    }
+    // Older files without the field read as unset.
+    let s: Shape = serde_json::from_str("{}").unwrap();
+    assert_eq!(s.prefer_relative_resize, None);
+}

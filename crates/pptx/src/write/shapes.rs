@@ -522,7 +522,7 @@ fn picture(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, fill: &Pictu
     w.open0("p:pic");
     w.open0("p:nvPicPr");
     cnvpr(w, x, o, id, s);
-    w.open0("p:cNvPicPr");
+    w.open("p:cNvPicPr", A::new().b("preferRelativeResize", s.prefer_relative_resize));
     locks(w, "a:picLocks", s);
     w.close("p:cNvPicPr");
     nv_pr(w, x, o, s);

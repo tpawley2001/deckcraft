@@ -545,6 +545,7 @@ fn read_zoom(imp: &Imp, part: &Part, s: &mut Shape, kind: ZoomKind, obj: &El) {
 
 fn pic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     let mut s = base(imp, part, ctx, e.child("nvPicPr"));
+    s.prefer_relative_resize = e.path(&["nvPicPr", "cNvPicPr"]).and_then(|c| c.bool("preferRelativeResize"));
     if let Some(pr) = e.child("spPr") {
         sp_pr(imp, part, &mut s, pr);
     }
