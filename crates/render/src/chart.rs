@@ -359,13 +359,85 @@ pub fn default_text_color() -> ColorRef {
     ColorRef::scheme(SchemeSlot::Tx1).with(ColorTransform::LumMod(65000)).with(ColorTransform::LumOff(35000))
 }
 
+/// The line PowerPoint draws for gridlines and axes of an imported chart that gives them no
+/// formatting of their own: 868686 at 0.75 pt.
+const IMPLICIT_LINE: (Rgba, f64) = (Rgba::rgb(0x86, 0x86, 0x86), 0.75);
+
+/// Length in points of the value axis' implicit outside tick marks.
+const IMPLICIT_TICK: f64 = 5.5;
+
+/// A chart line's colour and width: the file's own (`None` when it has `a:noFill`), else
+/// `fallback`. A line without a fill of its own takes the fallback's colour.
+fn chart_line(ctx: &Ctx, line: Option<&deckcraft_model::Line>, fallback: (Rgba, f64)) -> Option<(Rgba, f64)> {
+    let Some(l) = line else { return Some(fallback) };
+    let col = match &l.fill {
+        Some(Fill::None) => return None,
+        Some(Fill::Solid { color: cc }) => ctx.color(cc, None),
+        Some(Fill::Gradient(g)) => g.stops.first().map_or(fallback.0, |s| ctx.color(&s.color, None)),
+        _ => fallback.0,
+    };
+    let width = l.width.filter(|w| w.is_finite()).unwrap_or(fallback.1).clamp(0.25, 20.0);
+    Some((col, width))
+}
+
+/// Strokes gridlines or axis lines. Under an unrotated transform each horizontal or vertical
+/// segment is moved by under a pixel so its edges fall on device pixels: crisp lines, as
+/// PowerPoint draws them, rather than half-covered pixel rows either side.
+fn stroke_chart_line(ctx: &mut RenderContext, m: Affine, path: &BezPath, (col, width): (Rgba, f64)) {
+    let [a, b, c, d, e, f] = m.as_coeffs();
+    let mut snapped = BezPath::new();
+    if b == 0.0 && c == 0.0 && a != 0.0 && d != 0.0 {
+        // A device coordinate whose stroke of device width `dw` starts on a pixel edge.
+        let snap = |v: f64, scale: f64, offset: f64| {
+            let dw = (width * scale).abs();
+            let dev = scale * v + offset;
+            let out = ((dev - dw / 2.0).round() + dw / 2.0 - offset) / scale;
+            if out.is_finite() { out } else { v }
+        };
+        let mut start = Point::ZERO;
+        for el in path.elements() {
+            match *el {
+                kurbo::PathEl::MoveTo(p) => start = p,
+                kurbo::PathEl::LineTo(p) if p.y == start.y => {
+                    let y = snap(p.y, d, f);
+                    snapped.move_to((start.x, y));
+                    snapped.line_to((p.x, y));
+                    start = p;
+                }
+                kurbo::PathEl::LineTo(p) if p.x == start.x => {
+                    let x = snap(p.x, a, e);
+                    snapped.move_to((x, start.y));
+                    snapped.line_to((x, p.y));
+                    start = p;
+                }
+                kurbo::PathEl::LineTo(p) => {
+                    snapped.move_to(start);
+                    snapped.line_to(p);
+                    start = p;
+                }
+                _ => {}
+            }
+        }
+    } else {
+        snapped = path.clone();
+    }
+    ctx.set_transform(m);
+    ctx.set_paint(color(col, 1.0));
+    ctx.set_stroke(kurbo::Stroke::new(width));
+    ctx.stroke_path(&snapped);
+}
+
 fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>) {
     let ChartFrame { transform: m, width: w, height: h, boxes } = frame;
     // Text without a colour of its own takes PowerPoint's default, the theme's text colour at
     // lumMod 65 % / lumOff 35 % (595959 on a light theme, light grey on a dark one), so a chart
-    // on a dark theme is readable (a fixed grey used to vanish there).
-    let text_col = rctx.color(c.text_color.as_ref().unwrap_or(&default_text_color()), None);
-    let grid_col = Rgba::rgb(0xD9, 0xD9, 0xD9);
+    // on a dark theme is readable (a fixed grey used to vanish there). An imported chart whose
+    // text has no colour gets plain `tx1`, as PowerPoint draws it.
+    let implicit = c.implicit_format;
+    let default_text = if implicit { ColorRef::scheme(SchemeSlot::Tx1) } else { default_text_color() };
+    let text_col = rctx.color(c.text_color.as_ref().unwrap_or(&default_text), None);
+    let grid_line = chart_line(rctx, c.gridline_line.as_ref(), if implicit { IMPLICIT_LINE } else { (Rgba::rgb(0xD9, 0xD9, 0xD9), 0.75) });
+    let minor_line = chart_line(rctx, c.minor_gridline_line.as_ref(), if implicit { IMPLICIT_LINE } else { (Rgba::rgb(0xF2, 0xF2, 0xF2), 0.75) });
     if let Some(f) = &c.chart_fill {
         crate::paint::fill_path(
             ctx,
@@ -484,7 +556,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
             horiz,
             base,
             text_color: text_col,
-            grid_color: grid_col,
+            grid_line,
+            minor_line,
             min,
             max,
             step,
@@ -587,19 +660,63 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         ctx.set_stroke(kurbo::Stroke::new(0.75));
         ctx.stroke_path(&p);
     }
-    // Axis line.
-    let mut ax = BezPath::new();
-    if horiz {
-        ax.move_to((zero, plot.y0));
-        ax.line_to((zero, plot.y1));
-    } else {
-        ax.move_to((plot.x0, zero));
-        ax.line_to((plot.x1, zero));
+    draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, zero, primary_ticks: &primary_ticks, to_v: &to_v });
+}
+
+struct AxisLines<'a> {
+    plot: Rect,
+    horiz: bool,
+    /// Where the category axis crosses the value axis.
+    zero: f64,
+    primary_ticks: &'a [f64],
+    to_v: &'a dyn Fn(f64) -> f64,
+}
+
+/// The category and value axis lines, with the value axis' implicit tick marks.
+fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, axes: AxisLines<'_>) {
+    let AxisLines { plot, horiz, zero, primary_ticks, to_v } = axes;
+    let implicit = c.implicit_format;
+    // Category axis line.
+    if let Some(line) = chart_line(rctx, c.cat_axis_line.as_ref(), if implicit { IMPLICIT_LINE } else { (Rgba::rgb(0xBF, 0xBF, 0xBF), 0.75) }) {
+        let mut ax = BezPath::new();
+        if horiz {
+            ax.move_to((zero, plot.y0));
+            ax.line_to((zero, plot.y1));
+        } else {
+            ax.move_to((plot.x0, zero));
+            ax.line_to((plot.x1, zero));
+        }
+        stroke_chart_line(ctx, m, &ax, line);
     }
-    ctx.set_transform(m);
-    ctx.set_paint(color(Rgba::rgb(0xBF, 0xBF, 0xBF), 1.0));
-    ctx.set_stroke(kurbo::Stroke::new(0.75));
-    ctx.stroke_path(&ax);
+    // Value axis line: only where the file draws one, or (implicitly) on an imported chart, with
+    // outside tick marks at the major units.
+    let val_line = match &c.val_axis_line {
+        Some(l) => chart_line(rctx, Some(l), IMPLICIT_LINE),
+        None => implicit.then_some(IMPLICIT_LINE),
+    };
+    if let Some(line) = val_line.filter(|_| !c.y_hidden) {
+        let mut ax = BezPath::new();
+        if horiz {
+            ax.move_to((plot.x0, plot.y1));
+            ax.line_to((plot.x1, plot.y1));
+        } else {
+            ax.move_to((plot.x0, plot.y0));
+            ax.line_to((plot.x0, plot.y1));
+        }
+        if c.val_axis_line.is_none() {
+            for &v in primary_ticks {
+                let pos = to_v(v);
+                if horiz {
+                    ax.move_to((pos, plot.y1));
+                    ax.line_to((pos, plot.y1 + IMPLICIT_TICK));
+                } else {
+                    ax.move_to((plot.x0 - IMPLICIT_TICK, pos));
+                    ax.line_to((plot.x0, pos));
+                }
+            }
+        }
+        stroke_chart_line(ctx, m, &ax, line);
+    }
 }
 
 struct LegendDraw<'a, 'ctx> {
@@ -702,7 +819,9 @@ struct GridlineDrawing<'a, 'ctx> {
     horiz: bool,
     base: f64,
     text_color: Rgba,
-    grid_color: Rgba,
+    /// Major and minor gridlines' colour and width; `None`: not drawn.
+    grid_line: Option<(Rgba, f64)>,
+    minor_line: Option<(Rgba, f64)>,
     min: f64,
     max: f64,
     step: f64,
@@ -722,7 +841,6 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
     let horiz = draw.horiz;
     let base = draw.base;
     let text_col = draw.text_color;
-    let grid_col = draw.grid_color;
     let min = draw.min;
     let max = draw.max;
     let step = draw.step;
@@ -733,7 +851,7 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
     let to_axis = draw.to_axis;
     let ticks = axis_ticks;
     // Minor gridlines, under the major ones: five to a major unit.
-    if c.minor_gridlines {
+    if let Some(line) = draw.minor_line.filter(|_| c.minor_gridlines) {
         let minor = step / 5.0;
         let n = if minor > 0.0 { (((max - min) / minor).round() as i64).clamp(1, 500) } else { 1 };
         let mut g = BezPath::new();
@@ -749,10 +867,7 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 g.line_to((plot.x1, pos));
             }
         }
-        ctx.set_transform(m);
-        ctx.set_paint(color(Rgba::rgb(0xF2, 0xF2, 0xF2), 1.0));
-        ctx.set_stroke(kurbo::Stroke::new(0.75));
-        ctx.stroke_path(&g);
+        stroke_chart_line(ctx, m, &g, line);
     }
     // Gridlines and value labels.
     for &v in primary_ticks {
@@ -782,11 +897,8 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
             );
         }
-        if c.gridlines {
-            ctx.set_transform(m);
-            ctx.set_paint(color(grid_col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(0.75));
-            ctx.stroke_path(&g);
+        if let Some(line) = draw.grid_line.filter(|_| c.gridlines) {
+            stroke_chart_line(ctx, m, &g, line);
         }
     }
     // The secondary axis' labels, on the right, without gridlines of their own.

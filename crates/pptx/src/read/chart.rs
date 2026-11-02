@@ -112,7 +112,8 @@ pub(crate) fn chart_from(root: &El) -> Option<Chart> {
 fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     let ch = root.child("chart")?;
     let pa = ch.child("plotArea")?;
-    let mut c = Chart { categories: vec![], series: vec![], title: None, legend: None, gridlines: false, ..Default::default() };
+    let mut c =
+        Chart { categories: vec![], series: vec![], title: None, legend: None, gridlines: false, implicit_format: true, ..Default::default() };
     c.style = root.child_val("style").and_then(|v| v.parse().ok()).unwrap_or(2);
     if let Some(t) = ch.child("title") {
         c.title = Some(rich_text(t).unwrap_or_else(|| "Chart Title".into()));
@@ -412,6 +413,9 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
     if let Some(v) = val_ax {
         c.gridlines = grid(v, "majorGridlines");
         c.minor_gridlines = grid(v, "minorGridlines");
+        c.gridline_line = v.child("majorGridlines").and_then(|g| simple_line(g.child("spPr")));
+        c.minor_gridline_line = v.child("minorGridlines").and_then(|g| simple_line(g.child("spPr")));
+        c.val_axis_line = simple_line(v.child("spPr"));
         let sc = v.child("scaling");
         c.y_min = sc.and_then(|s| s.child_val("min")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
         c.y_max = sc.and_then(|s| s.child_val("max")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
@@ -424,6 +428,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
     if let Some(a) = cat_ax {
         c.cat_reversed = a.child("scaling").and_then(|s| s.child_val("orientation")).is_some_and(|o| o == "maxMin");
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
+        c.cat_axis_line = simple_line(a.child("spPr"));
     }
     (val_ax, cat_ax)
 }
@@ -892,6 +897,34 @@ mod tests {
         )
         .unwrap();
         assert!(!c.gridlines && !c.minor_gridlines && c.y_hidden);
+    }
+
+    #[test]
+    fn gridline_and_axis_lines_are_read() {
+        use deckcraft_model::{ColorRef, Line};
+        let xml = |grid: &str, ax: &str| {
+            format!(
+                r#"<c:chartSpace xmlns:c="{NS_C}" xmlns:a="{NS_A}"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/>{ax}</c:catAx><c:valAx><c:axId val="2"/><c:majorGridlines>{grid}</c:majorGridlines>{ax}</c:valAx></c:plotArea></c:chart></c:chartSpace>"#
+            )
+        };
+        // Nothing of their own: no lines, and the chart takes PowerPoint's implicit look.
+        let c = read_chart_xml(xml("", "").as_bytes()).unwrap();
+        assert!(c.implicit_format && c.gridlines);
+        assert_eq!((c.gridline_line, c.cat_axis_line, c.val_axis_line), (None, None, None));
+        let red = r#"<c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr>"#;
+        let none = r#"<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>"#;
+        let c = read_chart_xml(xml(red, none).as_bytes()).unwrap();
+        assert_eq!(c.gridline_line, Some(Line::solid(ColorRef::rgb(deckcraft_color::Rgba::rgb(255, 0, 0)), 1.0)));
+        assert_eq!(c.cat_axis_line, Some(Line::none()));
+        assert_eq!(c.val_axis_line, Some(Line::none()));
+        // A shape fill without `a:ln` gives no line.
+        let c = read_chart_xml(xml("", r#"<c:spPr><a:noFill/></c:spPr>"#).as_bytes()).unwrap();
+        assert_eq!(c.val_axis_line, None);
+        // Written back when the chart is rebuilt.
+        let mut c = read_chart_xml(xml(red, none).as_bytes()).unwrap();
+        c.raw = None;
+        let back = read_chart_xml(&crate::write::chart::chart_xml(&c).0).unwrap();
+        assert_eq!((back.gridline_line, back.cat_axis_line, back.val_axis_line), (c.gridline_line, c.cat_axis_line, c.val_axis_line));
     }
 
     #[test]

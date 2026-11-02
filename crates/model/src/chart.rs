@@ -346,6 +346,23 @@ pub struct Chart {
     pub gridlines: bool,
     /// `c:minorGridlines` on the value axis: five to a major unit, between the major ones.
     pub minor_gridlines: bool,
+    /// The file's own line for the major gridlines (`c:majorGridlines/c:spPr/a:ln`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gridline_line: Option<Line>,
+    /// The file's own line for the minor gridlines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minor_gridline_line: Option<Line>,
+    /// The file's own category axis line (`c:catAx/c:spPr/a:ln`; `a:noFill`: no line).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cat_axis_line: Option<Line>,
+    /// The file's own value axis line (`c:valAx/c:spPr/a:ln`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub val_axis_line: Option<Line>,
+    /// Imported from a file: gridlines, axes and text without formatting of their own take
+    /// PowerPoint's implicit defaults (dark grey lines with tick marks, text in `tx1`) instead of
+    /// the look of the charts PowerPoint 2013 and later make.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub implicit_format: bool,
     pub axis_titles: (Option<String>, Option<String>),
     /// Chart style number (1–48) and colour palette (`colorful1`, `monochrome3`…).
     pub style: u32,
@@ -550,6 +567,11 @@ impl Default for Chart {
             data_labels: false,
             gridlines: true,
             minor_gridlines: false,
+            gridline_line: None,
+            minor_gridline_line: None,
+            cat_axis_line: None,
+            val_axis_line: None,
+            implicit_format: false,
             axis_titles: (None, None),
             style: 2,
             palette: "colorful1".into(),
