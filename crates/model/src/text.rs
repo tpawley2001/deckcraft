@@ -515,18 +515,7 @@ impl RunProps {
         macro_rules! take {
             ($($f:ident),*) => { $( if self.$f.is_none() { self.$f.clone_from(&p.$f); } )* };
         }
-        macro_rules! take_font {
-            ($($face:ident => $slot:ident),*) => { $(
-                if self.$face.is_none() {
-                    self.$face.clone_from(&p.$face);
-                    let attrs = p.font_attrs.as_ref().and_then(|a| a.$slot.clone());
-                    if attrs.is_some() || self.font_attrs.is_some() {
-                        self.font_attrs.get_or_insert_with(Default::default).$slot = attrs;
-                    }
-                }
-            )* };
-        }
-        take_font!(font => latin, font_ea => ea, font_cs => cs, font_sym => sym);
+        self.inherit_fonts(p);
         take!(
             size,
             bold,
@@ -555,6 +544,21 @@ impl RunProps {
             self.underline_color.clone_from(&p.underline_color);
             self.underline_fill_follows_text = p.underline_fill_follows_text;
         }
+    }
+
+    fn inherit_fonts(&mut self, p: &RunProps) {
+        macro_rules! take_font {
+            ($($face:ident => $slot:ident),*) => { $(
+                if self.$face.is_none() {
+                    self.$face.clone_from(&p.$face);
+                    let attrs = p.font_attrs.as_ref().and_then(|a| a.$slot.clone());
+                    if attrs.is_some() || self.font_attrs.is_some() {
+                        self.font_attrs.get_or_insert_with(Default::default).$slot = attrs;
+                    }
+                }
+            )* };
+        }
+        take_font!(font => latin, font_ea => ea, font_cs => cs, font_sym => sym);
     }
 }
 
