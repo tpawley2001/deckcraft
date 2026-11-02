@@ -5,6 +5,9 @@ use deckcraft_anim::AnimState;
 /// The media-host voice for slide transition sounds (no shape has this id).
 pub(crate) const TRANSITION_SOUND: ShapeId = ShapeId(u32::MAX);
 
+/// The media-host voice for animation sounds (Effect Options > Sound; no shape has this id).
+pub(crate) const EFFECT_SOUND: ShapeId = ShapeId(u32::MAX - 1);
+
 /// Slack around a shape's outline for a click, in screen pixels (converted to slide points).
 const HIT_TOLERANCE: f64 = 3.0;
 
@@ -63,6 +66,15 @@ pub(super) fn run_media_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, 
             _ if app.media.is_playing(id) => {}
             _ => app.media.play(doc_uid, doc, id, &clip, Some(0.0), crate::media::Owner::Show),
         }
+    }
+}
+
+/// Play the animation sounds the show's steps set off, on one voice: a new sound replaces the one
+/// playing. Leaving the slide stops it with the slide's other media.
+pub(super) fn run_sound_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
+    for media in std::mem::take(&mut show.sound_cues) {
+        let clip = deckcraft_model::MediaClip { media, volume: 1.0, loop_play: false, ..Default::default() };
+        app.media.play(doc_uid, doc, EFFECT_SOUND, &clip, Some(0.0), crate::media::Owner::Show);
     }
 }
 

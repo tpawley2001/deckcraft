@@ -4,7 +4,7 @@
 
 use deckcraft_anim::{Click, HitShape, Layer, LinkJump, ShowAction, ShowState, Source, StepStamp, Timeline, TriggerPlay};
 use deckcraft_model::text::Hyperlink;
-use deckcraft_model::{Presentation, ShapeId};
+use deckcraft_model::{MediaId, Presentation, ShapeId};
 use deckcraft_render::{ParaState, PlacedLink, PlacedShape, RenderOpts, ShapeState};
 use egui::{Align2, Color32, CornerRadius, Mesh, Pos2, Rect, Sense, Stroke, TextureHandle, Ui, pos2, vec2};
 use serde_json::json;
@@ -110,6 +110,8 @@ pub struct Show {
     media_clock: Option<(usize, f64)>,
     /// Media effects set off and not yet carried out: (shape, effect id).
     media_cues: Vec<(ShapeId, String)>,
+    /// Animation sounds (Effect Options > Sound) set off and not yet played.
+    sound_cues: Vec<MediaId>,
     /// Hidden-logic time anchor: the last visible egui time and the monotonic instant of that
     /// visible frame. `run_logic` does not refresh `InputState::time`, so this lets a hidden show
     /// keep playing from wall time without a draw.
@@ -265,6 +267,7 @@ impl Show {
             links: None,
             media_clock: None,
             media_cues: vec![],
+            sound_cues: vec![],
             hidden_anchor: None,
         }
     }
@@ -546,8 +549,8 @@ impl Show {
         }
     }
 
-    /// Queue the media effects (Play, Pause, Stop) of main step `step` that the show reached since
-    /// the last call, up to `t` seconds into the step (#116).
+    /// Queue the media effects (Play, Pause, Stop) and animation sounds of main step `step` that
+    /// the show reached since the last call, up to `t` seconds into the step (#116).
     fn cue_media(&mut self, doc: &Presentation, step: usize, t: f64) {
         let Some((k, from)) = self.media_clock else { return };
         if k != step {
@@ -559,6 +562,8 @@ impl Show {
         let effects: Vec<(ShapeId, String)> =
             cues.iter().filter_map(|e| doc.slides.get(slide).and_then(|s| s.animations.get(e.anim)).map(|a| (e.shape, a.effect.clone()))).collect();
         self.media_cues.extend(effects);
+        let sounds = self.timeline(doc).sound_cues(step, from, t);
+        self.sound_cues.extend(sounds.into_iter().map(|(_, m)| m));
         self.media_clock = if t.is_finite() { Some((k, t)) } else { None };
     }
 }
