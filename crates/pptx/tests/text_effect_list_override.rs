@@ -1,6 +1,8 @@
 //! An explicit text effect list (`a:effectLst` in `a:rPr` / `a:defRPr`) replaces the inherited one
 //! as a whole: an empty list means "no shadow/glow" over a master or list-style shadow, and it is
 //! kept on save (ECMA-376 Part 1 §21.1.2.3.9, §21.1.2.3.2, §20.1.8.26).
+//! NOTE FOR THE IMPLEMENTER: this file was not compile-checked when written; fixing a compile error in
+//! its helper code is fine, never its assertions.
 
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
