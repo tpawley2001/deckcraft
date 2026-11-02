@@ -456,6 +456,9 @@ pub struct Shape {
     /// master, so re-applying the layout keeps it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub user_drawn: bool,
+    /// Photo album membership (`p:nvPr/@isPhoto`, ECMA-376 Part 1 §19.3.1.33).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_photo: Option<bool>,
     /// `bwMode` of the shape's `spPr` / `grpSpPr` (ST_BlackWhiteMode, §20.1.10.10): how it shows in
     /// grayscale and black-and-white, as read. Only the schema's tokens; see [`BW_MODES`].
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -608,6 +611,7 @@ impl Default for Shape {
             zoom: None,
             ink_source: None,
             user_drawn: false,
+            is_photo: None,
             bw_mode: None,
         }
     }
@@ -1238,6 +1242,9 @@ pub struct Presentation {
     pub handout_master: Option<Arc<Master>>,
     pub sections: Vec<Section>,
     pub custom_shows: Vec<CustomShow>,
+    /// Album settings retained independently of slide contents.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photo_album: Option<PhotoAlbum>,
     pub show: ShowSettings,
     pub header_footer: HeaderFooter,
     pub props: Properties,
@@ -1282,6 +1289,21 @@ pub struct Presentation {
     /// Options on `p:presentation` (ECMA-376 Part 1 §19.2.1.26) as read.
     #[serde(skip_serializing_if = "PresentationOptions::is_empty")]
     pub options: PresentationOptions,
+}
+
+/// Photo album attributes (ECMA-376 Part 1 §19.2.1.24). Missing attributes stay absent;
+/// layout and frame retain the original schema tokens without applying rendering rules.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PhotoAlbum {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bw: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_captions: Option<bool>,
 }
 
 /// A named slide size (ST_SlideSizeType, ECMA-376 Part 1 §19.7.18) and the size, in EMU, it was

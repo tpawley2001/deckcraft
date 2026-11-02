@@ -166,7 +166,7 @@ fn cnvpr(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
 }
 
 fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
-    let a = A::new().t("userDrawn", s.user_drawn);
+    let a = A::new().t("userDrawn", s.user_drawn).b("isPhoto", s.is_photo);
     if s.ph.is_none() && s.tags.is_empty() && s.mod_id.is_none() {
         w.empty("p:nvPr", a);
         return;
@@ -990,7 +990,7 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &deckcraft_
     w.open0("p:cNvPicPr");
     locks(w, "a:picLocks", s);
     w.close("p:cNvPicPr");
-    w.open("p:nvPr", A::new().t("userDrawn", s.user_drawn));
+    w.open("p:nvPr", A::new().t("userDrawn", s.user_drawn).b("isPhoto", s.is_photo));
     if let Some(ph) = &s.ph {
         let _ = ph;
     }

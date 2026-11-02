@@ -1265,6 +1265,12 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
         }
         w.close("p:custShowLst");
     }
+    if let Some(album) = &p.photo_album {
+        w.empty(
+            "p:photoAlbum",
+            A::new().o("layout", album.layout.as_deref()).o("frame", album.frame.as_deref()).b("bw", album.bw).b("showCaptions", album.show_captions),
+        );
+    }
     cust_data(&mut w, x, o, &p.tags);
     // New presentations always have one; a file that had none (LibreOffice writes none) keeps
     // having none, so its text keeps the size and kerning it opened with.

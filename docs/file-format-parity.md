@@ -4,6 +4,7 @@
 > **Last updated:** 2026-11-02 · **Change:** minor (D0060: alternate language and height normalization preserved; scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (table cell overflow and centered-anchor metadata preserved; scores unchanged)
+> **Last updated:** 2026-11-02 · **Change:** minor (photo album settings and per-shape photo flags retained on save; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (text, bullet and theme font hints retained on save; scores unchanged)
 > **Last updated:** 2026-11-01 · **Change:** minor (explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (word/letter iteration retained on PPTX save; playback and scores unchanged)
@@ -44,6 +45,10 @@ PowerPoint opens and saves; Viewer = opens only).
 | Print | yes | n/a | no | PR #66 (browser) open | none |
 
 ## Pictures and media inside decks
+
+Photo album `layout`, `frame`, `bw` and `showCaptions` attributes and each shape’s
+`nvPr/@isPhoto` survive PPTX and native saves, including explicit false flags and absent
+optional values. This preserves metadata without changing album rendering or editing.
 
 Picture `a14:imgLayer` effects (including saturation, colour temperature, brightness/contrast,
 sharpen/soften and artistic effects) retain their order and attributes. Original HD Photo
@@ -159,6 +164,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-02 | minor | D0059: preserve text body vertical/horizontal overflow and WordArt origin, including explicit false and absence; rendering and parity scores unchanged |
 | 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-02 | trivial | D0061: table cell horizontal overflow and centered-anchor attributes survive PPTX and native saves, including absent values and explicit false. Layout and scores unchanged |
+| 2026-11-02 | minor | D0062: photo album settings and individual photo flags retained through PPTX and native saves; absent metadata stays absent. Scores unchanged |
 | 2026-11-02 | trivial | Slide size name (`p:sldSz/@type`, kept while the size is unchanged), presentation options (`showSpecialPlsOnTitleSld`, `autoCompressPictures`, `strictFirstAndLastChars`, `removePersonalInfoOnSave`, `saveSubsetFonts`, `compatMode`, `bookmarkIdSeed`), `userDrawn` on layouts and shapes, `bwMode` and `a:bodyPr/@compatLnSpc` survive PPTX save (`pres_layout_flags_kept.rs`). Rendering and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |

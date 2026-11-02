@@ -513,6 +513,7 @@ pub fn blank_presentation(size: Size, theme: Theme, title_slide: bool) -> Presen
         handout_master: None,
         sections: vec![],
         custom_shows: vec![],
+        photo_album: None,
         show: Default::default(),
         header_footer: HeaderFooter::default(),
         props: Default::default(),
