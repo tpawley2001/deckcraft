@@ -39,6 +39,7 @@ const CT_TAGS: &str = "application/vnd.openxmlformats-officedocument.presentatio
 const CT_CHART: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
 const CT_CHARTEX: &str = "application/vnd.ms-office.chartex+xml";
 const RT_CHARTEX: &str = "http://schemas.microsoft.com/office/2014/relationships/chartEx";
+const CT_VML: &str = "application/vnd.openxmlformats-officedocument.vmlDrawing";
 const CT_ACTIVEX: &str = "application/vnd.ms-office.activeX+xml";
 const CT_ACTIVEX_BIN: &str = "application/vnd.ms-office.activeX";
 pub(crate) const RT_CONTROL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/control";
@@ -69,6 +70,8 @@ pub struct Exp<'a> {
     n_kept: u32,
     /// ActiveX control parts (`ppt/activeX/activeXN.xml`).
     n_activex: u32,
+    /// Kept legacy VML drawings by their media item: part name (`ppt/drawings/vmlDrawingN.vml`).
+    vml_parts: HashMap<MediaId, String>,
     pub slide_parts: HashMap<SlideId, String>,
     pub table_styles: Vec<String>,
     placeholder: Option<String>,
@@ -199,6 +202,43 @@ impl Exp<'_> {
         }
         self.pkg.rels(&name, &rels);
         Some(o.rels.add_new(RT_CONTROL, &opc::relative(&o.name, &name), false))
+    }
+    /// A kept legacy VML drawing (`vml`, as read) related from `o` as `kind`, with the parts it
+    /// points to itself (`inner`) and its links under their original relationship ids, which its
+    /// XML uses. Written once however many shapes and slides name it.
+    pub fn vml_rel(
+        &mut self,
+        o: &mut Out,
+        kind: &str,
+        vml: MediaId,
+        inner: &[(&str, &str, MediaId)],
+        links: &[(&str, &str, &str)],
+    ) -> Option<String> {
+        if let Some(name) = self.vml_parts.get(&vml) {
+            return Some(o.rels.add(kind, &opc::relative(&o.name, name), false));
+        }
+        let m = self.p.media(vml)?;
+        if m.data.is_empty() || inner.iter().any(|(.., b)| self.p.media(*b).is_none_or(|b| b.data.is_empty())) {
+            return None;
+        }
+        let n = self.vml_parts.len() + 1;
+        let name = format!("ppt/drawings/vmlDrawing{n}.vml");
+        self.pkg.xml_part(&name, CT_VML, m.data.as_ref().clone());
+        let mut rels = RelsOut::default();
+        for (k, (id, kind, b)) in inner.iter().enumerate() {
+            let Some(b) = self.p.media(*b) else { continue };
+            let ext = ext_for(&b.content_type, &b.name, &b.data);
+            let part = format!("ppt/drawings/vmlDrawing{n}_{}.{ext}", k + 1);
+            let bct = if b.content_type.contains('/') { b.content_type.clone() } else { crate::mime_for(&part).to_string() };
+            self.pkg.binary(&part, &bct, b.data.as_ref().clone());
+            rels.items.push((id.to_string(), kind.to_string(), opc::relative(&name, &part), false));
+        }
+        for (id, kind, target) in links {
+            rels.items.push((id.to_string(), kind.to_string(), target.to_string(), true));
+        }
+        self.pkg.rels(&name, &rels);
+        self.vml_parts.insert(vml, name.clone());
+        Some(o.rels.add(kind, &opc::relative(&o.name, &name), false))
     }
     /// A tiny transparent PNG for pictures whose image is missing.
     pub fn placeholder_rel(&mut self, o: &mut Out) -> String {
@@ -609,6 +649,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         n_chartex: 0,
         n_kept: 0,
         n_activex: 0,
+        vml_parts: HashMap::new(),
         slide_parts: HashMap::new(),
         table_styles: vec![],
         placeholder: None,

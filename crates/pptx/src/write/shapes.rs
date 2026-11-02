@@ -1051,6 +1051,23 @@ fn opaque(
     if let Ok(doc) = crate::xml::parse(xml.as_bytes())
         && matches!(doc.root.local(), "graphicFrame" | "sp" | "grpSp" | "cxnSp")
     {
+        // An old Office 97 diagram names its shape in the slide's VML drawing: written with that
+        // drawing or not at all.
+        if let Some(spid) = legacy_spid(&doc.root) {
+            let vml = parts.iter().find(|(id, ..)| !id.contains('/'));
+            let rel = vml.and_then(|(rid, kind, m)| {
+                let prefix = format!("{rid}/");
+                let inner: Vec<(&str, &str, deckcraft_model::MediaId)> =
+                    parts.iter().filter_map(|(id, kind, m)| Some((id.strip_prefix(&prefix)?, kind.as_str(), *m))).collect();
+                let links: Vec<(&str, &str, &str)> =
+                    external.iter().filter_map(|(id, kind, t)| Some((id.strip_prefix(&prefix)?, kind.as_str(), t.as_str()))).collect();
+                x.vml_rel(o, kind, *m, &inner, &links)
+            });
+            if rel.is_none() {
+                log::warn!("pptx: legacy diagram '{spid}' has lost its VML drawing and is not written");
+                return;
+            }
+        }
         let mut part_map: std::collections::HashMap<&str, (&str, deckcraft_model::MediaId)> = std::collections::HashMap::new();
         for (id, kind, m) in parts {
             part_map.entry(id.as_str()).or_insert((kind.as_str(), *m));
@@ -1100,6 +1117,15 @@ fn opaque(
             sp(w, x, o, id, &p, false);
         }
     }
+}
+
+/// The `spid` of a graphic frame holding an old Office 97 diagram (`com:legacyDrawing`).
+fn legacy_spid(root: &crate::xml::El) -> Option<&str> {
+    let gd = root.child("graphic")?.child("graphicData")?;
+    if gd.attr("uri") != Some(crate::opc::NS_COMPAT) {
+        return None;
+    }
+    gd.child("legacyDrawing")?.attr("spid")
 }
 
 fn shape_with_id(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, id: u32) {
