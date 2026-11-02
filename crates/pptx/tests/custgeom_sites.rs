@@ -93,7 +93,7 @@ fn attr<'a>(el: &'a str, name: &str) -> &'a str {
 fn connection_sites_survive_two_saves() {
     let slide = saved_slide(&with_shapes(&freeform(true)));
     let cg = cust_geom(&slide);
-    let sites: Vec<&str> = cg.split("<a:cxn ").skip(1).collect();
+    let sites: Vec<&str> = cg.match_indices("<a:cxn ").map(|(i, _)| &cg[i..]).collect();
     assert_eq!(sites.len(), 3, "{cg}");
     let want = [("16200000", "hc", "t"), ("0", "r", "vc"), ("5400000", "q", "b")];
     for (s, (ang, x, y)) in sites.iter().zip(want) {
