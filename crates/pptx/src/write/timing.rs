@@ -758,7 +758,7 @@ enum Bld<'a> {
     Graphic(&'a GraphicBuild),
 }
 
-/// Write `p:timing` for a slide's animations.
+/// Write `p:timing` for a slide's animations and media playback options; nothing when it has neither.
 pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
     let mut main: Vec<Eff> = vec![];
@@ -841,7 +841,18 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
             None => main.extend(effs),
         }
     }
-    if main.is_empty() && triggered.is_empty() {
+    // Media shapes' playback options live in one `p:video`/`p:audio` node each, in shape order.
+    let mut media: Vec<(u32, &deckcraft_model::MediaClip)> = vec![];
+    let mut seen = std::collections::HashSet::new();
+    deckcraft_model::walk(shapes, &mut |s, _| {
+        if let ShapeKind::Media(clip) = &s.kind
+            && let Some(spid) = idmap.get(s.id)
+            && seen.insert(spid)
+        {
+            media.push((spid, clip));
+        }
+    });
+    if main.is_empty() && triggered.is_empty() && media.is_empty() {
         return;
     }
     let mut ids = Ids(0);
@@ -873,6 +884,9 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         w.close("p:cond");
         w.close("p:nextCondLst");
         w.close("p:seq");
+    }
+    for (spid, clip) in media {
+        media_node(w, &mut ids, spid, clip);
     }
     for (trig, effs) in triggered {
         // The first step starts with the button's click. Later On Click effects must remain
@@ -929,6 +943,27 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         w.close("p:bldLst");
     }
     w.close("p:timing");
+}
+
+/// A media shape's playback options (ECMA-376 Part 1 §19.5.93 `p:video`, §19.5.6 `p:audio`,
+/// §19.5.21 `p:cMediaNode`). Our model stores mute as zero volume.
+fn media_node(w: &mut W, ids: &mut Ids, spid: u32, clip: &deckcraft_model::MediaClip) {
+    let tag = if clip.video { "p:video" } else { "p:audio" };
+    let volume = if clip.volume.is_finite() { clip.volume.clamp(0.0, 1.0) } else { 1.0 };
+    let vol = (volume * 100_000.0).round() as u32;
+    w.open(tag, A::new().o("fullScrn", (clip.video && clip.full_screen).then_some("1")));
+    w.open(
+        "p:cMediaNode",
+        A::new().a("vol", vol).o("mute", (vol == 0).then_some("1")).o("showWhenStopped", clip.hide_while_not_playing.then_some("0")),
+    );
+    w.open("p:cTn", A::new().a("id", ids.next()).a("fill", "hold").a("display", 0).o("repeatCount", clip.loop_play.then_some("indefinite")));
+    w.open0("p:stCondLst");
+    w.empty("p:cond", A::new().a("delay", "indefinite"));
+    w.close("p:stCondLst");
+    w.close("p:cTn");
+    tgt(w, spid, None);
+    w.close("p:cMediaNode");
+    w.close(tag);
 }
 
 /// `p:bldGraphic` (ECMA-376 Part 1 §19.5.15): attributes at their schema defaults are left out.
