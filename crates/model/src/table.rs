@@ -5,6 +5,31 @@ use serde::{Deserialize, Serialize};
 use crate::style::{ColorRef, Fill, Line};
 use crate::text::{Anchor, TextBody};
 
+/// Horizontal overflow policy for table cell text (ECMA-376 §21.1.3.17).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HorizontalOverflow {
+    Overflow,
+    Clip,
+}
+
+impl HorizontalOverflow {
+    pub fn from_xml(value: &str) -> Option<Self> {
+        match value {
+            "overflow" => Some(Self::Overflow),
+            "clip" => Some(Self::Clip),
+            _ => None,
+        }
+    }
+
+    pub fn xml(self) -> &'static str {
+        match self {
+            Self::Overflow => "overflow",
+            Self::Clip => "clip",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Cell {
@@ -17,6 +42,12 @@ pub struct Cell {
     /// Margins (l, r, t, b) in points; `None` = defaults (7.2, 7.2, 3.6, 3.6).
     pub margins: Option<[f64; 4]>,
     pub anchor: Option<Anchor>,
+    /// Horizontal text overflow (`a:tcPr/@horzOverflow`); absent uses the file default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub horz_overflow: Option<HorizontalOverflow>,
+    /// Whether the text anchor is centered (`a:tcPr/@anchorCtr`), including explicit false.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_ctr: Option<bool>,
     pub grid_span: u32,
     pub row_span: u32,
     /// Covered by a merge to the left / above.

@@ -440,3 +440,39 @@ fn native_save_keeps_alternate_language_and_height_metadata() {
         }
     }
 }
+
+#[test]
+fn cell_overflow_metadata_survives_json_and_native_saves() {
+    use deckcraft_model::table::{Cell, HorizontalOverflow, Table};
+    use deckcraft_model::{Shape, ShapeKind};
+
+    let old: Cell = serde_json::from_str(r#"{"gridSpan":1,"rowSpan":1}"#).expect("older cell");
+    assert_eq!(old.horz_overflow, None);
+    assert_eq!(old.anchor_ctr, None);
+    let old_json = serde_json::to_value(&old).expect("cell JSON");
+    assert!(old_json.get("horzOverflow").is_none());
+    assert!(old_json.get("anchorCtr").is_none());
+
+    for overflow in [None, Some(HorizontalOverflow::Overflow), Some(HorizontalOverflow::Clip)] {
+        for centered in [None, Some(false), Some(true)] {
+            let mut table = Table::new(1, 1, 100.0, 30.0);
+            let cell = table.cell_mut(0, 0).expect("cell");
+            cell.horz_overflow = overflow;
+            cell.anchor_ctr = centered;
+            cell.text = TextBody::from_text("Retained cell text");
+            let json = serde_json::to_vec(&table).expect("JSON");
+            assert_eq!(serde_json::from_slice::<Table>(&json).expect("JSON table"), table);
+
+            let mut p = defaults::new_presentation(None);
+            let layout = defaults::layout_of_kind(&p, LayoutType::Blank).expect("blank layout");
+            let mut slide = defaults::new_slide(&mut p, layout).expect("slide");
+            slide.shapes.push(Shape { kind: ShapeKind::Table(table.clone()), ..Default::default() });
+            p.slides = vec![std::sync::Arc::new(slide)];
+            let saved = save(&p).expect("native save");
+            let loaded = load(&saved).expect("native load");
+            assert_eq!(loaded.slides.len(), 1);
+            assert_eq!(loaded.slides[0].shapes.len(), 1);
+            assert_eq!(loaded.slides[0].shapes[0].kind, ShapeKind::Table(table));
+        }
+    }
+}
