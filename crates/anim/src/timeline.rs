@@ -283,14 +283,6 @@ impl Timeline {
                     Some(c) => Rgba::from_hex(c).map(After::Dim).unwrap_or(After::None),
                     None => After::None,
                 };
-                let unit_kind = a.iterate.map(|it| it.unit).filter(|u| *u != IterateUnit::Element);
-                let unit_delay = match a.iterate.map(|it| it.delay) {
-                    Some(IterateDelay::Percent(p)) => p / 100.0 * dur,
-                    Some(IterateDelay::Ms(ms)) => secs(ms),
-                    None => 0.0,
-                };
-                let unit_delay = finite_or(unit_delay, 0.0).clamp(0.0, MAX_UNIT_DELAY);
-                let backwards = a.iterate.is_some_and(|it| it.backwards);
                 let mut first_start = 0.0;
                 for (k, para) in paras.iter().enumerate() {
                     let mode = if k == 0 {
@@ -324,21 +316,8 @@ impl Timeline {
                     if k == 0 {
                         first_start = start;
                     }
-                    let units = match (unit_kind, shape.and_then(|s| s.text.as_ref())) {
-                        (Some(kind), Some(body)) => {
-                            let which: Vec<usize> = match para {
-                                Some(p) => {
-                                    let mut v = vec![*p];
-                                    v.extend(tl.groups.iter().filter(|g| g.0 == a.shape && g.2 == *p).map(|g| g.1));
-                                    v
-                                }
-                                None => (0..body.paragraphs.len()).collect(),
-                            };
-                            let u = timed_units(body, &which, kind, backwards, unit_delay);
-                            (!u.is_empty()).then(|| Arc::new(u))
-                        }
-                        _ => None,
-                    };
+                    let paras_of = |p: usize| tl.groups.iter().filter(move |g| g.0 == a.shape && g.2 == p).map(|g| g.1);
+                    let units = shape.and_then(|s| s.text.as_ref()).and_then(|body| effect_units(a, dur, body, *para, &paras_of));
                     let last_unit = units.as_ref().map_or(0.0, |u| u.iter().fold(0.0f64, |m, (_, o)| m.max(*o)));
                     let end = start + last_unit + span;
                     max_end = max_end.max(end);
@@ -679,6 +658,32 @@ fn status(e: &EffectTiming, step: usize, t: f64) -> Status {
     let c = if c.is_finite() { c } else { 0.0 };
     let p = if c > dur { 2.0 - c / dur } else { c / dur };
     Status::Active(p.clamp(0.0, 1.0))
+}
+
+/// The timed units of effect `a` (duration `dur`) on paragraph `para` (`None`: the whole text) of
+/// `body`, the paragraphs grouped under `para` included; `None` unless it iterates by word or letter.
+fn effect_units<I: Iterator<Item = usize>>(
+    a: &Animation,
+    dur: f64,
+    body: &TextBody,
+    para: Option<usize>,
+    grouped: &dyn Fn(usize) -> I,
+) -> Option<Arc<Vec<(TextUnit, f64)>>> {
+    let it = a.iterate?;
+    if it.unit == IterateUnit::Element {
+        return None;
+    }
+    let delay = match it.delay {
+        IterateDelay::Percent(p) => p / 100.0 * dur,
+        IterateDelay::Ms(ms) => secs(ms),
+    };
+    let delay = finite_or(delay, 0.0).clamp(0.0, MAX_UNIT_DELAY);
+    let which: Vec<usize> = match para {
+        Some(p) => std::iter::once(p).chain(grouped(p)).collect(),
+        None => (0..body.paragraphs.len()).collect(),
+    };
+    let u = timed_units(body, &which, it.unit, it.backwards, delay);
+    (!u.is_empty()).then(|| Arc::new(u))
 }
 
 /// The units of paragraphs `which` of `body` an effect iterating by `kind` plays, in text order,
