@@ -612,6 +612,12 @@ fn read_presentation_settings(imp: &mut Imp, p: &mut Presentation, pres_part: &P
         p.slide_size_type = slide_size_type(sz);
     }
     p.options = presentation_options(pres_el);
+    p.photo_album = pres_el.child("photoAlbum").map(|album| deckcraft_model::PhotoAlbum {
+        layout: album.attr("layout").map(String::from),
+        frame: album.attr("frame").map(String::from),
+        bw: album.bool("bw"),
+        show_captions: album.bool("showCaptions"),
+    });
     if let Some(sz) = pres_el.child("notesSz") {
         let w = sz.i64("cx").map(emu_to_pt).unwrap_or(540.0);
         let h = sz.i64("cy").map(emu_to_pt).unwrap_or(720.0);

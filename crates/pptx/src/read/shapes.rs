@@ -276,6 +276,7 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
                 }
                 "nvPr" => {
                     s.user_drawn = e.bool("userDrawn").unwrap_or(false);
+                    s.is_photo = e.bool("isPhoto");
                     if let Some(ph) = e.child("ph") {
                         s.ph = Some(Placeholder {
                             kind: ph.attr("type").map(PhType::from_xml).unwrap_or(PhType::Obj),

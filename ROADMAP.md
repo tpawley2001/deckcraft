@@ -13,6 +13,8 @@
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied text keeps its picture bullets in another deck; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (undo right after an automatic correction takes back only the correction; scores unchanged)
 
+> **Last updated:** 2026-11-02 · **Change:** trivial (photo album metadata preserved; scores unchanged)
+
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (copied table cells paste as cells; scores unchanged)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (scatter connecting lines and hidden markers; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (notes pages draw each slide’s own placeholders and extra text shapes; scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -166,6 +168,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-02 | D0059: text body overflow and WordArt origin retain explicit values and absence in PPTX and native saves; rendering and scores unchanged |
 | 2026-11-02 | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-02 | D0061: table cells preserve optional horizontal overflow and centered-anchor settings through PPTX and native saves. Layout and scores unchanged |
+| 2026-11-02 | D0062: PPTX photo album layout, frame and flags and each shape’s photo membership survive PPTX and native saves. Scores unchanged |
 | 2026-11-01 | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | Text with an explicit empty effect list stays without inherited shadow or glow and keeps that list on PPTX save; a glow-only list also replaces inherited effects |
 | 2026-11-01 | Text, bullet and theme fonts retain classification and charset hints in PPTX; changing a face clears its old hints. Scores unchanged |
@@ -363,6 +366,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 |---|---|---|
 | 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-02 | trivial | D0061: table cell horizontal overflow and centered-anchor attributes survive PPTX and native saves, including absent values and explicit false. Layout and scores unchanged |
+| 2026-11-02 | trivial | D0062: photo album preservation progress entry; scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Text, bullet and theme fonts retain classification and charset hints in PPTX; changing a face clears its old hints. Scores unchanged |
