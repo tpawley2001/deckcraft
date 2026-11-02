@@ -103,7 +103,11 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     // `r:link`; `r:embed` may only reference a part inside the package.
     let linked = x.p.media(pf.media).is_some_and(|m| m.data.is_empty() && m.link.is_some());
     let rid = x.media_rel(o, pf.media, "image").unwrap_or_else(|| x.placeholder_rel(o));
-    w.open(tag, A::new().a("rotWithShape", if pf.upright { "0" } else { "1" }));
+    let mut fa = A::new();
+    if let Some(dpi) = pf.dpi {
+        fa = fa.a("dpi", dpi.to_string());
+    }
+    w.open(tag, fa.a("rotWithShape", if pf.upright { "0" } else { "1" }));
     let adj = &pf.adjust;
     let has_kids = pf.alpha.is_some()
         || adj.brightness != 0.0
@@ -114,8 +118,12 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         || adj.bilevel.is_some()
         || adj.alpha_inv
         || pf.artistic.is_some()
-        || pf.img_layer.is_some();
-    let a = if linked { A::new().a("r:link", &rid) } else { A::new().a("r:embed", &rid) };
+        || pf.img_layer.is_some()
+        || pf.use_local_dpi.is_some();
+    let mut a = if linked { A::new().a("r:link", &rid) } else { A::new().a("r:embed", &rid) };
+    if let Some(c) = pf.compression.as_deref().filter(|c| matches!(*c, "email" | "screen" | "print" | "hqprint" | "none")) {
+        a = a.a("cstate", c);
+    }
     if has_kids {
         w.open("a:blip", a);
         if let Some(c) = adj.clear_color {
@@ -161,8 +169,13 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         } else {
             "image"
         };
-        if let Some(orig) = original.and_then(|id| x.media_rel(o, id, kind)) {
+        let orig = original.and_then(|id| x.media_rel(o, id, kind));
+        // One `a:extLst` holds every blip extension, in PowerPoint's order.
+        let has_ext = orig.is_some() || pf.use_local_dpi.is_some();
+        if has_ext {
             w.open0("a:extLst");
+        }
+        if let Some(orig) = orig {
             w.open("a:ext", A::new().a("uri", "{BEBA8EAE-BF5A-486C-A8C5-ECC9F3942E4B}"));
             w.open("a14:imgProps", A::new().a("xmlns:a14", crate::opc::NS_A14));
             w.open("a14:imgLayer", A::new().a("r:embed", &orig));
@@ -182,6 +195,13 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
             w.close("a14:imgLayer");
             w.close("a14:imgProps");
             w.close("a:ext");
+        }
+        if let Some(v) = pf.use_local_dpi {
+            w.open("a:ext", A::new().a("uri", crate::opc::LOCAL_DPI_URI));
+            w.empty("a14:useLocalDpi", A::new().a("xmlns:a14", crate::opc::NS_A14).a("val", if v { "1" } else { "0" }));
+            w.close("a:ext");
+        }
+        if has_ext {
             w.close("a:extLst");
         }
         w.close("a:blip");
