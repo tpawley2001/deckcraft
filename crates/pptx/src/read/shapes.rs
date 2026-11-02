@@ -322,10 +322,13 @@ fn find_content_part(el: &El) -> Option<&El> {
     rec(el, 0)
 }
 
-/// `p:contentPart` whose relationship is a 3-D model. Other content parts (ink) are left out.
+/// `p:contentPart` whose relationship is a 3-D model or InkML ink. Others are left out.
 fn content_part(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Shape> {
     let id = e.attr("r:id").filter(|s| !s.is_empty())?;
     let rel = part.rels.get(id)?;
+    if super::is_ink(rel) {
+        return ink_part(imp, part, ctx, e);
+    }
     if !super::is_model3d(rel) {
         return None;
     }
@@ -342,7 +345,24 @@ fn content_part(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<S
     Some(s)
 }
 
-/// A 3-D model wrapped in `mc:AlternateContent`: the model choice, plus the fallback picture.
+/// Ink drawn in PowerPoint: the InkML part's traces as strokes in the content part's frame. The
+/// part is kept so an unchanged drawing saves back as itself.
+fn ink_part(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Shape> {
+    let target = part.rels.get(e.attr("r:id")?)?.target.clone();
+    let frame = e.child("xfrm").map(|x| dml::xfrm(x).0);
+    let strokes = super::inkml::strokes(imp.pkg.get(&target)?, frame).or_else(|| {
+        log::warn!("pptx: ink part {target} in {} has no readable strokes", part.name);
+        None
+    })?;
+    let media = imp.media_for(&target)?;
+    let mut s = base(imp, part, ctx, e.child("nvContentPartPr"));
+    s.xfrm = frame;
+    s.ink_source = Some(deckcraft_model::InkSource { media, fingerprint: deckcraft_model::ink_fingerprint(&strokes) });
+    s.kind = ShapeKind::Ink { strokes };
+    Some(s)
+}
+
+/// A 3-D model or ink wrapped in `mc:AlternateContent`: the model choice, plus the fallback picture.
 /// If the model part is missing, the fallback picture is the shape.
 fn read_model_alternate(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Shape> {
     if let Some((kind, obj)) = e.children_named("Choice").find_map(zoom_object)

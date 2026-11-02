@@ -448,6 +448,10 @@ pub struct Shape {
     /// show uses; this says how to save it as PowerPoint's own zoom object.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zoom: Option<Zoom>,
+    /// On ink read from an InkML part (`p:contentPart`): that part, written back while the strokes
+    /// are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ink_source: Option<InkSource>,
 }
 
 /// Which zoom a picture is ([MS-PPTX] slide, section and summary zoom).
@@ -474,6 +478,38 @@ pub struct Zoom {
     /// The other zoom properties (`zmPr`: `id`, `imageType`, `showBg`…), as read.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attrs: Vec<(String, String)>,
+}
+
+/// The InkML part an ink shape was read from, kept as a media item, and the fingerprint
+/// ([`ink_fingerprint`]) of the strokes read from it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InkSource {
+    pub media: MediaId,
+    pub fingerprint: u64,
+}
+
+/// A fingerprint of ink strokes (FNV-1a over their values), to tell whether they changed.
+pub fn ink_fingerprint(strokes: &[InkStroke]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |v: u64| {
+        for b in v.to_le_bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    for s in strokes {
+        eat(s.points.len() as u64);
+        for p in &s.points {
+            eat(p.0.to_bits());
+            eat(p.1.to_bits());
+            eat(u64::from(p.2.to_bits()));
+        }
+        eat(u64::from(u32::from_le_bytes([s.color.r, s.color.g, s.color.b, s.color.a])));
+        eat(s.width.to_bits());
+        eat(u64::from(s.highlighter));
+    }
+    h
 }
 
 /// A SmartArt diagram's data: its layout and its outline of nodes (the Text Pane).
@@ -554,6 +590,7 @@ impl Default for Shape {
             sp_pr_ext: None,
             diagram: None,
             zoom: None,
+            ink_source: None,
         }
     }
 }

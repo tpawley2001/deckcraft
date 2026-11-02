@@ -10,7 +10,7 @@ use deckcraft_model::{Geom, PhType, Shape, ShapeId, ShapeKind, ShapeStyle, Zoom,
 
 use super::dml::{self, emu, emu_pos};
 use super::{Exp, Out};
-use crate::opc::NS_MC;
+use crate::opc::{NS_MC, NS_P14};
 use crate::xml::{A, W};
 
 /// cNvPr ids for one part.
@@ -462,8 +462,28 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
         }
         ShapeKind::Model3d { media, poster } => write_model(w, x, o, cx, s, *media, *poster),
         ShapeKind::Ink { strokes } => {
-            // Ink becomes a group of freeform lines.
+            // Unchanged ink read from PowerPoint goes back as its InkML part, with the freeform
+            // lines below as the fallback for readers without ink.
             let id = cx.id_for(s);
+            let src = s.ink_source.filter(|i| i.fingerprint == deckcraft_model::ink_fingerprint(strokes));
+            let rid = src.and_then(|i| x.media_rel(o, i.media, crate::opc::RT_INK));
+            if let Some(rid) = &rid {
+                w.open("mc:AlternateContent", A::new().a("xmlns:mc", NS_MC));
+                w.open("mc:Choice", A::new().a("xmlns:p14", NS_P14).a("Requires", "p14"));
+                w.open("p:contentPart", A::new().a("p14:bwMode", "auto").a("r:id", rid));
+                w.open0("p14:nvContentPartPr");
+                w.empty("p14:cNvPr", A::new().a("id", id).a("name", if s.name.is_empty() { format!("Ink {id}") } else { s.name.clone() }));
+                w.empty0("p14:cNvContentPartPr");
+                w.empty0("p14:nvPr");
+                w.close("p14:nvContentPartPr");
+                if let Some(xf) = &s.xfrm {
+                    dml::xfrm(w, "p14:xfrm", xf, None);
+                }
+                w.close("p:contentPart");
+                w.close("mc:Choice");
+                w.open0("mc:Fallback");
+            }
+            // Ink becomes a group of freeform lines.
             let xf = s.xfrm.unwrap_or_default();
             w.open0("p:grpSp");
             w.open0("p:nvGrpSpPr");
@@ -480,6 +500,10 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
                 sp(w, x, o, sid, &stroke, false);
             }
             w.close("p:grpSp");
+            if rid.is_some() {
+                w.close("mc:Fallback");
+                w.close("mc:AlternateContent");
+            }
         }
         ShapeKind::Opaque { xml, preview, label, parts, external } => opaque(w, x, o, cx, s, xml, *preview, label, parts, external),
     }

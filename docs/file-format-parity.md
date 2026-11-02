@@ -113,7 +113,7 @@ the round trip even though DeckCraft doesn't model it.
 | SmartArt (`dgm`) | the drawing part as a group (text laid out on its `dsp:txXfrm` rectangle), and the outline from the data model (Text Pane) | as a diagram: data model from the outline; layout, quick style and colour parts (the file's own kept until the layout is switched); the group as the cached drawing | DeckCraft's layout definitions are simple; a diagram without a cached drawing isn't drawn. SmartArt kept only as XML, without its relationship parts, still loses the drawing and data parts (#203) |
 | Equations (OMML, `a14:m`) | no | no | PR #55 open |
 | Audio / video (`p14:media`, trim, fades, bookmarks) | yes | partly | Playback options lost on save (#74) |
-| Ink (`contentPart`) | yes | as a group of freeform lines | PowerPoint sees shapes, not ink |
+| Ink (`contentPart`) | yes | kept / as a group of freeform lines | PowerPoint's ink (`p:contentPart` → InkML part, also as an `mc:AlternateContent` `p14` choice) opens as ink strokes; unchanged, it saves back as the same InkML part with the freeform lines as fallback. Ink drawn or edited here saves as freeform lines only |
 | Transitions incl. p14/p15 (Vortex, Morph…) | all 48 | all 48 | `every_transition_kind_round_trips` |
 | Layout/master animations | yes (opaque timing XML) | yes (kept on save; dropped if any shape target is missing) | `layout_master_timing_kept.rs`; playback unchanged |
 | Animations: timing tree, build paragraphs, triggers, motion paths | yes (flattened to the Animation Pane list) | yes (rebuilt) | `every_animation_effect_survives`; repeat, triggers, bounce end, rewind and `p:iterate` word/letter delay kept; chart/SmartArt builds keep `p:bldGraphic` and one `grpId` (`graphic_build_kept.rs`) |
@@ -149,6 +149,7 @@ the round trip even though DeckCraft doesn't model it.
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |
 | 2026-11-01 | minor | Slide, section and summary zooms survive open and save as zooms; Insert ▸ Zoom saves native zooms (`zoom_kept.rs`). Scores unchanged |
+| 2026-11-01 | minor | Ink drawn in PowerPoint (`p:contentPart` with an InkML part) opens as ink instead of its empty fallback picture and saves back as the same part (`ink_content_part.rs`). Scores unchanged |
 | 2026-11-01 | minor | Colour transforms `a:gamma`, `a:invGamma`, `a:red`/`green`/`blue` and their `Off`s, `a:hue`, `a:sat` and `a:lum` (ECMA-376 §20.1.2.3) are drawn and kept in file order on save (`color_transforms_kept.rs`). Scores unchanged |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |
