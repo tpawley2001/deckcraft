@@ -3,6 +3,7 @@
 pub(crate) mod chart;
 mod chartex;
 pub(crate) mod dml;
+pub(crate) mod inkml;
 mod shapes;
 mod theme;
 mod timing;
@@ -185,6 +186,11 @@ pub(crate) fn is_model3d(rel: &opc::Rel) -> bool {
     !rel.external && (rel.kind == "model3d" || rel.target.to_ascii_lowercase().ends_with(".glb"))
 }
 
+/// A content part's relationship to an InkML part (PowerPoint's ink).
+pub(crate) fn is_ink(rel: &opc::Rel) -> bool {
+    !rel.external && rel.kind == "customXml"
+}
+
 fn choice_has_model3d(el: &El, rels: &Rels) -> bool {
     fn rec(el: &El, rels: &Rels, depth: usize) -> bool {
         if depth > 16 {
@@ -192,7 +198,7 @@ fn choice_has_model3d(el: &El, rels: &Rels) -> bool {
         }
         if el.is("contentPart")
             && let Some(id) = el.attr("r:id").filter(|s| !s.is_empty())
-            && rels.get(id).is_some_and(is_model3d)
+            && rels.get(id).is_some_and(|r| is_model3d(r) || is_ink(r))
         {
             return true;
         }
@@ -305,9 +311,8 @@ fn printer_settings(pkg: &Package, pres_path: &str) -> Vec<Vec<u8>> {
 }
 
 /// Replace every `mc:AlternateContent` by the children of the branch we can read best.
-/// A 3-D model choice is left in place (even when its `Requires` prefix is not one we otherwise
-/// understand) so the shape reader can keep the model and its fallback picture. Ink content parts
-/// still fall through to the fallback picture.
+/// A 3-D model or ink choice is left in place (even when its `Requires` prefix is not one we
+/// otherwise understand) so the shape reader can keep the content part and its fallback.
 pub fn resolve_mc(el: &mut El, depth: usize) {
     resolve_mc_rels(el, depth, None);
 }

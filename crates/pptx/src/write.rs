@@ -60,6 +60,7 @@ pub struct Exp<'a> {
     media_parts: HashMap<MediaId, String>,
     n_image: u32,
     n_media: u32,
+    n_ink: u32,
     n_chart: u32,
     n_diagram: u32,
     n_tags: u32,
@@ -142,7 +143,10 @@ impl Exp<'_> {
         } else {
             m.content_type.clone()
         };
-        let name = if ct.starts_with("image/") {
+        let name = if ct == crate::opc::CT_INKML {
+            self.n_ink += 1;
+            format!("ppt/ink/ink{}.xml", self.n_ink)
+        } else if ct.starts_with("image/") {
             self.n_image += 1;
             format!("ppt/media/image{}.{ext}", self.n_image)
         } else {
@@ -596,6 +600,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         media_parts: HashMap::new(),
         n_image: 0,
         n_media: 0,
+        n_ink: 0,
         n_chart: 0,
         n_diagram: 0,
         n_tags: 0,

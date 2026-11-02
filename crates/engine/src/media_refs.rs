@@ -185,6 +185,9 @@ macro_rules! walkers {
             }
             link(&$($m)? s.click, f);
             link(&$($m)? s.hover, f);
+            if let Some(i) = &$($m)? s.ink_source {
+                f(&$($m)? i.media);
+            }
             if let Some(d) = &$($m)? s.diagram {
                 for n in &$($m)? d.nodes {
                     if let Some(p) = &$($m)? n.picture {
