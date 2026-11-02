@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-01 · **Change:** minor (layout/master animations kept on save; scores unchanged)
+> **Last updated:** 2026-11-02 · **Change:** trivial (slide master placeholder animation switch preserved; playback and scores unchanged)
 > **Generated:** 2026-10-14 (Pictures styles and borders reviewed 2026-10-31 after the missing-image framing fix, remains D; bullets/numbering remain D after empty-line marker review; summary by `cargo xtask parity`; rows re-scored by the 2026-10-14 community PR wave, duplicate Thesaurus, AutoCorrect, Artistic effects and Corrections rows folded; Preview in editor re-scored 2026-10-13; earlier rows re-scored 2026-10-10 against PowerPoint for Mac 16.113.4; video/animated GIF row re-scored 2026-10-11, #171) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Generated:** 2026-10-14 (chart styles and colours reviewed 2026-10-31, remain P; bullets/numbering remain D after empty-line marker review; summary by `cargo xtask parity`; rows re-scored by the 2026-10-14 community PR wave, duplicate Thesaurus, AutoCorrect, Artistic effects and Corrections rows folded; Preview in editor re-scored 2026-10-13; earlier rows re-scored 2026-10-10 against PowerPoint for Mac 16.113.4; video/animated GIF row re-scored 2026-10-11, #171) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
@@ -209,7 +209,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Animations | Motion paths | P1 | P |
 | Animations | Effect options, start (on click/with/after), duration, delay | P0 | D |
 | Animations | Animation pane (reorder, timing) | P0 | P |
-| Animations | By-paragraph text builds (layout/master timing kept on save; playback unchanged) | P1 | D |
+| Animations | By-paragraph text builds (layout/master timing and slide master placeholder animation switch kept on save; playback unchanged) | P1 | D |
 | Animations | Triggers (separate click steps and paragraph builds round-trip; `crates/pptx/tests/it/trigger_steps.rs`) | P2 | D |
 | Animations | Animation Painter | P2 | D |
 | Animations | Preview in editor | P1 | D |
@@ -242,6 +242,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | trivial | D0063: slide master placeholder animation switch (`p:sld/@showMasterPhAnim`) survives PPTX and native saves, preserving explicit false, true and absence. Playback and scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animation timing kept on save; missing targets drop the timeline. Existing D score and playback unchanged |
 | 2026-11-01 | minor | Shape lock flags survive PPTX and native saves; Size and Position remembers each shape’s aspect setting (D0036). Scores unchanged |
 | 2026-11-01 | minor | Theme system colour names and RGB fallbacks survive PPTX save; editing a slot drops only its system name (D0037). Scores unchanged |

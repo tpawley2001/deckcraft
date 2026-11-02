@@ -811,6 +811,10 @@ pub struct Slide {
     pub background: Option<Background>,
     pub hidden: bool,
     pub show_master_shapes: bool,
+    /// `p:sld/@showMasterPhAnim`: whether master placeholder shapes animate on this slide.
+    /// Preserved independently of master shape visibility; playback does not yet use it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_master_placeholder_animations: Option<bool>,
     pub transition: Option<Transition>,
     pub animations: Vec<Animation>,
     /// Speaker notes.
@@ -846,6 +850,7 @@ impl Default for Slide {
             background: None,
             hidden: false,
             show_master_shapes: true,
+            show_master_placeholder_animations: None,
             transition: None,
             animations: vec![],
             notes: TextBody::default(),

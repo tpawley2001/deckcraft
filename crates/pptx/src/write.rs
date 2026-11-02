@@ -901,7 +901,14 @@ fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -
 
 fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> Vec<u8> {
     let mut w = W::new();
-    root_open(&mut w, "p:sld", A::new().o("showMasterSp", (!s.show_master_shapes).then_some("0")).o("show", s.hidden.then_some("0")));
+    root_open(
+        &mut w,
+        "p:sld",
+        A::new()
+            .o("showMasterSp", (!s.show_master_shapes).then_some("0"))
+            .b("showMasterPhAnim", s.show_master_placeholder_animations)
+            .o("show", s.hidden.then_some("0")),
+    );
     let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags, false);
     clr_map_ovr(&mut w, s.color_map.as_deref());
     if let Some(t) = &s.transition {

@@ -1339,6 +1339,7 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
         layout,
         hidden: root.bool("show") == Some(false),
         show_master_shapes: root.bool("showMasterSp").unwrap_or(true),
+        show_master_placeholder_animations: root.bool("showMasterPhAnim"),
         color_map: color_map_override(root),
         ..Default::default()
     };
