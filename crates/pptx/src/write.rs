@@ -242,6 +242,14 @@ fn root_open(w: &mut W, tag: &str, extra: A) {
     w.open(tag, a);
 }
 
+/// Layout/master roots also bind extension prefixes referenced by their opaque timing XML.
+fn timing_root_open(w: &mut W, tag: &str, extra: A, raw: Option<&str>) {
+    let standard = A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:p", NS_P);
+    let mut attrs: Vec<(String, String)> = standard.v.into_iter().chain(extra.v).map(|(k, v)| (k.to_string(), v)).collect();
+    attrs.extend(timing::kept_namespaces(raw));
+    w.open_attrs(tag, &attrs);
+}
+
 fn background(w: &mut W, x: &mut Exp, o: &mut Out, bg: &Background) {
     w.open0("p:bg");
     match bg {
@@ -782,16 +790,18 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
 
 fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
     let mut w = W::new();
-    root_open(
+    timing_root_open(
         &mut w,
         "p:sldLayout",
         A::new().o("showMasterSp", (!l.show_master_shapes).then_some("0")).a("type", l.kind.xml()).t("preserve", l.preserve),
+        l.raw_timing.as_deref(),
     );
-    csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[]);
+    let ids = csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[]);
     clr_map_ovr(&mut w, l.color_map.as_deref());
     if let Some(t) = &l.transition {
         timing::transition(&mut w, x, o, t);
     }
+    timing::kept_timing(&mut w, l.raw_timing.as_deref(), &ids);
     header_footer_flags(&mut w, l.header_footer.as_ref());
     ext_list(&mut w, ext_children(l.raw_ext.as_deref()).as_deref());
     w.close("p:sldLayout");
@@ -807,8 +817,8 @@ fn header_footer_flags(w: &mut W, hf: Option<&HeaderFooterFlags>) {
 
 fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -> Vec<u8> {
     let mut w = W::new();
-    root_open(&mut w, "p:sldMaster", A::new().t("preserve", m.preserve));
-    csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[]);
+    timing_root_open(&mut w, "p:sldMaster", A::new().t("preserve", m.preserve), m.raw_timing.as_deref());
+    let ids = csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[]);
     clr_map(&mut w, &m.color_map);
     w.open0("p:sldLayoutIdLst");
     for (id, rid) in layouts {
@@ -818,6 +828,7 @@ fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -
     if let Some(t) = &m.transition {
         timing::transition(&mut w, x, o, t);
     }
+    timing::kept_timing(&mut w, m.raw_timing.as_deref(), &ids);
     header_footer_flags(&mut w, m.header_footer.as_ref());
     // Only the styles the master has. A master without them (LibreOffice writes none) inherits
     // the presentation's default text style; filling in our defaults here changed every
