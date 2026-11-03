@@ -1,5 +1,6 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line legend keys use series strokes; chart elements remain P and scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0074: chart marker symbols drawn and sizes kept; scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** trivial (slide master placeholder animation switch preserved; playback and scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged)
@@ -184,6 +185,8 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Charts | Insert chart (column, bar, line, area, pie, doughnut, scatter; 100% stacked line and area read/save/draw) | P0 | D |
 | Charts | Other chart types (radar, stock, combo, waterfall, funnel, treemap, sunburst, histogram, box) | P2 | P |
 | Charts | Edit chart data | P0 | P |
+| Charts | Chart elements (title, legend with series-stroke line keys, labels, axes, gridlines) | P1 | P |
+| Charts | Chart styles and colours (chart theme override colours read, drawn and kept) | P2 | P |
 | Charts | Chart elements (title, legend, labels, axes, gridlines) | P1 | P |
 | Charts | Chart styles and colours (chart theme override colours read, drawn and kept; marker symbols drawn and sizes kept) | P2 | P |
 | SmartArt | Insert SmartArt (lists, processes, cycles, hierarchy) | P1 | P |
@@ -248,6 +251,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | trivial | D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged |
 | 2026-11-02 | minor | D0074: chart marker symbols and automatic per-series markers drawn at their point size; marker size retained on PPTX save. Scores unchanged |
 | 2026-11-02 | minor | D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged |
 | 2026-11-02 | trivial | Tiled picture fills keep their size in scaled groups and upright tiles (#1693); Picture and texture fill row remains P and summary scores are unchanged |
