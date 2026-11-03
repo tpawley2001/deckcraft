@@ -177,8 +177,9 @@ fn fill_path_with(ctx: &mut RenderContext, p: &Paint, path: &BezPath, m: Affine)
 }
 
 /// The theme's intense effect (`a:effectStyleLst` 3rd `a:effectStyle`, ECMA-376 §20.1.4.1.12) outer
-/// shadow, which chart styles 17–24 (row 2 of the §21.2.2.196 grid) cast under every bar and
-/// bubble, as PowerPoint draws them; `None` for any other style or a theme without one.
+/// shadow, which chart styles 17–24 (row 2 of the §21.2.2.196 grid) cast under every bar, bubble
+/// and 2-D pie or doughnut slice, as PowerPoint draws them; `None` for any other style or a theme
+/// without one.
 fn style_shadow<'a>(ctx: &'a Ctx, c: &Chart) -> Option<&'a deckcraft_model::style::Shadow> {
     if !(17..=24).contains(&c.style) {
         return None;
@@ -2515,35 +2516,6 @@ mod bar_label_tests {
     }
 }
 
-/// Draw the outer shadow (ECMA-376 §20.1.8.49) that `paths` (in the space `m` maps to the output)
-/// cast together, as a shape's is drawn: offset `dist` along `dir`, blurred by a third of the blur
-/// radius, the colour's alpha over the whole silhouette (overlapping parts don't darken twice).
-fn draw_outer_shadow(ctx: &mut RenderContext, rctx: &Ctx, sh: &deckcraft_model::style::Shadow, paths: &[BezPath], m: Affine) {
-    let k = crate::geometry::scale_of(m);
-    let c = rctx.color(&sh.color, None);
-    let d = kurbo::Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist * k;
-    if !(d.x.is_finite() && d.y.is_finite() && k.is_finite()) {
-        return;
-    }
-    ctx.set_transform(Affine::IDENTITY);
-    ctx.push_layer(None, None, Some((c.a as f32) / 255.0), None, Some(crate::geometry::blur((sh.blur / 3.0 * k).max(0.0))));
-    ctx.set_transform(Affine::translate(d) * m);
-    ctx.set_paint(color(c.with_alpha(255), 1.0));
-    for p in paths {
-        ctx.fill_path(p);
-    }
-    ctx.pop_layer();
-}
-
-/// The theme's intense effect's outer shadow (`a:effectStyleLst` 3rd entry), which chart styles
-/// 17–24 give every data point, as they give them the intense fill.
-fn styled_shadow<'a>(rctx: &'a Ctx, c: &Chart) -> Option<&'a deckcraft_model::style::Shadow> {
-    if !(17..=24).contains(&c.style) {
-        return None;
-    }
-    rctx.master.theme.format.effects.get(2).and_then(|e| e.outer_shadow.as_ref()).filter(|sh| !sh.inner)
-}
-
 fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(s) = c.series.first() else { return };
     let vals: Vec<f64> = s.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).collect();
@@ -2587,10 +2559,10 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         a0 += sweep;
     }
     // Every slice's shadow first, then the slices: no shadow falls on a neighbouring slice.
-    let shadow = styled_shadow(rctx, c);
+    let shadow = style_shadow(rctx, c);
     if let Some(sh) = shadow {
-        let paths: Vec<BezPath> = slices.iter().map(|(_, _, _, _, p, ..)| p.clone()).collect();
-        draw_outer_shadow(ctx, rctx, sh, &paths, m);
+        let items: Vec<(BezPath, Rgba)> = slices.iter().map(|(i, _, _, _, p, ..)| (p.clone(), pie_slice_color(rctx, c, s, *i))).collect();
+        cast_shadows(ctx, rctx, sh, m, &items);
     }
     for (i, v, mid, slice_cen, p, a0, sweep) in slices {
         let at = |radius: f64, angle: f64| Point::new(slice_cen.x + radius * angle.cos(), slice_cen.y + radius * angle.sin());
