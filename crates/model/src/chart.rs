@@ -1599,6 +1599,14 @@ pub struct TreeNode {
 pub const MAX_LEVELS: usize = 16;
 
 impl Chart {
+    /// The label of category `i` as PowerPoint shows it: the category text, or, for numeric
+    /// categories with a date/time format (`category_format`), the formatted date. Empty when out
+    /// of range.
+    pub fn category_label(&self, i: usize) -> String {
+        // Stub: the raw category text (date formatting to be implemented).
+        self.categories.get(i).cloned().unwrap_or_default()
+    }
+
     /// The first series as a hierarchy: top-level nodes, each holding the consecutive
     /// categories that share its label, down to the leaves. Without outer levels every
     /// category is a top-level leaf. Negative and missing values count as zero.
