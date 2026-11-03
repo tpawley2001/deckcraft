@@ -2,7 +2,7 @@
 
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::Shape;
-use deckcraft_model::chart::{Chart, ChartType, TrendlineType, axis_scale, value_axis_max_intervals};
+use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, TrendlineType, axis_scale, value_axis_max_intervals};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::style::{ColorRef, Fill};
 use deckcraft_model::text::{Align, Anchor, Bullet, TextBody};
@@ -525,26 +525,31 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         clamp_soft(label_w(false, (min, max, step)), base * 1.5, area.width() * 0.3)
     };
     let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
-    let plot = if horiz {
-        Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - base * 1.6)
-    } else {
-        Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
-    };
+    let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
+    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
     let span = positive_span(max - min);
     // Values past the axis limits (fixed ones, or zero on an axis that starts above it) stop at
     // the plot's edge.
-    let to_v = |v: f64| {
-        let v = to_e(v).max(min).min(max);
-        if horiz { plot.x0 + (v - min) / span * plot.width() } else { plot.y1 - (v - min) / span * plot.height() }
+    // A reversed axis (`maxMin`) runs from its maximum at the top (or left) down.
+    let to_pos = |e: f64| {
+        let t = (e - min) / span;
+        let t = if c.y_reversed { 1.0 - t } else { t };
+        if horiz { plot.x0 + t * plot.width() } else { plot.y1 - t * plot.height() }
     };
+    let to_v = |v: f64| to_pos(to_e(v).max(min).min(max));
     // A series' value as a position on its own axis.
     let to_axis = |sec: bool, v: f64| match (sec, second) {
-        (true, Some((min2, max2, _))) => plot.y1 - (v.max(min2).min(max2) - min2) / positive_span(max2 - min2) * plot.height(),
+        (true, Some((min2, max2, _))) => {
+            let t = (v.max(min2).min(max2) - min2) / positive_span(max2 - min2);
+            plot.y1 - if c.y2_reversed { 1.0 - t } else { t } * plot.height()
+        }
         _ => to_v(v),
     };
+    // The category axis line.
+    let cross = to_pos(cross_e);
     draw_gridlines(
         ctx,
         &GridlineDrawing {
@@ -583,9 +588,26 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // own tick labels in place of category names.
     let xscale = if horiz { None } else { value_x_scale(c, (plot.width() / (base * 2.5)).floor().clamp(2.0, 12.0) as usize) };
     let to_x = |v: f64| xscale.map(|(lo, hi, _)| plot.x0 + (v - lo) / positive_span(hi - lo) * plot.width());
+    // A scatter chart's vertical axis line, where it meets the X axis.
+    let val_x = value_axis_x(c, xscale, plot);
+    let label_y = if labels_moved { cross } else { plot.y1 };
     draw_category_labels(
         ctx,
-        &CategoryLabelDrawing { rctx, chart: c, transform: m, area, plot, horiz, band, slot: &slot, xscale, base, text_color: text_col },
+        &CategoryLabelDrawing {
+            rctx,
+            chart: c,
+            transform: m,
+            area,
+            plot,
+            horiz,
+            band,
+            slot: &slot,
+            xscale,
+            base,
+            text_color: text_col,
+            axis_y: label_y,
+            above: labels_top,
+        },
     );
     if let Some(b) = boxes {
         crate::chartex::draw_boxes(ctx, rctx, c, b, m, plot, band, horiz, &to_v);
@@ -661,31 +683,77 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         ctx.set_stroke(kurbo::Stroke::new(0.75));
         ctx.stroke_path(&p);
     }
-    draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, zero, primary_ticks: &primary_ticks, to_v: &to_v });
+    draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v });
+}
+
+struct CategoryCrossing {
+    /// Where the category (or X) axis meets the value axis, in axis units (exponents of the base
+    /// on a logarithmic axis).
+    cross_e: f64,
+    /// The category labels sit next to the axis wherever the file moves it (a reversed value
+    /// axis, or a crossing other than zero) ...
+    labels_moved: bool,
+    /// ... and above it when the axis is at the top of the plot.
+    labels_top: bool,
+}
+
+/// The plot area inside `area`, leaving room for the value labels (`gutters` left and right) and
+/// for the category labels below it, or above it when they sit at the top.
+fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool, labels_top: bool) -> Rect {
+    if horiz {
+        Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - base * 1.6)
+    } else if labels_top {
+        Rect::new(area.x0 + gutter, area.y0 + base * 1.8, area.x1 - gutter_r, area.y1)
+    } else {
+        Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
+    }
+}
+
+/// Where a vertical value axis line is drawn: at a scatter chart's crossing of its X axis, else
+/// at the plot's left edge.
+fn value_axis_x(c: &Chart, xscale: Option<(f64, f64, f64)>, plot: Rect) -> f64 {
+    xscale
+        .map(|(lo, hi, _)| plot.x0 + (c.val_crosses.value(lo, hi) - lo) / positive_span(hi - lo) * plot.width())
+        .filter(|x| x.is_finite())
+        .unwrap_or(plot.x0)
+}
+
+fn category_crossing(c: &Chart, log: bool, to_e: &dyn Fn(f64) -> f64, (min, max): (f64, f64), horiz: bool) -> CategoryCrossing {
+    let cross_e = match (log, c.cat_crosses) {
+        (true, AxisCrossing::AutoZero | AxisCrossing::Min) => min,
+        (true, AxisCrossing::Max) => max,
+        (true, AxisCrossing::At(v)) => clamp_soft(to_e(v), min, max),
+        (false, x) => x.value(min, max),
+    };
+    let labels_moved = !horiz && (c.y_reversed || !c.cat_crosses.is_auto_zero());
+    let labels_top = labels_moved && if c.y_reversed { cross_e <= min } else { cross_e >= max };
+    CategoryCrossing { cross_e, labels_moved, labels_top }
 }
 
 struct AxisLines<'a> {
     plot: Rect,
     horiz: bool,
     /// Where the category axis crosses the value axis.
-    zero: f64,
+    cross: f64,
+    /// Where a vertical value axis is drawn (a scatter chart's crossing of its X axis).
+    val_x: f64,
     primary_ticks: &'a [f64],
     to_v: &'a dyn Fn(f64) -> f64,
 }
 
 /// The category and value axis lines, with the value axis' implicit tick marks.
 fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, axes: AxisLines<'_>) {
-    let AxisLines { plot, horiz, zero, primary_ticks, to_v } = axes;
+    let AxisLines { plot, horiz, cross, val_x, primary_ticks, to_v } = axes;
     let implicit = c.implicit_format;
     // Category axis line.
     if let Some(line) = chart_line(rctx, c.cat_axis_line.as_ref(), if implicit { IMPLICIT_LINE } else { (Rgba::rgb(0xBF, 0xBF, 0xBF), 0.75) }) {
         let mut ax = BezPath::new();
         if horiz {
-            ax.move_to((zero, plot.y0));
-            ax.line_to((zero, plot.y1));
+            ax.move_to((cross, plot.y0));
+            ax.line_to((cross, plot.y1));
         } else {
-            ax.move_to((plot.x0, zero));
-            ax.line_to((plot.x1, zero));
+            ax.move_to((plot.x0, cross));
+            ax.line_to((plot.x1, cross));
         }
         stroke_chart_line(ctx, m, &ax, line);
     }
@@ -701,8 +769,8 @@ fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ax
             ax.move_to((plot.x0, plot.y1));
             ax.line_to((plot.x1, plot.y1));
         } else {
-            ax.move_to((plot.x0, plot.y0));
-            ax.line_to((plot.x0, plot.y1));
+            ax.move_to((val_x, plot.y0));
+            ax.line_to((val_x, plot.y1));
         }
         if c.val_axis_line.is_none() {
             for &v in primary_ticks {
@@ -711,8 +779,8 @@ fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ax
                     ax.move_to((pos, plot.y1));
                     ax.line_to((pos, plot.y1 + IMPLICIT_TICK));
                 } else {
-                    ax.move_to((plot.x0 - IMPLICIT_TICK, pos));
-                    ax.line_to((plot.x0, pos));
+                    ax.move_to((val_x - IMPLICIT_TICK, pos));
+                    ax.line_to((val_x, pos));
                 }
             }
         }
@@ -931,6 +999,9 @@ struct CategoryLabelDrawing<'a, 'ctx> {
     xscale: Option<(f64, f64, f64)>,
     base: f64,
     text_color: Rgba,
+    /// The horizontal axis line the labels sit next to, and whether they go above it.
+    axis_y: f64,
+    above: bool,
 }
 
 fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_, '_>) {
@@ -946,17 +1017,19 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
     let base = draw.base;
     let text_col = draw.text_color;
     let ticks = axis_ticks;
+    // A label box `lines` high next to the axis line.
+    let next_to = |x0: f64, x1: f64, lines: f64| {
+        if draw.above {
+            (Rect::new(x0, draw.axis_y - base * lines, x1, draw.axis_y - 3.0), Anchor::Bottom)
+        } else {
+            (Rect::new(x0, draw.axis_y + 3.0, x1, draw.axis_y + base * lines), Anchor::Top)
+        }
+    };
     if let Some(sc) = xscale {
         for v in ticks(sc) {
             let pos = plot.x0 + (v - sc.0) / positive_span(sc.1 - sc.0) * plot.width();
-            label(
-                ctx,
-                rctx,
-                m,
-                &fmt_num(v),
-                Rect::new(pos - 30.0, plot.y1 + 3.0, pos + 30.0, plot.y1 + base * 1.6),
-                LabelStyle { size: base, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: false },
-            );
+            let (r, anchor) = next_to(pos - 30.0, pos + 30.0, 1.6);
+            label(ctx, rctx, m, &fmt_num(v), r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false });
         }
     }
     // Category labels: wrapped onto two lines when they don't fit their band (long date ranges).
@@ -975,14 +1048,8 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
             );
         } else {
             let text = if wraps { split_label(name) } else { name.clone() };
-            label(
-                ctx,
-                rctx,
-                m,
-                &text,
-                Rect::new(mid - band / 2.0, plot.y1 + 3.0, mid + band / 2.0, plot.y1 + base * if wraps { 2.8 } else { 1.6 }),
-                LabelStyle { size: base, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: false },
-            );
+            let (r, anchor) = next_to(mid - band / 2.0, mid + band / 2.0, if wraps { 2.8 } else { 1.6 });
+            label(ctx, rctx, m, &text, r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false });
         }
     }
 }
@@ -1284,8 +1351,13 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                         // Stacked segments carry their label in the middle, drawn once every
                         // segment is down so the next one up doesn't cover it.
                         labels.push((t, r, Align::Center, Anchor::Middle));
+                    } else if horiz && c.y_reversed {
+                        // A reversed axis puts the bar's end on the other side.
+                        labels.push((t, Rect::new(r.x0 - 40.0, r.y0, r.x0 - 2.0, r.y1), Align::Right, Anchor::Middle));
                     } else if horiz {
                         labels.push((t, Rect::new(r.x1 + 2.0, r.y0, r.x1 + 40.0, r.y1), Align::Left, Anchor::Middle));
+                    } else if if sec { c.y2_reversed } else { c.y_reversed } {
+                        labels.push((t, Rect::new(r.x0 - 10.0, r.y1, r.x1 + 10.0, r.y1 + base * 1.4), Align::Center, Anchor::Top));
                     } else {
                         labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - base * 1.4, r.x1 + 10.0, r.y0), Align::Center, Anchor::Bottom));
                     }

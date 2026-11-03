@@ -2,7 +2,7 @@
 //! An unchanged chart also keeps the embedded workbook and the other parts it points at.
 
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::opc::{NS_A, NS_C, NS_R};
@@ -534,6 +534,16 @@ fn series_axis(w: &mut W, c: &Chart) {
     w.close("c:serAx");
 }
 
+/// `c:crosses` (§21.2.2.33) or `c:crossesAt` (§21.2.2.34): where an axis meets its `c:crossAx`.
+fn crosses(w: &mut W, x: AxisCrossing) {
+    match x {
+        AxisCrossing::At(v) if v.is_finite() => w.val("c:crossesAt", fmt_num(v)),
+        AxisCrossing::Min => w.val("c:crosses", "min"),
+        AxisCrossing::Max => w.val("c:crosses", "max"),
+        _ => w.val("c:crosses", "autoZero"),
+    }
+}
+
 fn axes(w: &mut W, c: &Chart, g: Group) {
     let horizontal = c.kind.horizontal() && g == Group::Bar;
     let (cat_pos, val_pos) = if horizontal { ("l", "b") } else { ("b", "l") };
@@ -555,7 +565,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         tx_pr(w, c);
         w.val("c:crossAx", AX_VAL);
-        w.val("c:crosses", "autoZero");
+        crosses(w, c.cat_crosses);
         w.val("c:crossBetween", "midCat");
         w.close("c:valAx");
     } else {
@@ -576,7 +586,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         tx_pr(w, c);
         w.val("c:crossAx", AX_VAL);
-        w.val("c:crosses", "autoZero");
+        crosses(w, c.cat_crosses);
         w.val("c:auto", 1);
         w.val("c:lblAlgn", "ctr");
         w.val("c:lblOffset", 100);
@@ -589,7 +599,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     if let Some(b) = c.y_log_base {
         w.val("c:logBase", fmt_num(b));
     }
-    w.val("c:orientation", "minMax");
+    w.val("c:orientation", if c.y_reversed { "maxMin" } else { "minMax" });
     if let Some(m) = c.y_max.filter(|v| v.is_finite()) {
         w.val("c:max", fmt_num(m));
     }
@@ -616,7 +626,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     sp_pr(w, None, chart_line(c, c.val_axis_line.as_ref(), None).as_ref());
     tx_pr(w, c);
     w.val("c:crossAx", AX_CAT);
-    w.val("c:crosses", "autoZero");
+    crosses(w, c.val_crosses);
     w.val("c:crossBetween", if g == Group::Area || g == Group::Scatter { "midCat" } else { "between" });
     w.close("c:valAx");
 }
@@ -1322,6 +1332,23 @@ mod tests {
         assert!(crate::read::chart::read_chart_xml(&xml).unwrap().cat_reversed);
         c.cat_reversed = false;
         assert!(!crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap().cat_reversed);
+    }
+
+    #[test]
+    fn value_axis_reversal_and_crossings_round_trip() {
+        use deckcraft_model::chart::AxisCrossing;
+        let mut c = Chart::sample(ChartType::Column);
+        let plain = String::from_utf8_lossy(&super::chart_xml(&c).0).into_owned();
+        assert!(!plain.contains("crossesAt") && !plain.contains("maxMin"), "defaults write today's XML");
+        c.y_reversed = true;
+        c.cat_crosses = AxisCrossing::At(2.75);
+        c.val_crosses = AxisCrossing::Max;
+        let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
+        assert!(back.y_reversed);
+        assert_eq!(back.cat_crosses, AxisCrossing::At(2.75));
+        assert_eq!(back.val_crosses, AxisCrossing::Max);
+        c.cat_crosses = AxisCrossing::At(f64::NAN);
+        assert_eq!(crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap().cat_crosses, AxisCrossing::AutoZero);
     }
 
     const BAR3D: &str = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:autoTitleDeleted val="1"/><c:view3D>VIEW</c:view3D><c:plotArea><c:bar3DChart><c:barDir val="col"/><c:grouping val="standard"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:tx><c:v>A</c:v></c:tx><c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>2</c:v></c:pt></c:numLit></c:val></c:ser><c:ser><c:idx val="1"/><c:tx><c:v>B</c:v></c:tx><c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>3</c:v></c:pt></c:numLit></c:val></c:ser>GAP<c:axId val="1"/><c:axId val="2"/><c:axId val="3"/></c:bar3DChart><c:catAx><c:axId val="1"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:crossAx val="1"/></c:valAx><c:serAx><c:axId val="3"/><c:crossAx val="2"/></c:serAx></c:plotArea></c:chart></c:chartSpace>"#;

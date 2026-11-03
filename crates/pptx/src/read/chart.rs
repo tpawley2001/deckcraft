@@ -1,6 +1,6 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
-use deckcraft_model::chart::{BarShape, Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{AxisCrossing, BarShape, Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::xml::El;
@@ -397,6 +397,8 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
     // A gridline whose `c:spPr/a:ln` has `a:noFill` is not drawn, though the element is there.
     let grid =
         |a: &El, k: &str| a.child(k).is_some_and(|g| !g.child("spPr").and_then(|p| p.child("ln")).is_some_and(|l| l.child("noFill").is_some()));
+    let reversed = |a: &El| a.child("scaling").and_then(|s| s.child_val("orientation")) == Some("maxMin");
+    let crossing = |a: &El| AxisCrossing::from_xml(a.child_val("crosses"), a.child_val("crossesAt").and_then(|v| v.parse().ok()));
     if c.kind == ChartType::Combo && c.series.iter().any(|s| s.secondary_axis) {
         let primary_id = val_ax.and_then(|a| a.child_val("axId"));
         // The other vertical value axis is the secondary one.
@@ -407,6 +409,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
             c.y2_major = num(a, "majorUnit");
             c.y2_format = format_code(a);
             c.y2_hidden = deleted(a);
+            c.y2_reversed = reversed(a);
         }
     }
     let cat_ax = pa.child("catAx").or_else(|| pa.child("dateAx")).or_else(|| pa.children_named("valAx").find(|a| !vertical(a)));
@@ -424,9 +427,12 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.y_log_base = sc.and_then(|s| s.child_val("logBase")).and_then(|v| v.parse().ok()).filter(|b: &f64| b.is_finite() && *b >= 2.0);
         c.y_format = format_code(v);
         c.y_hidden = deleted(v);
+        c.y_reversed = reversed(v);
+        c.val_crosses = crossing(v);
     }
     if let Some(a) = cat_ax {
-        c.cat_reversed = a.child("scaling").and_then(|s| s.child_val("orientation")).is_some_and(|o| o == "maxMin");
+        c.cat_reversed = reversed(a);
+        c.cat_crosses = crossing(a);
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
         c.cat_axis_line = simple_line(a.child("spPr"));
     }

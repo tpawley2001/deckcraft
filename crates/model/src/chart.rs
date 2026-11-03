@@ -396,6 +396,19 @@ pub struct Chart {
     /// The category axis runs backwards (`c:orientation val="maxMin"`): right to left, or on a
     /// horizontal bar chart top to bottom (the default puts the first category at the bottom).
     pub cat_reversed: bool,
+    /// The value axis runs backwards (`c:orientation val="maxMin"`): its maximum at the top, or
+    /// on a horizontal bar chart at the left.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub y_reversed: bool,
+    /// Where the category (or scatter X) axis meets the value axis (its `c:crosses`/`c:crossesAt`).
+    #[serde(skip_serializing_if = "AxisCrossing::is_auto_zero")]
+    pub cat_crosses: AxisCrossing,
+    /// Where the value (Y) axis meets the category or X axis.
+    #[serde(skip_serializing_if = "AxisCrossing::is_auto_zero")]
+    pub val_crosses: AxisCrossing,
+    /// A combo chart's secondary value axis runs backwards.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub y2_reversed: bool,
     /// A combo chart's secondary value axis: bounds, major unit and number format.
     pub y2_min: Option<f64>,
     pub y2_max: Option<f64>,
@@ -444,6 +457,52 @@ pub struct Chart {
     /// The PPTX writer clears this before comparing modelled state. Native saves keep it too.
     #[serde(skip_serializing_if = "ChartKept::is_empty")]
     pub kept: ChartKept,
+}
+
+/// Where an axis meets the axis it crosses (`c:crosses`, ECMA-376 §21.2.2.33, or
+/// `c:crossesAt`, §21.2.2.34), as a value on that other axis.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AxisCrossing {
+    /// At zero when zero is in the other axis' range, else at its nearer end.
+    #[default]
+    AutoZero,
+    /// At the other axis' minimum.
+    Min,
+    /// At the other axis' maximum.
+    Max,
+    /// At this value of the other axis.
+    At(f64),
+}
+
+impl AxisCrossing {
+    pub fn is_auto_zero(&self) -> bool {
+        *self == AxisCrossing::AutoZero
+    }
+
+    /// The crossing an axis element gives: `c:crossesAt` (finite) wins, then `c:crosses`.
+    pub fn from_xml(crosses: Option<&str>, crosses_at: Option<f64>) -> Self {
+        match (crosses_at.filter(|v| v.is_finite()), crosses) {
+            (Some(v), _) => AxisCrossing::At(v),
+            (None, Some("min")) => AxisCrossing::Min,
+            (None, Some("max")) => AxisCrossing::Max,
+            _ => AxisCrossing::AutoZero,
+        }
+    }
+
+    /// The value on an axis running `lo..=hi` where the crossing falls.
+    pub fn value(self, lo: f64, hi: f64) -> f64 {
+        let v = match self {
+            AxisCrossing::AutoZero => 0.0,
+            AxisCrossing::Min => lo,
+            AxisCrossing::Max => hi,
+            AxisCrossing::At(v) if v.is_finite() => v,
+            AxisCrossing::At(_) => 0.0,
+        };
+        // Not `f64::clamp`, which panics when `lo > hi` or a bound is NaN.
+        let v = if v < lo { lo } else { v };
+        if v > hi { hi } else { v }
+    }
 }
 
 /// The shape of a 3-D bar (`c:shape`, ECMA-376 §21.2.2.177).
@@ -603,6 +662,10 @@ impl Default for Chart {
             y_format: None,
             y_hidden: false,
             cat_reversed: false,
+            y_reversed: false,
+            cat_crosses: AxisCrossing::AutoZero,
+            val_crosses: AxisCrossing::AutoZero,
+            y2_reversed: false,
             y2_min: None,
             y2_max: None,
             y2_major: None,
