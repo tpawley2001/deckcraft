@@ -135,6 +135,8 @@ mod tests_chart_area;
 mod tests_chart_style;
 #[cfg(test)]
 mod tests_chart_style_fill;
+#[cfg(test)]
+mod tests_chart_style_fill_area;
 
 #[cfg(test)]
 mod tests_hit;
