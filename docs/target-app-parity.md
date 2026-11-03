@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-03 · **Change:** trivial (bubble-series legend keys are a 10 pt dot in the bubbles' paint. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-03 · **Change:** trivial (pie and doughnut legend keys carry the slice's style-17-24 gradient or the point's own fill. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -292,6 +292,7 @@ scored done (16 open issues).
 | 2026-11-03 | trivial | 3-D text: a text body's own tilted camera (`bodyPr` `scene3d` camera `a:rot`) turns its glyphs, bullets, underlines and extrusion about the text box's centre as a shape's camera turns the shape (an orthographic tilt of 30°: the text's height × cos 30°, as PowerPoint's PDF shows); the text was drawn flat. Scores unchanged |
 | 2026-11-03 | trivial | Charts: a 3-D area chart (`c:area3DChart`) is read with its `c:view3D`, drawn in the 3-D box (each series, or each band of a stack, an extruded slab: front face in the series colour, top and end faces darker; standard grouping puts series in depth rows) and saved back as `c:area3DChart` with its view and, for standard grouping, a `c:serAx`; it was drawn flat and saved as a 2-D `c:areaChart`. Scores unchanged |
 | 2026-11-03 | trivial | D0085: with chart styles 17–24 a bar or column series with no fill of its own paints its legend key with the theme's intense gradient over the key's square, as PowerPoint draws it; explicit fills stay flat. Scores unchanged |
+| 2026-11-03 | trivial | Charts: pie and doughnut legend keys carry their slice's paint: the theme's intense fill laid over the key in chart styles 17-24, and a point's own `c:dPt` fill shown flat; other styles keep the flat palette colour. Scores unchanged |
 | 2026-11-03 | trivial | Charts: a line series with no width of its own is drawn 3.75 pt wide in chart styles 17-24 (row 2 of the style grid), as PowerPoint draws it; other styles keep 2.25 pt and explicit widths win. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |
 | 2026-11-02 | trivial | Charts: bubble series draw one filled circle per point (area-proportional to `c:bubbleSize`, largest 0.278 × the plot's shorter side at `c:bubbleScale` 100; `sizeRepresents="w"` and `showNegBubbles` honoured and kept on save), no connecting line. Scores unchanged |

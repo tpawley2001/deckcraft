@@ -963,15 +963,19 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
         // A map draws its own colour scale.
         vec![]
     } else if pie {
+        // A key shows its slice's paint: the point's own fill flat, else the style's fill.
+        let key_paint = |i: usize| {
+            let col = series_color(rctx, c, i);
+            match c.series.first() {
+                Some(s) => match s.point_fills.iter().find(|(k, _)| *k == i) {
+                    Some((_, f)) => paint_of(rctx, Some(f), col),
+                    None => styled_paint(rctx, c, col),
+                },
+                None => Paint::Color(col),
+            }
+        };
         (0..c.categories.len())
-            .map(|i| LegendItem {
-                name: c.category_label(i),
-                paint: Paint::Color(series_color(rctx, c, i)),
-                outline: None,
-                line_width: None,
-                marker: None,
-                round: false,
-            })
+            .map(|i| LegendItem { name: c.category_label(i), paint: key_paint(i), outline: None, line_width: None, marker: None, round: false })
             .collect()
     } else {
         c.series
