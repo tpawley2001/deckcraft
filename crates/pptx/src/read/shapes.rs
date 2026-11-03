@@ -716,8 +716,67 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
         };
         parts.push((id, kind, media));
     }
+    // An old Office 97 diagram (`com:legacyDrawing spid`) is drawn by the slide's VML drawing:
+    // keep that part and its own parts, or a save would name a shape that exists nowhere.
+    if uri == crate::opc::NS_COMPAT
+        && let Some(spid) = gd.and_then(|g| g.child("legacyDrawing")).and_then(|l| l.attr("spid"))
+    {
+        (parts, external) = legacy_vml(imp, part, spid).unwrap_or_default();
+    }
     s.kind = ShapeKind::Opaque { xml: part.keep(e), preview, label, parts, external };
     s
+}
+
+type KeptParts = (Vec<(String, String, deckcraft_model::MediaId)>, Vec<(String, String, String)>);
+
+/// The slide's VML drawing that holds the shape `spid` (its `id` or `o:spid`), kept under its
+/// slide relationship id, with the parts it points to itself under `<rid>/<their own id>` (links
+/// as type and target). `None` when no drawing holds it or one of its parts can't be read.
+fn legacy_vml(imp: &mut Imp, part: &Part, spid: &str) -> Option<KeptParts> {
+    for rel in part.rels.items.iter().filter(|r| r.kind == "vmlDrawing" && !r.external) {
+        let key = crate::opc::norm(&rel.target);
+        if !imp.vml_ids.contains_key(&key) {
+            let mut ids = std::collections::HashSet::new();
+            if let Some(doc) = imp.pkg.xml(&rel.target) {
+                vml_ids(&doc.root, &mut ids, 0);
+            }
+            imp.vml_ids.insert(key.clone(), ids);
+        }
+        if !imp.vml_ids.get(&key).is_some_and(|ids| ids.contains(spid)) {
+            continue;
+        }
+        let vml = imp.media_for(&rel.target)?;
+        let mut parts = vec![(rel.id.clone(), rel.ty.clone(), vml)];
+        let mut external = vec![];
+        for r in imp.pkg.rels(&rel.target).items {
+            let id = format!("{}/{}", rel.id, r.id);
+            if r.external {
+                if super::chart::safe_rel(&r.id, &r.ty, &r.target_raw) {
+                    external.push((id, r.ty.clone(), r.target_raw.clone()));
+                }
+                continue;
+            }
+            parts.push((id, r.ty.clone(), imp.media_for(&r.target)?));
+        }
+        return Some((parts, external));
+    }
+    log::warn!("pptx: legacy diagram '{spid}' has no VML drawing and is not kept");
+    None
+}
+
+/// Every `id` and `o:spid` in a VML drawing.
+fn vml_ids(e: &El, out: &mut std::collections::HashSet<String>, depth: usize) {
+    if depth > crate::xml::MAX_DEPTH {
+        return;
+    }
+    for c in e.elements() {
+        for a in ["id", "o:spid"] {
+            if let Some(v) = c.attr(a) {
+                out.insert(v.to_string());
+            }
+        }
+        vml_ids(c, out, depth + 1);
+    }
 }
 
 /// The preview picture of an old-style embedded object (`p:oleObj spid` with no `p:pic`): the

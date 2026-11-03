@@ -91,6 +91,7 @@ intermediate build that required inline `bytes` cannot read the new referenced r
 | Online video (YouTube embeds) | yes | no | Cloud feature |
 | Embedded OLE objects | yes | kept on round trip (opaque), not insertable or editable | `ShapeKind::Opaque` |
 | ActiveX controls (`p:controls`) | yes | kept on round trip (opaque) with their ActiveX part and binary, written in the PowerPoint 2010 form (`p:pic` inside, no VML); not run | `ShapeKind::Opaque`; old controls take their picture and position from the VML drawing |
+| Legacy diagrams (`com:legacyDrawing`, Office 97 organization charts) | yes | kept on round trip (opaque) with the slide's VML drawing and its parts (diagram text, pictures), written once per drawing; a frame whose VML shape is missing is not written; not drawn from the VML | `ShapeKind::Opaque` (`legacy_drawing_vml_kept.rs`) |
 | Linked OLE objects | yes | kept linked on round trip: the external `oleObject` relationship is re-created with its target and `TargetMode="External"`, never fetched | `ShapeKind::Opaque` `external` |
 | Embedded fonts | yes | yes | `p:embeddedFontLst` read and written. TrueType, OpenType and Embedded OpenType faces are used to draw; MicroType Express subsets are kept and written back, not drawn |
 | 3-D models (`.glb`) | yes | kept | The model part round-trips (`p:contentPart`, including an `mc:AlternateContent` choice and its fallback picture). Not drawn as a mesh and not inserted from the ribbon |
@@ -165,6 +166,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | minor | D0068: legacy diagram frames (`com:legacyDrawing spid`) keep the slide's VML drawing and its diagram-text part on PPTX save, so the spid always names a VML shape; a frame without one is left out (`legacy_drawing_vml_kept.rs`). Rendering and scores unchanged |
 | 2026-11-02 | minor | Audio and video keep volume, mute, loop until stopped, hide while not playing and play full screen on PPTX save: one `p:video`/`p:audio` media node per media shape in the slide timing (`media_node_written.rs`, #74). Scores unchanged |
 | 2026-11-02 | minor | D0059: preserve text body vertical/horizontal overflow and WordArt origin, including explicit false and absence; rendering and parity scores unchanged |
 | 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |

@@ -38,6 +38,8 @@ pub struct Imp<'a> {
     /// Per legacy VML drawing part: shape id → (preview picture part, `style`) (see
     /// `shapes::vml_shape`).
     pub vml_previews: HashMap<String, HashMap<String, (String, String)>>,
+    /// Per legacy VML drawing part: every `id` and `o:spid` it holds (see `shapes::legacy_vml`).
+    pub vml_ids: HashMap<String, std::collections::HashSet<String>>,
     /// Aggregate byte count of retained chart sidecars across the presentation.
     pub kept_sidecar_bytes: usize,
     /// Cached kept sidecars by normalized chart part name.
@@ -424,6 +426,7 @@ pub fn import_theme(bytes: &[u8]) -> Result<(deckcraft_model::theme::Theme, Vec<
         custom_show_names: HashMap::new(),
         table_style_ids: Vec::new(),
         vml_previews: HashMap::new(),
+        vml_ids: HashMap::new(),
         kept_sidecar_bytes: 0,
         kept_charts: HashMap::new(),
         slide_by_file_id: HashMap::new(),
@@ -464,6 +467,7 @@ pub fn import_checked(bytes: &[u8]) -> Result<(Presentation, Vec<String>), PptxE
         custom_show_names: HashMap::new(),
         table_style_ids: Vec::new(),
         vml_previews: HashMap::new(),
+        vml_ids: HashMap::new(),
         kept_sidecar_bytes: 0,
         kept_charts: HashMap::new(),
         slide_by_file_id: HashMap::new(),
