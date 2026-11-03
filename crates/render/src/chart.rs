@@ -1239,6 +1239,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
         let col = if area_kind { series_fill(rctx, c, si, Some(s)) } else { series_line(rctx, c, si, s) };
         let series_stats = s.error_bars.as_ref().map(|_| deckcraft_model::chart::SeriesStats::of(&s.values));
         let mut pts = vec![];
+        let mut pt_index = vec![];
         let mut bottoms = Vec::new();
         for i in 0..ncat {
             let Some(v) = s.values.get(i).copied().flatten() else { continue };
@@ -1274,6 +1275,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             }
             let y = to_axis(sec, v);
             pts.push(Point::new(x, y));
+            pt_index.push(i);
             if kind == ChartType::PercentArea {
                 bottoms.push(Point::new(x, to_axis(sec, bottom)));
             }
@@ -1284,6 +1286,11 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             }
         }
         if pts.is_empty() {
+            continue;
+        }
+        if kind == ChartType::Bubble {
+            let points: Vec<(Point, usize)> = pts.iter().copied().zip(pt_index.iter().copied()).collect();
+            draw_bubbles(ctx, rctx, c, si, s, plot, m, &points);
             continue;
         }
         let p = if s.smooth && !area_kind && pts.len() > 2 { smooth_path(&pts) } else { polyline(&pts) };
@@ -1340,6 +1347,83 @@ fn automatic_marker_symbol(series_index: usize) -> &'static str {
         4 => "star",
         5 => "circle",
         _ => "plus",
+    }
+}
+
+/// The largest bubble's diameter as a fraction of the plot area's shorter side at `c:bubbleScale` 100.
+const BUBBLE_MAX_DIAMETER: f64 = 0.278;
+
+/// One bubble series: a filled circle per point centred on (x, y), its area (or with
+/// `c:sizeRepresents="w"` its diameter) proportional to the point's bubble size against the largest
+/// size of every bubble series in the chart. No connecting line; the largest are drawn first so
+/// smaller bubbles stay visible on top.
+#[allow(clippy::too_many_arguments)]
+fn draw_bubbles(
+    ctx: &mut RenderContext,
+    rctx: &Ctx,
+    c: &Chart,
+    si: usize,
+    s: &deckcraft_model::chart::Series,
+    plot: Rect,
+    m: Affine,
+    pts: &[(Point, usize)],
+) {
+    let max_size = c
+        .series
+        .iter()
+        .filter(|s| c.series_kind(s) == ChartType::Bubble)
+        .flat_map(|s| s.sizes.iter().copied().flatten())
+        .filter(|v| v.is_finite())
+        .map(f64::abs)
+        .fold(0.0, f64::max);
+    if max_size <= 0.0 {
+        return;
+    }
+    let scale = c.bubble_scale.filter(|v| v.is_finite()).unwrap_or(100.0).clamp(0.0, 300.0) / 100.0;
+    let d_max = BUBBLE_MAX_DIAMETER * plot.width().min(plot.height()).max(0.0) * scale;
+    let mut bubbles: Vec<(Point, f64, bool)> = pts
+        .iter()
+        .filter_map(|(q, i)| {
+            let size = s.sizes.get(*i).copied().flatten().filter(|v| v.is_finite())?;
+            let positive = size > 0.0;
+            if !positive && !c.show_neg_bubbles {
+                return None;
+            }
+            let ratio = (size.abs() / max_size).min(1.0);
+            let d = d_max * if c.bubble_size_width { ratio } else { ratio.sqrt() };
+            (d > 0.0).then_some((*q, d, positive))
+        })
+        .collect();
+    bubbles.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let fill = paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, si));
+    let outline = bar_outline(rctx, s);
+    ctx.set_transform(m);
+    for (q, d, positive) in bubbles {
+        let circle = kurbo::Circle::new(q, d / 2.0).to_path(0.1);
+        if !positive {
+            // A negative bubble is its outline only.
+            let (col, w) = outline.unwrap_or((series_fill(rctx, c, si, Some(s)), 0.75));
+            ctx.set_paint(color(col, 1.0));
+            ctx.set_stroke(kurbo::Stroke::new(w.clamp(0.25, 20.0)));
+            ctx.stroke_path(&circle);
+            continue;
+        }
+        match &fill {
+            Paint::Color(col) => {
+                ctx.set_paint(color(*col, 1.0));
+                ctx.fill_path(&circle);
+            }
+            Paint::Pattern(name, fg, bg) => {
+                crate::pattern::fill(ctx, name, *fg, *bg, 1.0, &circle, m);
+                ctx.set_transform(m);
+            }
+            Paint::Nothing => {}
+        }
+        if let Some((col, w)) = outline {
+            ctx.set_paint(color(col, 1.0));
+            ctx.set_stroke(kurbo::Stroke::new(w.clamp(0.25, 20.0)));
+            ctx.stroke_path(&circle);
+        }
     }
 }
 

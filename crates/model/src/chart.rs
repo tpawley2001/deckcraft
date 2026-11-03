@@ -392,6 +392,16 @@ pub struct Chart {
     pub gap_width: f64,
     pub overlap: f64,
     pub vary_colors: bool,
+    /// A bubble chart's `c:bubbleScale`: the largest bubble's size as a percentage of the
+    /// default (0..300); `None` is 100.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bubble_scale: Option<f64>,
+    /// `c:sizeRepresents val="w"`: a bubble's diameter, not its area, is proportional to its size.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bubble_size_width: bool,
+    /// `c:showNegBubbles`: bubbles with a negative or zero size are drawn (as an outline).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_neg_bubbles: bool,
     pub y_min: Option<f64>,
     pub y_max: Option<f64>,
     /// The value axis' major unit, when the chart fixes it.
@@ -664,6 +674,9 @@ impl Default for Chart {
             gap_width: 2.19,
             overlap: -0.27,
             vary_colors: false,
+            bubble_scale: None,
+            bubble_size_width: false,
+            show_neg_bubbles: false,
             y_min: None,
             y_max: None,
             y_major: None,
