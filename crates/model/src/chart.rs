@@ -239,6 +239,9 @@ pub struct Series {
     pub smooth: bool,
     /// Marker symbol; scatter series retain "none" to distinguish hidden markers from defaults.
     pub marker: Option<String>,
+    /// Marker size in points (`c:size`, 2..=72); None = the automatic size.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marker_size: Option<f64>,
     /// Combo charts: this series' own type.
     pub kind: Option<ChartType>,
     pub secondary_axis: bool,
