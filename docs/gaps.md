@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-02 · **Change:** minor (D0074: chart marker symbols drawn and sizes kept; scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-01 · **Change:** trivial (locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0060: alternate language and height normalization preserved; scores unchanged)
@@ -223,6 +224,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - A vertical value axis without a fixed unit allows PowerPoint's number of major intervals (one per
   1.3 label heights, at most 10): a tall chart of 1.8..5.0 draws 0..6 in steps of 1, not halves.
   Horizontal value axes keep the older, unmeasured rule.
+- Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
+  triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
 - **Evidence:** checklist rows "Edit chart data" (P0, partial), "Chart elements" (partial), "Other
   chart types" (partial); `chartex` parts (waterfall, funnel, treemap, sunburst, histogram, Pareto,
   box & whisker) are read, drawn, inserted, edited and saved as `chartEx` (kept unchanged, else
@@ -422,6 +425,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | minor | D0074: chart marker symbols and automatic per-series markers drawn at their point size; marker size retained on PPTX save. Scores unchanged |
 | 2026-11-02 | minor | D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged |
 | 2026-10-31 | trivial | No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged |
 | 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |

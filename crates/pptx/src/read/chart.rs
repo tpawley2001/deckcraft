@@ -324,6 +324,12 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
         line: simple_line(s.child("spPr")),
         smooth: s.child("smooth").and_then(|v| v.bool("val")).unwrap_or(false),
         marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).filter(|m| kind == ChartType::Scatter || *m != "none").map(String::from),
+        marker_size: s
+            .path(&["marker", "size"])
+            .and_then(|m| m.attr("val"))
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(2.0, 72.0)),
         kind: Some(kind),
         secondary_axis: secondary,
         ..Default::default()
@@ -696,6 +702,29 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marker_sizes_without_symbols_are_bounded_and_rebuilt() {
+        for (value, read, saved) in [
+            ("1", Some(2.0), Some(2.0)),
+            ("90", Some(72.0), Some(72.0)),
+            ("12.6", Some(12.6), Some(13.0)),
+            ("NaN", None, None),
+            ("inf", None, None),
+            ("invalid", None, None),
+        ] {
+            let xml = format!(
+                r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:lineChart><c:ser><c:marker><c:size val="{value}"/></c:marker></c:ser><c:marker val="1"/></c:lineChart></c:plotArea></c:chart></c:chartSpace>"#
+            );
+            let mut chart = read_chart_xml(xml.as_bytes()).unwrap();
+            assert_eq!(chart.series[0].marker_size, read, "{value}");
+            assert_eq!(chart.series[0].marker, None);
+            chart.raw = None;
+            let rebuilt = read_chart_xml(&crate::write::chart::chart_xml(&chart).0).unwrap();
+            assert_eq!(rebuilt.series[0].marker_size, saved, "{value}");
+            assert_eq!(rebuilt.series[0].marker, None);
+        }
+    }
 
     #[test]
     fn scatter_line_defaults_and_hidden_markers_survive_rebuild() {
