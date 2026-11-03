@@ -479,8 +479,10 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     }
     // The file's text sizes when it has them (PowerPoint draws chart text at them); otherwise a size
     // that suits the chart.
-    let base = c.text_size.unwrap_or_else(|| (h.min(w) / 22.0).clamp(7.0, 18.0));
-    let title_size = c.title_size.unwrap_or(base * 1.4);
+    // An Office 2016 chart's style part gives the defaults the chart itself leaves unset.
+    let style = &c.style_text_sizes;
+    let base = c.text_size.or(style.labels()).unwrap_or_else(|| (h.min(w) / 22.0).clamp(7.0, 18.0));
+    let title_size = c.title_size.or(style.title).unwrap_or(base * 1.4);
     let mut area = Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96);
     if let Some(t) = &c.title {
         label(
@@ -1144,7 +1146,12 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
         }
     }
     // Category labels: wrapped onto two lines when they don't fit their band (long date ranges).
-    let names: Vec<String> = (0..c.categories.len()).map(|i| c.category_label(i)).collect();
+    let names: Vec<String> = if c.index_categories && c.categories.is_empty() {
+        // No category data: PowerPoint numbers the points from 1.
+        (1..=c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).map(|i| i.to_string()).collect()
+    } else {
+        (0..c.categories.len()).map(|i| c.category_label(i)).collect()
+    };
     let wraps = !horiz && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
     for (i, name) in names.iter().enumerate().filter(|_| xscale.is_none()) {
         let mid = if horiz { plot.y0 + band * (slot(i) + 0.5) } else { plot.x0 + band * (slot(i) + 0.5) };
@@ -1592,8 +1599,8 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                     Rect::new(plot.x0 + start, to_axis(sec, b), plot.x0 + start + bar, to_axis(sec, a))
                 }
                 .abs();
-                // A waterfall colours increases, decreases and totals, and joins each bar's end
-                // to the next bar's start.
+                // A waterfall colours increases, decreases and totals, and with connector lines
+                // joins each bar's end to the next bar's start.
                 let paint = if waterfall {
                     let slot = if c.subtotals.contains(&i) {
                         2
@@ -1613,7 +1620,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                     ctx.set_stroke(kurbo::Stroke::new(ow));
                     ctx.stroke_path(&r.abs().to_path(0.1));
                 }
-                if waterfall && i + 1 < ncat && !horiz {
+                if waterfall && c.waterfall_connectors && i + 1 < ncat && !horiz {
                     let y = to_v(b);
                     let mut j = BezPath::new();
                     j.move_to((r.x1, y));
@@ -1639,7 +1646,8 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                         labels.push((t, Rect::new(r.x0 - 40.0, r.y0, r.x0 - 2.0, r.y1), Align::Right, Anchor::Middle));
                     } else if horiz {
                         labels.push((t, Rect::new(r.x1 + 2.0, r.y0, r.x1 + 40.0, r.y1), Align::Left, Anchor::Middle));
-                    } else if if sec { c.y2_reversed } else { c.y_reversed } {
+                    } else if (if sec { c.y2_reversed } else { c.y_reversed }) != (waterfall && b < a && !c.subtotals.contains(&i)) {
+                        // A waterfall's decrease ends at its lower edge: its label goes under it.
                         labels.push((t, Rect::new(r.x0 - 10.0, r.y1, r.x1 + 10.0, r.y1 + base * 1.4), Align::Center, Anchor::Top));
                     } else {
                         labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - base * 1.4, r.x1 + 10.0, r.y0), Align::Center, Anchor::Bottom));
@@ -1647,8 +1655,9 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                 }
             }
         }
+        let size = c.style_text_sizes.data_label.filter(|_| c.text_size.is_none()).unwrap_or(base * 0.9);
         for (t, lr, align, anchor) in labels {
-            label(ctx, rctx, m, &t, lr, LabelStyle { size: base * 0.9, align, anchor, col: text_col, bold: false });
+            label(ctx, rctx, m, &t, lr, LabelStyle { size, align, anchor, col: text_col, bold: false });
         }
     }
     err_marks

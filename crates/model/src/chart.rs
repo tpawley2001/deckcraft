@@ -330,6 +330,29 @@ impl ErrorBars {
     }
 }
 
+/// Text sizes in points a chart style part (`cs:chartStyle`) gives its elements (`cs:defRPr@sz`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StyleTextSizes {
+    pub title: Option<f64>,
+    pub legend: Option<f64>,
+    pub data_label: Option<f64>,
+    pub category_axis: Option<f64>,
+    pub value_axis: Option<f64>,
+}
+
+impl StyleTextSizes {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The size of the axis labels and legend: the value axis', else the category axis', else the
+    /// legend's.
+    pub fn labels(&self) -> Option<f64> {
+        self.value_axis.or(self.category_axis).or(self.legend)
+    }
+}
+
 /// A chart-local theme part. Original XML retains unmodelled fonts and effects exactly.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -440,6 +463,18 @@ pub struct Chart {
     /// the running total, instead of floating.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subtotals: Vec<usize>,
+    /// A waterfall's connector lines (`cx:visibility connectorLines`): a thin line from each
+    /// bar's end to the next bar.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waterfall_connectors: bool,
+    /// The category axis shows tick labels but the chart has no category data: each point is
+    /// labelled by its 1-based index, as PowerPoint does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub index_categories: bool,
+    /// Default text sizes from the chart's style part (`cs:chartStyle`), used where the chart
+    /// itself sets none.
+    #[serde(skip_serializing_if = "StyleTextSizes::is_empty")]
+    pub style_text_sizes: StyleTextSizes,
     /// Outer category levels of a treemap or sunburst, innermost first (the leaves' parents,
     /// then theirs…), each with one label per category. A blank label continues the one above it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -695,6 +730,9 @@ impl Default for Chart {
             y2_hidden: false,
             lang: None,
             subtotals: vec![],
+            waterfall_connectors: false,
+            index_categories: false,
+            style_text_sizes: StyleTextSizes::default(),
             category_levels: vec![],
             category_format: None,
             date1904: false,

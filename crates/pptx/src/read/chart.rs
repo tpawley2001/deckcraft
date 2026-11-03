@@ -686,7 +686,7 @@ fn copy_part(
 /// The size in points (`sz` is in hundredths) of the first run under `e` that sets one, else of the
 /// first paragraph default (`a:defRPr`). The run is what is drawn: LibreOffice writes a title as a
 /// 13 pt paragraph default around an 18 pt run, and the title came out at 13 pt.
-fn text_size(e: Option<&El>) -> Option<f64> {
+pub(super) fn text_size(e: Option<&El>) -> Option<f64> {
     fn rec(e: &El, tag: &str, depth: usize) -> Option<f64> {
         if depth > 8 {
             return None;
@@ -705,6 +705,12 @@ fn text_size(e: Option<&El>) -> Option<f64> {
     }
     let e = e?;
     rec(e, "rPr", 0).or_else(|| rec(e, "defRPr", 0))
+}
+
+/// The default text sizes of the chart's style part (its `chartStyle` relationship), if any.
+pub(crate) fn style_text_sizes(imp: &mut super::Imp, chart_part: &str) -> deckcraft_model::chart::StyleTextSizes {
+    let rel = imp.pkg.rels(chart_part).items.into_iter().find(|r| !r.external && r.ty.ends_with("/chartStyle"));
+    rel.and_then(|r| imp.pkg.xml_bytes(&r.target)).map(super::chartex::read_style_text_sizes).unwrap_or_default()
 }
 
 /// Follow the chart-local theme relationship without treating it as slide theme state.
