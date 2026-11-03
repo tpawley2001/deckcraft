@@ -261,6 +261,11 @@ pub fn symbol_char(face: &FontFace, font: &str, c: char) -> Option<char> {
 pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     let f = font.unwrap_or("").to_ascii_lowercase();
     let first = c.chars().next().unwrap_or('•');
+    if f == "symbol" {
+        let code = (first as u32) & 0xff;
+        let mapped = symbol_unicode(code).or_else(|| (0x20..=0x7e).contains(&code).then_some(code));
+        return mapped.and_then(char::from_u32).unwrap_or('•').to_string();
+    }
     if f.starts_with("webdings") {
         let m = match (first as u32) & 0xff {
             0x6e => '●',
@@ -277,7 +282,7 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     }
     // Only the legacy symbol fonts: "Noto Sans Symbols" and the like are Unicode fonts whose
     // characters (❑ ❖) are drawn as they are. Private-use codes are mapped only when no font is named.
-    if f.contains("wingdings") || f == "symbol" || (font.is_none() && ('\u{f000}'..='\u{f0ff}').contains(&first)) {
+    if f.contains("wingdings") || (font.is_none() && ('\u{f000}'..='\u{f0ff}').contains(&first)) {
         let code = (first as u32) & 0xff;
         // Wingdings 2 and 3 put different shapes at the same codes.
         if f.starts_with("wingdings 2") {
@@ -313,7 +318,7 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
             0x6c => '●',
             0xa8 => '◆',
             0xb7 => '•',
-            0x2d => '–',
+            0x2d => '\u{1F4EB}',
             _ => '•',
         };
         return m.to_string();
