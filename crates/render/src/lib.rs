@@ -139,4 +139,6 @@ mod tests_chart_style_fill;
 mod tests_chart_style_fill_area;
 
 #[cfg(test)]
+mod tests_chart_bubble_legend;
+#[cfg(test)]
 mod tests_hit;
