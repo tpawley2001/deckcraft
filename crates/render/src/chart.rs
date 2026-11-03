@@ -636,6 +636,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
             zero,
             base,
             error_marks: &mut err_marks,
+            text_color: text_col,
         },
     );
     // A category position (0-based, fractional) as a slot, the way `slot` places the bars.
@@ -792,7 +793,8 @@ fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<
             .enumerate()
             .map(|(i, s)| {
                 let k = c.series_kind(s);
-                let line = !k.is_bar_like() && !matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::FilledRadar);
+                let line =
+                    !k.is_bar_like() && !matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::FilledRadar);
                 if line {
                     (s.name.clone(), Paint::Color(series_line(rctx, c, i, s)), None)
                 } else if k.is_bar_like() {
@@ -1055,6 +1057,7 @@ struct LineDrawing<'a, 'ctx> {
     zero: f64,
     base: f64,
     error_marks: &'a mut Vec<(f64, f64, f64, f64, bool)>,
+    text_color: Rgba,
 }
 
 fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
@@ -1071,6 +1074,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
     let base = draw.base;
     let err_marks = &mut draw.error_marks;
     let mut acc = vec![0.0; ncat];
+    let mut labels = Vec::new();
     for (si, s) in c.series.iter().enumerate() {
         let kind = c.series_kind(s);
         if kind.is_bar_like() || kind == ChartType::Stock {
@@ -1078,12 +1082,20 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
         }
         let sec = c.on_secondary(s);
         let stacked = kind.stacked();
-        let area_kind = matches!(kind, ChartType::Area | ChartType::StackedArea | ChartType::FilledRadar);
+        let area_kind = matches!(kind, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::FilledRadar);
         let col = if area_kind { series_fill(rctx, c, si, Some(s)) } else { series_line(rctx, c, si, s) };
         let series_stats = s.error_bars.as_ref().map(|_| deckcraft_model::chart::SeriesStats::of(&s.values));
         let mut pts = vec![];
+        let mut bottoms = Vec::new();
         for i in 0..ncat {
             let Some(v) = s.values.get(i).copied().flatten() else { continue };
+            let v = if kind.percent() {
+                let total: f64 = c.series.iter().map(|series| series.values.get(i).copied().flatten().unwrap_or(0.0).abs()).sum();
+                if total > 0.0 { v / total } else { 0.0 }
+            } else {
+                v
+            };
+            let bottom = acc.get(i).copied().unwrap_or(0.0);
             let v = if stacked {
                 let base_v = acc.get(i).copied().unwrap_or(0.0);
                 if let Some(a) = acc.get_mut(i) {
@@ -1107,7 +1119,16 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             if let Some((lo, hi)) = s.error_bars.as_ref().and_then(|e| series_stats.as_ref().and_then(|st| e.range_in(st, i, v))) {
                 err_marks.push((x, to_axis(sec, lo), to_axis(sec, hi), base * 0.4, s.error_bars.as_ref().is_some_and(|e| e.end_cap)));
             }
-            pts.push(Point::new(x, to_axis(sec, v)));
+            let y = to_axis(sec, v);
+            pts.push(Point::new(x, y));
+            if kind == ChartType::PercentArea {
+                bottoms.push(Point::new(x, to_axis(sec, bottom)));
+            }
+            if kind.percent() {
+                if let Some(text) = bar_data_label(c, kind, s, i) {
+                    labels.push((text, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y)));
+                }
+            }
         }
         if pts.is_empty() {
             continue;
@@ -1116,7 +1137,12 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
         ctx.set_transform(m);
         if area_kind {
             let mut a = p.clone();
-            if let (Some(l), Some(f)) = (pts.last(), pts.first()) {
+            if kind == ChartType::PercentArea {
+                for point in bottoms.iter().rev() {
+                    a.line_to(*point);
+                }
+                a.close_path();
+            } else if let (Some(l), Some(f)) = (pts.last(), pts.first()) {
                 a.line_to((l.x, zero));
                 a.line_to((f.x, zero));
                 a.close_path();
@@ -1137,6 +1163,16 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
                 ctx.fill_path(&kurbo::Circle::new(*q, 3.5).to_path(0.1));
             }
         }
+    }
+    for (text, rect) in labels {
+        label(
+            ctx,
+            rctx,
+            m,
+            &text,
+            rect,
+            LabelStyle { size: base * 0.85, align: Align::Center, anchor: Anchor::Bottom, col: draw.text_color, bold: false },
+        );
     }
 }
 

@@ -17,8 +17,10 @@ pub enum ChartType {
     Line,
     LineMarkers,
     StackedLine,
+    PercentLine,
     Area,
     StackedArea,
+    PercentArea,
     Pie,
     Doughnut,
     Scatter,
@@ -82,8 +84,10 @@ impl ChartType {
             ChartType::Line => "Line",
             ChartType::LineMarkers => "Line with Markers",
             ChartType::StackedLine => "Stacked Line",
+            ChartType::PercentLine => "100% Stacked Line",
             ChartType::Area => "Area",
             ChartType::StackedArea => "Stacked Area",
+            ChartType::PercentArea => "100% Stacked Area",
             ChartType::Pie => "Pie",
             ChartType::Doughnut => "Doughnut",
             ChartType::Scatter => "Scatter",
@@ -127,12 +131,14 @@ impl ChartType {
                 | ChartType::StackedBar
                 | ChartType::StackedLine
                 | ChartType::StackedArea
+                | ChartType::PercentLine
+                | ChartType::PercentArea
                 | ChartType::PercentColumn
                 | ChartType::PercentBar
         )
     }
     pub fn percent(self) -> bool {
-        matches!(self, ChartType::PercentColumn | ChartType::PercentBar)
+        matches!(self, ChartType::PercentColumn | ChartType::PercentBar | ChartType::PercentLine | ChartType::PercentArea)
     }
 }
 
@@ -1297,6 +1303,20 @@ mod tests {
         c.series[0].number_format = Some(r#"#,##0\ "₽""#.into());
         assert_eq!(c.data_label(&c.series[0], 516_600_000.0), "516\u{a0}600\u{a0}000 ₽");
         assert_eq!(c.data_label(&c.series[1], 0.0), "- ₽");
+    }
+
+    #[test]
+    fn percent_line_area_types_and_axes() {
+        for (kind, name, label) in
+            [(ChartType::PercentLine, "percentLine", "100% Stacked Line"), (ChartType::PercentArea, "percentArea", "100% Stacked Area")]
+        {
+            assert!(kind.stacked() && kind.percent());
+            assert_eq!(kind.label(), label);
+            assert_eq!(serde_json::to_value(kind).ok(), Some(serde_json::json!(name)));
+            let c = Chart::sample(kind);
+            assert_eq!(c.value_range(), (0.0, 1.0));
+            assert_eq!(c.axis_label(false, 1.0), "100%");
+        }
     }
 
     #[test]

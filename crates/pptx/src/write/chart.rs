@@ -239,9 +239,9 @@ enum Group {
 
 fn group_of(k: ChartType) -> Group {
     match k {
-        ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine => Group::Line,
+        ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine | ChartType::PercentLine => Group::Line,
         ChartType::Stock => Group::Stock,
-        ChartType::Area | ChartType::StackedArea | ChartType::Surface => Group::Area,
+        ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::Surface => Group::Area,
         ChartType::Pie => Group::Pie,
         ChartType::Doughnut | ChartType::Sunburst => Group::Doughnut,
         ChartType::Scatter => Group::Scatter,
@@ -835,8 +835,10 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
                 | ChartType::Line
                 | ChartType::LineMarkers
                 | ChartType::StackedLine
+                | ChartType::PercentLine
                 | ChartType::Area
                 | ChartType::StackedArea
+                | ChartType::PercentArea
                 | ChartType::Pie
                 | ChartType::Doughnut
                 | ChartType::Scatter
