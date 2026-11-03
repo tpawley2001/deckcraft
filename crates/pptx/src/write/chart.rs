@@ -725,6 +725,20 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
     if c.data_labels {
         data_labels(w, c, true);
     }
+    group_settings(w, c, kind, g, v3);
+    if !matches!(g, Group::Pie | Group::Doughnut) {
+        w.val("c:axId", AX_CAT);
+        w.val("c:axId", AX_VAL);
+        if v3.is_some() && series_rows(c) {
+            w.val("c:axId", AX_SER);
+        }
+    }
+    w.close(tag);
+}
+
+/// A plot group's settings after its series and data labels, before its axis ids; `v3` is the
+/// 3-D view of a `c:bar3DChart` or `c:area3DChart`.
+fn group_settings(w: &mut W, c: &Chart, kind: ChartType, g: Group, v3: Option<&View3d>) {
     match g {
         Group::Bar if v3.is_some() => {
             // `c:bar3DChart` has no `c:overlap`.
@@ -786,14 +800,6 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
         }
         _ => {}
     }
-    if !matches!(g, Group::Pie | Group::Doughnut) {
-        w.val("c:axId", AX_CAT);
-        w.val("c:axId", AX_VAL);
-        if v3.is_some() && series_rows(c) {
-            w.val("c:axId", AX_SER);
-        }
-    }
-    w.close(tag);
 }
 
 /// The `chartEx` part of an Office 2016 chart (waterfall, funnel…): the kept part when the chart
