@@ -211,18 +211,17 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
             let markers = g.child_val("marker").is_some_and(|v| v == "1" || v == "true")
                 && g.children_named("ser").all(|s| s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")) != Some("none"));
             match grouping {
-                "stacked" | "percentStacked" => ChartType::StackedLine,
+                "stacked" => ChartType::StackedLine,
+                "percentStacked" => ChartType::PercentLine,
                 _ if markers => ChartType::LineMarkers,
                 _ => ChartType::Line,
             }
         }
-        "areaChart" | "area3DChart" => {
-            if matches!(grouping, "stacked" | "percentStacked") {
-                ChartType::StackedArea
-            } else {
-                ChartType::Area
-            }
-        }
+        "areaChart" | "area3DChart" => match grouping {
+            "stacked" => ChartType::StackedArea,
+            "percentStacked" => ChartType::PercentArea,
+            _ => ChartType::Area,
+        },
         "pieChart" | "pie3DChart" | "ofPieChart" => ChartType::Pie,
         "doughnutChart" => ChartType::Doughnut,
         "scatterChart" => ChartType::Scatter,

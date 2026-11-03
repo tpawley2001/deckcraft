@@ -11,8 +11,10 @@ pub fn chart_type(name: &str) -> ChartType {
         "line" => ChartType::Line,
         "linemarkers" | "linewithmarkers" => ChartType::LineMarkers,
         "stackedline" => ChartType::StackedLine,
+        "percentline" => ChartType::PercentLine,
         "area" => ChartType::Area,
         "stackedarea" => ChartType::StackedArea,
+        "percentarea" => ChartType::PercentArea,
         "pie" => ChartType::Pie,
         "doughnut" | "donut" => ChartType::Doughnut,
         "scatter" | "xy" => ChartType::Scatter,
@@ -218,4 +220,17 @@ pub(super) fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
         c.raw = None;
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChartType, chart_type};
+
+    #[test]
+    fn percent_line_and_area_names() {
+        assert_eq!(chart_type("percentline"), ChartType::PercentLine);
+        assert_eq!(chart_type("percentarea"), ChartType::PercentArea);
+        assert_eq!(chart_type("Percent Line"), ChartType::PercentLine);
+        assert_eq!(chart_type("percent_area"), ChartType::PercentArea);
+    }
 }

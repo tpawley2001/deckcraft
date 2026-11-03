@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-02 · **Change:** minor (text overflow and WordArt origin preserved; scores unchanged)
+> **Last updated:** 2026-11-02 · **Change:** minor (D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0060: alternate language and height normalization preserved; scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (table cell overflow and centered-anchor metadata preserved; scores unchanged)
@@ -128,6 +128,7 @@ the round trip even though DeckCraft doesn't model it.
 | Pictures without image content | yes | yes | Kind, transform, geometry, fill and line retained; black device hairline frame; empty `p:blipFill` on save (`missing_picture.rs`, `missing_picture_roundtrip.rs`) |
 | Pictures with crop, recolour, duotone, alpha, luminance | yes | yes | |
 | Tables with styles | yes | yes | Cell `a:tcPr/@horzOverflow` (`overflow`/`clip`) and optional `anchorCtr` (absent/false/true) survive PPTX and native saves; layout unchanged (`cell_overflow_kept.rs`). Merges and both diagonal borders round-trip; right-to-left tables (`a:tblPr rtl`) keep the flag and draw the first column on the right |
+| 100% stacked line and area charts | yes | yes | 2-D and 3-D percentStacked groups import as distinct types; normalized drawing and percentage axes; rebuilt PPTX keeps percentStacked. |
 | Charts (`c:chartSpace`) | yes | yes | Original XML kept in `Chart.raw`. Chart theme overrides (`a:themeOverride`) supply scheme colours and default series accents; their original XML bytes, relationship and content type survive saves and chart edits. Scatter lines use series colour, width and smoothing; marker-only defaults, no-fill lines and hidden markers round-trip. Trendlines (type, order or period, forecast, intercept, equation and R²) are read, written and drawn. Series without a fill take the colours of the chart's `c:style` (grayscale, colorful, or shades to tints of one accent) unless a `cs:colorStyle` palette is given; percent-stacked bars draw their series' value labels. Picture and texture fills (`a:blipFill`, image through the chart part's relationships) of the chart and plot areas and the chart area's outline are read, drawn and written back. A combo chart's secondary value axis is read and is not written back when the chart is rebuilt. An unchanged chart also keeps its embedded workbook and the other parts its relationships point at, under fresh `keptN` names so they never replace a part DeckCraft writes (#335); editing the chart drops that workbook instead of writing a stale one |
 | Charts (`cx:` chartex: waterfall, funnel, treemap, sunburst, histogram, Pareto, box) | yes | yes | Unchanged parts kept, with their embedded workbook (#335); edited and new ones written from the model with a plain-chart fallback. Treemap and sunburst hierarchy levels kept; region maps kept, drawn as tiles (no map geometry) |
 | SmartArt (`dgm`) | the drawing part as a group (text laid out on its `dsp:txXfrm` rectangle), and the outline from the data model (Text Pane) | as a diagram: data model from the outline; layout, quick style and colour parts (the file's own kept until the layout is switched); the group as the cached drawing (shape text keeps its vertical anchor) | DeckCraft's layout definitions are simple; a diagram without a cached drawing isn't drawn. SmartArt kept only as XML, without its relationship parts, still loses the drawing and data parts (#203) |
@@ -166,6 +167,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | minor | D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged |
 | 2026-11-02 | minor | D0068: legacy diagram frames (`com:legacyDrawing spid`) keep the slide's VML drawing and its diagram-text part on PPTX save, so the spid always names a VML shape; a frame without one is left out (`legacy_drawing_vml_kept.rs`). Rendering and scores unchanged |
 | 2026-11-02 | trivial | Default paragraph properties (`a:defPPr`, with the default text language in its `a:defRPr`) survive PPTX save in `p:defaultTextStyle`, master text styles and every `a:lstStyle`, written before `a:lvl1pPr` (`defppr_kept.rs`). Rendering and scores unchanged |
 | 2026-11-02 | minor | Audio and video keep volume, mute, loop until stopped, hide while not playing and play full screen on PPTX save: one `p:video`/`p:audio` media node per media shape in the slide timing (`media_node_written.rs`, #74). Scores unchanged |
