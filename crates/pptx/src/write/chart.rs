@@ -946,23 +946,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         view3d_xml(&mut w, v);
     }
     w.open0("c:plotArea");
-    if let Some([x, y, width, height]) = c.plot_layout.filter(|v| v.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n))) {
-        w.open0("c:layout");
-        w.open0("c:manualLayout");
-        w.val("c:layoutTarget", "inner");
-        w.val("c:xMode", "factor");
-        w.val("c:yMode", "factor");
-        w.val("c:wMode", "factor");
-        w.val("c:hMode", "factor");
-        w.val("c:x", fmt_num(x));
-        w.val("c:y", fmt_num(y));
-        w.val("c:w", fmt_num(width));
-        w.val("c:h", fmt_num(height));
-        w.close("c:manualLayout");
-        w.close("c:layout");
-    } else {
-        w.empty0("c:layout");
-    }
+    w.empty0("c:layout");
     let indexed: Vec<(usize, &Series)> = c.series.iter().enumerate().collect();
     let main = match c.kind {
         ChartType::Combo => c.series.first().and_then(|s| s.kind).unwrap_or(ChartType::Column),

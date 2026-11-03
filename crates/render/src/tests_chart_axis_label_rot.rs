@@ -4,9 +4,9 @@ use deckcraft_model::chart::ChartType;
 use deckcraft_model::{Chart, Presentation, Shape, ShapeId, ShapeKind, Xfrm};
 use std::sync::Arc;
 fn image(rotation: f64, bold: bool, only: Option<usize>) -> crate::Image {
-    render_slide(&deck(rotation, bold, only, true), 0, &RenderOpts { scale: 1.0, ..Default::default() })
+    render_slide(&deck(rotation, bold, only), 0, &RenderOpts { scale: 1.0, ..Default::default() })
 }
-fn deck(rotation: f64, bold: bool, only: Option<usize>, manual: bool) -> Presentation {
+fn deck(rotation: f64, bold: bool, only: Option<usize>) -> Presentation {
     let mut p = Presentation::default();
     let mut c = Chart::sample(ChartType::Column);
     c.title = None;
@@ -25,14 +25,27 @@ fn deck(rotation: f64, bold: bool, only: Option<usize>, manual: bool) -> Present
         .collect();
     c.series.truncate(1);
     c.series[0].values = vec![Some(4.0); 4];
-    c.plot_layout = manual.then_some([0.15, 0.1, 0.8, 0.5]);
     Arc::make_mut(&mut p.slides[0]).shapes =
         vec![Shape { id: ShapeId(900), xfrm: Some(Xfrm::new(80.0, 50.0, 700.0, 400.0)), kind: ShapeKind::Chart(Box::new(c)), ..Default::default() }];
     p
 }
 fn pixels(rotation: f64, bold: bool, only: Option<usize>) -> Vec<(u32, u32)> {
     let img = image(rotation, bold, only);
-    (294..450)
+    // The baseline is the long grey horizontal axis; labels start below it.
+    let (axis_y, axis_pixels) = (280..440)
+        .map(|y| {
+            let count = (120..750)
+                .filter(|&x| {
+                    let p = img.pixel(x, y);
+                    p[0] < 240 && p[0].abs_diff(p[1]) < 3 && p[1].abs_diff(p[2]) < 3
+                })
+                .count();
+            (y, count)
+        })
+        .max_by_key(|&(_, count)| count)
+        .unwrap();
+    assert!(axis_pixels > 500, "category baseline must be visible");
+    (axis_y + 3..450)
         .flat_map(|y| (80..780).map(move |x| (x, y)))
         .filter(|&(x, y)| {
             let p = img.pixel(x, y);
@@ -52,10 +65,10 @@ fn slanted_labels_hang_left_of_their_ticks_without_overlap() {
             px.iter().map(|p| p.1).min().unwrap(),
             px.iter().map(|p| p.1).max().unwrap(),
         );
-        let centre = 185.0 + (i as f64 + 0.5) * 140.0;
+        let centre = 115.0 + (i as f64 + 0.5) * 159.25;
         assert!(f64::from(bottom - top) >= 0.6 * f64::from(hi - lo), "{lo}..{hi}, {top}..{bottom}");
-        assert!((f64::from(hi) - centre).abs() < 0.6 * 140.0 && f64::from(lo) < centre - 20.0);
-        assert!(px.iter().all(|p| f64::from(p.0) < centre + 140.0));
+        assert!((f64::from(hi) - centre).abs() < 0.6 * 159.25 && f64::from(lo) < centre - 20.0);
+        assert!(px.iter().all(|p| f64::from(p.0) < centre + 159.25));
         all.push(px);
     }
     for pair in all.windows(2) {
@@ -84,7 +97,7 @@ fn positive_and_vertical_rotations_keep_their_direction() {
         let right = px.iter().map(|p| p.0).max().unwrap();
         let top = px.iter().map(|p| p.1).min().unwrap();
         let bottom = px.iter().map(|p| p.1).max().unwrap();
-        let centre = 395;
+        let centre = 354;
         if rotation > 0.0 {
             assert!(left > centre - 20 && right > centre + 30);
         } else {
@@ -94,9 +107,9 @@ fn positive_and_vertical_rotations_keep_their_direction() {
     }
 }
 #[test]
-fn only_automatic_plots_shrink_for_rotated_labels() {
-    let bar_bottom = |rotation, manual| {
-        let img = render_slide(&deck(rotation, false, None, manual), 0, &RenderOpts { scale: 1.0, ..Default::default() });
+fn rotated_labels_shrink_the_automatic_plot() {
+    let bar_bottom = |rotation| {
+        let img = render_slide(&deck(rotation, false, None), 0, &RenderOpts { scale: 1.0, ..Default::default() });
         (80..450)
             .filter(|&y| {
                 let p = img.pixel(375, y);
@@ -105,6 +118,5 @@ fn only_automatic_plots_shrink_for_rotated_labels() {
             .max()
             .unwrap()
     };
-    assert_eq!(bar_bottom(0.0, true), bar_bottom(-45.0, true));
-    assert!(bar_bottom(-45.0, false) + 30 < bar_bottom(0.0, false));
+    assert!(bar_bottom(-45.0) + 30 < bar_bottom(0.0));
 }

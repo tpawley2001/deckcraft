@@ -397,6 +397,12 @@ pub struct AxisLabelText {
     pub color: Option<ColorRef>,
 }
 
+impl AxisLabelText {
+    fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chart {
@@ -413,10 +419,10 @@ pub struct Chart {
     /// `None`: the file gives none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_size: Option<f64>,
+    #[serde(skip_serializing_if = "AxisLabelText::is_default")]
     pub cat_label_text: AxisLabelText,
+    #[serde(skip_serializing_if = "AxisLabelText::is_default")]
     pub val_label_text: AxisLabelText,
-    /// Inner manual plot bounds as fractions of chart width and height (x, y, w, h).
-    pub plot_layout: Option<[f64; 4]>,
     /// Title text size in points (its rich text or `c:txPr`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_size: Option<f64>,
@@ -731,7 +737,6 @@ impl Default for Chart {
             text_size: None,
             cat_label_text: AxisLabelText::default(),
             val_label_text: AxisLabelText::default(),
-            plot_layout: None,
             title_size: None,
             data_labels: false,
             gridlines: true,

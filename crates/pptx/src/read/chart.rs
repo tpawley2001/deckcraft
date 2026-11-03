@@ -137,13 +137,6 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     let pa = ch.child("plotArea")?;
     let mut c =
         Chart { categories: vec![], series: vec![], title: None, legend: None, gridlines: false, implicit_format: true, ..Default::default() };
-    c.plot_layout = pa.child("layout").and_then(|l| l.child("manualLayout")).and_then(|l| {
-        if l.child_val("layoutTarget") != Some("inner") {
-            return None;
-        }
-        let number = |key| l.child_val(key).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && (0.0..=1.0).contains(v));
-        Some([number("x")?, number("y")?, number("w")?, number("h")?])
-    });
     c.style = root.child_val("style").and_then(|v| v.parse().ok()).unwrap_or(2);
     if let Some(t) = ch.child("title") {
         c.title = Some(rich_text(t).unwrap_or_else(|| "Chart Title".into()));

@@ -90,17 +90,26 @@ fn reads_and_rebuilds_axis_text_properties() {
 }
 
 #[test]
-fn missing_run_properties_keep_defaults_and_inner_manual_layout_survives_edits() {
-    let source = xml(None).replace(" b=\"1\" i=\"1\"", "").replace("<a:latin typeface=\"Arial\"/>", "").replace("<c:plotArea>", r#"<c:plotArea><c:layout><c:manualLayout><c:layoutTarget val="inner"/><c:x val="0.1"/><c:y val="0.2"/><c:w val="0.8"/><c:h val="0.5"/></c:manualLayout></c:layout>"#);
+fn missing_run_properties_keep_defaults() {
+    let source = xml(None).replace(" b=\"1\" i=\"1\"", "").replace("<a:latin typeface=\"Arial\"/>", "");
     let mut p = with_chart_part(&source);
     assert_eq!(chart(&p).cat_label_text.bold, None);
     assert_eq!(chart(&p).cat_label_text.italic, None);
     assert_eq!(chart(&p).cat_label_text.typeface, None);
-    assert_eq!(chart(&p).plot_layout, Some([0.1, 0.2, 0.8, 0.5]));
     if let ShapeKind::Chart(c) = &mut Arc::make_mut(&mut p.slides[0]).shapes[0].kind {
         c.title = Some("Edited".into());
     }
     let back = deckcraft_pptx::import(&deckcraft_pptx::export(&p).unwrap()).unwrap();
-    assert_eq!(chart(&back).plot_layout, chart(&p).plot_layout);
     assert_eq!(chart(&back).cat_label_text, chart(&p).cat_label_text);
+}
+
+#[test]
+fn native_chart_omits_default_axis_text() {
+    let c = Chart::default();
+    let json = serde_json::to_value(&c).unwrap();
+    assert!(json.get("catLabelText").is_none());
+    assert!(json.get("valLabelText").is_none());
+    let back: Chart = serde_json::from_value(json).unwrap();
+    assert_eq!(back.cat_label_text, c.cat_label_text);
+    assert_eq!(back.val_label_text, c.val_label_text);
 }
