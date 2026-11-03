@@ -970,10 +970,11 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         ),
                     }
                 } else if k.is_bar_like() {
-                    let paint = if c.vary_colors && c.series.len() == 1 && s.fill.is_none() {
-                        Paint::Color(series_color(rctx, c, i))
-                    } else {
-                        paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, i))
+                    // A key with no fill of its own carries its bars' paint (styles 17–24: the
+                    // theme's intense gradient, laid out over the key's own box).
+                    let paint = match &s.fill {
+                        None => styled_paint(rctx, c, series_color(rctx, c, i)),
+                        f => paint_of(rctx, f.as_ref(), series_color(rctx, c, i)),
                     };
                     LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None, marker: None }
                 } else {
