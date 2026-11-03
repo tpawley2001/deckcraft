@@ -740,6 +740,17 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
             w.val("c:firstSliceAng", 0);
             w.val("c:holeSize", (c.hole_size.clamp(0.1, 0.9) * 100.0).round() as i64);
         }
+        Group::Bubble => {
+            if let Some(v) = c.bubble_scale.filter(|v| v.is_finite()) {
+                w.val("c:bubbleScale", v.clamp(0.0, 300.0).round() as i64);
+            }
+            if c.show_neg_bubbles {
+                w.val("c:showNegBubbles", 1);
+            }
+            if c.bubble_size_width {
+                w.val("c:sizeRepresents", "w");
+            }
+        }
         _ => {}
     }
     if !matches!(g, Group::Pie | Group::Doughnut) {

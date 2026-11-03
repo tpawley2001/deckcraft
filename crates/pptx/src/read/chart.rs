@@ -279,6 +279,15 @@ fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
     if let Some(v) = g.child_val("holeSize").and_then(|v| v.parse::<f64>().ok()) {
         c.hole_size = (v / 100.0).clamp(0.0, 0.9);
     }
+    if g.is("bubbleChart") {
+        c.bubble_scale = g
+            .child_val("bubbleScale")
+            .and_then(|v| v.trim_end_matches('%').parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 300.0));
+        c.bubble_size_width = g.child_val("sizeRepresents") == Some("w");
+        c.show_neg_bubbles = g.child("showNegBubbles").is_some_and(|e| e.bool("val").unwrap_or(true));
+    }
     // `<c:showVal/>` without a val attribute means true, as in the schema's default.
     // The setting belongs to this plot group: a group that asks for no labels keeps them
     // off, even when another group of a combo chart asks for them (#868).
@@ -1066,6 +1075,24 @@ mod tests {
         let ser = r#"<c:ser><c:idx val="0"/><c:order val="0"/></c:ser>"#;
         let bar = format!(r#"<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{vary}{ser}</c:barChart>"#);
         format!(r#"<c:chartSpace xmlns:c="{NS_CHART}"><c:chart><c:plotArea>{bar}</c:plotArea></c:chart></c:chartSpace>"#)
+    }
+
+    #[test]
+    fn bubble_scale_size_represents_and_negative_bubbles_round_trip() {
+        let ser = r#"<c:ser><c:idx val="0"/><c:order val="0"/></c:ser>"#;
+        let g = format!(
+            r#"<c:bubbleChart><c:varyColors val="0"/>{ser}<c:bubbleScale val="150"/><c:showNegBubbles val="1"/><c:sizeRepresents val="w"/></c:bubbleChart>"#
+        );
+        let xml = format!(r#"<c:chartSpace xmlns:c="{NS_CHART}"><c:chart><c:plotArea>{g}</c:plotArea></c:chart></c:chartSpace>"#);
+        let Some(c) = read_chart_xml(xml.as_bytes()) else { panic!("chart not read") };
+        assert_eq!((c.bubble_scale, c.bubble_size_width, c.show_neg_bubbles), (Some(150.0), true, true));
+        let out = String::from_utf8(crate::write::chart::chart_xml(&c).0).unwrap_or_default();
+        assert!(
+            out.contains(r#"<c:bubbleScale val="150"/>"#)
+                && out.contains(r#"<c:showNegBubbles val="1"/>"#)
+                && out.contains(r#"<c:sizeRepresents val="w"/>"#),
+            "{out}"
+        );
     }
 
     #[test]
