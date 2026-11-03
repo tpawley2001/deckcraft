@@ -1238,6 +1238,12 @@ struct LineDrawing<'a, 'ctx> {
     text_color: Rgba,
 }
 
+/// The width, in points, of a series line that has no `a:ln w` of its own: PowerPoint draws row 2
+/// of the style grid (`c:style` 17-24, ECMA-376 §21.2.2.196) 3.75 pt wide and every other style 2.25 pt.
+fn default_line_width(c: &Chart) -> f64 {
+    if (17..=24).contains(&c.style) { 3.75 } else { 2.25 }
+}
+
 fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
     let c = draw.chart;
     let rctx = draw.rctx;
@@ -1336,7 +1342,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             ctx.set_paint(color(col, 1.0));
             ctx.fill_path(&a);
         } else if kind != ChartType::Scatter || !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
-            let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
+            let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(default_line_width(c)).clamp(0.25, 20.0);
             ctx.set_paint(color(col, 1.0));
             ctx.set_stroke(kurbo::Stroke::new(lw).with_join(kurbo::Join::Round).with_caps(kurbo::Cap::Round));
             ctx.stroke_path(&p);
