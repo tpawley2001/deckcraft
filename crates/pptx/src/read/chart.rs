@@ -94,14 +94,37 @@ fn numbers(e: &El, budget: &mut usize) -> Vec<Option<f64>> {
 /// Parse a chart part. Returns `None` for something that isn't a chart we can read.
 pub fn read_chart_xml(bytes: &[u8]) -> Option<Chart> {
     let doc = crate::xml::parse(bytes).ok()?;
+    let style = chart_style(&doc.root);
     let mut root = doc.root;
     super::resolve_mc(&mut root, 0);
     if !root.is("chartSpace") {
         return None;
     }
     let mut c = chart_from(&root)?;
+    c.style = style;
     c.raw = Some(String::from_utf8_lossy(bytes).into_owned());
     Some(c)
+}
+
+/// The chart style of a `c:chartSpace` before its markup compatibility is resolved: a direct
+/// `c:style`, else the `c14:style` (100 + the style) of an `mc:AlternateContent` choice or the
+/// `c:style` of its fallback, else 2.
+pub(crate) fn chart_style(root: &El) -> u32 {
+    let plain = |e: Option<&El>| e.and_then(|s| s.attr("val")).and_then(|v| v.trim().parse::<u32>().ok()).filter(|v| (1..=48).contains(v));
+    if let Some(s) = plain(root.child("style")) {
+        return s;
+    }
+    root.children_named("AlternateContent")
+        .find_map(|ac| {
+            let c14 = ac
+                .children_named("Choice")
+                .filter_map(|ch| ch.child_val("style"))
+                .filter_map(|v| v.trim().parse::<u32>().ok())
+                .find(|v| (101..=148).contains(v))
+                .map(|v| v - 100);
+            c14.or_else(|| plain(ac.child("Fallback").and_then(|f| f.child("style"))))
+        })
+        .unwrap_or(2)
 }
 
 pub(crate) fn chart_from(root: &El) -> Option<Chart> {

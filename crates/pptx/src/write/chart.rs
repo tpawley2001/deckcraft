@@ -853,7 +853,8 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     {
         let mut root = doc.root.clone();
         crate::read::resolve_mc(&mut root, 0);
-        if let Some(back) = crate::read::chart_from_el(&root) {
+        if let Some(mut back) = crate::read::chart_from_el(&root) {
+            back.style = crate::read::chart::chart_style(&doc.root);
             let mut me = c.clone();
             me.raw = None;
             // The sidecar is not modelled chart state. Comparing it would throw away an unchanged chart.
