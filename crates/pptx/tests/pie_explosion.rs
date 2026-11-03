@@ -137,14 +137,20 @@ fn series_explosion_pulls_every_slice_out() {
 fn a_data_point_explosion_moves_only_that_slice() {
     let plain = with_chart_part(&pie_xml("", ""));
     let one = with_chart_part(&pie_xml("", r#"<c:explosion val="30"/>"#));
-    let (a, ca) = slices(&plain);
-    let (b, cb) = slices(&one);
-    // Slice 1 (red) spans 3 to 6 o'clock: its bisector points down and to the right.
-    let off = |s: &[(usize, f64, f64); 4], c: (f64, f64), i: usize| (s[i].1 - c.0, s[i].2 - c.1);
-    let (ra, rb) = (off(&a, ca, 1), off(&b, cb, 1));
-    let moved = ((rb.0 - ra.0).powi(2) + (rb.1 - ra.1).powi(2)).sqrt();
-    let out = (rb.0 - ra.0) + (rb.1 - ra.1);
-    assert!(moved > 6.0 && out > 6.0, "the red slice moves out along its bisector: {ra:?} -> {rb:?}");
+    let (a, _) = slices(&plain);
+    let (b, _) = slices(&one);
+    // Slice 1 (red) spans 3 to 6 o'clock: its bisector points down and to the right. Measure it from
+    // the pie's own centre, found from the slices that stay put (blue 12-3, green 6-9, magenta
+    // 9-12 sit symmetrically about it, each `k` px out along both axes), not from the bounding
+    // box, which grows towards the exploded slice.
+    let centre = |s: &[(usize, f64, f64); 4]| ((s[0].1 + s[3].1) / 2.0, (s[3].2 + s[2].2) / 2.0, (s[0].1 - s[3].1) / 2.0);
+    let (cx, cy, k) = centre(&b);
+    let (rx, ry) = (b[1].1 - cx - k, b[1].2 - cy - k);
+    assert!(rx > 3.0 && ry > 3.0, "the red slice sits further out along its bisector than its neighbours: ({rx:.1}, {ry:.1}) px");
+    // Unexploded, red sits as far out as the others.
+    let (cx, cy, k) = centre(&a);
+    let (rx, ry) = (a[1].1 - cx - k, a[1].2 - cy - k);
+    assert!(rx.abs() < 1.5 && ry.abs() < 1.5, "a closed pie's slices sit symmetrically: ({rx:.1}, {ry:.1}) px");
     // The other slices stay together: the blue, green and magenta slices still meet at one point,
     // so the gap between blue (12-3) and magenta (9-12) at 12 o'clock stays closed.
     let blue_magenta = |s: &[(usize, f64, f64); 4]| ((s[0].1 - s[3].1).powi(2) + (s[0].2 - s[3].2).powi(2)).sqrt();
