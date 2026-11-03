@@ -103,10 +103,13 @@ fn extrusion_sides_are_shaded_like_powerpoint() {
 fn glyph_face_stays_black() {
     let img = render(&deck(THREE_D));
     let blacks = box_pixels().filter(|&(x, y)| black(img.pixel(x, y))).count();
-    let flat = render(&deck(""));
+    // The same text through the same camera without the extrusion: the tilt foreshortens the face
+    // (text_camera_tilt.rs), the sides must not cover it.
+    let flat =
+        render(&deck(&THREE_D.replacen(r#"<a:sp3d extrusionH="127000"><a:extrusionClr><a:srgbClr val="C0504D"/></a:extrusionClr></a:sp3d>"#, "", 1)));
     let flat_blacks = box_pixels().filter(|&(x, y)| black(flat.pixel(x, y))).count();
-    // The face is drawn over the sides as flat text is: about as many black pixels (the sides may
-    // darken a few anti-aliased edge pixels).
+    // The face is drawn over the sides as the text without sides is: about as many black pixels
+    // (the sides may darken a few anti-aliased edge pixels).
     assert!(blacks * 10 >= flat_blacks * 9, "face pixels {blacks} vs flat text {flat_blacks}");
 }
 
@@ -117,4 +120,15 @@ fn light_rig_without_extrusion_draws_no_sides() {
     ));
     assert!(box_pixels().any(|(x, y)| black(img.pixel(x, y))), "the H is drawn");
     assert!(box_pixels().all(|(x, y)| !reddish(img.pixel(x, y))), "no extrusion, no sides");
+}
+
+#[test]
+fn text_camera_survives_save() {
+    let p = deck(THREE_D);
+    let back = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("import");
+    let raws: Vec<String> = back.slides[0].shapes.iter().filter_map(|s| s.text.as_ref().and_then(|t| t.body.raw3d.clone())).collect();
+    assert!(
+        raws.iter().any(|r| r.contains(r#"<a:rot lat="1800000" lon="0" rev="0"/>"#) && r.contains("extrusionH")),
+        "bodyPr scene3d kept: {raws:?}"
+    );
 }

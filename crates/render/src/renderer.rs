@@ -1141,7 +1141,10 @@ impl Renderer {
                 if editing {
                     preview_empty_bullets(&mut l);
                 }
-                let tm = text_transform(m, tr, l.rotation);
+                let raw3d = resolve::body(rctx, s).raw3d;
+                let raw3d = raw3d.as_deref();
+                let face = text_draw::body_camera(m, tr, raw3d);
+                let tm = text_transform(face, tr, l.rotation);
                 for b in l.lines.iter().filter_map(line_bounds) {
                     // Glyphs reach a little past their carets and line box (italics, swashes).
                     let pad = b.height() * 0.3;
@@ -1150,10 +1153,10 @@ impl Renderer {
                 match text_warp(rctx, s, tr).filter(|_| l.rotation == 0.0) {
                     Some(w) => warp::draw(ctx, &l, tr, m, TextStates { paras: &st.paras, units: &st.units }, &w),
                     None => {
-                        if let Some(raw) = resolve::body(rctx, s).raw3d.as_deref() {
+                        if let Some(raw) = raw3d {
                             text_draw::draw_extrusion(ctx, rctx, &l, tr, m, raw, &st.paras);
                         }
-                        draw_layout_states(ctx, &l, tr, m, TextStates { paras: &st.paras, units: &st.units });
+                        draw_layout_states(ctx, &l, tr, face, TextStates { paras: &st.paras, units: &st.units });
                     }
                 }
             } else if f.opts.edit && s.ph.is_some() {
