@@ -793,6 +793,7 @@ struct LegendItem {
     paint: Paint,
     outline: Option<(Rgba, f64)>,
     line_width: Option<f64>,
+    marker: Option<(String, f64, f64)>,
 }
 
 struct LegendDraw<'a, 'ctx> {
@@ -826,7 +827,7 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
     area = plot_area;
     let (mut x, mut y) = (origin.x, origin.y);
     for item in legend_items {
-        let LegendItem { name, paint, outline, line_width } = item;
+        let LegendItem { name, paint, outline, line_width, marker } = item;
         let kw = key_width(item);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
             let mut key = BezPath::new();
@@ -836,6 +837,9 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
             ctx.set_paint(color(*col, 1.0));
             ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Butt));
             ctx.stroke_path(&key);
+            if let Some((symbol, size, width)) = marker {
+                draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, *width);
+            }
         } else {
             let key = Rect::new(x, y + base * 0.3, x + kw, y + base);
             fill_with(ctx, paint, key, m);
@@ -869,21 +873,39 @@ fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<
         ["Increase", "Decrease", "Total"]
             .iter()
             .enumerate()
-            .map(|(i, n)| LegendItem { name: n.to_string(), paint: Paint::Color(series_color(rctx, c, i)), outline: None, line_width: None })
+            .map(|(i, n)| LegendItem {
+                name: n.to_string(),
+                paint: Paint::Color(series_color(rctx, c, i)),
+                outline: None,
+                line_width: None,
+                marker: None,
+            })
             .collect()
     } else if matches!(c.kind, ChartType::Treemap | ChartType::Sunburst) {
         // A hierarchy's legend names its top-level groups.
         c.category_tree()
             .iter()
             .enumerate()
-            .map(|(i, n)| LegendItem { name: n.name.clone(), paint: Paint::Color(series_color(rctx, c, i)), outline: None, line_width: None })
+            .map(|(i, n)| LegendItem {
+                name: n.name.clone(),
+                paint: Paint::Color(series_color(rctx, c, i)),
+                outline: None,
+                line_width: None,
+                marker: None,
+            })
             .collect()
     } else if matches!(c.kind, ChartType::Funnel | ChartType::RegionMap) {
         // A map draws its own colour scale.
         vec![]
     } else if pie {
         (0..c.categories.len())
-            .map(|i| LegendItem { name: c.category_label(i), paint: Paint::Color(series_color(rctx, c, i)), outline: None, line_width: None })
+            .map(|i| LegendItem {
+                name: c.category_label(i),
+                paint: Paint::Color(series_color(rctx, c, i)),
+                outline: None,
+                line_width: None,
+                marker: None,
+            })
             .collect()
     } else {
         c.series
@@ -894,10 +916,21 @@ fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<
                 let line =
                     !k.is_bar_like() && !matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::FilledRadar);
                 if line {
+                    let marker = if matches!(k, ChartType::LineMarkers | ChartType::Scatter | ChartType::Bubble) {
+                        let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(i));
+                        (symbol != "none").then(|| {
+                            let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 7.0);
+                            let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
+                            (symbol.to_string(), size, width)
+                        })
+                    } else {
+                        None
+                    };
                     LegendItem {
                         name: s.name.clone(),
                         paint: Paint::Color(series_line(rctx, c, i, s)),
                         outline: None,
+                        marker,
                         line_width: Some(
                             s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0),
                         ),
@@ -908,9 +941,15 @@ fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<
                     } else {
                         paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, i))
                     };
-                    LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None }
+                    LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None, marker: None }
                 } else {
-                    LegendItem { name: s.name.clone(), paint: Paint::Color(series_fill(rctx, c, i, Some(s))), outline: None, line_width: None }
+                    LegendItem {
+                        name: s.name.clone(),
+                        paint: Paint::Color(series_fill(rctx, c, i, Some(s))),
+                        outline: None,
+                        line_width: None,
+                        marker: None,
+                    }
                 }
             })
             .collect()
@@ -1261,16 +1300,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             ctx.stroke_path(&p);
         }
         if matches!(kind, ChartType::LineMarkers | ChartType::Scatter | ChartType::Bubble) {
-            let automatic = match si % 7 {
-                0 => "diamond",
-                1 => "square",
-                2 => "triangle",
-                3 => "x",
-                4 => "star",
-                5 => "circle",
-                _ => "plus",
-            };
-            let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic);
+            let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(si));
             let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 72.0);
             let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
             ctx.set_paint(color(col, 1.0));
@@ -1288,6 +1318,18 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             rect,
             LabelStyle { size: base * 0.85, align: Align::Center, anchor: Anchor::Bottom, col: draw.text_color, bold: false },
         );
+    }
+}
+
+fn automatic_marker_symbol(series_index: usize) -> &'static str {
+    match series_index % 7 {
+        0 => "diamond",
+        1 => "square",
+        2 => "triangle",
+        3 => "x",
+        4 => "star",
+        5 => "circle",
+        _ => "plus",
     }
 }
 
