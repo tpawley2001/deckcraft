@@ -296,21 +296,30 @@ fn error_bars(w: &mut W, e: &ErrorBars, g: Group) {
     w.close("c:errBars");
 }
 
-/// Per-point fills of pie, doughnut and bar series.
+/// Per-point fills and slice offsets share one `c:dPt`, in CT_DPt order.
 fn point_fills(w: &mut W, s: &Series, g: Group) {
     if !matches!(g, Group::Pie | Group::Doughnut | Group::Bar) {
         return;
     }
-    for (idx, f) in s.point_fills.iter().take(1000) {
+    let pie = matches!(g, Group::Pie | Group::Doughnut);
+    let mut indices: std::collections::BTreeSet<usize> = s.point_fills.iter().take(1000).map(|(i, _)| *i).collect();
+    if pie {
+        indices.extend(s.point_explosion.iter().take(1000).map(|(i, _)| *i));
+    }
+    for idx in indices.into_iter().take(1000) {
         w.open0("c:dPt");
         w.val("c:idx", idx);
         if g == Group::Bar {
             w.val("c:invertIfNegative", 0);
         }
-        if g != Group::Bar {
+        if pie {
             w.val("c:bubble3D", 0);
+            if let Some((_, e)) = s.point_explosion.iter().find(|(i, _)| *i == idx) {
+                w.val("c:explosion", (*e).min(400));
+            }
         }
-        sp_pr(w, Some(f), None);
+        let fill = s.point_fills.iter().find(|(i, _)| *i == idx).map(|(_, f)| f);
+        sp_pr(w, fill, None);
         w.close("c:dPt");
     }
 }
@@ -372,6 +381,11 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
             }
             w.close("c:marker");
         }
+    }
+    if matches!(g, Group::Pie | Group::Doughnut)
+        && let Some(e) = s.explosion
+    {
+        w.val("c:explosion", e.min(400));
     }
     point_fills(w, s, g);
     if let Some(d) = s.data_labels {
@@ -1422,5 +1436,34 @@ mod tests {
         }
         let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
         assert!(xml.contains("<c:bar3DChart>") && xml.contains(r#"<c:grouping val="clustered"/>"#) && !xml.contains("serAx"), "{xml}");
+    }
+}
+
+#[cfg(test)]
+mod explosion_tests {
+    use super::*;
+
+    #[test]
+    fn explosion_is_bounded_and_rebuilt_with_or_without_point_fills() {
+        for group in ["pieChart", "pie3DChart", "doughnutChart", "ofPieChart"] {
+            let xml = format!(
+                r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:{group}><c:ser><c:idx val="0"/><c:order val="0"/><c:explosion val="9999"/><c:dPt><c:idx val="0"/><c:explosion val="-20"/><c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></c:spPr></c:dPt><c:dPt><c:idx val="1"/><c:explosion val="30"/></c:dPt><c:val><c:numLit><c:ptCount val="2"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>1</c:v></c:pt></c:numLit></c:val></c:ser></c:{group}></c:plotArea></c:chart></c:chartSpace>"#
+            );
+            let mut c = crate::read::chart::read_chart_xml(xml.as_bytes()).expect("synthetic chart");
+            let s = c.series.first().expect("series");
+            assert_eq!(s.explosion, Some(400));
+            assert_eq!(s.point_explosion, [(0, 0), (1, 30)]);
+            // Force the model writer instead of the unchanged XML passthrough.
+            c.raw = None;
+            let out = chart_xml(&c).0;
+            let text = std::str::from_utf8(&out).expect("XML");
+            assert!(text.contains(r#"<c:explosion val="400"/><c:dPt>"#));
+            assert!(text.contains(r#"<c:explosion val="0"/><c:spPr>"#));
+            let back = crate::read::chart::read_chart_xml(&out).expect("rebuilt chart");
+            let s = back.series.first().expect("series");
+            assert_eq!(s.explosion, Some(400));
+            assert_eq!(s.point_explosion, [(0, 0), (1, 30)]);
+            assert_eq!(s.point_fills.len(), 1);
+        }
     }
 }

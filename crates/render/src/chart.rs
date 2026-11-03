@@ -1513,16 +1513,32 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
     if total <= 0.0 {
         return;
     }
-    let r = (area.width().min(area.height()) / 2.0) * 0.95;
+    let explosion = |i| f64::from(s.point_explosion.iter().find(|(k, _)| *k == i).map(|(_, e)| *e).or(s.explosion).unwrap_or(0).min(400)) / 100.0;
+    let max_e = (0..vals.len()).map(explosion).fold(0.0, f64::max);
+    let r = (area.width().min(area.height()) / 2.0) * 0.95 / (1.0 + max_e);
     let cen = area.center();
     let mut a0 = -std::f64::consts::FRAC_PI_2;
     for (i, v) in vals.iter().enumerate() {
         let sweep = v / total * std::f64::consts::TAU;
+        let mid = a0 + sweep / 2.0;
+        let offset = explosion(i) * r;
+        let slice_cen = Point::new(cen.x + offset * mid.cos(), cen.y + offset * mid.sin());
+        let at = |radius: f64, angle: f64| Point::new(slice_cen.x + radius * angle.cos(), slice_cen.y + radius * angle.sin());
         let mut p = BezPath::new();
-        p.move_to(cen);
-        let arc = kurbo::Arc::new(cen, (r, r), a0, sweep, 0.0);
-        p.line_to(Point::new(cen.x + r * a0.cos(), cen.y + r * a0.sin()));
+        if c.kind == ChartType::Doughnut {
+            p.move_to(at(r, a0));
+        } else {
+            p.move_to(slice_cen);
+            p.line_to(at(r, a0));
+        }
+        let arc = kurbo::Arc::new(slice_cen, (r, r), a0, sweep, 0.0);
         p.extend(arc.append_iter(0.1));
+        if c.kind == ChartType::Doughnut {
+            let inner = r * c.hole_size.clamp(0.1, 0.9);
+            p.line_to(at(inner, a0 + sweep));
+            let arc = kurbo::Arc::new(slice_cen, (inner, inner), a0 + sweep, -sweep, 0.0);
+            p.extend(arc.append_iter(0.1));
+        }
         p.close_path();
         ctx.set_transform(m);
         let col = s
@@ -1537,8 +1553,7 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         ctx.set_stroke(kurbo::Stroke::new(1.0));
         ctx.stroke_path(&p);
         if c.series_data_labels(s) {
-            let mid = a0 + sweep / 2.0;
-            let lp = Point::new(cen.x + r * 0.65 * mid.cos(), cen.y + r * 0.65 * mid.sin());
+            let lp = at(r * 0.65, mid);
             label(
                 ctx,
                 rctx,
@@ -1556,11 +1571,6 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
             );
         }
         a0 += sweep;
-    }
-    if c.kind == ChartType::Doughnut {
-        ctx.set_transform(m);
-        ctx.set_paint(color(Rgba::WHITE, 1.0));
-        ctx.fill_path(&kurbo::Circle::new(cen, r * c.hole_size.clamp(0.1, 0.9)).to_path(0.1));
     }
 }
 
