@@ -384,6 +384,19 @@ pub struct ChartThemeOverride {
     pub raw: Vec<u8>,
 }
 
+/// Default tick-label text properties from an axis's `c:txPr`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AxisLabelText {
+    /// Degrees clockwise on screen, limited to -90..90 for axis labels.
+    pub rotation: Option<f64>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub typeface: Option<String>,
+    pub size: Option<f64>,
+    pub color: Option<ColorRef>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chart {
@@ -400,6 +413,10 @@ pub struct Chart {
     /// `None`: the file gives none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_size: Option<f64>,
+    pub cat_label_text: AxisLabelText,
+    pub val_label_text: AxisLabelText,
+    /// Inner manual plot bounds as fractions of chart width and height (x, y, w, h).
+    pub plot_layout: Option<[f64; 4]>,
     /// Title text size in points (its rich text or `c:txPr`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_size: Option<f64>,
@@ -712,6 +729,9 @@ impl Default for Chart {
             legend: Some("b".into()),
             legend_overlay: false,
             text_size: None,
+            cat_label_text: AxisLabelText::default(),
+            val_label_text: AxisLabelText::default(),
+            plot_layout: None,
             title_size: None,
             data_labels: false,
             gridlines: true,

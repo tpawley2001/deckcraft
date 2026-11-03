@@ -145,6 +145,44 @@ fn tx_pr(w: &mut W, c: &Chart) {
     w.close("c:txPr");
 }
 
+fn axis_tx_pr(w: &mut W, c: &Chart, text: &deckcraft_model::chart::AxisLabelText) {
+    if text == &deckcraft_model::chart::AxisLabelText::default() {
+        tx_pr(w, c);
+        return;
+    }
+    w.open0("c:txPr");
+    let mut a = A::new();
+    if let Some(rot) = text.rotation.filter(|v| v.is_finite()) {
+        a = a.a("rot", (rot.clamp(-90.0, 90.0) * 60_000.0).round() as i32);
+    }
+    w.empty("a:bodyPr", a);
+    w.empty0("a:lstStyle");
+    w.open0("a:p");
+    w.open0("a:pPr");
+    let mut a = A::new();
+    if let Some(v) = text.bold {
+        a = a.a("b", u8::from(v));
+    }
+    if let Some(v) = text.italic {
+        a = a.a("i", u8::from(v));
+    }
+    if let Some(v) = text.size.or(c.text_size).filter(|v| v.is_finite()) {
+        a = a.a("sz", (v.clamp(1.0, 400.0) * 100.0).round() as u32);
+    }
+    w.open("a:defRPr", a);
+    if let Some(color) = text.color.clone().or_else(|| text_color(c)) {
+        super::dml::solid(w, &color);
+    }
+    if let Some(face) = &text.typeface {
+        w.empty("a:latin", A::new().a("typeface", face));
+    }
+    w.close("a:defRPr");
+    w.close("a:pPr");
+    w.empty0("a:endParaRPr");
+    w.close("a:p");
+    w.close("c:txPr");
+}
+
 fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>) {
     w.open0("c:tx");
     w.open0("c:rich");
@@ -611,7 +649,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:minorTickMark", "none");
         w.val("c:tickLblPos", "nextTo");
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
-        tx_pr(w, c);
+        axis_tx_pr(w, c, &c.cat_label_text);
         w.val("c:crossAx", AX_VAL);
         crosses(w, c.cat_crosses);
         w.val("c:crossBetween", "midCat");
@@ -632,7 +670,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:minorTickMark", "none");
         w.val("c:tickLblPos", "nextTo");
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
-        tx_pr(w, c);
+        axis_tx_pr(w, c, &c.cat_label_text);
         w.val("c:crossAx", AX_VAL);
         crosses(w, c.cat_crosses);
         w.val("c:auto", 1);
@@ -672,7 +710,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     w.val("c:minorTickMark", "none");
     w.val("c:tickLblPos", "nextTo");
     sp_pr(w, None, chart_line(c, c.val_axis_line.as_ref(), None).as_ref());
-    tx_pr(w, c);
+    axis_tx_pr(w, c, &c.val_label_text);
     w.val("c:crossAx", AX_CAT);
     crosses(w, c.val_crosses);
     w.val("c:crossBetween", if g == Group::Area || g == Group::Scatter { "midCat" } else { "between" });
@@ -908,7 +946,23 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         view3d_xml(&mut w, v);
     }
     w.open0("c:plotArea");
-    w.empty0("c:layout");
+    if let Some([x, y, width, height]) = c.plot_layout.filter(|v| v.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n))) {
+        w.open0("c:layout");
+        w.open0("c:manualLayout");
+        w.val("c:layoutTarget", "inner");
+        w.val("c:xMode", "factor");
+        w.val("c:yMode", "factor");
+        w.val("c:wMode", "factor");
+        w.val("c:hMode", "factor");
+        w.val("c:x", fmt_num(x));
+        w.val("c:y", fmt_num(y));
+        w.val("c:w", fmt_num(width));
+        w.val("c:h", fmt_num(height));
+        w.close("c:manualLayout");
+        w.close("c:layout");
+    } else {
+        w.empty0("c:layout");
+    }
     let indexed: Vec<(usize, &Series)> = c.series.iter().enumerate().collect();
     let main = match c.kind {
         ChartType::Combo => c.series.first().and_then(|s| s.kind).unwrap_or(ChartType::Column),
