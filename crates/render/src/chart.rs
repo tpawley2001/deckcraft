@@ -1301,7 +1301,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             let y = to_axis(sec, v);
             pts.push(Point::new(x, y));
             pt_index.push(i);
-            if kind == ChartType::PercentArea {
+            if matches!(kind, ChartType::StackedArea | ChartType::PercentArea) {
                 bottoms.push(Point::new(x, to_axis(sec, bottom)));
             }
             if kind.percent()
@@ -1322,7 +1322,8 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
         ctx.set_transform(m);
         if area_kind {
             let mut a = p.clone();
-            if kind == ChartType::PercentArea {
+            // A stacked series fills only down to the top of the series below it, so every series shows.
+            if matches!(kind, ChartType::StackedArea | ChartType::PercentArea) {
                 for point in bottoms.iter().rev() {
                     a.line_to(*point);
                 }
@@ -1333,7 +1334,13 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
                 a.close_path();
             }
             // Opaque in the series colour, as PowerPoint fills them; an explicit fill keeps its own alpha.
-            ctx.set_paint(color(col, 1.0));
+            // A 2-D area series with no fill of its own takes the chart style's fill over the box of
+            // the polygon it fills (its top down to the lowest point of its lower edge).
+            let styled = matches!(kind, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea) && s.fill.is_none() && c.view3d.is_none();
+            match if styled { styled_paint(rctx, c, col) } else { Paint::Color(col) } {
+                Paint::Gradient(shape, stops, _) => ctx.set_paint(crate::paint::gradient(&shape, stops, a.bounding_box(), 1.0)),
+                _ => ctx.set_paint(color(col, 1.0)),
+            }
             ctx.fill_path(&a);
         } else if kind != ChartType::Scatter || !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
             let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
@@ -1420,7 +1427,11 @@ fn draw_bubbles(
         })
         .collect();
     bubbles.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let fill = paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, si));
+    // With no fill of its own a bubble takes the chart style's fill over its own box.
+    let fill = match s.fill {
+        None => styled_paint(rctx, c, series_color(rctx, c, si)),
+        Some(_) => paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, si)),
+    };
     let outline = bar_outline(rctx, s);
     ctx.set_transform(m);
     for (q, d, positive) in bubbles {
@@ -1434,8 +1445,12 @@ fn draw_bubbles(
             continue;
         }
         match &fill {
-            Paint::Color(col) | Paint::Gradient(_, _, col) => {
+            Paint::Color(col) => {
                 ctx.set_paint(color(*col, 1.0));
+                ctx.fill_path(&circle);
+            }
+            Paint::Gradient(shape, stops, _) => {
+                ctx.set_paint(crate::paint::gradient(shape, stops.clone(), circle.bounding_box(), 1.0));
                 ctx.fill_path(&circle);
             }
             Paint::Pattern(name, fg, bg) => {
@@ -1708,10 +1723,10 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         ctx.set_transform(m);
         let point_fill = s.point_fills.iter().find(|(k, _)| *k == i).map(|(_, f)| f);
         let col = pie_slice_color(rctx, c, s, i);
-        // A 2-D pie slice with no fill of its own takes the chart style's fill over its own box
-        // (the wedge, centre included).
+        // A 2-D pie or doughnut slice with no fill of its own takes the chart style's fill over its
+        // own box (the wedge, centre included, or the ring segment).
         match (c.kind, point_fill, &s.fill) {
-            (ChartType::Pie, None, None) => match styled_paint(rctx, c, col) {
+            (ChartType::Pie | ChartType::Doughnut, None, None) => match styled_paint(rctx, c, col) {
                 Paint::Gradient(shape, stops, _) => ctx.set_paint(crate::paint::gradient(&shape, stops, p.bounding_box(), 1.0)),
                 _ => ctx.set_paint(color(col, 1.0)),
             },
