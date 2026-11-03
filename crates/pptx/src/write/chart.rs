@@ -296,13 +296,24 @@ fn error_bars(w: &mut W, e: &ErrorBars, g: Group) {
     w.close("c:errBars");
 }
 
-/// Per-point fills and slice offsets share one `c:dPt`, in CT_DPt order.
-fn point_fills(w: &mut W, s: &Series, g: Group) {
-    if !matches!(g, Group::Pie | Group::Doughnut | Group::Bar) {
-        return;
+/// Write marker children in CT_Marker order.
+fn marker(w: &mut W, symbol: Option<&str>, size: Option<f64>, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>) {
+    w.open0("c:marker");
+    if let Some(symbol) = symbol.filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric())) {
+        w.val("c:symbol", symbol);
     }
+    if let Some(size) = size.filter(|v| v.is_finite()) {
+        w.val("c:size", size.clamp(2.0, 72.0).round() as u8);
+    }
+    sp_pr(w, fill, line);
+    w.close("c:marker");
+}
+
+/// Per-point markers, fills and slice offsets share one `c:dPt`, in CT_DPt order.
+fn point_fills(w: &mut W, s: &Series, g: Group) {
     let pie = matches!(g, Group::Pie | Group::Doughnut);
     let mut indices: std::collections::BTreeSet<usize> = s.point_fills.iter().take(1000).map(|(i, _)| *i).collect();
+    indices.extend(s.point_markers.iter().take(1000).map(|(i, _)| *i));
     if pie {
         indices.extend(s.point_explosion.iter().take(1000).map(|(i, _)| *i));
     }
@@ -311,6 +322,9 @@ fn point_fills(w: &mut W, s: &Series, g: Group) {
         w.val("c:idx", idx);
         if g == Group::Bar {
             w.val("c:invertIfNegative", 0);
+        }
+        if let Some((_, m)) = s.point_markers.iter().find(|(i, _)| *i == idx) {
+            marker(w, m.symbol.as_deref(), m.size, m.fill.as_ref(), m.line.as_ref());
         }
         if pie {
             w.val("c:bubble3D", 0);
@@ -371,15 +385,8 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
         };
         let sym = sym.filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric()));
         let size = s.marker_size.filter(|v| v.is_finite());
-        if sym.is_some() || size.is_some() {
-            w.open0("c:marker");
-            if let Some(sym) = sym {
-                w.val("c:symbol", sym);
-            }
-            if let Some(size) = size {
-                w.val("c:size", size.clamp(2.0, 72.0).round() as u8);
-            }
-            w.close("c:marker");
+        if sym.is_some() || size.is_some() || s.marker_fill.is_some() || s.marker_line.is_some() {
+            marker(w, sym, size, s.marker_fill.as_ref(), s.marker_line.as_ref());
         }
     }
     if matches!(g, Group::Pie | Group::Doughnut)

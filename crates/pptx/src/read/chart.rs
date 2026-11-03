@@ -1,6 +1,6 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
-use deckcraft_model::chart::{AxisCrossing, BarShape, Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{AxisCrossing, BarShape, Chart, ChartType, ErrorBars, PointMarker, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::xml::El;
@@ -328,6 +328,16 @@ fn read_explosion(el: &El) -> Option<u32> {
     el.child_val("explosion").and_then(|v| v.parse::<i64>().ok()).map(|v| v.clamp(0, 400) as u32)
 }
 
+/// Marker properties share the series and per-point representation.
+fn read_marker(m: &El) -> PointMarker {
+    PointMarker {
+        symbol: m.child_val("symbol").map(String::from),
+        size: m.child_val("size").and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite()).map(|v| v.clamp(2.0, 72.0)),
+        fill: simple_fill(m.child("spPr")),
+        line: simple_line(m.child("spPr")),
+    }
+}
+
 /// One `c:ser` of group `g`. `group` is (chart type, on the secondary axis, the group's data-label
 /// setting); the first series with categories sets `categories`.
 fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categories: &mut Vec<String>, budget: &mut usize) -> Series {
@@ -345,6 +355,8 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
             .and_then(|v| v.parse::<f64>().ok())
             .filter(|v| v.is_finite())
             .map(|v| v.clamp(2.0, 72.0)),
+        marker_fill: simple_fill(s.path(&["marker", "spPr"])),
+        marker_line: simple_line(s.path(&["marker", "spPr"])),
         kind: Some(kind),
         secondary_axis: secondary,
         ..Default::default()
@@ -367,6 +379,9 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
     }
     ser.number_format = label_number_format(s, g);
     for dp in s.children_named("dPt") {
+        if let (Some(i), Some(m)) = (dp.child("idx").and_then(|i| i.u32("val")), dp.child("marker")) {
+            ser.point_markers.push((i as usize, read_marker(m)));
+        }
         if matches!(kind, ChartType::Pie | ChartType::Doughnut)
             && let (Some(i), Some(e)) = (dp.child("idx").and_then(|i| i.u32("val")), read_explosion(dp))
         {
@@ -728,6 +743,28 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn point_marker_and_fill_share_one_ordered_dpt() {
+        let xml = br#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:lineChart><c:ser><c:marker><c:symbol val="circle"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:dPt><c:idx val="2"/><c:marker><c:symbol val="diamond"/><c:size val="11"/><c:spPr><a:solidFill><a:schemeClr val="accent4"><a:lumMod val="50000"/></a:schemeClr></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></c:spPr></c:dPt></c:ser><c:marker val="1"/></c:lineChart></c:plotArea></c:chart></c:chartSpace>"#;
+        let mut chart = read_chart_xml(xml).unwrap();
+        chart.raw = None;
+        let bytes = crate::write::chart::chart_xml(&chart).0;
+        let doc = crate::xml::parse(&bytes).unwrap();
+        let series = doc.root.find("ser").unwrap();
+        let names: Vec<_> = series.elements().map(|e| e.local()).collect();
+        assert!(names.iter().position(|n| *n == "marker") < names.iter().position(|n| *n == "dPt"));
+        assert!(names.iter().position(|n| *n == "dPt") < names.iter().position(|n| *n == "cat"));
+        assert_eq!(series.children_named("dPt").count(), 1);
+        let point = series.child("dPt").unwrap();
+        assert_eq!(point.elements().map(|e| e.local()).collect::<Vec<_>>(), ["idx", "marker", "spPr"]);
+        assert_eq!(point.child("marker").unwrap().elements().map(|e| e.local()).collect::<Vec<_>>(), ["symbol", "size", "spPr"]);
+        let rebuilt = read_chart_xml(&bytes).unwrap();
+        assert_eq!(chart.series[0].marker_fill, rebuilt.series[0].marker_fill);
+        assert_eq!(chart.series[0].marker_line, rebuilt.series[0].marker_line);
+        assert_eq!(chart.series[0].point_markers, rebuilt.series[0].point_markers);
+        assert_eq!(chart.series[0].point_fills, rebuilt.series[0].point_fills);
+    }
 
     #[test]
     fn marker_sizes_without_symbols_are_bounded_and_rebuilt() {

@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-03 · **Change:** trivial (pie and doughnut legend keys carry the slice's style-17-24 gradient or the point's own fill. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -289,6 +289,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-03 | trivial | 3-D text: a text body's own tilted camera (`bodyPr` `scene3d` camera `a:rot`) turns its glyphs, bullets, underlines and extrusion about the text box's centre as a shape's camera turns the shape (an orthographic tilt of 30°: the text's height × cos 30°, as PowerPoint's PDF shows); the text was drawn flat. Scores unchanged |
 | 2026-11-03 | trivial | Charts: a 3-D area chart (`c:area3DChart`) is read with its `c:view3D`, drawn in the 3-D box (each series, or each band of a stack, an extruded slab: front face in the series colour, top and end faces darker; standard grouping puts series in depth rows) and saved back as `c:area3DChart` with its view and, for standard grouping, a `c:serAx`; it was drawn flat and saved as a 2-D `c:areaChart`. Scores unchanged |
 | 2026-11-03 | trivial | D0085: with chart styles 17–24 a bar or column series with no fill of its own paints its legend key with the theme's intense gradient over the key's square, as PowerPoint draws it; explicit fills stay flat. Scores unchanged |
