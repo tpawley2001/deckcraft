@@ -174,6 +174,55 @@ fn fill_path_with(ctx: &mut RenderContext, p: &Paint, path: &BezPath, m: Affine)
     }
 }
 
+/// The theme's intense effect (`a:effectStyleLst` 3rd `a:effectStyle`, ECMA-376 §20.1.4.1.12) outer
+/// shadow, which chart styles 17–24 (row 2 of the §21.2.2.196 grid) cast under every bar and
+/// bubble, as PowerPoint draws them; `None` for any other style or a theme without one.
+fn style_shadow<'a>(ctx: &'a Ctx, c: &Chart) -> Option<&'a deckcraft_model::style::Shadow> {
+    if !(17..=24).contains(&c.style) {
+        return None;
+    }
+    ctx.master.theme.format.effects.get(2)?.outer_shadow.as_ref().filter(|sh| !sh.inner)
+}
+
+/// The colour a paint stands for, as an effect's `phClr`; `None` for a paint that draws nothing.
+fn paint_color(p: &Paint) -> Option<Rgba> {
+    match p {
+        Paint::Color(c) | Paint::Gradient(_, _, c) | Paint::Pattern(_, c, _) => Some(*c),
+        Paint::Nothing => None,
+    }
+}
+
+/// Cast outer shadow `sh` under `items` (each a path in the space `m` maps to the output, and the
+/// colour that stands for `phClr`), by the shape-shadow rule: offset `dist` along `dir`, blurred
+/// with a sigma of a third of the blur radius, the colour's alpha as the layer's opacity. Items
+/// sharing a shadow colour share one blurred layer.
+fn cast_shadows(ctx: &mut RenderContext, rctx: &Ctx, sh: &deckcraft_model::style::Shadow, m: Affine, items: &[(BezPath, Rgba)]) {
+    let k = crate::scale_of(m);
+    let d = kurbo::Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
+    if !d.x.is_finite() || !d.y.is_finite() || !sh.blur.is_finite() {
+        return;
+    }
+    let sm = Affine::translate(d * k) * m;
+    let mut groups: Vec<(Rgba, Vec<&BezPath>)> = vec![];
+    for (path, ph) in items {
+        let col = rctx.color(&sh.color, Some(*ph));
+        match groups.iter_mut().find(|(c, _)| *c == col) {
+            Some((_, paths)) => paths.push(path),
+            None => groups.push((col, vec![path])),
+        }
+    }
+    for (col, paths) in groups {
+        ctx.set_transform(Affine::IDENTITY);
+        ctx.push_layer(None, None, Some((col.a as f32) / 255.0), None, Some(crate::geometry::blur(sh.blur.max(0.0) / 3.0 * k)));
+        ctx.set_transform(sm);
+        ctx.set_paint(color(col.with_alpha(255), 1.0));
+        for path in paths {
+            ctx.fill_path(path);
+        }
+        ctx.pop_layer();
+    }
+}
+
 /// A bar series' outline (`c:spPr/a:ln`) where the file gives it a solid colour: colour and width.
 pub(crate) fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
     let l = s.line.as_ref()?;
@@ -1311,6 +1360,9 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
     let err_marks = &mut draw.error_marks;
     let mut acc = vec![0.0; ncat];
     let mut labels = Vec::new();
+    // Bubble series are drawn once every series' bubbles are known, so a style's shadow goes under
+    // all of them first.
+    let mut bubbles: Vec<(usize, &deckcraft_model::chart::Series, Vec<(Point, f64, bool)>)> = vec![];
     for (si, s) in c.series.iter().enumerate() {
         let kind = c.series_kind(s);
         if kind.is_bar_like() || kind == ChartType::Stock {
@@ -1373,7 +1425,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
         }
         if kind == ChartType::Bubble {
             let points: Vec<(Point, usize)> = pts.iter().copied().zip(pt_index.iter().copied()).collect();
-            draw_bubbles(ctx, rctx, c, si, s, plot, m, &points);
+            bubbles.push((si, s, bubble_discs(c, s, plot, &points)));
             continue;
         }
         let p = if s.smooth && !area_kind && pts.len() > 2 { smooth_path(&pts) } else { polyline(&pts) };
@@ -1408,6 +1460,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             }
         }
     }
+    draw_bubble_series(ctx, rctx, c, m, bubbles);
     for (text, rect) in labels {
         label(
             ctx,
@@ -1447,21 +1500,34 @@ fn automatic_marker_symbol(series_index: usize) -> &'static str {
 /// The largest bubble's diameter as a fraction of the plot area's shorter side at `c:bubbleScale` 100.
 const BUBBLE_MAX_DIAMETER: f64 = 0.278;
 
-/// One bubble series: a filled circle per point centred on (x, y), its area (or with
-/// `c:sizeRepresents="w"` its diameter) proportional to the point's bubble size against the largest
-/// size of every bubble series in the chart. No connecting line; the largest are drawn first so
-/// smaller bubbles stay visible on top.
-#[allow(clippy::too_many_arguments)]
-fn draw_bubbles(
+/// Every bubble series of a chart: a style's shadow under all of them first, then the bubbles.
+fn draw_bubble_series(
     ctx: &mut RenderContext,
     rctx: &Ctx,
     c: &Chart,
-    si: usize,
-    s: &deckcraft_model::chart::Series,
-    plot: Rect,
     m: Affine,
-    pts: &[(Point, usize)],
+    bubbles: Vec<(usize, &deckcraft_model::chart::Series, Vec<(Point, f64, bool)>)>,
 ) {
+    if let Some(sh) = style_shadow(rctx, c) {
+        let items: Vec<(BezPath, Rgba)> = bubbles
+            .iter()
+            .flat_map(|(si, s, discs)| {
+                let ph = paint_color(&bubble_paint(rctx, c, *si, s));
+                discs.iter().filter(|d| d.2).filter_map(move |&(q, d, _)| Some((kurbo::Circle::new(q, d / 2.0).to_path(0.1), ph?)))
+            })
+            .collect();
+        cast_shadows(ctx, rctx, sh, m, &items);
+    }
+    for (si, s, discs) in bubbles {
+        draw_bubbles(ctx, rctx, c, si, s, m, discs);
+    }
+}
+
+/// One bubble series' discs, largest first so smaller bubbles stay visible on top: centre (x, y),
+/// diameter and whether the size is positive. The area (or with `c:sizeRepresents="w"` the
+/// diameter) is proportional to the point's bubble size against the largest size of every bubble
+/// series in the chart.
+fn bubble_discs(c: &Chart, s: &deckcraft_model::chart::Series, plot: Rect, pts: &[(Point, usize)]) -> Vec<(Point, f64, bool)> {
     let max_size = c
         .series
         .iter()
@@ -1471,7 +1537,7 @@ fn draw_bubbles(
         .map(f64::abs)
         .fold(0.0, f64::max);
     if max_size <= 0.0 {
-        return;
+        return vec![];
     }
     let scale = c.bubble_scale.filter(|v| v.is_finite()).unwrap_or(100.0).clamp(0.0, 300.0) / 100.0;
     let d_max = BUBBLE_MAX_DIAMETER * plot.width().min(plot.height()).max(0.0) * scale;
@@ -1489,11 +1555,30 @@ fn draw_bubbles(
         })
         .collect();
     bubbles.sort_by(|a, b| b.1.total_cmp(&a.1));
-    // With no fill of its own a bubble takes the chart style's fill over its own box.
-    let fill = match s.fill {
+    bubbles
+}
+
+/// A bubble series' paint: with no fill of its own a bubble takes the chart style's fill over its
+/// own box.
+fn bubble_paint(rctx: &Ctx, c: &Chart, si: usize, s: &deckcraft_model::chart::Series) -> Paint {
+    match s.fill {
         None => styled_paint(rctx, c, series_color(rctx, c, si)),
         Some(_) => paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, si)),
-    };
+    }
+}
+
+/// One bubble series: a filled circle per disc (see [`bubble_discs`]), a negative one its outline
+/// only. No connecting line.
+fn draw_bubbles(
+    ctx: &mut RenderContext,
+    rctx: &Ctx,
+    c: &Chart,
+    si: usize,
+    s: &deckcraft_model::chart::Series,
+    m: Affine,
+    bubbles: Vec<(Point, f64, bool)>,
+) {
+    let fill = bubble_paint(rctx, c, si, s);
     let outline = bar_outline(rctx, s);
     ctx.set_transform(m);
     for (q, d, positive) in bubbles {
@@ -1578,6 +1663,28 @@ fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, width
     ctx.stroke_path(&p);
 }
 
+/// A style's shadow under every bar in `boxes` (category, bar, value, start, end, box), before any
+/// bar is drawn; a waterfall casts none.
+fn cast_bar_shadows(
+    ctx: &mut RenderContext,
+    rctx: &Ctx,
+    c: &Chart,
+    m: Affine,
+    bars: &[(usize, &deckcraft_model::chart::Series)],
+    boxes: &[(usize, usize, f64, f64, f64, Rect)],
+    waterfall: bool,
+) {
+    let Some(sh) = style_shadow(rctx, c).filter(|_| !waterfall) else { return };
+    let items: Vec<(BezPath, Rgba)> = boxes
+        .iter()
+        .filter_map(|&(i, bi, _, _, _, r)| {
+            let (si, s) = bars.get(bi)?;
+            Some((r.to_path(0.1), paint_color(&bar_paint(rctx, c, *si, i, s))?))
+        })
+        .collect();
+    cast_shadows(ctx, rctx, sh, m, &items);
+}
+
 fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, f64, f64, bool)> {
     let c = draw.chart;
     let rctx = draw.rctx;
@@ -1610,6 +1717,9 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
         // Error bars need each series' mean and spread: worked out once, not per point.
         let stats: Vec<deckcraft_model::chart::SeriesStats> = bars.iter().map(|(_, s)| deckcraft_model::chart::SeriesStats::of(&s.values)).collect();
         let mut labels: Vec<(String, Rect, Align, Anchor)> = vec![];
+        // Every bar's box first (category, bar, value, start and end), so a style's shadow goes
+        // under all of them before any bar is drawn.
+        let mut boxes: Vec<(usize, usize, f64, f64, f64, Rect)> = vec![];
         for i in 0..ncat {
             let mut pos_acc = 0.0;
             let mut neg_acc = 0.0;
@@ -1618,7 +1728,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
             } else {
                 1.0
             };
-            for (bi, (si, s)) in bars.iter().enumerate() {
+            for (bi, (_, s)) in bars.iter().enumerate() {
                 let sec = c.on_secondary(s);
                 let v = s.values.get(i).copied().flatten().unwrap_or(0.0) / total;
                 let start = band * slot(i) + (band - group) / 2.0 + if stacked { 0.0 } else { step * bi as f64 };
@@ -1643,59 +1753,65 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                     Rect::new(plot.x0 + start, to_axis(sec, b), plot.x0 + start + bar, to_axis(sec, a))
                 }
                 .abs();
-                // A waterfall colours increases, decreases and totals, and with connector lines
-                // joins each bar's end to the next bar's start.
-                let paint = if waterfall {
-                    let slot = if c.subtotals.contains(&i) {
-                        2
-                    } else if b < a {
-                        1
-                    } else {
-                        0
-                    };
-                    Paint::Color(series_color(rctx, c, slot))
+                boxes.push((i, bi, v, a, b, r));
+            }
+        }
+        cast_bar_shadows(ctx, rctx, c, m, &bars, &boxes, waterfall);
+        for (i, bi, v, a, b, r) in boxes {
+            let Some((si, s)) = bars.get(bi) else { continue };
+            let sec = c.on_secondary(s);
+            // A waterfall colours increases, decreases and totals, and with connector lines
+            // joins each bar's end to the next bar's start.
+            let paint = if waterfall {
+                let slot = if c.subtotals.contains(&i) {
+                    2
+                } else if b < a {
+                    1
                 } else {
-                    bar_paint(rctx, c, *si, i, s)
+                    0
                 };
-                fill_with(ctx, &paint, r.abs(), m);
-                if !waterfall && let Some((oc, ow)) = bar_outline(rctx, s).filter(|o| o.1 > 0.0) {
-                    ctx.set_transform(m);
-                    ctx.set_paint(color(oc, 1.0));
-                    ctx.set_stroke(kurbo::Stroke::new(ow));
-                    ctx.stroke_path(&r.abs().to_path(0.1));
+                Paint::Color(series_color(rctx, c, slot))
+            } else {
+                bar_paint(rctx, c, *si, i, s)
+            };
+            fill_with(ctx, &paint, r.abs(), m);
+            if !waterfall && let Some((oc, ow)) = bar_outline(rctx, s).filter(|o| o.1 > 0.0) {
+                ctx.set_transform(m);
+                ctx.set_paint(color(oc, 1.0));
+                ctx.set_stroke(kurbo::Stroke::new(ow));
+                ctx.stroke_path(&r.abs().to_path(0.1));
+            }
+            if waterfall && c.waterfall_connectors && i + 1 < ncat && !horiz {
+                let y = to_v(b);
+                let mut j = BezPath::new();
+                j.move_to((r.x1, y));
+                j.line_to((r.x1 + (band - bar), y));
+                ctx.set_paint(color(Rgba::rgb(0xA6, 0xA6, 0xA6), 1.0));
+                ctx.set_stroke(kurbo::Stroke::new(0.75));
+                ctx.stroke_path(&j);
+            }
+            if let Some(e) = &s.error_bars {
+                let (end, mid) = if horiz { (if v >= 0.0 { b } else { a }, r.center().y) } else { (if v >= 0.0 { b } else { a }, r.center().x) };
+                if let Some((lo, hi)) = stats.get(bi).and_then(|st| e.range_in(st, i, end)) {
+                    let (p0, p1) = if horiz { (to_v(lo), to_v(hi)) } else { (to_axis(sec, lo), to_axis(sec, hi)) };
+                    err_marks.push((mid, p0, p1, bar.min(base * 0.8) * 0.5, e.end_cap));
                 }
-                if waterfall && c.waterfall_connectors && i + 1 < ncat && !horiz {
-                    let y = to_v(b);
-                    let mut j = BezPath::new();
-                    j.move_to((r.x1, y));
-                    j.line_to((r.x1 + (band - bar), y));
-                    ctx.set_paint(color(Rgba::rgb(0xA6, 0xA6, 0xA6), 1.0));
-                    ctx.set_stroke(kurbo::Stroke::new(0.75));
-                    ctx.stroke_path(&j);
-                }
-                if let Some(e) = &s.error_bars {
-                    let (end, mid) = if horiz { (if v >= 0.0 { b } else { a }, r.center().y) } else { (if v >= 0.0 { b } else { a }, r.center().x) };
-                    if let Some((lo, hi)) = stats.get(bi).and_then(|st| e.range_in(st, i, end)) {
-                        let (p0, p1) = if horiz { (to_v(lo), to_v(hi)) } else { (to_axis(sec, lo), to_axis(sec, hi)) };
-                        err_marks.push((mid, p0, p1, bar.min(base * 0.8) * 0.5, e.end_cap));
-                    }
-                }
-                if let Some(t) = bar_data_label(c, bk, s, i) {
-                    if stacked && !waterfall {
-                        // Stacked segments carry their label in the middle, drawn once every
-                        // segment is down so the next one up doesn't cover it.
-                        labels.push((t, r, Align::Center, Anchor::Middle));
-                    } else if horiz && c.y_reversed {
-                        // A reversed axis puts the bar's end on the other side.
-                        labels.push((t, Rect::new(r.x0 - 40.0, r.y0, r.x0 - 2.0, r.y1), Align::Right, Anchor::Middle));
-                    } else if horiz {
-                        labels.push((t, Rect::new(r.x1 + 2.0, r.y0, r.x1 + 40.0, r.y1), Align::Left, Anchor::Middle));
-                    } else if (if sec { c.y2_reversed } else { c.y_reversed }) != (waterfall && b < a && !c.subtotals.contains(&i)) {
-                        // A waterfall's decrease ends at its lower edge: its label goes under it.
-                        labels.push((t, Rect::new(r.x0 - 10.0, r.y1, r.x1 + 10.0, r.y1 + base * 1.4), Align::Center, Anchor::Top));
-                    } else {
-                        labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - base * 1.4, r.x1 + 10.0, r.y0), Align::Center, Anchor::Bottom));
-                    }
+            }
+            if let Some(t) = bar_data_label(c, bk, s, i) {
+                if stacked && !waterfall {
+                    // Stacked segments carry their label in the middle, drawn once every
+                    // segment is down so the next one up doesn't cover it.
+                    labels.push((t, r, Align::Center, Anchor::Middle));
+                } else if horiz && c.y_reversed {
+                    // A reversed axis puts the bar's end on the other side.
+                    labels.push((t, Rect::new(r.x0 - 40.0, r.y0, r.x0 - 2.0, r.y1), Align::Right, Anchor::Middle));
+                } else if horiz {
+                    labels.push((t, Rect::new(r.x1 + 2.0, r.y0, r.x1 + 40.0, r.y1), Align::Left, Anchor::Middle));
+                } else if (if sec { c.y2_reversed } else { c.y_reversed }) != (waterfall && b < a && !c.subtotals.contains(&i)) {
+                    // A waterfall's decrease ends at its lower edge: its label goes under it.
+                    labels.push((t, Rect::new(r.x0 - 10.0, r.y1, r.x1 + 10.0, r.y1 + base * 1.4), Align::Center, Anchor::Top));
+                } else {
+                    labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - base * 1.4, r.x1 + 10.0, r.y0), Align::Center, Anchor::Bottom));
                 }
             }
         }
