@@ -1434,7 +1434,7 @@ fn draw_bubbles(
             continue;
         }
         match &fill {
-            Paint::Color(col) => {
+            Paint::Color(col) | Paint::Gradient(_, _, col) => {
                 ctx.set_paint(color(*col, 1.0));
                 ctx.fill_path(&circle);
             }
