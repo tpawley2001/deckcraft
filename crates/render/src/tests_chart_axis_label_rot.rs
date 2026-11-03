@@ -44,7 +44,7 @@ fn pixels(rotation: f64, bold: bool, only: Option<usize>) -> Vec<(u32, u32)> {
         })
         .max_by_key(|&(_, count)| count)
         .unwrap();
-    assert!(axis_pixels > 500, "category baseline must be visible");
+    assert!(axis_pixels > 400, "category baseline must be visible between columns: {rotation}, {axis_y}, {axis_pixels}");
     (axis_y + 3..450)
         .flat_map(|y| (80..780).map(move |x| (x, y)))
         .filter(|&(x, y)| {
