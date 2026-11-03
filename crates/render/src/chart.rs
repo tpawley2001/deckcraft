@@ -1223,12 +1223,22 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             ctx.set_stroke(kurbo::Stroke::new(lw).with_join(kurbo::Join::Round).with_caps(kurbo::Cap::Round));
             ctx.stroke_path(&p);
         }
-        if matches!(kind, ChartType::LineMarkers | ChartType::Scatter | ChartType::Bubble)
-            && !(kind == ChartType::Scatter && s.marker.as_deref() == Some("none"))
-        {
+        if matches!(kind, ChartType::LineMarkers | ChartType::Scatter | ChartType::Bubble) {
+            let automatic = match si % 7 {
+                0 => "diamond",
+                1 => "square",
+                2 => "triangle",
+                3 => "x",
+                4 => "star",
+                5 => "circle",
+                _ => "plus",
+            };
+            let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic);
+            let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 72.0);
+            let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
             ctx.set_paint(color(col, 1.0));
             for q in &pts {
-                ctx.fill_path(&kurbo::Circle::new(*q, 3.5).to_path(0.1));
+                draw_marker(ctx, *q, symbol, size, width);
             }
         }
     }
@@ -1242,6 +1252,55 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             LabelStyle { size: base * 0.85, align: Align::Center, anchor: Anchor::Bottom, col: draw.text_color, bold: false },
         );
     }
+}
+
+/// Marker geometry in a point-sized box; filled symbols use the series outline width.
+fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, width: f64) {
+    if symbol == "none" {
+        return;
+    }
+    let r = size / 2.0;
+    let mut p = BezPath::new();
+    let mut polygon = |vertices: &[(f64, f64)]| {
+        for (i, (x, y)) in vertices.iter().enumerate() {
+            let point = (q.x + x * r, q.y + y * r);
+            if i == 0 {
+                p.move_to(point);
+            } else {
+                p.line_to(point);
+            }
+        }
+        p.close_path();
+    };
+    match symbol {
+        "diamond" => polygon(&[(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)]),
+        "square" => polygon(&[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]),
+        "triangle" => polygon(&[(0.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]),
+        "x" | "plus" | "dash" | "star" => {
+            if matches!(symbol, "plus" | "dash" | "star") {
+                p.move_to((q.x - r, q.y));
+                p.line_to((q.x + r, q.y));
+            }
+            if matches!(symbol, "plus" | "star") {
+                p.move_to((q.x, q.y - r));
+                p.line_to((q.x, q.y + r));
+            }
+            if matches!(symbol, "x" | "star") {
+                p.move_to((q.x - r, q.y - r));
+                p.line_to((q.x + r, q.y + r));
+                p.move_to((q.x - r, q.y + r));
+                p.line_to((q.x + r, q.y - r));
+            }
+            ctx.set_stroke(kurbo::Stroke::new(0.75));
+            ctx.stroke_path(&p);
+            return;
+        }
+        "dot" => p = kurbo::Circle::new(q, r / 2.0).to_path(0.1),
+        _ => p = kurbo::Circle::new(q, r).to_path(0.1),
+    }
+    ctx.fill_path(&p);
+    ctx.set_stroke(kurbo::Stroke::new(width).with_join(kurbo::Join::Miter));
+    ctx.stroke_path(&p);
 }
 
 fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, f64, f64, bool)> {

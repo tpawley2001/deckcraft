@@ -343,7 +343,9 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
         });
         w.open0("c:marker");
         w.val("c:symbol", sym);
-        if sym != "none" {
+        if let Some(size) = s.marker_size.filter(|v| v.is_finite()) {
+            w.val("c:size", size.clamp(2.0, 72.0).round() as u8);
+        } else if sym != "none" {
             w.val("c:size", 7);
         }
         w.close("c:marker");
@@ -358,9 +360,16 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
             (_, ChartType::Scatter) => None,
             _ => Some("none"),
         };
-        if let Some(sym) = sym.filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric())) {
+        let sym = sym.filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric()));
+        let size = s.marker_size.filter(|v| v.is_finite());
+        if sym.is_some() || size.is_some() {
             w.open0("c:marker");
-            w.val("c:symbol", sym);
+            if let Some(sym) = sym {
+                w.val("c:symbol", sym);
+            }
+            if let Some(size) = size {
+                w.val("c:size", size.clamp(2.0, 72.0).round() as u8);
+            }
             w.close("c:marker");
         }
     }
