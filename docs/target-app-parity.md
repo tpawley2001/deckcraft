@@ -288,6 +288,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | trivial | Charts: a line series with no width of its own is drawn 3.75 pt wide in chart styles 17-24 (row 2 of the style grid), as PowerPoint draws it; other styles keep 2.25 pt and explicit widths win. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |
 | 2026-11-02 | trivial | Charts: bubble series draw one filled circle per point (area-proportional to `c:bubbleSize`, largest 0.278 × the plot's shorter side at `c:bubbleScale` 100; `sizeRepresents="w"` and `showNegBubbles` honoured and kept on save), no connecting line. Scores unchanged |
 | 2026-11-02 | trivial | D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged |
