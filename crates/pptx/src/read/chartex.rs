@@ -2,9 +2,9 @@
 //! sunburst, histogram, Pareto and box & whisker. Their data sits in `cx:chartData` as levels of
 //! points, and each series names its layout (`layoutId`).
 
-use super::chart::rich_text;
+use super::chart::{rich_text, text_size};
 use crate::xml::El;
-use deckcraft_model::chart::{Chart, ChartType, Series};
+use deckcraft_model::chart::{Chart, ChartType, Series, StyleTextSizes};
 use std::collections::HashMap;
 
 /// Points per level and levels per dimension we keep (guards against hostile parts).
@@ -86,6 +86,26 @@ fn kind_of(layout: &str) -> Option<ChartType> {
     })
 }
 
+/// The default text sizes a chart style part (`cs:chartStyle`) gives the title, legend, data
+/// labels and axes (`cs:defRPr@sz`, in hundredths of a point).
+pub fn read_style_text_sizes(bytes: &[u8]) -> StyleTextSizes {
+    let Ok(doc) = crate::xml::parse(bytes) else { return StyleTextSizes::default() };
+    if !doc.root.is("chartStyle") {
+        return StyleTextSizes::default();
+    }
+    let size = |name: &str| {
+        let sz = doc.root.child(name)?.child("defRPr")?.attr("sz")?.trim().parse::<f64>().ok()?;
+        (sz.is_finite() && sz > 0.0).then(|| (sz / 100.0).clamp(1.0, 400.0))
+    };
+    StyleTextSizes {
+        title: size("title"),
+        legend: size("legend"),
+        data_label: size("dataLabel"),
+        category_axis: size("categoryAxis"),
+        value_axis: size("valueAxis"),
+    }
+}
+
 /// Parse a `chartEx` part. `None` for anything else, and for layouts DeckCraft has no type for.
 pub fn read_chartex_xml(bytes: &[u8]) -> Option<Chart> {
     let doc = crate::xml::parse(bytes).ok()?;
@@ -156,6 +176,9 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
             c.bin_count = b.child("binCount").and_then(|n| n.u32("val")).filter(|n| *n > 0);
             c.bin_size = b.child("binSize").and_then(|n| n.attr("val")).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && *v > 0.0);
         }
+        if let Some(v) = s.child("layoutPr").and_then(|l| l.child("visibility")) {
+            c.waterfall_connectors = v.bool("connectorLines") == Some(true);
+        }
         if let Some(st) = s.child("layoutPr").and_then(|l| l.child("subtotals")) {
             c.subtotals = st.children_named("idx").filter_map(|i| i.u32("val")).map(|i| i as usize).take(MAX_POINTS).collect();
         }
@@ -169,6 +192,23 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
         });
     }
     c.kind = kind?;
+    let plot = ch.child("plotArea");
+    let axes: Vec<&El> = plot.map(|p| p.children_named("axis").take(16).collect()).unwrap_or_default();
+    let cat_ax = axes.iter().copied().find(|a| a.child("catScaling").is_some());
+    let val_ax = axes.iter().copied().find(|a| a.child("valScaling").is_some());
+    if c.kind == ChartType::Waterfall {
+        // `gapWidth` is the gap between bars as a fraction of one bar's width (0.5: half a bar).
+        let gap = cat_ax.and_then(|a| a.child("catScaling")).and_then(|s| s.attr("gapWidth")).and_then(|v| v.trim().parse::<f64>().ok());
+        if let Some(g) = gap.filter(|g| g.is_finite() && *g >= 0.0) {
+            c.gap_width = g.min(5.0);
+        }
+        // With no category data PowerPoint labels the category axis 1, 2, 3…
+        c.index_categories = c.categories.is_empty() && cat_ax.is_some_and(|a| a.child("tickLabels").is_some());
+    }
+    // Text sizes the part sets: the axes' and legend's, else the whole chart's; the title's own.
+    c.text_size =
+        [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or_else(|| text_size(root.child("txPr")));
+    c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
     c.data_labels = c.series.iter().any(|s| s.data_labels == Some(true));
     c.vary_colors = matches!(c.kind, ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::Waterfall);
     // Waterfall, histogram and box charts have a value axis with gridlines by default.

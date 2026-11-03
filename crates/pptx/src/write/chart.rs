@@ -792,6 +792,8 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
     // The sidecar is not modelled chart state.
     back.kept = c.kept.clone();
     back.theme_override = c.theme_override.clone();
+    // Read from the style part, not this one.
+    back.style_text_sizes = c.style_text_sizes;
     if &back != c {
         return None;
     }
@@ -1181,13 +1183,18 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
         }
         w.empty("cx:dataId", A::new().a("val", i));
         match c.kind {
-            ChartType::Waterfall if !c.subtotals.is_empty() => {
+            ChartType::Waterfall if !c.subtotals.is_empty() || c.waterfall_connectors => {
                 w.open0("cx:layoutPr");
-                w.open0("cx:subtotals");
-                for t in &c.subtotals {
-                    w.empty("cx:idx", A::new().a("val", t));
+                if c.waterfall_connectors {
+                    w.empty("cx:visibility", A::new().a("connectorLines", "1"));
                 }
-                w.close("cx:subtotals");
+                if !c.subtotals.is_empty() {
+                    w.open0("cx:subtotals");
+                    for t in &c.subtotals {
+                        w.empty("cx:idx", A::new().a("val", t));
+                    }
+                    w.close("cx:subtotals");
+                }
                 w.close("cx:layoutPr");
             }
             ChartType::Histogram | ChartType::Pareto => {
@@ -1226,8 +1233,15 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
     w.close("cx:plotAreaRegion");
     if !matches!(c.kind, ChartType::Treemap | ChartType::Sunburst | ChartType::RegionMap) {
         w.open("cx:axis", A::new().a("id", "0"));
-        w.empty("cx:catScaling", A::new().a("gapWidth", if matches!(c.kind, ChartType::Histogram | ChartType::Pareto) { "0" } else { "0.5" }));
-        w.empty0("cx:tickLabels");
+        let gap = match c.kind {
+            ChartType::Histogram | ChartType::Pareto => "0".to_string(),
+            ChartType::Waterfall => fmt_num(c.gap_width),
+            _ => "0.5".to_string(),
+        };
+        w.empty("cx:catScaling", A::new().a("gapWidth", gap));
+        if !(c.kind == ChartType::Waterfall && c.categories.is_empty() && !c.index_categories) {
+            w.empty0("cx:tickLabels");
+        }
         w.close("cx:axis");
         if c.kind != ChartType::Funnel {
             w.open("cx:axis", A::new().a("id", "1"));
