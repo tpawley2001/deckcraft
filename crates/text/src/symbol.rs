@@ -313,6 +313,7 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
             0xd8 => '➢',
             0xfc => '✓',
             0x76 => '❖',
+            0x77 => '\u{2B25}',
             0x71 => '❑',
             0x6e => '■',
             0x6c => '●',
