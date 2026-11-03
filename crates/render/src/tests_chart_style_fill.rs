@@ -157,3 +157,43 @@ fn style_18_keeps_an_explicit_solid_series_fill_flat() {
     let (top, _, bottom) = column_samples(&render(&deck(ChartType::Column, 18, Some(solid))));
     assert!(near(top, 0x2040E0, 4) && near(bottom, 0x2040E0, 4), "explicit fill: top {} bottom {}", hex(top), hex(bottom));
 }
+
+/// (top, bottom) colours of the first slice of a two-slice pie (values 1 and 3: the first slice is
+/// the quarter from 12 to 3 o'clock), sampled on a vertical line a fifth of the way across it.
+fn pie_samples(img: &Image) -> ([u8; 4], [u8; 4]) {
+    let (x0, x1, y0, y1) = ((100.0 * SCALE) as u32, (700.0 * SCALE) as u32, (100.0 * SCALE) as u32, (400.0 * SCALE) as u32);
+    let pts: Vec<(u32, u32)> = (x0..x1).flat_map(|x| (y0..y1).map(move |y| (x, y))).filter(|&(x, y)| blue(img.pixel(x, y))).collect();
+    assert!(!pts.is_empty(), "no blue slice found");
+    let (minx, maxx) = (pts.iter().map(|p| p.0).min().unwrap(), pts.iter().map(|p| p.0).max().unwrap());
+    let x = minx + (maxx - minx) / 5;
+    let ys: Vec<u32> = (y0..y1).filter(|&y| blue(img.pixel(x, y))).collect();
+    let (top, bottom) = (ys[0], ys[ys.len() - 1]);
+    assert!(bottom - top > 60, "slice too small to sample: {top}..{bottom}");
+    (img.pixel(x, top + 3), img.pixel(x, bottom - 3))
+}
+
+fn pie_deck(style: u32) -> Presentation {
+    let mut p = deck(ChartType::Pie, style, None);
+    let sh = &mut Arc::make_mut(&mut p.slides[0]).shapes[0];
+    if let ShapeKind::Chart(c) = &mut sh.kind {
+        c.categories = vec!["A".into(), "B".into()];
+        c.series[0].values = vec![Some(1.0), Some(3.0)];
+        c.vary_colors = true;
+    }
+    p
+}
+
+#[test]
+fn style_18_pie_slice_gets_the_gradient_over_its_own_box() {
+    // PowerPoint lays the gradient over each slice's bounding box (the wedge, centre included):
+    // the quarter slice is darkest just above the pie's centre, not halfway down the pie.
+    let (top, bottom) = pie_samples(&render(&pie_deck(18)));
+    assert!(near(top, 0x3A7BCA, 10), "slice top {} (PowerPoint 3A7BCB)", hex(top));
+    assert!(near(bottom, 0x2D5E99, 10), "slice bottom, at the pie centre, {} (PowerPoint 2C5D97)", hex(bottom));
+}
+
+#[test]
+fn style_2_pie_stays_flat() {
+    let (top, bottom) = pie_samples(&render(&pie_deck(2)));
+    assert!(near(top, 0x4F81BD, 4) && near(bottom, 0x4F81BD, 4), "style 2 slice: top {} bottom {}", hex(top), hex(bottom));
+}
