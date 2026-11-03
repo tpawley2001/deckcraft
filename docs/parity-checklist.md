@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-02 · **Change:** trivial (D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged)
+> **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line legend keys use series strokes; chart elements remain P and scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0074: chart marker symbols drawn and sizes kept; scores unchanged)
@@ -191,7 +191,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Charts | Chart elements (title, legend with series-stroke line keys and capped markers, labels, axes, gridlines) | P1 | P |
 | Charts | Chart styles and colours (chart theme override colours read, drawn and kept) | P2 | P |
 | Charts | Chart elements (title, legend, labels, axes, gridlines) | P1 | P |
-| Charts | Chart styles and colours (chart theme override colours read, drawn and kept; marker symbols drawn and sizes kept) | P2 | P |
+| Charts | Chart styles and colours (chart theme override colours read, drawn and kept; marker symbols, sizes, fills, outlines and per-point overrides read/save/draw) | P2 | P |
 | SmartArt | Insert SmartArt (lists, processes, cycles, hierarchy) | P1 | P |
 | SmartArt | Text pane and layout switching | P2 | P |
 | Pictures | Insert picture (PNG, JPEG, GIF, WebP, BMP, TIFF) | P0 | D |
@@ -254,6 +254,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |
 | 2026-11-02 | trivial | D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged |

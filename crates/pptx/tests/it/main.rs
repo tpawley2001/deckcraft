@@ -4,6 +4,7 @@ mod anim_kept_edits;
 mod background_meta;
 mod chart_area_picture;
 mod chart_embed;
+mod chart_line_markers;
 mod comments;
 mod corpus;
 mod corpus_charts;

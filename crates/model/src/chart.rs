@@ -223,6 +223,20 @@ impl Default for Trendline {
     }
 }
 
+/// One point's marker (`c:dPt/c:marker`, ECMA-376 §21.2.2.52): each field set overrides the series'.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PointMarker {
+    /// `c:symbol`; "none" hides this point's marker.
+    pub symbol: Option<String>,
+    /// `c:size`, in points.
+    pub size: Option<f64>,
+    /// `c:spPr` fill.
+    pub fill: Option<Fill>,
+    /// `c:spPr/a:ln`.
+    pub line: Option<Line>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Series {
@@ -248,6 +262,15 @@ pub struct Series {
     /// Marker size in points (`c:size`, 2..=72); None = the automatic size.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub marker_size: Option<f64>,
+    /// Marker interior (`c:marker/c:spPr` fill); None = the series colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marker_fill: Option<Fill>,
+    /// Marker outline (`c:marker/c:spPr/a:ln`); None = the automatic outline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marker_line: Option<Line>,
+    /// Per-point marker overrides (`c:dPt/c:marker`), by point index.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_markers: Vec<(usize, PointMarker)>,
     /// Combo charts: this series' own type.
     pub kind: Option<ChartType>,
     pub secondary_axis: bool,

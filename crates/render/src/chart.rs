@@ -890,7 +890,7 @@ struct LegendItem {
     paint: Paint,
     outline: Option<(Rgba, f64)>,
     line_width: Option<f64>,
-    marker: Option<(String, f64, f64)>,
+    marker: Option<(String, f64, MarkerPaint)>,
     /// The key is a round dot (a bubble series) rather than a square.
     round: bool,
 }
@@ -915,7 +915,7 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
     let width = draw.width;
     let Some(pos) = c.legend.as_ref().filter(|_| !legend_items.is_empty()) else { return area };
     let vertical = matches!(pos.as_str(), "l" | "r" | "tr");
-    let key_width = |item: &LegendItem| base * if item.line_width.is_some() { 23.0 / 18.0 } else { 0.7 };
+    let key_width = |item: &LegendItem| base * if item.line_width.is_some() || item.marker.is_some() { 23.0 / 18.0 } else { 0.7 };
     let item_ws: Vec<f64> = legend_items.iter().map(|item| item.name.chars().count() as f64 * base * 0.55 + key_width(item) + base * 0.9).collect();
     let size = if vertical {
         (item_ws.iter().copied().fold(0.0, f64::max).min(width * 0.4), legend_items.len() as f64 * base * 1.5)
@@ -936,10 +936,7 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
             ctx.set_paint(color(*col, 1.0));
             ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Butt));
             ctx.stroke_path(&key);
-            if let Some((symbol, size, width)) = marker {
-                draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, *width);
-            }
-        } else {
+        } else if marker.is_none() {
             let key = if *round {
                 kurbo::Circle::new((x + kw * 0.5, y + base * 0.65), LEGEND_DOT_DIAMETER / 2.0).to_path(0.1)
             } else {
@@ -952,6 +949,9 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
                 ctx.set_stroke(kurbo::Stroke::new(ow.min(base * 0.2)));
                 ctx.stroke_path(&key);
             }
+        }
+        if let Some((symbol, size, paint)) = marker {
+            draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, paint, m);
         }
         let tw = name.chars().count() as f64 * base * 0.55 + kw + base * 0.3;
         label(
@@ -1043,25 +1043,32 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                 let line =
                     !k.is_bar_like() && !matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::FilledRadar);
                 if line {
-                    let marker = if matches!(k, ChartType::LineMarkers | ChartType::Scatter) {
+                    let marker = if has_markers(k, s) {
                         let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(i));
                         (symbol != "none").then(|| {
                             let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 7.0);
                             let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
-                            (symbol.to_string(), size, width)
+                            (
+                                symbol.to_string(),
+                                size,
+                                marker_paint(rctx, s.marker_fill.as_ref(), s.marker_line.as_ref(), series_line(rctx, c, i, s), width),
+                            )
                         })
                     } else {
                         None
                     };
                     LegendItem {
                         name: s.name.clone(),
-                        paint: Paint::Color(series_line(rctx, c, i, s)),
+                        paint: if marker.is_none() && matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
+                            Paint::Nothing
+                        } else {
+                            Paint::Color(series_line(rctx, c, i, s))
+                        },
                         outline: None,
                         marker,
                         round: false,
-                        line_width: Some(
-                            s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0),
-                        ),
+                        line_width: (!matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)))
+                            .then(|| s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0)),
                     }
                 } else if k.is_bar_like() {
                     // A key with no fill of its own carries its bars' paint (styles 17–24: the
@@ -1345,6 +1352,11 @@ fn default_line_width(c: &Chart) -> f64 {
     if (17..=24).contains(&c.style) { 3.75 } else { 2.25 }
 }
 
+fn has_markers(kind: ChartType, s: &deckcraft_model::chart::Series) -> bool {
+    matches!(kind, ChartType::LineMarkers | ChartType::Scatter)
+        || (matches!(kind, ChartType::Line | ChartType::StackedLine | ChartType::PercentLine) && s.marker.is_some())
+}
+
 fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
     let c = draw.chart;
     let rctx = draw.rctx;
@@ -1444,19 +1456,24 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
                 a.close_path();
             }
             fill_area(ctx, rctx, c, kind, s, col, &a);
-        } else if kind != ChartType::Scatter || !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
+        } else if !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
             let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(default_line_width(c)).clamp(0.25, 20.0);
             ctx.set_paint(color(col, 1.0));
             ctx.set_stroke(kurbo::Stroke::new(lw).with_join(kurbo::Join::Round).with_caps(kurbo::Cap::Round));
             ctx.stroke_path(&p);
         }
-        if matches!(kind, ChartType::LineMarkers | ChartType::Scatter | ChartType::Bubble) {
+        if has_markers(kind, s) {
             let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(si));
             let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 72.0);
             let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
-            ctx.set_paint(color(col, 1.0));
-            for q in &pts {
-                draw_marker(ctx, *q, symbol, size, width);
+            for (q, i) in pts.iter().zip(&pt_index) {
+                let point = s.point_markers.iter().find(|(index, _)| index == i).map(|(_, marker)| marker);
+                let symbol = point.and_then(|p| p.symbol.as_deref()).filter(|s| *s != "auto").unwrap_or(symbol);
+                let size = point.and_then(|p| p.size).filter(|v| v.is_finite()).unwrap_or(size).clamp(2.0, 72.0);
+                let fill = point.and_then(|p| p.fill.as_ref()).or(s.marker_fill.as_ref());
+                let line = point.and_then(|p| p.line.as_ref()).or(s.marker_line.as_ref());
+                let paint = marker_paint(rctx, fill, line, col, width);
+                draw_marker(ctx, *q, symbol, size, &paint, m);
             }
         }
     }
@@ -1614,8 +1631,42 @@ fn draw_bubbles(
     }
 }
 
-/// Marker geometry in a point-sized box; filled symbols use the series outline width.
-fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, width: f64) {
+struct MarkerPaint {
+    fill: Paint,
+    outline: Option<(Paint, f64)>,
+    automatic_outline: bool,
+}
+
+/// An explicit marker outline has its own width; automatic outlines keep the series width.
+fn marker_paint(rctx: &Ctx, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>, fallback: Rgba, width: f64) -> MarkerPaint {
+    let paint = |fill: Option<&Fill>| match fill {
+        Some(Fill::Gradient(g)) => Paint::Gradient(g.shape.clone(), g.stops.iter().map(|s| (s.pos, rctx.color(&s.color, None))).collect(), fallback),
+        _ => paint_of(rctx, fill, fallback),
+    };
+    let outline = match line {
+        Some(l) if matches!(l.fill, Some(Fill::None)) => None,
+        Some(l) => Some((paint(l.fill.as_ref()), l.width.filter(|w| w.is_finite()).unwrap_or(0.75).clamp(0.0, 20.0))),
+        None => Some((Paint::Color(fallback), width)),
+    };
+    MarkerPaint { fill: paint(fill), outline, automatic_outline: line.is_none() }
+}
+
+fn stroke_marker(ctx: &mut RenderContext, path: &BezPath, paint: &MarkerPaint, m: Affine, open: bool) {
+    if let Some((p, width)) = &paint.outline {
+        ctx.set_transform(m);
+        match p {
+            Paint::Color(c) => ctx.set_paint(color(*c, 1.0)),
+            Paint::Gradient(shape, stops, _) => ctx.set_paint(crate::paint::gradient(shape, stops.clone(), path.bounding_box(), 1.0)),
+            Paint::Pattern(_, fg, _) => ctx.set_paint(color(*fg, 1.0)),
+            Paint::Nothing => return,
+        }
+        ctx.set_stroke(kurbo::Stroke::new(if open && paint.automatic_outline { 0.75 } else { *width }).with_join(kurbo::Join::Miter));
+        ctx.stroke_path(path);
+    }
+}
+
+/// Marker geometry in a point-sized box with separate interior and outline paints.
+fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, paint: &MarkerPaint, m: Affine) {
     if symbol == "none" {
         return;
     }
@@ -1651,16 +1702,14 @@ fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, width
                 p.move_to((q.x - r, q.y + r));
                 p.line_to((q.x + r, q.y - r));
             }
-            ctx.set_stroke(kurbo::Stroke::new(0.75));
-            ctx.stroke_path(&p);
+            stroke_marker(ctx, &p, paint, m, true);
             return;
         }
         "dot" => p = kurbo::Circle::new(q, r / 2.0).to_path(0.1),
         _ => p = kurbo::Circle::new(q, r).to_path(0.1),
     }
-    ctx.fill_path(&p);
-    ctx.set_stroke(kurbo::Stroke::new(width).with_join(kurbo::Join::Miter));
-    ctx.stroke_path(&p);
+    fill_path_with(ctx, &paint.fill, &p, m);
+    stroke_marker(ctx, &p, paint, m, false);
 }
 
 /// A style's shadow under every bar in `boxes` (category, bar, value, start, end, box), before any
