@@ -143,4 +143,6 @@ mod tests_chart_style_legend;
 #[cfg(test)]
 mod tests_chart_bubble_legend;
 #[cfg(test)]
+mod tests_chart_style_legend_pie;
+#[cfg(test)]
 mod tests_hit;
