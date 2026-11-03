@@ -158,6 +158,9 @@ pub fn format(code: &str, v: f64, lang: Option<&str>) -> String {
         ([pos, ..], v) => (*pos, v.abs(), v < 0.0),
         ([], v) => ("General", v.abs(), v < 0.0),
     };
+    if is_date_section(sec) {
+        return if minus { format!("-{}", general(v, dec)) } else { date(sec, v) };
+    }
     if sec.trim().eq_ignore_ascii_case("general") || (secs.len() == 1 && sec.trim().is_empty()) {
         let s = general(v, dec);
         return if minus { format!("-{s}") } else { s };
@@ -173,6 +176,207 @@ pub fn format(code: &str, v: f64, lang: Option<&str>) -> String {
     let out = sci(&toks, v, sep, dec).unwrap_or_else(|| fixed(&toks, first, last, v, sep, dec));
     let out = out.trim();
     if minus && !out.is_empty() { format!("-{out}") } else { out.to_string() }
+}
+
+/// A part of a date/time format.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum DatePart {
+    Day(usize),
+    /// `m`…`mmmmm`: a month, or minutes next to an hour or second part.
+    M(usize),
+    Minute(usize),
+    Year(usize),
+    Hour(usize),
+    Second(usize),
+    /// `AM/PM` (true) or `A/P` (false), lower case if written so.
+    AmPm(bool, bool),
+}
+
+#[derive(Debug, PartialEq)]
+enum DateTok {
+    Lit(String),
+    Part(DatePart),
+}
+
+/// A date/time section's tokens: bracketed locale and colour tags drop out, quoted text and
+/// `\x` escapes are literal.
+fn date_tokens(section: &str) -> Vec<DateTok> {
+    let chars: Vec<char> = section.chars().collect();
+    let mut out = vec![];
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        i += 1;
+        let run = |ch: char, i: &mut usize| {
+            let mut n = 1;
+            while chars.get(*i).is_some_and(|d| d.eq_ignore_ascii_case(&ch)) {
+                n += 1;
+                *i += 1;
+            }
+            n
+        };
+        match c {
+            '"' => {
+                let mut s = String::new();
+                while let Some(&d) = chars.get(i) {
+                    i += 1;
+                    if d == '"' {
+                        break;
+                    }
+                    s.push(d);
+                }
+                out.push(DateTok::Lit(s));
+            }
+            '\\' => {
+                if let Some(&d) = chars.get(i) {
+                    i += 1;
+                    out.push(DateTok::Lit(d.to_string()));
+                }
+            }
+            '[' => {
+                while let Some(&d) = chars.get(i) {
+                    i += 1;
+                    if d == ']' {
+                        break;
+                    }
+                }
+            }
+            '_' => {
+                i += 1;
+                out.push(DateTok::Lit(" ".into()));
+            }
+            '*' => i += 1,
+            '@' => {}
+            'd' | 'D' => out.push(DateTok::Part(DatePart::Day(run('d', &mut i)))),
+            'm' | 'M' => out.push(DateTok::Part(DatePart::M(run('m', &mut i)))),
+            'y' | 'Y' => out.push(DateTok::Part(DatePart::Year(run('y', &mut i)))),
+            'h' | 'H' => out.push(DateTok::Part(DatePart::Hour(run('h', &mut i)))),
+            's' | 'S' => out.push(DateTok::Part(DatePart::Second(run('s', &mut i)))),
+            'a' | 'A' => {
+                let rest: String = chars.get(i - 1..).unwrap_or(&[]).iter().take(5).collect();
+                let lower = c == 'a';
+                if rest.to_ascii_uppercase().starts_with("AM/PM") {
+                    i += 4;
+                    out.push(DateTok::Part(DatePart::AmPm(true, lower)));
+                } else if rest.to_ascii_uppercase().starts_with("A/P") {
+                    i += 2;
+                    out.push(DateTok::Part(DatePart::AmPm(false, lower)));
+                } else {
+                    out.push(DateTok::Lit(c.to_string()));
+                }
+            }
+            _ => out.push(DateTok::Lit(c.to_string())),
+        }
+    }
+    // `m`/`mm` right after an hour or right before a second part are minutes.
+    let parts: Vec<(usize, DatePart)> =
+        out.iter().enumerate().filter_map(|(k, t)| if let DateTok::Part(p) = t { Some((k, *p)) } else { None }).collect();
+    for (j, (k, p)) in parts.iter().enumerate() {
+        let DatePart::M(n) = p else { continue };
+        if *n > 2 {
+            continue;
+        }
+        let prev_hour = j.checked_sub(1).and_then(|j| parts.get(j)).is_some_and(|(_, q)| matches!(q, DatePart::Hour(_)));
+        let next_sec = parts.get(j + 1).is_some_and(|(_, q)| matches!(q, DatePart::Second(_)));
+        if (prev_hour || next_sec)
+            && let Some(t) = out.get_mut(*k)
+        {
+            *t = DateTok::Part(DatePart::Minute(*n));
+        }
+    }
+    out
+}
+
+/// Whether a format section shows a date or time (it has day, month, year, hour or second parts).
+fn is_date_section(section: &str) -> bool {
+    date_tokens(section).iter().any(|t| matches!(t, DateTok::Part(p) if !matches!(p, DatePart::AmPm(..))))
+}
+
+/// Whether `code` is a date/time format (by its first section).
+pub fn is_date_format(code: &str) -> bool {
+    sections(code).first().is_some_and(|s| is_date_section(s))
+}
+
+/// The largest serial with a date: 9999-12-31.
+const MAX_SERIAL: f64 = 2_958_466.0;
+
+/// The (year, month, day) of the days since 1970-01-01 (proleptic Gregorian).
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d)
+}
+
+/// The (year, month, day) of a whole serial in the 1900 date system, which counts the
+/// fictitious 1900-02-29 as day 60 (and day 0 as 1900-01-00).
+fn serial_date(n: i64) -> (i64, u32, u32) {
+    match n {
+        0 => (1900, 1, 0),
+        60 => (1900, 2, 29),
+        // 1899-12-31 is 25 568 days before 1970-01-01.
+        1..=59 => civil(n - 25_568),
+        _ => civil(n - 25_569),
+    }
+}
+
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// `v` (not negative), a serial in the 1900 date system, in the date/time format `section`.
+fn date(section: &str, v: f64) -> String {
+    if !(0.0..MAX_SERIAL).contains(&v) {
+        return general(v, '.');
+    }
+    let mut days = v.floor() as i64;
+    let mut secs = ((v - v.floor()) * 86_400.0).round() as i64;
+    if secs >= 86_400 {
+        days += 1;
+        secs -= 86_400;
+    }
+    let (y, mo, d) = serial_date(days);
+    // Serial 1 is a Sunday in this system.
+    let wd = (days + 6).rem_euclid(7) as usize;
+    let toks = date_tokens(section);
+    let twelve = toks.iter().any(|t| matches!(t, DateTok::Part(DatePart::AmPm(..))));
+    let (hour, min, sec) = (secs / 3600, secs / 60 % 60, secs % 60);
+    let month = MONTHS.get((mo as usize).saturating_sub(1)).copied().unwrap_or("");
+    let num = |x: i64, n: usize| if n >= 2 { format!("{x:02}") } else { x.to_string() };
+    let mut out = String::new();
+    for t in &toks {
+        match t {
+            DateTok::Lit(s) => out.push_str(s),
+            DateTok::Part(p) => out.push_str(&match *p {
+                DatePart::Day(n) if n >= 4 => DAYS.get(wd).copied().unwrap_or("").to_string(),
+                DatePart::Day(3) => DAYS.get(wd).map(|s| s.chars().take(3).collect()).unwrap_or_default(),
+                DatePart::Day(n) => num(i64::from(d), n),
+                DatePart::M(5) => month.chars().take(1).collect(),
+                DatePart::M(4) | DatePart::M(6..) => month.to_string(),
+                DatePart::M(3) => month.chars().take(3).collect(),
+                DatePart::M(n) => num(i64::from(mo), n),
+                DatePart::Minute(n) => num(min, n),
+                DatePart::Year(n) if n <= 2 => format!("{:02}", y.rem_euclid(100)),
+                DatePart::Year(_) => y.to_string(),
+                DatePart::Hour(n) => num(if twelve { (hour + 11) % 12 + 1 } else { hour }, n),
+                DatePart::Second(n) => num(sec, n),
+                DatePart::AmPm(full, lower) => {
+                    let s = match (hour < 12, full) {
+                        (true, true) => "AM",
+                        (false, true) => "PM",
+                        (true, false) => "A",
+                        (false, false) => "P",
+                    };
+                    if lower { s.to_ascii_lowercase() } else { s.to_string() }
+                }
+            }),
+        }
+    }
+    out
 }
 
 /// The text of the literal and percent tokens in `ts`.
@@ -392,8 +596,44 @@ mod tests {
     }
 
     #[test]
+    fn date_codes_are_recognised() {
+        for code in ["m/d/yy", "[$-409]mmm-yy", "h:mm AM/PM", "dddd", "yyyy"] {
+            assert!(is_date_format(code), "{code}");
+        }
+        for code in ["General", "0.00E+00", "#,##0", "0%", RUB, "\"days\" 0", "[Red]0"] {
+            assert!(!is_date_format(code), "{code}");
+        }
+        assert_eq!(format("m/d/yy", -1.0, None), "-1");
+        assert_eq!(format("m/d/yyyy", 2_958_465.0, None), "12/31/9999");
+        assert_eq!(format("m/d/yyyy", 1e300, None), "1E+300");
+        assert_eq!(format("h:mm:ss", 0.999_999_9, None), "0:00:00");
+    }
+
+    #[test]
     fn never_panics() {
-        for code in ["", ";", ";;;", "\"", "[", "\\", "0.", ".", "#,", "%", "_", "*", "@", "0E+00", "[$", "\"unterminated"] {
+        for code in [
+            "",
+            ";",
+            ";;;",
+            "\"",
+            "[",
+            "\\",
+            "0.",
+            ".",
+            "#,",
+            "%",
+            "_",
+            "*",
+            "@",
+            "0E+00",
+            "[$",
+            "\"unterminated",
+            "a",
+            "A/",
+            "mmmmmmm d",
+            "\\",
+            "[h]:mm",
+        ] {
             for v in [0.0, -1.5, 1e300, f64::NAN, f64::INFINITY, 1e-300] {
                 let _ = format(code, v, Some("ru"));
             }

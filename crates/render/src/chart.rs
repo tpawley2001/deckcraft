@@ -786,7 +786,7 @@ fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<
         // A map draws its own colour scale.
         vec![]
     } else if pie {
-        c.categories.iter().enumerate().map(|(i, n)| (n.clone(), Paint::Color(series_color(rctx, c, i)), None)).collect()
+        (0..c.categories.len()).map(|i| (c.category_label(i), Paint::Color(series_color(rctx, c, i)), None)).collect()
     } else {
         c.series
             .iter()
@@ -960,8 +960,9 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
         }
     }
     // Category labels: wrapped onto two lines when they don't fit their band (long date ranges).
-    let wraps = !horiz && c.categories.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
-    for (i, name) in c.categories.iter().enumerate().filter(|_| xscale.is_none()) {
+    let names: Vec<String> = (0..c.categories.len()).map(|i| c.category_label(i)).collect();
+    let wraps = !horiz && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
+    for (i, name) in names.iter().enumerate().filter(|_| xscale.is_none()) {
         let mid = if horiz { plot.y0 + band * (slot(i) + 0.5) } else { plot.x0 + band * (slot(i) + 0.5) };
         if horiz {
             label(

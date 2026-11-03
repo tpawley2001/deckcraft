@@ -171,6 +171,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         }
     }
     c.lang = root.child_val("lang").map(str::to_string);
+    c.date1904 = root.child("date1904").and_then(|d| d.bool("val")) == Some(true);
     let (val_ax, cat_ax) = read_axes(&mut c, pa, &primary_val);
     read_text_styles(&mut c, root, ch, val_ax, cat_ax);
     Some(c)
@@ -429,7 +430,26 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
         c.cat_axis_line = simple_line(a.child("spPr"));
     }
+    c.category_format = category_format(pa, cat_ax);
     (val_ax, cat_ax)
+}
+
+/// The categories' number format: the category axis' own (`sourceLinked="0"`), else the first
+/// series' category cache's `c:formatCode`, else the axis' code.
+fn category_format(pa: &El, cat_ax: Option<&El>) -> Option<String> {
+    let ax = cat_ax.and_then(|a| a.child("numFmt"));
+    if let Some(f) = ax.filter(|n| n.attr("sourceLinked") == Some("0")).and_then(|n| n.attr("formatCode")) {
+        return Some(f.to_string());
+    }
+    pa.elements()
+        .filter(|g| g.local().ends_with("Chart"))
+        .flat_map(|g| g.children_named("ser"))
+        .find_map(|s| s.child("cat"))
+        .and_then(|cat| cat.find("numCache").or_else(|| cat.find("numLit")))
+        .and_then(|c| c.child("formatCode"))
+        .map(|f| f.text())
+        .filter(|f| !f.is_empty())
+        .or_else(|| ax.and_then(|n| n.attr("formatCode")).map(str::to_string))
 }
 
 /// Text sizes and colours as the file sets them.

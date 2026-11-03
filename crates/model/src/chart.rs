@@ -412,6 +412,13 @@ pub struct Chart {
     /// then theirs…), each with one label per category. A blank label continues the one above it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub category_levels: Vec<Vec<String>>,
+    /// The categories' number format (`c:catAx/c:numFmt` when not source-linked, else the
+    /// category cache's `c:formatCode`): a date format labels numeric categories as dates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category_format: Option<String>,
+    /// `c:date1904`: date serials count from 1904-01-01 instead of 1900.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub date1904: bool,
     /// Box and whisker quartiles by the inclusive method (QUARTILE.INC) instead of exclusive.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inclusive_quartiles: bool,
@@ -604,6 +611,8 @@ impl Default for Chart {
             lang: None,
             subtotals: vec![],
             category_levels: vec![],
+            category_format: None,
+            date1904: false,
             inclusive_quartiles: false,
             up_down_bars: false,
             bin_count: None,
@@ -1603,8 +1612,15 @@ impl Chart {
     /// categories with a date/time format (`category_format`), the formatted date. Empty when out
     /// of range.
     pub fn category_label(&self, i: usize) -> String {
-        // Stub: the raw category text (date formatting to be implemented).
-        self.categories.get(i).cloned().unwrap_or_default()
+        let Some(text) = self.categories.get(i) else { return String::new() };
+        if let Some(code) = self.category_format.as_deref().filter(|c| crate::numfmt::is_date_format(c))
+            && let Ok(v) = text.trim().parse::<f64>()
+            && v.is_finite()
+        {
+            // The 1904 system starts 1462 days after the 1900 one.
+            return crate::numfmt::format(code, if self.date1904 { v + 1462.0 } else { v }, self.lang.as_deref());
+        }
+        text.clone()
     }
 
     /// The first series as a hierarchy: top-level nodes, each holding the consecutive

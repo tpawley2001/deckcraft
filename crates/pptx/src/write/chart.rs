@@ -193,6 +193,28 @@ fn str_cache(w: &mut W, f: &str, vals: &[String]) {
     w.close("c:strRef");
 }
 
+/// The categories: numbers with their date format when they are dates, else text.
+fn cat_cache(w: &mut W, f: &str, c: &Chart) {
+    let code = c.category_format.as_deref().filter(|f| deckcraft_model::numfmt::is_date_format(f));
+    let nums: Option<Vec<f64>> = c.categories.iter().map(|v| v.trim().parse::<f64>().ok().filter(|v| v.is_finite())).collect();
+    let (Some(code), Some(nums)) = (code, nums) else {
+        str_cache(w, f, &c.categories);
+        return;
+    };
+    w.open0("c:numRef");
+    w.elt("c:f", f);
+    w.open0("c:numCache");
+    w.elt("c:formatCode", code);
+    w.val("c:ptCount", nums.len());
+    for (i, v) in nums.iter().enumerate() {
+        w.open("c:pt", A::new().a("idx", i));
+        w.elt("c:v", &fmt_num(*v));
+        w.close("c:pt");
+    }
+    w.close("c:numCache");
+    w.close("c:numRef");
+}
+
 fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>]) {
     w.open0("c:numRef");
     w.elt("c:f", f);
@@ -376,7 +398,7 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
         }
     } else {
         w.open0("c:cat");
-        str_cache(w, &format!("Sheet1!$A$2:$A${last}"), &c.categories);
+        cat_cache(w, &format!("Sheet1!$A$2:$A${last}"), c);
         w.close("c:cat");
         w.open0("c:val");
         num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values);
@@ -778,7 +800,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     }
     let mut w = W::new();
     w.open("c:chartSpace", A::new().a("xmlns:c", NS_C).a("xmlns:a", NS_A).a("xmlns:r", NS_R));
-    w.val("c:date1904", 0);
+    w.val("c:date1904", if c.date1904 { 1 } else { 0 });
     w.val("c:roundedCorners", 0);
     w.val("c:style", c.style.clamp(1, 48));
     w.open0("c:chart");
@@ -1271,6 +1293,24 @@ mod tests {
         let back = crate::read::chart::read_chart_xml(&out).unwrap();
         assert_eq!(back.text_color, Some(grey));
         assert_eq!(back.title.as_deref(), Some("Units"));
+    }
+
+    #[test]
+    fn rebuilt_chart_keeps_date_categories() {
+        let mut c = Chart::sample(ChartType::Line);
+        c.categories = vec!["35799".into(), "35800".into()];
+        c.category_format = Some("m/d/yy".into());
+        c.date1904 = true;
+        c.raw = None;
+        let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
+        assert!(back.date1904);
+        assert_eq!(back.category_format.as_deref(), Some("m/d/yy"));
+        assert_eq!(back.category_label(0), "1/5/02");
+        // Text categories under a date format stay text.
+        c.categories = vec!["North".into(), "35800".into()];
+        let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
+        assert_eq!(back.categories, ["North", "35800"]);
+        assert_eq!(back.category_label(0), "North");
     }
 
     #[test]
