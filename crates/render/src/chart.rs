@@ -1649,7 +1649,11 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
     if total <= 0.0 {
         return;
     }
-    let explosion = |i| f64::from(s.point_explosion.iter().find(|(k, _)| *k == i).map(|(_, e)| *e).or(s.explosion).unwrap_or(0).min(400)) / 100.0;
+    if c.kind == ChartType::Pie && c.view3d.is_some() {
+        crate::pie3d::draw(ctx, rctx, c, m, area, base, text_col);
+        return;
+    }
+    let explosion = |i| pie_explosion(s, i);
     let max_e = (0..vals.len()).map(explosion).fold(0.0, f64::max);
     let r = (area.width().min(area.height()) / 2.0) * 0.95 / (1.0 + max_e);
     let cen = area.center();
@@ -1677,12 +1681,7 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         }
         p.close_path();
         ctx.set_transform(m);
-        let col = s
-            .point_fills
-            .iter()
-            .find(|(k, _)| *k == i)
-            .and_then(|(_, f)| if let Fill::Solid { color: cc } = f { Some(rctx.color(cc, None)) } else { None })
-            .unwrap_or_else(|| series_color(rctx, c, i));
+        let col = pie_slice_color(rctx, c, s, i);
         ctx.set_paint(color(col, 1.0));
         ctx.fill_path(&p);
         ctx.set_paint(color(Rgba::WHITE, 1.0));
@@ -1708,6 +1707,20 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         }
         a0 += sweep;
     }
+}
+
+/// How far slice `i` of a pie is pulled out, as a fraction of the radius (`c:explosion`, at most 4).
+pub(crate) fn pie_explosion(s: &deckcraft_model::chart::Series, i: usize) -> f64 {
+    f64::from(s.point_explosion.iter().find(|(k, _)| *k == i).map(|(_, e)| *e).or(s.explosion).unwrap_or(0).min(400)) / 100.0
+}
+
+/// The fill of slice `i` of a pie: its point's solid fill, else the chart's colour for it.
+pub(crate) fn pie_slice_color(rctx: &Ctx, c: &Chart, s: &deckcraft_model::chart::Series, i: usize) -> Rgba {
+    s.point_fills
+        .iter()
+        .find(|(k, _)| *k == i)
+        .and_then(|(_, f)| if let Fill::Solid { color: cc } = f { Some(rctx.color(cc, None)) } else { None })
+        .unwrap_or_else(|| series_color(rctx, c, i))
 }
 
 /// `v` kept within `lo..=hi` without `f64::clamp`'s panic when `lo > hi` (a chart smaller than

@@ -100,7 +100,7 @@ impl Camera {
 }
 
 /// `c` mixed towards white (`t` > 0) or black (`t` < 0) by `|t|`.
-fn shade(c: Rgba, t: f64) -> Rgba {
+pub(crate) fn shade(c: Rgba, t: f64) -> Rgba {
     let f = |v: u8| {
         let v = f64::from(v);
         (if t >= 0.0 { v + (255.0 - v) * t } else { v * (1.0 + t) }).round().clamp(0.0, 255.0) as u8

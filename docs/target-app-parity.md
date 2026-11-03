@@ -290,6 +290,7 @@ scored done (16 open issues).
 |---|---|---|
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |
 | 2026-11-02 | trivial | Charts: bubble series draw one filled circle per point (area-proportional to `c:bubbleSize`, largest 0.278 × the plot's shorter side at `c:bubbleScale` 100; `sizeRepresents="w"` and `showNegBubbles` honoured and kept on save), no connecting line. Scores unchanged |
+| 2026-11-02 | trivial | Charts: a 3-D pie (`c:pie3DChart`) draws as a disc tilted by its `c:view3D` with a shaded side wall (PowerPoint's PDF at rotX 30: height/width 0.586, wall 0.114 of the width, ~0.55 × the slice colour) and is saved back as `c:pie3DChart`; it was a flat circle. Scores unchanged |
 | 2026-11-02 | trivial | D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged |
 | 2026-11-02 | trivial | 3-D text and shape extrusions: the light rig stays in the scene while the camera turns, and a side's ambient light falls off as it turns edge-on. Up-facing sides under a 30° tilt and the three-point rig from the top come out at ~0.75 × the extrusion colour (PowerPoint's PDF: 0.75), not ~1.17. Percentages unchanged |
 | 2026-10-22 | trivial | Animations shortfall: preview from the selected effect (Play From) is in. Percentages unchanged |
