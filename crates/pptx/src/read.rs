@@ -716,6 +716,9 @@ fn presentation_options(pres_el: &El) -> deckcraft_model::PresentationOptions {
         save_subset_fonts: pres_el.bool("saveSubsetFonts"),
         compat_mode: pres_el.bool("compatMode"),
         bookmark_id_seed: pres_el.u32("bookmarkIdSeed").filter(|v| *v >= 1),
+        rtl: pres_el.bool("rtl"),
+        // An integer in 1000ths of a percent; anything else is dropped rather than guessed.
+        server_zoom: pres_el.attr("serverZoom").and_then(|v| v.trim().parse::<i32>().ok()),
     }
 }
 
