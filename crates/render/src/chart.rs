@@ -108,6 +108,23 @@ pub(crate) enum Paint {
     Pattern(String, Rgba, Rgba),
     /// `a:noFill`: only the outline, if any, shows.
     Nothing,
+    /// A gradient of stops (position, colour) laid out over the box of the bar or slice it fills,
+    /// and the flat palette colour it stands in for (what a 3-D bar is painted).
+    Gradient(deckcraft_model::style::GradientShape, Vec<(f64, Rgba)>, Rgba),
+}
+
+/// The paint of a bar or slice with no fill of its own in palette colour `col`. Chart styles
+/// 17–24 (row 2 of the ECMA-376 §21.2.2.196 grid) use the theme's intense fill (`a:fillStyleLst`
+/// idx 3) with `phClr` = `col`, as PowerPoint draws them; a solid theme fill, or any other style,
+/// keeps the flat colour.
+fn styled_paint(ctx: &Ctx, c: &Chart, col: Rgba) -> Paint {
+    if (17..=24).contains(&c.style)
+        && let Some(Fill::Gradient(g)) = ctx.master.theme.format.fills.get(2)
+        && !g.stops.is_empty()
+    {
+        return Paint::Gradient(g.shape.clone(), g.stops.iter().map(|s| (s.pos, ctx.color(&s.color, Some(col)))).collect(), col);
+    }
+    Paint::Color(col)
 }
 
 /// The paint of fill `f` as a bar or legend key draws it; the palette's `fallback` when the file
@@ -131,6 +148,11 @@ fn fill_with(ctx: &mut RenderContext, p: &Paint, r: Rect, m: Affine) {
         }
         Paint::Pattern(name, fg, bg) => crate::pattern::fill(ctx, name, *fg, *bg, 1.0, &r.to_path(0.1), m),
         Paint::Nothing => {}
+        Paint::Gradient(shape, stops, _) => {
+            ctx.set_transform(m);
+            ctx.set_paint(crate::paint::gradient(shape, stops.clone(), r, 1.0));
+            ctx.fill_rect(&r);
+        }
     }
 }
 
@@ -151,9 +173,12 @@ pub(crate) fn bar_paint(ctx: &Ctx, c: &Chart, si: usize, pi: usize, s: &deckcraf
         return paint_of(ctx, Some(f), series_fill(ctx, c, si, Some(s)));
     }
     if c.vary_colors && c.series.len() == 1 && s.fill.is_none() && c.kind != ChartType::Waterfall {
-        return Paint::Color(series_color(ctx, c, pi));
+        return styled_paint(ctx, c, series_color(ctx, c, pi));
     }
-    paint_of(ctx, s.fill.as_ref(), series_color(ctx, c, si))
+    match &s.fill {
+        None => styled_paint(ctx, c, series_color(ctx, c, si)),
+        f => paint_of(ctx, f.as_ref(), series_color(ctx, c, si)),
+    }
 }
 
 fn polyline(pts: &[Point]) -> BezPath {
@@ -1681,8 +1706,17 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         }
         p.close_path();
         ctx.set_transform(m);
+        let point_fill = s.point_fills.iter().find(|(k, _)| *k == i).map(|(_, f)| f);
         let col = pie_slice_color(rctx, c, s, i);
-        ctx.set_paint(color(col, 1.0));
+        // A 2-D pie slice with no fill of its own takes the chart style's fill over its own box
+        // (the wedge, centre included).
+        match (c.kind, point_fill, &s.fill) {
+            (ChartType::Pie, None, None) => match styled_paint(rctx, c, col) {
+                Paint::Gradient(shape, stops, _) => ctx.set_paint(crate::paint::gradient(&shape, stops, p.bounding_box(), 1.0)),
+                _ => ctx.set_paint(color(col, 1.0)),
+            },
+            _ => ctx.set_paint(color(col, 1.0)),
+        }
         ctx.fill_path(&p);
         ctx.set_paint(color(Rgba::WHITE, 1.0));
         ctx.set_stroke(kurbo::Stroke::new(1.0));
