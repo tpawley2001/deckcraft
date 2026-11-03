@@ -1124,10 +1124,10 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             if kind == ChartType::PercentArea {
                 bottoms.push(Point::new(x, to_axis(sec, bottom)));
             }
-            if kind.percent() {
-                if let Some(text) = bar_data_label(c, kind, s, i) {
-                    labels.push((text, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y)));
-                }
+            if kind.percent()
+                && let Some(text) = bar_data_label(c, kind, s, i)
+            {
+                labels.push((text, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y)));
             }
         }
         if pts.is_empty() {
