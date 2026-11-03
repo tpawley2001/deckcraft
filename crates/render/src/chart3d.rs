@@ -439,7 +439,8 @@ fn collect_bars(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Bar3> {
             let foot = sc.wp(mid(c0, c1), base_v, z0 + sc.bar_depth / 2.0);
             let ctr = [mid(p0[0], p1[0]), mid(p0[1], p1[1]), mid(p0[2], p1[2])];
             let paint = match bar_paint(rctx, c, si, i, s) {
-                Paint::Color(x) => Some(x),
+                // 3-D bars keep the flat palette colour: the chart style's gradient is 2-D only.
+                Paint::Color(x) | Paint::Gradient(_, _, x) => Some(x),
                 Paint::Pattern(_, fg, _) => Some(fg),
                 Paint::Nothing => None,
             };
