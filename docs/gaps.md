@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0074: chart marker symbols drawn and sizes kept; scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-01 · **Change:** trivial (locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -212,6 +213,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Estimate:** 2–4 h. **Beta blocker.**
 
 ### Charts: data grid, elements and the newer chart types
+- Line-series legend keys use the series stroke, 23 pt long at 18 pt text; legend markers remain unimplemented (D0075).
 
 100% stacked line and area charts now import, normalize and save with percentStacked grouping (D0070).
 - Chart-local theme overrides now supply scheme colours and the default palette; original XML
@@ -425,6 +427,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-02 | trivial | D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged |
 | 2026-11-02 | minor | D0074: chart marker symbols and automatic per-series markers drawn at their point size; marker size retained on PPTX save. Scores unchanged |
 | 2026-11-02 | minor | D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged |
 | 2026-10-31 | trivial | No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged |

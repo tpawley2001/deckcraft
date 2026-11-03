@@ -788,11 +788,18 @@ fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ax
     }
 }
 
+struct LegendItem {
+    name: String,
+    paint: Paint,
+    outline: Option<(Rgba, f64)>,
+    line_width: Option<f64>,
+}
+
 struct LegendDraw<'a, 'ctx> {
     rctx: &'a Ctx<'ctx>,
     chart: &'a Chart,
     transform: Affine,
-    items: &'a [(String, Paint, Option<(Rgba, f64)>)],
+    items: &'a [LegendItem],
     base: f64,
     text_color: Rgba,
     width: f64,
@@ -808,7 +815,8 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
     let width = draw.width;
     let Some(pos) = c.legend.as_ref().filter(|_| !legend_items.is_empty()) else { return area };
     let vertical = matches!(pos.as_str(), "l" | "r" | "tr");
-    let item_ws: Vec<f64> = legend_items.iter().map(|(n, _, _)| n.chars().count() as f64 * base * 0.55 + base * 1.6).collect();
+    let key_width = |item: &LegendItem| base * if item.line_width.is_some() { 23.0 / 18.0 } else { 0.7 };
+    let item_ws: Vec<f64> = legend_items.iter().map(|item| item.name.chars().count() as f64 * base * 0.55 + key_width(item) + base * 0.9).collect();
     let size = if vertical {
         (item_ws.iter().copied().fold(0.0, f64::max).min(width * 0.4), legend_items.len() as f64 * base * 1.5)
     } else {
@@ -817,22 +825,34 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
     let (origin, plot_area) = legend_layout(pos, size, area, base, c.legend_overlay);
     area = plot_area;
     let (mut x, mut y) = (origin.x, origin.y);
-    for (name, paint, outline) in legend_items {
-        let key = Rect::new(x, y + base * 0.3, x + base * 0.7, y + base);
-        fill_with(ctx, paint, key, m);
-        if let Some((oc, ow)) = outline.filter(|o| o.1 > 0.0) {
+    for item in legend_items {
+        let LegendItem { name, paint, outline, line_width } = item;
+        let kw = key_width(item);
+        if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
+            let mut key = BezPath::new();
+            key.move_to((x, y + base * 0.65));
+            key.line_to((x + kw, y + base * 0.65));
             ctx.set_transform(m);
-            ctx.set_paint(color(oc, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(ow.min(base * 0.2)));
-            ctx.stroke_path(&key.to_path(0.1));
+            ctx.set_paint(color(*col, 1.0));
+            ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Butt));
+            ctx.stroke_path(&key);
+        } else {
+            let key = Rect::new(x, y + base * 0.3, x + kw, y + base);
+            fill_with(ctx, paint, key, m);
+            if let Some((oc, ow)) = outline.filter(|o| o.1 > 0.0) {
+                ctx.set_transform(m);
+                ctx.set_paint(color(oc, 1.0));
+                ctx.set_stroke(kurbo::Stroke::new(ow.min(base * 0.2)));
+                ctx.stroke_path(&key.to_path(0.1));
+            }
         }
-        let tw = name.chars().count() as f64 * base * 0.55 + base;
+        let tw = name.chars().count() as f64 * base * 0.55 + kw + base * 0.3;
         label(
             ctx,
             rctx,
             m,
             name,
-            Rect::new(x + base, y, x + base + tw, y + base * 1.3),
+            Rect::new(x + kw + base * 0.3, y, x + kw + base * 0.3 + tw, y + base * 1.3),
             LabelStyle { size: base, align: Align::Left, anchor: Anchor::Middle, col: text_col, bold: false },
         );
         if vertical {
@@ -844,17 +864,27 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
     area
 }
 
-fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<(String, Paint, Option<(Rgba, f64)>)> {
+fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
     if waterfall {
-        ["Increase", "Decrease", "Total"].iter().enumerate().map(|(i, n)| (n.to_string(), Paint::Color(series_color(rctx, c, i)), None)).collect()
+        ["Increase", "Decrease", "Total"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| LegendItem { name: n.to_string(), paint: Paint::Color(series_color(rctx, c, i)), outline: None, line_width: None })
+            .collect()
     } else if matches!(c.kind, ChartType::Treemap | ChartType::Sunburst) {
         // A hierarchy's legend names its top-level groups.
-        c.category_tree().iter().enumerate().map(|(i, n)| (n.name.clone(), Paint::Color(series_color(rctx, c, i)), None)).collect()
+        c.category_tree()
+            .iter()
+            .enumerate()
+            .map(|(i, n)| LegendItem { name: n.name.clone(), paint: Paint::Color(series_color(rctx, c, i)), outline: None, line_width: None })
+            .collect()
     } else if matches!(c.kind, ChartType::Funnel | ChartType::RegionMap) {
         // A map draws its own colour scale.
         vec![]
     } else if pie {
-        (0..c.categories.len()).map(|i| (c.category_label(i), Paint::Color(series_color(rctx, c, i)), None)).collect()
+        (0..c.categories.len())
+            .map(|i| LegendItem { name: c.category_label(i), paint: Paint::Color(series_color(rctx, c, i)), outline: None, line_width: None })
+            .collect()
     } else {
         c.series
             .iter()
@@ -864,16 +894,23 @@ fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<
                 let line =
                     !k.is_bar_like() && !matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::FilledRadar);
                 if line {
-                    (s.name.clone(), Paint::Color(series_line(rctx, c, i, s)), None)
+                    LegendItem {
+                        name: s.name.clone(),
+                        paint: Paint::Color(series_line(rctx, c, i, s)),
+                        outline: None,
+                        line_width: Some(
+                            s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0),
+                        ),
+                    }
                 } else if k.is_bar_like() {
                     let paint = if c.vary_colors && c.series.len() == 1 && s.fill.is_none() {
                         Paint::Color(series_color(rctx, c, i))
                     } else {
                         paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, i))
                     };
-                    (s.name.clone(), paint, bar_outline(rctx, s))
+                    LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None }
                 } else {
-                    (s.name.clone(), Paint::Color(series_fill(rctx, c, i, Some(s))), None)
+                    LegendItem { name: s.name.clone(), paint: Paint::Color(series_fill(rctx, c, i, Some(s))), outline: None, line_width: None }
                 }
             })
             .collect()
