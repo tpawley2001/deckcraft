@@ -13,6 +13,7 @@ mod build;
 mod builder;
 mod catalog;
 mod shapes;
+mod text_rect;
 
 pub use build::build;
 use builder::{Corner, Dir, Pb, corner_rect, fill, fill_eo, fill_only, mid_sites, orient, shade, simple, stroke_only, vis};

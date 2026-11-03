@@ -4,7 +4,7 @@ use super::builder::{
 };
 use super::catalog::{FillMode, Geometry, Handle, info};
 use super::shapes::{action_button, cloud, math, ribbon, scroll, wedge_rect};
-use super::{Arc, BezPath, Point, Rect, Vec2, extra};
+use super::{Arc, BezPath, Point, Rect, Vec2, extra, text_rect};
 
 /// Size and adjust values shared by every preset-shape builder.
 struct Ctx<'a> {
@@ -31,12 +31,16 @@ pub fn build(name: &str, w: f64, h: f64, adj: &[f64]) -> Option<Geometry> {
     }
     let defaults = info(name).map(|i| i.defaults).unwrap_or(&[]);
     let c = Ctx { name, w: w.max(0.0), h: h.max(0.0), adj, defaults };
-    rect_and_triangle_shapes(&c)
+    let mut g = rect_and_triangle_shapes(&c)
         .or_else(|| polygon_and_symbol_shapes(&c))
         .or_else(|| bracket_and_arrow_shapes(&c))
         .or_else(|| flowchart_and_star_shapes(&c))
         .or_else(|| callout_wave_and_connector_shapes(&c))
-        .or_else(|| extra::build(name, c.w, c.h, &|i| c.a(i)))
+        .or_else(|| extra::build(name, c.w, c.h, &|i| c.a(i)))?;
+    if let Some(text) = text_rect::spec_text_rect(name, c.w, c.h, &|i| c.a(i)) {
+        g.text_rect = text;
+    }
+    Some(g)
 }
 
 fn rect_and_triangle_shapes(c: &Ctx) -> Option<Geometry> {
