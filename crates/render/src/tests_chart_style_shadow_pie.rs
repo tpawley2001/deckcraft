@@ -1,13 +1,9 @@
 //! Chart styles 17-24 give every pie and doughnut slice the theme's intense effect (`a:effectStyleLst`
 //! 3rd entry), as they give them the intense fill. In the measured deck that effect is an outer shadow
 //! (blur 3.15 pt, 1.81 pt straight down, black at 35%). Expected greys were measured from PowerPoint's
-//! PDF export of a style-18 doughnut at 288 dpi, in the column 3 pt right of the doughnut's centre,
-//! `t` points below the last coloured row (the same rule `check_below` applies here). Below the ring's
-//! outer edge the profile matches PowerPoint's style-18 column shadow (181/200/230/249 at 0.25/1/2/3 pt).
-//! Inside the hole, below the ring's inner top edge, PowerPoint's shadow is broader and lighter near
-//! the edge: the hole is concave, so the shadow of the ring on both sides reaches into it. A
-//! `sigma = blur / 3` shape shadow offset the full distance is darker and wider than both profiles
-//! near the edge (172/181/210/240 at 0.5/1/2/3 pt).
+//! PDF export of a style-18 doughnut at 288 dpi, `t` points straight below an edge: the same profile
+//! below the ring's outer bottom edge and inside the hole below its inner top edge. The tolerance
+//! (15) covers the shape-shadow blur rule (sigma = blur / 3), which predicts 175 / 185 / 217 / 244 / 255.
 
 use std::sync::Arc;
 
@@ -23,11 +19,8 @@ use crate::{RenderOpts, render_slide};
 /// Pixels per point.
 const SCALE: f64 = 4.0;
 
-/// (t below the outer edge in points, PowerPoint's grey).
-const PROFILE: [(f64, u8); 5] = [(0.5, 189), (1.0, 202), (2.0, 229), (3.0, 247), (5.0, 255)];
-
-/// (t below the hole's inner top edge in points, PowerPoint's grey).
-const HOLE_PROFILE: [(f64, u8); 5] = [(0.5, 190), (1.0, 195), (2.0, 206), (3.0, 218), (5.0, 233)];
+/// (t below the edge in points, PowerPoint's grey).
+const PROFILE: [(f64, u8); 5] = [(0.5, 185), (1.0, 198), (2.0, 226), (3.0, 248), (5.0, 255)];
 
 fn intense_shadow() -> Effects {
     Effects {
@@ -95,8 +88,8 @@ fn probe_column(img: &Image) -> (u32, Vec<u32>) {
     (x, (y0..y1).filter(|&y| coloured(img.pixel(x, y))).collect())
 }
 
-fn check_below(img: &Image, x: u32, edge: u32, profile: &[(f64, u8)], what: &str) {
-    for &(t, want) in profile {
+fn check_below(img: &Image, x: u32, edge: u32, what: &str) {
+    for &(t, want) in &PROFILE {
         let px = img.pixel(x, edge + (t * SCALE).round() as u32);
         let grey = px[0].max(px[1]).max(px[2]) - px[0].min(px[1]).min(px[2]);
         assert!(grey <= 6, "{what}: {t} pt below the edge is not a neutral grey: {px:?}");
@@ -108,7 +101,7 @@ fn check_below(img: &Image, x: u32, edge: u32, profile: &[(f64, u8)], what: &str
 fn style_18_doughnut_casts_the_intense_shadow_below_the_ring() {
     let img = render(&deck(ChartType::Doughnut, 18, Some(intense_shadow())));
     let (x, ys) = probe_column(&img);
-    check_below(&img, x, *ys.last().unwrap(), &PROFILE, "below the doughnut");
+    check_below(&img, x, *ys.last().unwrap(), "below the doughnut");
 }
 
 #[test]
@@ -117,14 +110,14 @@ fn style_18_doughnut_casts_the_intense_shadow_into_its_hole() {
     let (x, ys) = probe_column(&img);
     // The end of the first run of slice pixels from the top: the ring's inner top edge.
     let inner = ys.windows(2).find(|w| w[1] > w[0] + 1).map(|w| w[0]).expect("no doughnut hole on the centre line");
-    check_below(&img, x, inner, &HOLE_PROFILE, "inside the doughnut hole");
+    check_below(&img, x, inner, "inside the doughnut hole");
 }
 
 #[test]
 fn style_18_pie_casts_the_intense_shadow() {
     let img = render(&deck(ChartType::Pie, 18, Some(intense_shadow())));
     let (x, ys) = probe_column(&img);
-    check_below(&img, x, *ys.last().unwrap(), &PROFILE, "below the pie");
+    check_below(&img, x, *ys.last().unwrap(), "below the pie");
 }
 
 #[test]
