@@ -98,6 +98,9 @@ mod tests;
 mod tests_wild;
 
 #[cfg(test)]
+mod tests_effect_holes;
+
+#[cfg(test)]
 mod tests_units;
 
 #[cfg(test)]
