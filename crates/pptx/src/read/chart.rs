@@ -142,7 +142,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         if name == "stockChart" {
             c.up_down_bars = g.child("upDownBars").is_some();
         }
-        if matches!(name, "bar3DChart" | "pie3DChart") && c.view3d.is_none() {
+        if matches!(name, "bar3DChart" | "pie3DChart" | "area3DChart") && c.view3d.is_none() {
             c.view3d = Some(read_view3d(ch.child("view3D"), g));
         }
         let group_labels = read_group_settings(g, &mut c);
@@ -160,7 +160,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     }
     let first = *kinds.first()?;
     c.kind = if kinds.iter().any(|k| *k != first) { ChartType::Combo } else { first };
-    // A 3-D view is drawn and written for a chart of 3-D bars or a 3-D pie alone.
+    // A 3-D view is drawn and written for a chart of 3-D bars, 3-D areas or a 3-D pie alone.
     if c.kind == ChartType::Combo {
         c.view3d = None;
     }
@@ -240,7 +240,7 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
     })
 }
 
-/// The 3-D view of a `c:bar3DChart` or `c:pie3DChart` group: `c:view3D` (§21.2.2.228) and the group's
+/// The 3-D view of a `c:bar3DChart`, `c:area3DChart` or `c:pie3DChart` group: `c:view3D` (§21.2.2.228) and the group's
 /// `c:gapDepth`, `c:shape` and grouping. PowerPoint draws a view without `c:rotX`/`c:rotY` at
 /// 15 and 20 degrees.
 fn read_view3d(v: Option<&El>, g: &El) -> View3d {
