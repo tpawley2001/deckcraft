@@ -179,6 +179,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-02 | D0061: table cells preserve optional horizontal overflow and centered-anchor settings through PPTX and native saves. Layout and scores unchanged |
 | 2026-11-02 | D0062: PPTX photo album layout, frame and flags and each shape’s photo membership survive PPTX and native saves. Scores unchanged |
 | 2026-11-02 | D0063: slide master placeholder animation switch (`p:sld/@showMasterPhAnim`) survives PPTX and native saves, preserving explicit false, true and absence. Playback and scores unchanged |
+| 2026-11-02 | Chart value axes honour reversed order (`c:orientation val="maxMin"`) and where the other axis crosses (`c:crosses` min/max, `c:crossesAt`); both survive save. Scores unchanged |
 | 2026-11-02 | D0069: notes slides keep their slide number placeholder and custom slide image and notes body positions through PPTX saves; a notes page with only an empty body and a slide number is still not written. Rendering and scores unchanged |
 | 2026-11-02 | D0064: custom geometry formulas, handles and arcs survive PPTX/native saves and resize/rotation; model geometry edits invalidate the retained XML. Scores unchanged |
 | 2026-11-01 | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
