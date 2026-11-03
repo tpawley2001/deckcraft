@@ -2515,6 +2515,35 @@ mod bar_label_tests {
     }
 }
 
+/// Draw the outer shadow (ECMA-376 §20.1.8.49) that `paths` (in the space `m` maps to the output)
+/// cast together, as a shape's is drawn: offset `dist` along `dir`, blurred by a third of the blur
+/// radius, the colour's alpha over the whole silhouette (overlapping parts don't darken twice).
+fn draw_outer_shadow(ctx: &mut RenderContext, rctx: &Ctx, sh: &deckcraft_model::style::Shadow, paths: &[BezPath], m: Affine) {
+    let k = crate::geometry::scale_of(m);
+    let c = rctx.color(&sh.color, None);
+    let d = kurbo::Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist * k;
+    if !(d.x.is_finite() && d.y.is_finite() && k.is_finite()) {
+        return;
+    }
+    ctx.set_transform(Affine::IDENTITY);
+    ctx.push_layer(None, None, Some((c.a as f32) / 255.0), None, Some(crate::geometry::blur((sh.blur / 3.0 * k).max(0.0))));
+    ctx.set_transform(Affine::translate(d) * m);
+    ctx.set_paint(color(c.with_alpha(255), 1.0));
+    for p in paths {
+        ctx.fill_path(p);
+    }
+    ctx.pop_layer();
+}
+
+/// The theme's intense effect's outer shadow (`a:effectStyleLst` 3rd entry), which chart styles
+/// 17–24 give every data point, as they give them the intense fill.
+fn styled_shadow<'a>(rctx: &'a Ctx, c: &Chart) -> Option<&'a deckcraft_model::style::Shadow> {
+    if !(17..=24).contains(&c.style) {
+        return None;
+    }
+    rctx.master.theme.format.effects.get(2).and_then(|e| e.outer_shadow.as_ref()).filter(|sh| !sh.inner)
+}
+
 fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(s) = c.series.first() else { return };
     let vals: Vec<f64> = s.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).collect();
@@ -2531,6 +2560,7 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
     let r = (area.width().min(area.height()) / 2.0) * 0.95 / (1.0 + max_e);
     let cen = area.center();
     let mut a0 = -std::f64::consts::FRAC_PI_2;
+    let mut slices = Vec::with_capacity(vals.len());
     for (i, v) in vals.iter().enumerate() {
         let sweep = v / total * std::f64::consts::TAU;
         let mid = a0 + sweep / 2.0;
@@ -2553,6 +2583,17 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
             p.extend(arc.append_iter(0.1));
         }
         p.close_path();
+        slices.push((i, *v, mid, slice_cen, p, a0, sweep));
+        a0 += sweep;
+    }
+    // Every slice's shadow first, then the slices: no shadow falls on a neighbouring slice.
+    let shadow = styled_shadow(rctx, c);
+    if let Some(sh) = shadow {
+        let paths: Vec<BezPath> = slices.iter().map(|(_, _, _, _, p, ..)| p.clone()).collect();
+        draw_outer_shadow(ctx, rctx, sh, &paths, m);
+    }
+    for (i, v, mid, slice_cen, p, a0, sweep) in slices {
+        let at = |radius: f64, angle: f64| Point::new(slice_cen.x + radius * angle.cos(), slice_cen.y + radius * angle.sin());
         ctx.set_transform(m);
         let point_fill = s.point_fills.iter().find(|(k, _)| *k == i).map(|(_, f)| f);
         let col = pie_slice_color(rctx, c, s, i);
@@ -2568,14 +2609,28 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         ctx.fill_path(&p);
         ctx.set_paint(color(Rgba::WHITE, 1.0));
         ctx.set_stroke(kurbo::Stroke::new(1.0));
-        ctx.stroke_path(&p);
+        // Under a shadow only the straight edges between slices are lined, inside the slice: the
+        // shadow shows right up to the coloured rim, as PowerPoint draws it.
+        if shadow.is_some() {
+            let inner = if c.kind == ChartType::Doughnut { r * c.hole_size.clamp(0.1, 0.9) } else { 0.0 };
+            let mut edges = BezPath::new();
+            for a in [a0, a0 + sweep] {
+                edges.move_to(at(inner, a));
+                edges.line_to(at(r, a));
+            }
+            ctx.push_clip_layer(&p);
+            ctx.stroke_path(&edges);
+            ctx.pop_layer();
+        } else {
+            ctx.stroke_path(&p);
+        }
         if c.series_data_labels(s) {
             let lp = at(r * 0.65, mid);
             label(
                 ctx,
                 rctx,
                 m,
-                &c.point_data_label(s, i, *v),
+                &c.point_data_label(s, i, v),
                 Rect::new(lp.x - 30.0, lp.y - 10.0, lp.x + 30.0, lp.y + 10.0),
                 LabelStyle {
                     size: base,
@@ -2587,7 +2642,6 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
                 },
             );
         }
-        a0 += sweep;
     }
 }
 
