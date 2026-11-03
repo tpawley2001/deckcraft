@@ -1333,15 +1333,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
                 a.line_to((f.x, zero));
                 a.close_path();
             }
-            // Opaque in the series colour, as PowerPoint fills them; an explicit fill keeps its own alpha.
-            // A 2-D area series with no fill of its own takes the chart style's fill over the box of
-            // the polygon it fills (its top down to the lowest point of its lower edge).
-            let styled = matches!(kind, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea) && s.fill.is_none() && c.view3d.is_none();
-            match if styled { styled_paint(rctx, c, col) } else { Paint::Color(col) } {
-                Paint::Gradient(shape, stops, _) => ctx.set_paint(crate::paint::gradient(&shape, stops, a.bounding_box(), 1.0)),
-                _ => ctx.set_paint(color(col, 1.0)),
-            }
-            ctx.fill_path(&a);
+            fill_area(ctx, rctx, c, kind, s, col, &a);
         } else if kind != ChartType::Scatter || !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
             let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
             ctx.set_paint(color(col, 1.0));
@@ -1368,6 +1360,18 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             LabelStyle { size: base * 0.85, align: Align::Center, anchor: Anchor::Bottom, col: draw.text_color, bold: false },
         );
     }
+}
+
+/// Fill area series polygon `a` opaque in the series colour `col`, as PowerPoint fills them. A 2-D
+/// area series with no fill of its own takes the chart style's fill over the box of the polygon
+/// (its top down to the lowest point of its lower edge).
+fn fill_area(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, kind: ChartType, s: &deckcraft_model::chart::Series, col: Rgba, a: &BezPath) {
+    let styled = matches!(kind, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea) && s.fill.is_none() && c.view3d.is_none();
+    match if styled { styled_paint(rctx, c, col) } else { Paint::Color(col) } {
+        Paint::Gradient(shape, stops, _) => ctx.set_paint(crate::paint::gradient(&shape, stops, a.bounding_box(), 1.0)),
+        _ => ctx.set_paint(color(col, 1.0)),
+    }
+    ctx.fill_path(a);
 }
 
 fn automatic_marker_symbol(series_index: usize) -> &'static str {
