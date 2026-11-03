@@ -466,7 +466,7 @@ pub struct Chart {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bin_size: Option<f64>,
     /// The 3-D view of a 3-D chart (`c:view3D`, with the plot group's depth settings); `None`
-    /// for a 2-D chart. Only 3-D column and bar charts (`c:bar3DChart`) set it so far.
+    /// for a 2-D chart. 3-D column, bar and area charts (`c:bar3DChart`, `c:area3DChart`) and 3-D pies set it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub view3d: Option<View3d>,
     /// Original chart XML part kept for round-trip of unmodelled options.

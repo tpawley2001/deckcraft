@@ -2,9 +2,13 @@
 //! through `c:view3D` (§21.2.2.228), with a back wall, a side wall and a floor, value gridlines on
 //! the walls, and every bar a box (front face in the series colour, top lighter, side darker).
 //! A `standard` grouping puts each series in its own row going back in depth.
+//!
+//! 3-D area charts (`c:area3DChart`, §21.2.2.4) share the box: every series (every band of a
+//! stack) is its 2-D area extruded in depth, the front face in the series colour and the top and
+//! end faces darker.
 
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{Chart, View3d, axis_scale, value_axis_max_intervals};
+use deckcraft_model::chart::{Chart, ChartType, View3d, axis_scale, value_axis_max_intervals};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
@@ -12,6 +16,7 @@ use vello_cpu::RenderContext;
 
 use crate::chart::{
     IMPLICIT_LINE, IMPLICIT_TICK, LabelStyle, Paint, bar_data_label, bar_outline, bar_paint, chart_line, clamp_soft, label, positive_span,
+    series_fill,
 };
 use crate::color;
 
@@ -345,11 +350,22 @@ fn fit_box(view: &View3d, size: V3, area: Rect, m: &Margins) -> Option<Fit> {
     Some(Fit { cam, across: sx, down: sy, scale, x, y })
 }
 
-/// Draws a 3-D column or bar chart into `area` (the chart's space left after title, legend and
-/// axis titles).
+/// Draws a 3-D column, bar or area chart into `area` (the chart's space left after title, legend
+/// and axis titles).
 pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(sc) = layout(c, area, base) else { return };
     draw_walls(ctx, rctx, &sc, m);
+    if is_area(c.kind) {
+        let mut slabs = collect_slabs(rctx, &sc);
+        // Back to front; the bands of a stack from the bottom up.
+        slabs.sort_by(|a, b| b.key.total_cmp(&a.key));
+        for slab in &slabs {
+            draw_slab(ctx, &sc, m, slab);
+        }
+        draw_axes(ctx, rctx, &sc, m);
+        draw_axis_labels(ctx, rctx, &sc, m, base, text_col);
+        return;
+    }
     let mut bars = collect_bars(rctx, &sc);
     // Back to front.
     bars.sort_by(|a, b| b.key.0.total_cmp(&a.key.0).then(b.key.1.total_cmp(&a.key.1)));
@@ -490,6 +506,103 @@ fn draw_box(ctx: &mut RenderContext, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Opt
         [(x0 + x1) / 2.0, y1, z0]
     };
     b.label.clone().map(|t| (t, sc.page(at)))
+}
+
+/// Whether `k` is an area chart, which this module draws as extruded areas.
+pub(crate) fn is_area(k: ChartType) -> bool {
+    matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea)
+}
+
+/// One series' area (one band of a stack) extruded in depth: its upper and lower edges as
+/// (category, value) positions in world units, from the first point to the last, its depth span
+/// and colour.
+struct Slab {
+    upper: Vec<(f64, f64)>,
+    lower: Vec<(f64, f64)>,
+    z0: f64,
+    z1: f64,
+    paint: Rgba,
+    /// Painter's order: the depth of its row.
+    key: f64,
+}
+
+/// Every series of an area chart as a slab in world units.
+fn collect_slabs(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Slab> {
+    let c = sc.c;
+    let ranges: Vec<Vec<Option<(f64, f64)>>> = (0..sc.ncat).map(|i| bar_ranges(sc, i)).collect();
+    let mut slabs = vec![];
+    for (si, s) in c.series.iter().enumerate() {
+        let (mut upper, mut lower) = (vec![], vec![]);
+        for (i, r) in ranges.iter().enumerate() {
+            let Some((a, b)) = r.get(si).copied().flatten() else { continue };
+            let x = sc.cat_at(i as f64 + 0.5);
+            upper.push((x, sc.val_at(b)));
+            lower.push((x, sc.val_at(a)));
+        }
+        if upper.len() < 2 {
+            continue;
+        }
+        let row = if sc.rows > 1 { si } else { 0 };
+        let z0 = row as f64 * sc.pitch + (sc.pitch - sc.bar_depth) / 2.0;
+        let z1 = z0 + sc.bar_depth;
+        let key = sc.cam.depth(sc.wp(sc.lc / 2.0, 0.0, (z0 + z1) / 2.0));
+        slabs.push(Slab { upper, lower, z0, z1, paint: series_fill(rctx, c, si, Some(s)), key });
+    }
+    slabs
+}
+
+/// Draws the faces of `slab` that face the camera: the ones further back first, the front last.
+fn draw_slab(ctx: &mut RenderContext, sc: &Scene<'_>, m: Affine, slab: &Slab) {
+    let (z0, z1) = (slab.z0, slab.z1);
+    let at = |(x, y): (f64, f64), z: f64| sc.wp(x, y, z);
+    // A quad between edge points `a` and `b` running back in depth, with outward normal `n`.
+    let quad = |a: (f64, f64), b: (f64, f64)| [at(a, z0), at(b, z0), at(b, z1), at(a, z1)];
+    let normal = |a: (f64, f64), b: (f64, f64), up: f64| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let s = if dx < 0.0 { -up } else { up };
+        sc.wp(-dy * s, dx * s, 0.0)
+    };
+    let mut faces: Vec<(V3, [V3; 4], f64)> = vec![];
+    for w in slab.upper.windows(2) {
+        if let [a, b] = w {
+            faces.push((normal(*a, *b, 1.0), quad(*a, *b), -0.2));
+        }
+    }
+    for w in slab.lower.windows(2) {
+        if let [a, b] = w {
+            faces.push((normal(*a, *b, -1.0), quad(*a, *b), -0.35));
+        }
+    }
+    if let (Some(&uf), Some(&lf), Some(&ul), Some(&ll)) = (slab.upper.first(), slab.lower.first(), slab.upper.last(), slab.lower.last()) {
+        let out = if ul.0 >= uf.0 { 1.0 } else { -1.0 };
+        faces.push((sc.wp(-out, 0.0, 0.0), quad(lf, uf), -0.35));
+        faces.push((sc.wp(out, 0.0, 0.0), quad(ll, ul), -0.35));
+    }
+    let mut faces: Vec<(f64, [V3; 4], f64)> = faces
+        .into_iter()
+        .filter(|(n, pts, _)| sc.cam.faces(*n, pts[0]))
+        .map(|(_, pts, t)| {
+            let ctr = [0, 1, 2].map(|k| pts.iter().map(|p| p[k]).sum::<f64>() / 4.0);
+            (sc.cam.depth(ctr), pts, t)
+        })
+        .collect();
+    faces.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // The front (or, seen from behind, the back) outline: the upper edge, then the lower one back.
+    let outline = |z: f64| -> Vec<V3> { slab.upper.iter().map(|p| at(*p, z)).chain(slab.lower.iter().rev().map(|p| at(*p, z))).collect() };
+    ctx.set_transform(m);
+    let back_seen = sc.cam.faces([0.0, 0.0, 1.0], sc.wp(0.0, 0.0, z1));
+    if back_seen {
+        ctx.set_paint(color(slab.paint, 1.0));
+        ctx.fill_path(&sc.poly(&outline(z1)));
+    }
+    for (_, pts, t) in &faces {
+        ctx.set_paint(color(shade(slab.paint, *t), 1.0));
+        ctx.fill_path(&sc.poly(pts));
+    }
+    if !back_seen {
+        ctx.set_paint(color(slab.paint, 1.0));
+        ctx.fill_path(&sc.poly(&outline(z0)));
+    }
 }
 
 /// The box's axis lines with outward tick marks: along the front floor edge (the category axis,

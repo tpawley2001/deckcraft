@@ -516,7 +516,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let bar_kind = c.series.iter().map(|s| c.series_kind(s)).find(|k| k.is_bar_like());
     let horiz = if combo { bar_kind.is_some_and(ChartType::horizontal) } else { c.kind.horizontal() };
     area = draw_axis_titles(ctx, rctx, &AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz }, area);
-    if !combo && c.view3d.is_some() && c.kind.is_bar_like() && boxes.is_none() {
+    if !combo && c.view3d.is_some() && (c.kind.is_bar_like() || crate::chart3d::is_area(c.kind)) && boxes.is_none() {
         crate::chart3d::draw(ctx, rctx, c, m, area, base, text_col);
         return;
     }
