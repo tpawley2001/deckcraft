@@ -525,25 +525,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         clamp_soft(label_w(false, (min, max, step)), base * 1.5, area.width() * 0.3)
     };
     let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
-    // Where the category (or X) axis meets the value axis, in axis units (exponents of the base
-    // on a logarithmic axis).
-    let cross_e = match (log, c.cat_crosses) {
-        (Some(_), AxisCrossing::AutoZero | AxisCrossing::Min) => min,
-        (Some(_), AxisCrossing::Max) => max,
-        (Some(_), AxisCrossing::At(v)) => clamp_soft(to_e(v), min, max),
-        (None, x) => x.value(min, max),
-    };
-    // The category labels sit next to the axis wherever the file moves it (a reversed value axis,
-    // or a crossing other than zero); above it when the axis is at the top of the plot.
-    let labels_moved = !horiz && (c.y_reversed || !c.cat_crosses.is_auto_zero());
-    let labels_top = labels_moved && if c.y_reversed { cross_e <= min } else { cross_e >= max };
-    let plot = if horiz {
-        Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - base * 1.6)
-    } else if labels_top {
-        Rect::new(area.x0 + gutter, area.y0 + base * 1.8, area.x1 - gutter_r, area.y1)
-    } else {
-        Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
-    };
+    let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
+    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -606,7 +589,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let xscale = if horiz { None } else { value_x_scale(c, (plot.width() / (base * 2.5)).floor().clamp(2.0, 12.0) as usize) };
     let to_x = |v: f64| xscale.map(|(lo, hi, _)| plot.x0 + (v - lo) / positive_span(hi - lo) * plot.width());
     // A scatter chart's vertical axis line, where it meets the X axis.
-    let val_x = xscale.and_then(|(lo, hi, _)| to_x(c.val_crosses.value(lo, hi))).filter(|x| x.is_finite()).unwrap_or(plot.x0);
+    let val_x = value_axis_x(c, xscale, plot);
     let label_y = if labels_moved { cross } else { plot.y1 };
     draw_category_labels(
         ctx,
@@ -701,6 +684,50 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         ctx.stroke_path(&p);
     }
     draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v });
+}
+
+struct CategoryCrossing {
+    /// Where the category (or X) axis meets the value axis, in axis units (exponents of the base
+    /// on a logarithmic axis).
+    cross_e: f64,
+    /// The category labels sit next to the axis wherever the file moves it (a reversed value
+    /// axis, or a crossing other than zero) ...
+    labels_moved: bool,
+    /// ... and above it when the axis is at the top of the plot.
+    labels_top: bool,
+}
+
+/// The plot area inside `area`, leaving room for the value labels (`gutters` left and right) and
+/// for the category labels below it, or above it when they sit at the top.
+fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool, labels_top: bool) -> Rect {
+    if horiz {
+        Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - base * 1.6)
+    } else if labels_top {
+        Rect::new(area.x0 + gutter, area.y0 + base * 1.8, area.x1 - gutter_r, area.y1)
+    } else {
+        Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
+    }
+}
+
+/// Where a vertical value axis line is drawn: at a scatter chart's crossing of its X axis, else
+/// at the plot's left edge.
+fn value_axis_x(c: &Chart, xscale: Option<(f64, f64, f64)>, plot: Rect) -> f64 {
+    xscale
+        .map(|(lo, hi, _)| plot.x0 + (c.val_crosses.value(lo, hi) - lo) / positive_span(hi - lo) * plot.width())
+        .filter(|x| x.is_finite())
+        .unwrap_or(plot.x0)
+}
+
+fn category_crossing(c: &Chart, log: bool, to_e: &dyn Fn(f64) -> f64, (min, max): (f64, f64), horiz: bool) -> CategoryCrossing {
+    let cross_e = match (log, c.cat_crosses) {
+        (true, AxisCrossing::AutoZero | AxisCrossing::Min) => min,
+        (true, AxisCrossing::Max) => max,
+        (true, AxisCrossing::At(v)) => clamp_soft(to_e(v), min, max),
+        (false, x) => x.value(min, max),
+    };
+    let labels_moved = !horiz && (c.y_reversed || !c.cat_crosses.is_auto_zero());
+    let labels_top = labels_moved && if c.y_reversed { cross_e <= min } else { cross_e >= max };
+    CategoryCrossing { cross_e, labels_moved, labels_top }
 }
 
 struct AxisLines<'a> {
