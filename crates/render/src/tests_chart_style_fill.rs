@@ -105,15 +105,22 @@ fn column_samples(img: &Image) -> ([u8; 4], [u8; 4], [u8; 4]) {
     (img.pixel(x, top + 3), img.pixel(x, (top + bottom) / 2), img.pixel(x, bottom - 3))
 }
 
-/// (top, middle, bottom) colours across the thickness of the longest blue horizontal bar.
+/// (top, middle, bottom) colours across the thickness of the longest blue horizontal bar, sampled
+/// within that bar's own run of blue pixels.
 fn bar_samples(img: &Image) -> ([u8; 4], [u8; 4], [u8; 4]) {
     let (x0, x1, y0, y1) = ((100.0 * SCALE) as u32, (700.0 * SCALE) as u32, (100.0 * SCALE) as u32, (400.0 * SCALE) as u32);
     let counts: Vec<usize> = (y0..y1).map(|y| (x0..x1).filter(|&x| blue(img.pixel(x, y))).count()).collect();
     let y = y0 + mid_of_longest(&counts) as u32;
     let xs: Vec<u32> = (x0..x1).filter(|&x| blue(img.pixel(x, y))).collect();
     let x = (xs[0] + xs[xs.len() - 1]) / 2;
-    let ys: Vec<u32> = (y0..y1).filter(|&yy| blue(img.pixel(x, yy))).collect();
-    let (top, bottom) = (ys[0], ys[ys.len() - 1]);
+    // Walk out from row `y` only: the other bars cross this column too.
+    let (mut top, mut bottom) = (y, y);
+    while top > y0 && blue(img.pixel(x, top - 1)) {
+        top -= 1;
+    }
+    while bottom + 1 < y1 && blue(img.pixel(x, bottom + 1)) {
+        bottom += 1;
+    }
     assert!(bottom - top > 20, "bar too thin to sample: {top}..{bottom}");
     (img.pixel(x, top + 2), img.pixel(x, (top + bottom) / 2), img.pixel(x, bottom - 2))
 }
