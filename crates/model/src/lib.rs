@@ -229,6 +229,15 @@ pub struct CustomGeometrySource {
     pub fingerprint: u64,
 }
 
+/// Original shape effect DAG (ECMA-376 Part 1 §20.1.8), retained without interpretation.
+/// The effects snapshot limits reuse to shapes whose modelled effects are unchanged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectGraphSource {
+    pub xml: String,
+    pub effects: Option<Effects>,
+}
+
 /// FNV-1a over the serialized geometry, including paths, text rectangle and connection sites.
 /// Streaming avoids allocating a second copy of potentially large custom paths.
 pub fn geometry_fingerprint(geom: &Geom) -> Option<u64> {
@@ -443,6 +452,9 @@ pub struct Shape {
     pub fill: Option<Fill>,
     pub line: Option<Line>,
     pub effects: Option<Effects>,
+    /// Kept relationship-free `effectDag`; effect edits supersede this source on export.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_graph_source: Option<EffectGraphSource>,
     pub style: Option<ShapeStyle>,
     pub text: Option<TextBody>,
     pub hidden: bool,
@@ -629,6 +641,7 @@ impl Default for Shape {
             fill: None,
             line: None,
             effects: None,
+            effect_graph_source: None,
             style: None,
             text: None,
             hidden: false,
