@@ -235,6 +235,12 @@ pub struct Series {
     pub line: Option<Line>,
     /// Per-point fill overrides (pie slices).
     pub point_fills: Vec<(usize, Fill)>,
+    /// Slice offset as a percentage of the pie radius (`c:explosion`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub explosion: Option<u32>,
+    /// Per-point offsets; an explicit zero overrides the series offset.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_explosion: Vec<(usize, u32)>,
     pub data_labels: Option<bool>,
     pub smooth: bool,
     /// Marker symbol; scatter series retain "none" to distinguish hidden markers from defaults.

@@ -314,6 +314,11 @@ fn read_error_bars(s: &El, kind: ChartType, budget: &mut usize) -> Option<ErrorB
     })
 }
 
+/// ECMA-376 slice displacement, bounded before it reaches layout.
+fn read_explosion(el: &El) -> Option<u32> {
+    el.child_val("explosion").and_then(|v| v.parse::<i64>().ok()).map(|v| v.clamp(0, 400) as u32)
+}
+
 /// One `c:ser` of group `g`. `group` is (chart type, on the secondary axis, the group's data-label
 /// setting); the first series with categories sets `categories`.
 fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categories: &mut Vec<String>, budget: &mut usize) -> Series {
@@ -322,6 +327,7 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
         name: s.child("tx").map(|t| strings(t, budget)).and_then(|v| v.into_iter().next()).unwrap_or_default(),
         fill: simple_fill(s.child("spPr")),
         line: simple_line(s.child("spPr")),
+        explosion: if matches!(kind, ChartType::Pie | ChartType::Doughnut) { read_explosion(s) } else { None },
         smooth: s.child("smooth").and_then(|v| v.bool("val")).unwrap_or(false),
         marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).filter(|m| kind == ChartType::Scatter || *m != "none").map(String::from),
         marker_size: s
@@ -352,6 +358,11 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
     }
     ser.number_format = label_number_format(s, g);
     for dp in s.children_named("dPt") {
+        if matches!(kind, ChartType::Pie | ChartType::Doughnut)
+            && let (Some(i), Some(e)) = (dp.child("idx").and_then(|i| i.u32("val")), read_explosion(dp))
+        {
+            ser.point_explosion.push((i as usize, e));
+        }
         if let (Some(i), Some(f)) = (dp.child("idx").and_then(|i| i.u32("val")), simple_fill(dp.child("spPr"))) {
             ser.point_fills.push((i as usize, f));
         }
