@@ -869,6 +869,15 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
 }
 
 fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
+    let mut items = legend_items_in_order(rctx, c, pie, waterfall);
+    // A stacked area chart's vertical legend lists its series top-down, as they are stacked.
+    if matches!(c.kind, ChartType::StackedArea | ChartType::PercentArea) && matches!(c.legend.as_deref(), Some("l" | "r" | "tr")) {
+        items.reverse();
+    }
+    items
+}
+
+fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
     if waterfall {
         ["Increase", "Decrease", "Total"]
             .iter()
@@ -1291,7 +1300,8 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
                 a.line_to((f.x, zero));
                 a.close_path();
             }
-            ctx.set_paint(color(col, 0.85));
+            // Opaque in the series colour, as PowerPoint fills them; an explicit fill keeps its own alpha.
+            ctx.set_paint(color(col, 1.0));
             ctx.fill_path(&a);
         } else if kind != ChartType::Scatter || !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
             let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
