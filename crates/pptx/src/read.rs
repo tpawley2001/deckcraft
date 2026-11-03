@@ -756,15 +756,17 @@ fn read_slides(
     let pkg = imp.pkg;
     let fallback_layout = p.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
     let mut file_slide_ids: HashMap<u32, SlideId> = HashMap::new();
-    let mut notes_by_target: HashMap<String, (TextBody, Vec<deckcraft_model::Shape>)> = HashMap::new();
+    let mut notes_by_target: HashMap<String, NotesPage> = HashMap::new();
     for (file_id, path, id) in slide_ids {
         let Some(doc) = docs.get(&opc::norm(path)) else { continue };
         let part = Part::new(pkg, path, doc);
         let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied()).unwrap_or(fallback_layout);
         let mut slide = read_slide(imp, &part, doc, *id, layout);
-        if let Some((notes, shapes)) = slide_notes(imp, &part, &mut notes_by_target) {
-            slide.notes = notes;
-            slide.notes_shapes = shapes;
+        if let Some(notes) = slide_notes(imp, &part, &mut notes_by_target) {
+            slide.notes = notes.text;
+            slide.notes_shapes = notes.shapes;
+            slide.notes_image_xfrm = notes.image_xfrm;
+            slide.notes_body_xfrm = notes.body_xfrm;
         }
         read_slide_comments(pkg, pres_part, &part, &mut slide);
         file_slide_ids.insert(*file_id, *id);
@@ -774,11 +776,7 @@ fn read_slides(
 }
 
 /// The slide's notes text and the notes page's own shapes, read once per notes part.
-fn slide_notes(
-    imp: &mut Imp,
-    part: &Part,
-    cache: &mut HashMap<String, (TextBody, Vec<deckcraft_model::Shape>)>,
-) -> Option<(TextBody, Vec<deckcraft_model::Shape>)> {
+fn slide_notes(imp: &mut Imp, part: &Part, cache: &mut HashMap<String, NotesPage>) -> Option<NotesPage> {
     let n = part.rels.first_of("notesSlide")?;
     let key = opc::norm(&n.target);
     if let Some(cached) = cache.get(&key) {
@@ -787,7 +785,8 @@ fn slide_notes(
     let pkg = imp.pkg;
     let nd = load(pkg, &n.target)?;
     let np = Part::new(pkg, &n.target, &nd);
-    let notes = (read_notes(imp, &np, &nd.root), read_notes_shapes(imp, &np, &nd.root));
+    let (shapes, image_xfrm, body_xfrm) = read_notes_shapes(imp, &np, &nd.root);
+    let notes = NotesPage { text: read_notes(imp, &np, &nd.root), shapes, image_xfrm, body_xfrm };
     cache.insert(key, notes.clone());
     Some(notes)
 }
@@ -1471,19 +1470,36 @@ fn read_notes(imp: &mut Imp, part: &Part, root: &El) -> TextBody {
     TextBody::default()
 }
 
+/// A notes page as read: its text, its own shapes and the slide image / body positions.
+#[derive(Clone, Default)]
+struct NotesPage {
+    text: TextBody,
+    shapes: Vec<deckcraft_model::Shape>,
+    image_xfrm: Option<deckcraft_model::Xfrm>,
+    body_xfrm: Option<deckcraft_model::Xfrm>,
+}
+
 /// The notes page's own shapes (ECMA-376 Part 1 §19.3.1.26): header, footer and date placeholders
-/// that carry text, and every non-placeholder shape. The slide image, the body and the slide
-/// number (a cached field, regenerated on save) stay implicit.
-fn read_notes_shapes(imp: &mut Imp, part: &Part, root: &El) -> Vec<deckcraft_model::Shape> {
-    let Some(tree) = root.path(&["cSld", "spTree"]) else { return vec![] };
+/// that carry text, the slide number placeholder, and every non-placeholder shape. The slide
+/// image and the body stay implicit; only their own `p:spPr/a:xfrm` (§19.3.1.37) is kept.
+fn read_notes_shapes(
+    imp: &mut Imp,
+    part: &Part,
+    root: &El,
+) -> (Vec<deckcraft_model::Shape>, Option<deckcraft_model::Xfrm>, Option<deckcraft_model::Xfrm>) {
+    let Some(tree) = root.path(&["cSld", "spTree"]) else { return (vec![], None, None) };
     let mut ctx = shapes::IdCtx::default();
     let mut list = shapes::sp_tree(imp, part, &mut ctx, tree, 0);
+    let own_xfrm = |list: &[deckcraft_model::Shape], kind: PhType| list.iter().find(|s| s.ph_type() == Some(kind)).and_then(|s| s.xfrm);
+    let (image, body) = (own_xfrm(&list, PhType::SlideImage), own_xfrm(&list, PhType::Body));
+    let mut seen_num = false;
     list.retain(|s| match s.ph_type() {
         None => true,
         Some(PhType::Header | PhType::Footer | PhType::Date) => s.text.as_ref().is_some_and(|t| !t.is_empty()),
+        Some(PhType::SlideNum) => !std::mem::replace(&mut seen_num, true),
         Some(_) => false,
     });
-    list
+    (list, image, body)
 }
 
 fn read_comments(pkg: &Package, pres: &Part, root: &El, modern: bool) -> Vec<Comment> {
