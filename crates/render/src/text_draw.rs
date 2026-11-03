@@ -182,10 +182,22 @@ pub fn draw_layout_states(ctx: &mut RenderContext, l: &deckcraft_text::TextLayou
     }
 }
 
+/// `m` with the text body's own camera (`bodyPr` `scene3d`, kept as `raw`) turning the text in its
+/// rect `tr` about the rect's centre, as `camera::affine` turns a shape (an orthographic tilt of
+/// `lat`: the text's height times cos(lat), as PowerPoint draws it); `m` when the camera faces the
+/// text. The shape's own camera, if any, is already in `m`.
+pub(crate) fn body_camera(m: Affine, tr: Rect, raw: Option<&str>) -> Affine {
+    let turn = raw.and_then(crate::camera::from_raw).and_then(|c| crate::camera::affine(&c, tr.width(), tr.height()));
+    match turn {
+        Some(t) => m * Affine::translate(tr.origin().to_vec2()) * t * Affine::translate(-tr.origin().to_vec2()),
+        None => m,
+    }
+}
+
 /// The extrusion sides of 3-D text (`bodyPr` `scene3d` + `sp3d`, kept as `raw`), drawn behind
-/// the glyphs: each run's glyph outlines swept towards the back face as the camera sees it, the
-/// text rect `tr` as the frame. The glyph faces stay as they are drawn flat, so the back face sits
-/// the camera's view of the depth away (10 pt under a 30° tilt: 5 pt above), as in PowerPoint.
+/// the glyphs: each run's glyph outlines, turned by the camera as the faces are (`body_camera`),
+/// swept towards the back face the camera's view of the depth away (10 pt under a 30° tilt: 5 pt
+/// above), the text rect `tr` as the frame.
 pub(crate) fn draw_extrusion(
     ctx: &mut RenderContext,
     rctx: &Ctx,
@@ -197,9 +209,7 @@ pub(crate) fn draw_extrusion(
 ) {
     let (Some(ex), Some(cam)) = (crate::extrude::from_raw(raw), crate::camera::from_raw(raw)) else { return };
     let (w, h) = (tr.width(), tr.height());
-    if crate::camera::affine(&cam, w, h).is_none_or(|t| t.determinant().abs() <= 1e-9) {
-        return;
-    }
+    let Some(turn) = crate::camera::affine(&cam, w, h).filter(|t| t.determinant().abs() > 1e-9) else { return };
     let lit = crate::light::Lighting::from_raw(raw);
     let m = text_transform(m, tr, l.rotation);
     let origin = Affine::translate(-tr.origin().to_vec2());
@@ -215,7 +225,7 @@ pub(crate) fn draw_extrusion(
         let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
         let mut outline = BezPath::new();
         for (gid, x, y) in &run.glyphs {
-            let at = origin * glyph_place(run, *gid, *x, *y) * skew * Affine::scale(k);
+            let at = origin * Affine::translate(ps.offset) * glyph_place(run, *gid, *x, *y) * skew * Affine::scale(k);
             for el in glyph(&run.face, *gid).elements() {
                 outline.push(at * *el);
             }
@@ -224,8 +234,8 @@ pub(crate) fn draw_extrusion(
             continue;
         }
         let side = crate::extrude::side_color(rctx, &ex, Some(run.color));
-        let pre = m * Affine::translate(ps.offset) * Affine::translate(tr.origin().to_vec2());
-        crate::extrude::draw(ctx, &outline, w, h, &cam, ex.depth, pre, Affine::IDENTITY, side, &lit);
+        let pre = m * Affine::translate(tr.origin().to_vec2());
+        crate::extrude::draw(ctx, &outline, w, h, &cam, ex.depth, pre, turn, side, &lit);
     }
 }
 
