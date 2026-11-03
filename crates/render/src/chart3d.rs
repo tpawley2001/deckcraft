@@ -184,7 +184,7 @@ impl Scene<'_> {
     }
 
     fn cat_name(&self, i: usize) -> String {
-        self.c.categories.get(i).cloned().unwrap_or_else(|| (i + 1).to_string())
+        if i < self.c.categories.len() { self.c.category_label(i) } else { (i + 1).to_string() }
     }
 }
 
@@ -208,7 +208,7 @@ fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
     let off = IMPLICIT_TICK + base * 0.3;
     let text_w = |s: &str| s.chars().count() as f64 * base * 0.55;
     let value_w = if c.y_hidden { 0.0 } else { ticks.iter().map(|v| text_w(&c.axis_label(false, *v))).fold(0.0, f64::max) };
-    let cat_w = (0..ncat.min(1000)).map(|i| text_w(c.categories.get(i).map_or("", String::as_str))).fold(0.0, f64::max);
+    let cat_w = (0..ncat.min(1000)).map(|i| text_w(&c.category_label(i))).fold(0.0, f64::max);
     let series_w = if rows > 1 { c.series.iter().map(|s| text_w(&s.name)).fold(0.0, f64::max) } else { 0.0 };
     let left = clamp_soft(off + if horiz { cat_w } else { value_w }, base * 0.5, area.width() * 0.3);
     let right = off + series_w;
