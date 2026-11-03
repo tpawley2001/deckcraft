@@ -513,18 +513,24 @@ const AX_CAT: u32 = 50_001;
 const AX_VAL: u32 = 50_002;
 const AX_SER: u32 = 50_003;
 
-/// The 3-D view the chart is written with: a chart of column or bar series alone that has one.
+/// The 3-D view the chart is written with: a chart of column or bar series alone, or a pie,
+/// that has one.
 fn view3d(c: &Chart) -> Option<&View3d> {
     let bars = matches!(
         c.kind,
         ChartType::Column | ChartType::StackedColumn | ChartType::PercentColumn | ChartType::Bar | ChartType::StackedBar | ChartType::PercentBar
     );
-    c.view3d.as_ref().filter(|_| bars)
+    c.view3d.as_ref().filter(|_| bars || c.kind == ChartType::Pie)
+}
+
+/// The 3-D view of a chart of column or bar series alone.
+fn bar_view3d(c: &Chart) -> Option<&View3d> {
+    view3d(c).filter(|_| c.kind != ChartType::Pie)
 }
 
 /// Whether a 3-D chart puts each series in its own depth row (`c:grouping val="standard"`).
 fn series_rows(c: &Chart) -> bool {
-    view3d(c).is_some_and(|v| v.series_rows) && !c.kind.stacked()
+    bar_view3d(c).is_some_and(|v| v.series_rows) && !c.kind.stacked()
 }
 
 /// `c:view3D` (ECMA-376 §21.2.2.228).
@@ -656,7 +662,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
 
 fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) {
     let g = group_of(kind);
-    let v3 = if g == Group::Bar && c.kind != ChartType::Combo { view3d(c) } else { None };
+    let v3 = if g == Group::Bar && c.kind != ChartType::Combo { bar_view3d(c) } else { None };
     let grouping = if kind.percent() {
         "percentStacked"
     } else if kind.stacked() {
@@ -672,6 +678,7 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
         Group::Bar => "c:barChart",
         Group::Line => "c:lineChart",
         Group::Area => "c:areaChart",
+        Group::Pie if view3d(c).is_some() => "c:pie3DChart",
         Group::Pie => "c:pieChart",
         Group::Doughnut => "c:doughnutChart",
         Group::Scatter => "c:scatterChart",

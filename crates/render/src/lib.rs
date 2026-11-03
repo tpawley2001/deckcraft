@@ -15,6 +15,7 @@ mod chartex;
 mod colr;
 mod extrude;
 mod light;
+mod pie3d;
 
 mod compound;
 mod extent;
