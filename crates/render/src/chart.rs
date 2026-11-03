@@ -156,6 +156,24 @@ fn fill_with(ctx: &mut RenderContext, p: &Paint, r: Rect, m: Affine) {
     }
 }
 
+/// Fill `path` (in the space `m` maps to the output) with `p`; a gradient is laid out over its box.
+fn fill_path_with(ctx: &mut RenderContext, p: &Paint, path: &BezPath, m: Affine) {
+    match p {
+        Paint::Color(c) => {
+            ctx.set_transform(m);
+            ctx.set_paint(color(*c, 1.0));
+            ctx.fill_path(path);
+        }
+        Paint::Pattern(name, fg, bg) => crate::pattern::fill(ctx, name, *fg, *bg, 1.0, path, m),
+        Paint::Nothing => {}
+        Paint::Gradient(shape, stops, _) => {
+            ctx.set_transform(m);
+            ctx.set_paint(crate::paint::gradient(shape, stops.clone(), path.bounding_box(), 1.0));
+            ctx.fill_path(path);
+        }
+    }
+}
+
 /// A bar series' outline (`c:spPr/a:ln`) where the file gives it a solid colour: colour and width.
 pub(crate) fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
     let l = s.line.as_ref()?;
@@ -813,12 +831,17 @@ fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ax
     }
 }
 
+/// Diameter of a bubble series' legend dot, in points, as PowerPoint draws it.
+const LEGEND_DOT_DIAMETER: f64 = 10.0;
+
 struct LegendItem {
     name: String,
     paint: Paint,
     outline: Option<(Rgba, f64)>,
     line_width: Option<f64>,
     marker: Option<(String, f64, f64)>,
+    /// The key is a round dot (a bubble series) rather than a square.
+    round: bool,
 }
 
 struct LegendDraw<'a, 'ctx> {
@@ -852,7 +875,7 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
     area = plot_area;
     let (mut x, mut y) = (origin.x, origin.y);
     for item in legend_items {
-        let LegendItem { name, paint, outline, line_width, marker } = item;
+        let LegendItem { name, paint, outline, line_width, marker, round } = item;
         let kw = key_width(item);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
             let mut key = BezPath::new();
@@ -866,13 +889,17 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
                 draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, *width);
             }
         } else {
-            let key = Rect::new(x, y + base * 0.3, x + kw, y + base);
-            fill_with(ctx, paint, key, m);
+            let key = if *round {
+                kurbo::Circle::new((x + kw * 0.5, y + base * 0.65), LEGEND_DOT_DIAMETER / 2.0).to_path(0.1)
+            } else {
+                Rect::new(x, y + base * 0.3, x + kw, y + base).to_path(0.1)
+            };
+            fill_path_with(ctx, paint, &key, m);
             if let Some((oc, ow)) = outline.filter(|o| o.1 > 0.0) {
                 ctx.set_transform(m);
                 ctx.set_paint(color(oc, 1.0));
                 ctx.set_stroke(kurbo::Stroke::new(ow.min(base * 0.2)));
-                ctx.stroke_path(&key.to_path(0.1));
+                ctx.stroke_path(&key);
             }
         }
         let tw = name.chars().count() as f64 * base * 0.55 + kw + base * 0.3;
@@ -913,6 +940,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                 outline: None,
                 line_width: None,
                 marker: None,
+                round: false,
             })
             .collect()
     } else if matches!(c.kind, ChartType::Treemap | ChartType::Sunburst) {
@@ -926,6 +954,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                 outline: None,
                 line_width: None,
                 marker: None,
+                round: false,
             })
             .collect()
     } else if matches!(c.kind, ChartType::Funnel | ChartType::RegionMap) {
@@ -939,6 +968,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                 outline: None,
                 line_width: None,
                 marker: None,
+                round: false,
             })
             .collect()
     } else {
@@ -947,10 +977,18 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
             .enumerate()
             .map(|(i, s)| {
                 let k = c.series_kind(s);
+                if k == ChartType::Bubble {
+                    // A bubble series' key is one dot in the bubbles' paint: no line, no marker.
+                    let paint = match s.fill {
+                        None => styled_paint(rctx, c, series_color(rctx, c, i)),
+                        Some(_) => paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, i)),
+                    };
+                    return LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None, marker: None, round: true };
+                }
                 let line =
                     !k.is_bar_like() && !matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::FilledRadar);
                 if line {
-                    let marker = if matches!(k, ChartType::LineMarkers | ChartType::Scatter | ChartType::Bubble) {
+                    let marker = if matches!(k, ChartType::LineMarkers | ChartType::Scatter) {
                         let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(i));
                         (symbol != "none").then(|| {
                             let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 7.0);
@@ -965,6 +1003,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         paint: Paint::Color(series_line(rctx, c, i, s)),
                         outline: None,
                         marker,
+                        round: false,
                         line_width: Some(
                             s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0),
                         ),
@@ -975,7 +1014,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                     } else {
                         paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, i))
                     };
-                    LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None, marker: None }
+                    LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None, marker: None, round: false }
                 } else {
                     LegendItem {
                         name: s.name.clone(),
@@ -983,6 +1022,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         outline: None,
                         line_width: None,
                         marker: None,
+                        round: false,
                     }
                 }
             })
