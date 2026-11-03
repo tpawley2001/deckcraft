@@ -688,22 +688,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     };
     let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
-    let mut plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
-    if let Some([x, y, pw, ph]) = c.plot_layout.filter(|v| v.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n))) {
-        plot = Rect::new(w * x, h * y, w * (x + pw), h * (y + ph));
-    } else if !horiz && !labels_top && label_angle(&c.cat_label_text) != 0.0 {
-        let angle = label_angle(&c.cat_label_text).to_radians().abs();
-        let height = c
-            .categories
-            .iter()
-            .enumerate()
-            .map(|(i, _)| {
-                let (width, height) = axis_label_extent(rctx, &c.category_label(i), base, &c.cat_label_text);
-                width * angle.sin() + height * angle.cos()
-            })
-            .fold(0.0, f64::max);
-        plot.y1 = (area.y1 - height - 3.0).min(plot.y1).max(plot.y0 + 1.0);
-    }
+    let plot = axis_label_plot(rctx, c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), area, (w, h), base, !horiz && !labels_top);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -884,6 +869,26 @@ fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool,
     } else {
         Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
     }
+}
+
+/// Preserve explicit inner bounds, otherwise reserve the projected category-label height.
+fn axis_label_plot(rctx: &Ctx, c: &Chart, mut plot: Rect, area: Rect, (w, h): (f64, f64), base: f64, reserve_bottom: bool) -> Rect {
+    if let Some([x, y, pw, ph]) = c.plot_layout.filter(|v| v.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n))) {
+        plot = Rect::new(w * x, h * y, w * (x + pw), h * (y + ph));
+    } else if reserve_bottom && label_angle(&c.cat_label_text) != 0.0 {
+        let angle = label_angle(&c.cat_label_text).to_radians().abs();
+        let height = c
+            .categories
+            .iter()
+            .enumerate()
+            .map(|(i, _)| {
+                let (width, height) = axis_label_extent(rctx, &c.category_label(i), base, &c.cat_label_text);
+                width * angle.sin() + height * angle.cos()
+            })
+            .fold(0.0, f64::max);
+        plot.y1 = (area.y1 - height - 3.0).min(plot.y1).max(plot.y0 + 1.0);
+    }
+    plot
 }
 
 /// Where a vertical value axis line is drawn: at a scatter chart's crossing of its X axis, else
