@@ -529,10 +529,17 @@ pub struct Chart {
     /// itself sets none.
     #[serde(skip_serializing_if = "StyleTextSizes::is_empty")]
     pub style_text_sizes: StyleTextSizes,
-    /// Outer category levels of a treemap or sunburst, innermost first (the leaves' parents,
-    /// then theirs…), each with one label per category. A blank label continues the one above it.
+    /// Outer category levels (a treemap's or sunburst's hierarchy, or a multi-level category
+    /// axis), innermost first (the leaves' parents, then theirs…), each with one label per
+    /// category. A blank label continues the one before it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub category_levels: Vec<Vec<String>>,
+    /// `c:catAx/c:noMultiLvlLbl`: a multi-level category axis draws only its leaf labels.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_multi_level_labels: bool,
+    /// The sheet reference (`c:f`) of imported multi-level categories, kept for saving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category_levels_ref: Option<String>,
     /// The categories' number format (`c:catAx/c:numFmt` when not source-linked, else the
     /// category cache's `c:formatCode`): a date format labels numeric categories as dates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -792,6 +799,8 @@ impl Default for Chart {
             index_categories: false,
             style_text_sizes: StyleTextSizes::default(),
             category_levels: vec![],
+            no_multi_level_labels: false,
+            category_levels_ref: None,
             category_format: None,
             date1904: false,
             inclusive_quartiles: false,

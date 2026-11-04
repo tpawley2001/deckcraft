@@ -57,26 +57,12 @@ fn strings_capped(e: &El, cap: usize) -> Vec<String> {
     let cache = e.find("strCache").or_else(|| e.find("numCache")).or_else(|| e.find("strLit")).or_else(|| e.find("numLit"));
     if let Some(c) = cache {
         let n = (c.child("ptCount").and_then(|p| p.u32("val")).unwrap_or(0) as usize).min(cap);
-        let mut out = vec![String::new(); n];
-        for pt in c.children_named("pt").take(MAX_CACHE_POINTS) {
-            let i = pt.u32("idx").unwrap_or(0) as usize;
-            if i >= cap {
-                continue;
-            }
-            let v = pt.child("v").map(|v| v.text()).unwrap_or_default();
-            if i >= out.len() {
-                out.resize(i + 1, String::new());
-            }
-            if let Some(s) = out.get_mut(i) {
-                *s = v;
-            }
-        }
-        return out;
+        return points(c, n, cap);
     }
     if let Some(ml) = e.find("multiLvlStrCache") {
-        // Use the innermost level.
+        // The first level holds the leaves.
         if let Some(l) = ml.child("lvl") {
-            return l.children_named("pt").take(cap).map(|p| p.child("v").map(|v| v.text()).unwrap_or_default()).collect();
+            return points(l, multi_level_count(ml, cap), cap);
         }
     }
     if cap > 0
@@ -85,6 +71,53 @@ fn strings_capped(e: &El, cap: usize) -> Vec<String> {
         return vec![v.text()];
     }
     vec![]
+}
+
+/// The `c:pt` values of a cache or `c:lvl`, by `idx`: `n` slots, grown to the highest index
+/// below `cap`; a missing index is blank.
+fn points(c: &El, n: usize, cap: usize) -> Vec<String> {
+    let mut out = vec![String::new(); n.min(cap)];
+    for pt in c.children_named("pt").take(MAX_CACHE_POINTS) {
+        let i = pt.u32("idx").unwrap_or(0) as usize;
+        if i >= cap {
+            continue;
+        }
+        let v = pt.child("v").map(|v| v.text()).unwrap_or_default();
+        if i >= out.len() {
+            out.resize(i + 1, String::new());
+        }
+        if let Some(s) = out.get_mut(i) {
+            *s = v;
+        }
+    }
+    out
+}
+
+/// A `c:multiLvlStrCache`'s category count (`c:ptCount`), at most `cap`.
+fn multi_level_count(ml: &El, cap: usize) -> usize {
+    (ml.child("ptCount").and_then(|p| p.u32("val")).unwrap_or(0) as usize).min(cap)
+}
+
+/// Most outer levels read from a multi-level category cache.
+const MAX_OUTER_LEVELS: usize = 8;
+
+/// The outer levels of multi-level categories (`c:multiLvlStrRef`, ECMA-376 Part 1 §21.2.2.102):
+/// each `c:lvl` after the first, innermost first, `n` labels each (the leaves' count), blank
+/// where a group continues. Every slot is taken from `budget`.
+fn outer_levels(cat: &El, n: usize, budget: &mut usize) -> Vec<Vec<String>> {
+    let Some(ml) = cat.find("multiLvlStrCache") else { return vec![] };
+    let mut out = vec![];
+    for l in ml.children_named("lvl").skip(1).take(MAX_OUTER_LEVELS) {
+        let cap = n.min(*budget);
+        if cap == 0 {
+            break;
+        }
+        let mut lv = points(l, cap, cap);
+        lv.resize(cap, String::new());
+        *budget = budget.saturating_sub(lv.len());
+        out.push(lv);
+    }
+    out
 }
 
 fn numbers(e: &El, budget: &mut usize) -> Vec<Option<f64>> {
@@ -173,7 +206,15 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         let val_axis = group_value_axis(&val_map, g);
         let secondary = val_axis.is_some() && val_axis != primary_val;
         for s in g.children_named("ser").take(1000) {
+            let had_categories = !c.categories.is_empty();
             let ser = read_series(s, g, (kind, secondary, group_labels), &mut c.categories, &mut budget);
+            if !had_categories
+                && !c.categories.is_empty()
+                && let Some(cat) = s.child("cat").filter(|cat| cat.child("multiLvlStrRef").is_some())
+            {
+                c.category_levels = outer_levels(cat, c.categories.len(), &mut budget);
+                c.category_levels_ref = cat.path(&["multiLvlStrRef", "f"]).map(|f| f.text()).filter(|f| !f.is_empty());
+            }
             c.series.push(ser);
         }
     }
@@ -505,6 +546,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.cat_crosses = crossing(a);
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
         c.cat_axis_line = simple_line(a.child("spPr"));
+        c.no_multi_level_labels = a.child("noMultiLvlLbl").and_then(|v| v.bool("val")) == Some(true);
     }
     c.category_format = category_format(pa, cat_ax);
     (val_ax, cat_ax)

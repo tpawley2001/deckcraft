@@ -254,8 +254,13 @@ fn str_cache(w: &mut W, f: &str, vals: &[String]) {
     w.close("c:strRef");
 }
 
-/// The categories: numbers with their date format when they are dates, else text.
+/// The categories: every level when there are outer levels, else numbers with their date
+/// format when they are dates, else text.
 fn cat_cache(w: &mut W, f: &str, c: &Chart) {
+    if !c.category_levels.is_empty() {
+        multi_level_cache(w, c.category_levels_ref.as_deref().unwrap_or(f), c);
+        return;
+    }
     let code = c.category_format.as_deref().filter(|f| deckcraft_model::numfmt::is_date_format(f));
     let nums: Option<Vec<f64>> = c.categories.iter().map(|v| v.trim().parse::<f64>().ok().filter(|v| v.is_finite())).collect();
     let (Some(code), Some(nums)) = (code, nums) else {
@@ -274,6 +279,34 @@ fn cat_cache(w: &mut W, f: &str, c: &Chart) {
     }
     w.close("c:numCache");
     w.close("c:numRef");
+}
+
+/// Multi-level categories (`c:multiLvlStrRef`, ECMA-376 Part 1 §21.2.2.102): one `c:lvl` per
+/// level, the leaves first, then each outer level with a point only where a group starts.
+fn multi_level_cache(w: &mut W, f: &str, c: &Chart) {
+    let n = c.categories.len();
+    w.open0("c:multiLvlStrRef");
+    w.elt("c:f", f);
+    w.open0("c:multiLvlStrCache");
+    w.val("c:ptCount", n);
+    w.open0("c:lvl");
+    for (i, v) in c.categories.iter().enumerate() {
+        w.open("c:pt", A::new().a("idx", i));
+        w.elt("c:v", v);
+        w.close("c:pt");
+    }
+    w.close("c:lvl");
+    for lv in &c.category_levels {
+        w.open0("c:lvl");
+        for (i, v) in lv.iter().enumerate().take(n).filter(|(_, v)| !v.trim().is_empty()) {
+            w.open("c:pt", A::new().a("idx", i));
+            w.elt("c:v", v);
+            w.close("c:pt");
+        }
+        w.close("c:lvl");
+    }
+    w.close("c:multiLvlStrCache");
+    w.close("c:multiLvlStrRef");
 }
 
 fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>]) {
@@ -699,7 +732,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:auto", 1);
         w.val("c:lblAlgn", "ctr");
         w.val("c:lblOffset", 100);
-        w.val("c:noMultiLvlLbl", 0);
+        w.val("c:noMultiLvlLbl", u8::from(c.no_multi_level_labels));
         w.close("c:catAx");
     }
     w.open0("c:valAx");
