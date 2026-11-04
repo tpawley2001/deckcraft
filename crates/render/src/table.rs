@@ -339,7 +339,7 @@ fn row_heights_with_def(rctx: &Ctx, style_def: Option<&TableStyleDef>, t: &Table
 pub fn cell_rects(t: &Table, heights: &[f64]) -> Vec<(usize, usize, Rect)> {
     let mut out = vec![];
     let mut xs = edges(&t.cols);
-    if t.rtl {
+    if t.rtl == Some(true) {
         let w = xs.last().copied().unwrap_or(0.0);
         xs.iter_mut().for_each(|x| *x = w - *x);
     }
