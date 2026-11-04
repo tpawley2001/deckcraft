@@ -1000,14 +1000,12 @@ fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
         xfrm: s.notes_image_xfrm,
         ..Default::default()
     };
-    let mut tb = notes.clone();
-    tb.body = Default::default();
     let body = Shape {
         id: ShapeId(3),
         name: "Notes Placeholder 2".into(),
         ph: Some(Placeholder { kind: PhType::Body, idx: 1, ..Default::default() }),
         xfrm: s.notes_body_xfrm,
-        text: Some(tb),
+        text: Some(notes.clone()),
         ..Default::default()
     };
     let mut list = vec![img, body];

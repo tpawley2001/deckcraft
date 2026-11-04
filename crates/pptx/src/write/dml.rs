@@ -383,7 +383,13 @@ pub fn effects(w: &mut W, fx: &Effects) {
     if let Some(s) = &fx.inner_shadow {
         shadow(w, "a:innerShdw", s);
     }
-    if let Some(s) = &fx.outer_shadow {
+    // Direct model edits, as well as commands, must replace retained preset formatting.
+    let preset = fx.preset_shadow.as_ref().filter(|p| fx.outer_shadow.as_ref() == Some(&p.shadow));
+    if let Some(p) = preset {
+        w.open("a:prstShdw", A::new().a("prst", p.preset.xml()).a("dist", emu(p.shadow.dist).max(0)).a("dir", ang(p.shadow.dir)));
+        color(w, &p.shadow.color);
+        w.close("a:prstShdw");
+    } else if let Some(s) = &fx.outer_shadow {
         shadow(w, "a:outerShdw", s);
     }
     if let Some(r) = &fx.reflection {
@@ -876,7 +882,10 @@ fn run_text(w: &mut W, x: &mut Exp, o: &mut Out, text: &str, props: &RunProps) {
             continue;
         }
         w.open0("a:r");
-        put_rpr(w);
+        // `a:rPr` is optional (§21.1.2.3.8); a run with no own properties writes none.
+        if *props != RunProps::default() {
+            put_rpr(w);
+        }
         w.elt("a:t", piece);
         w.close("a:r");
     }

@@ -6568,3 +6568,27 @@ fn save_to_image_path_is_an_error_not_zip_bytes() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn shadow_commands_discard_retained_preset_identity() {
+    use deckcraft_model::style::{PresetShadow, PresetShadowKind};
+    for params in [json!({"shadow": "none"}), json!({"shadow": "outer"}), json!({"shadow": "inner"}), json!({"shadowProps": {"dist": 6}})] {
+        let mut s = Session::with_new();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 200, 100]})).unwrap();
+        s.execute("shape.effects", &json!({"shadow": "outer"})).unwrap();
+        s.edit(|doc, sel| {
+            for sh in crate::shapes_mut(doc, sel).unwrap() {
+                let fx = sh.effects.as_mut().unwrap();
+                fx.preset_shadow = Some(PresetShadow { preset: PresetShadowKind::Shdw14, shadow: fx.outer_shadow.clone().unwrap() });
+            }
+            Ok(())
+        })
+        .unwrap();
+        // Unrelated effects must keep the preset, while every shadow edit discards it.
+        s.execute("shape.effects", &json!({"softEdges": 4})).unwrap();
+        assert!(s.doc().unwrap().selected_shapes()[0].effects.as_ref().unwrap().preset_shadow.is_some());
+        s.execute("shape.effects", &params).unwrap();
+        assert!(s.doc().unwrap().selected_shapes()[0].effects.as_ref().unwrap().preset_shadow.is_none());
+    }
+}
