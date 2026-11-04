@@ -59,6 +59,8 @@ pub struct Exp<'a> {
     pub p: &'a Presentation,
     pub pkg: PackageOut,
     media_parts: HashMap<MediaId, String>,
+    /// Each media id's item in `p.media` (the first with the id, as `Presentation::media`).
+    media_at: HashMap<MediaId, usize>,
     n_image: u32,
     n_media: u32,
     n_ink: u32,
@@ -74,6 +76,8 @@ pub struct Exp<'a> {
     vml_parts: HashMap<MediaId, String>,
     pub slide_parts: HashMap<SlideId, String>,
     pub table_styles: Vec<String>,
+    /// The ids in `table_styles`, for checking membership without a scan.
+    pub table_style_set: std::collections::HashSet<String>,
     placeholder: Option<String>,
 }
 
@@ -131,12 +135,17 @@ fn ext_for(content_type: &str, name: &str, data: &[u8]) -> String {
     if !e.is_empty() && e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()) { e } else { "bin".into() }
 }
 
-impl Exp<'_> {
+impl<'a> Exp<'a> {
+    /// The media item `id`, found through the index rather than a scan of every item.
+    pub fn media(&self, id: MediaId) -> Option<&'a deckcraft_model::MediaItem> {
+        let p: &'a Presentation = self.p;
+        self.media_at.get(&id).and_then(|&i| p.media.get(i))
+    }
     fn media_part(&mut self, id: MediaId) -> Option<String> {
         if let Some(p) = self.media_parts.get(&id) {
             return Some(p.clone());
         }
-        let m = self.p.media(id)?;
+        let m = self.media(id)?;
         if m.data.is_empty() {
             return None;
         }
@@ -162,7 +171,7 @@ impl Exp<'_> {
     }
     /// A relationship from `o` to a media item (embedded part, or external link).
     pub fn media_rel(&mut self, o: &mut Out, id: MediaId, kind: &str) -> Option<String> {
-        let m = self.p.media(id)?;
+        let m = self.media(id)?;
         if m.data.is_empty() {
             let link = m.link.clone()?;
             return Some(o.rels.add(kind, &link, true));
@@ -171,7 +180,7 @@ impl Exp<'_> {
         Some(o.rels.add(kind, &opc::relative(&o.name, &part), false))
     }
     pub fn media_rel_new(&mut self, o: &mut Out, id: MediaId, kind: &str) -> Option<String> {
-        let m = self.p.media(id)?;
+        let m = self.media(id)?;
         if m.data.is_empty() {
             return None;
         }
@@ -594,7 +603,8 @@ fn valid_date(s: &str) -> bool {
 /// A copy of the presentation with every slide pointing at a layout that exists.
 fn sanitized(p: &Presentation) -> std::borrow::Cow<'_, Presentation> {
     let mut need = p.masters.is_empty() || p.masters.iter().any(|m| m.layouts.is_empty());
-    need |= p.slides.iter().any(|s| p.layout(s.layout).is_none());
+    let layouts: std::collections::HashSet<_> = p.masters.iter().flat_map(|m| m.layouts.iter().map(|l| l.id)).collect();
+    need |= p.slides.iter().any(|s| !layouts.contains(&s.layout));
     if !need {
         return std::borrow::Cow::Borrowed(p);
     }
@@ -643,6 +653,13 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         p,
         pkg: PackageOut::default(),
         media_parts: HashMap::new(),
+        media_at: {
+            let mut m = HashMap::new();
+            for (i, item) in p.media.iter().enumerate() {
+                m.entry(item.id).or_insert(i);
+            }
+            m
+        },
         n_image: 0,
         n_media: 0,
         n_ink: 0,
@@ -655,6 +672,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         vml_parts: HashMap::new(),
         slide_parts: HashMap::new(),
         table_styles: vec![],
+        table_style_set: Default::default(),
         placeholder: None,
     };
     for (i, s) in p.slides.iter().enumerate() {
@@ -1011,14 +1029,12 @@ fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
         xfrm: s.notes_image_xfrm,
         ..Default::default()
     };
-    let mut tb = notes.clone();
-    tb.body = Default::default();
     let body = Shape {
         id: ShapeId(3),
         name: "Notes Placeholder 2".into(),
         ph: Some(Placeholder { kind: PhType::Body, idx: 1, ..Default::default() }),
         xfrm: s.notes_body_xfrm,
-        text: Some(tb),
+        text: Some(notes.clone()),
         ..Default::default()
     };
     let mut list = vec![img, body];
@@ -1182,9 +1198,16 @@ fn section_slides(p: &Presentation) -> Vec<(String, Vec<usize>)> {
     if out.is_empty() {
         return out;
     }
+    // Each slide's first section, found once: a section may name a slide many times.
+    let mut first: HashMap<SlideId, usize> = HashMap::new();
+    for (k, sec) in p.sections.iter().enumerate() {
+        for id in &sec.slides {
+            first.entry(*id).or_insert(k);
+        }
+    }
     let mut cur = 0usize;
     for (i, s) in p.slides.iter().enumerate() {
-        if let Some(k) = p.sections.iter().position(|sec| sec.slides.contains(&s.id))
+        if let Some(&k) = first.get(&s.id)
             && k >= cur
         {
             cur = k;
@@ -1250,7 +1273,7 @@ fn write_embedded_fonts(x: &mut Exp, o: &mut Out) -> Vec<WrittenFont> {
         if let Some(rid) = seen_part.get(&id) {
             return Some(rid.clone());
         }
-        let m = x.p.media(id)?;
+        let m = x.media(id)?;
         if m.data.is_empty() || m.data.len() > 32 * 1024 * 1024 {
             return None;
         }
@@ -1294,7 +1317,9 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
         &mut w,
         "p:presentation",
         A::new()
+            .o("serverZoom", opt.server_zoom)
             .o("showSpecialPlsOnTitleSld", bit(opt.show_special_pls_on_title_sld))
+            .o("rtl", bit(opt.rtl))
             .o("removePersonalInfoOnSave", bit(opt.remove_personal_info_on_save))
             .a("saveSubsetFonts", bit(opt.save_subset_fonts).unwrap_or("1"))
             .t("embedTrueTypeFonts", !fonts.is_empty())
@@ -1424,7 +1449,7 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
             .o("useTimings", (!s.use_timings).then_some("0")),
     );
     match s.show_type.as_str() {
-        "browsed" => w.empty("p:browse", A::new()),
+        "browsed" => w.empty("p:browse", A::new().b("showScrollbar", s.browse_scrollbar)),
         "kiosk" => w.empty("p:kiosk", A::new()),
         _ => w.empty0("p:present"),
     }
@@ -1437,6 +1462,21 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
     w.open0("p:penClr");
     w.val("a:srgbClr", s.pen_color.hex());
     w.close("p:penClr");
+    let show_exts = kept.map(|k| k.show_exts.as_slice()).unwrap_or_default();
+    if s.laser_color_ref.is_some() || !show_exts.is_empty() {
+        w.open0("p:extLst");
+        if let Some(c) = &s.laser_color_ref {
+            w.open("p:ext", A::new().a("uri", "{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}"));
+            w.open("p14:laserClr", A::new().a("xmlns:p14", NS_P14));
+            dml::color(&mut w, c);
+            w.close("p14:laserClr");
+            w.close("p:ext");
+        }
+        for x in show_exts {
+            w.raw(x);
+        }
+        w.close("p:extLst");
+    }
     w.close("p:showPr");
     for x in [raw(|k| &k.recent_colors), raw(|k| &k.ext_lst)].into_iter().flatten() {
         w.raw(x);

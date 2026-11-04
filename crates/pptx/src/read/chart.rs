@@ -94,14 +94,37 @@ fn numbers(e: &El, budget: &mut usize) -> Vec<Option<f64>> {
 /// Parse a chart part. Returns `None` for something that isn't a chart we can read.
 pub fn read_chart_xml(bytes: &[u8]) -> Option<Chart> {
     let doc = crate::xml::parse(bytes).ok()?;
+    let style = chart_style(&doc.root);
     let mut root = doc.root;
     super::resolve_mc(&mut root, 0);
     if !root.is("chartSpace") {
         return None;
     }
     let mut c = chart_from(&root)?;
+    c.style = style;
     c.raw = Some(String::from_utf8_lossy(bytes).into_owned());
     Some(c)
+}
+
+/// The chart style of a `c:chartSpace` before its markup compatibility is resolved: a direct
+/// `c:style`, else the `c14:style` (100 + the style) of an `mc:AlternateContent` choice or the
+/// `c:style` of its fallback, else 2.
+pub(crate) fn chart_style(root: &El) -> u32 {
+    let plain = |e: Option<&El>| e.and_then(|s| s.attr("val")).and_then(|v| v.trim().parse::<u32>().ok()).filter(|v| (1..=48).contains(v));
+    if let Some(s) = plain(root.child("style")) {
+        return s;
+    }
+    root.children_named("AlternateContent")
+        .find_map(|ac| {
+            let c14 = ac
+                .children_named("Choice")
+                .filter_map(|ch| ch.child_val("style"))
+                .filter_map(|v| v.trim().parse::<u32>().ok())
+                .find(|v| (101..=148).contains(v))
+                .map(|v| v - 100);
+            c14.or_else(|| plain(ac.child("Fallback").and_then(|f| f.child("style"))))
+        })
+        .unwrap_or(2)
 }
 
 pub(crate) fn chart_from(root: &El) -> Option<Chart> {
@@ -261,8 +284,14 @@ fn read_view3d(v: Option<&El>, g: &El) -> View3d {
 /// Chart-wide settings a plot group carries (vary colours, gap, overlap, hole, data labels).
 /// Returns the group's own data-label setting.
 fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
-    // A missing <c:varyColors> means "vary by point" (the schema default is true), as PowerPoint draws it.
-    c.vary_colors = g.child_val("varyColors").is_none_or(|v| v == "1" || v == "true");
+    // <c:varyColors/> without val takes the schema default (true). A missing element is not that
+    // default: PowerPoint draws a bar, line, area, scatter, radar, bubble or surface group without one
+    // in one colour per series; pie-family groups still vary by point.
+    let pie_group = g.is("pieChart") || g.is("pie3DChart") || g.is("doughnutChart") || g.is("ofPieChart");
+    c.vary_colors = match g.child("varyColors") {
+        Some(v) => v.attr("val").is_none_or(|v| v == "1" || v == "true"),
+        None => pie_group,
+    };
     // A bar group without c:gapWidth / c:overlap takes the schema's defaults (150 %, 0 %),
     // not the 219 % / -27 % PowerPoint writes into its new charts.
     let bar_group = g.is("barChart") || g.is("bar3DChart");
@@ -503,11 +532,37 @@ fn category_format(pa: &El, cat_ax: Option<&El>) -> Option<String> {
 fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_ax: Option<&El>) {
     // Text sizes as the file sets them (PowerPoint draws chart text at these sizes, not scaled to
     // the chart): the axes' and legend's, else the whole chart's; the title's own.
+    c.cat_label_text = axis_label_text(cat_ax.and_then(|a| a.child("txPr")));
+    c.val_label_text = axis_label_text(val_ax.and_then(|a| a.child("txPr")));
     let chart_size = text_size(root.child("txPr"));
     c.text_size = [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or(chart_size);
     // Text colour likewise: the axes' and legend's, else the whole chart's.
     c.text_color = [val_ax, cat_ax, ch.child("legend"), Some(root)].into_iter().flatten().find_map(|e| text_color(e.child("txPr")));
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
+}
+
+fn axis_label_text(tx: Option<&El>) -> deckcraft_model::chart::AxisLabelText {
+    let props = tx.and_then(|t| t.find("defRPr"));
+    let flag = |name| {
+        props.and_then(|p| p.attr(name)).and_then(|v| match v {
+            "1" | "true" => Some(true),
+            "0" | "false" => Some(false),
+            _ => None,
+        })
+    };
+    deckcraft_model::chart::AxisLabelText {
+        rotation: tx
+            .and_then(|t| t.child("bodyPr"))
+            .and_then(|b| b.attr("rot"))
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .map(|v| (v / 60_000.0).clamp(-90.0, 90.0)),
+        bold: flag("b"),
+        italic: flag("i"),
+        typeface: props.and_then(|p| p.child("latin")).and_then(|l| l.attr("typeface")).map(str::to_owned),
+        size: text_size(tx),
+        color: text_color(tx),
+    }
 }
 
 fn trend_num(e: &El, k: &str) -> Option<f64> {
@@ -1139,8 +1194,8 @@ mod tests {
     }
 
     #[test]
-    fn missing_vary_colors_means_vary_by_point() {
-        assert!(read_chart_xml(vary_xml("").as_bytes()).is_some_and(|c| c.vary_colors));
+    fn missing_vary_colors_on_a_bar_group_means_one_colour_per_series() {
+        assert!(read_chart_xml(vary_xml("").as_bytes()).is_some_and(|c| !c.vary_colors));
     }
 
     #[test]

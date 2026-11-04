@@ -5,31 +5,6 @@ use serde::{Deserialize, Serialize};
 use crate::style::{ColorRef, Fill, Line};
 use crate::text::{Anchor, TextBody};
 
-/// Horizontal overflow policy for table cell text (ECMA-376 §21.1.3.17).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HorizontalOverflow {
-    Overflow,
-    Clip,
-}
-
-impl HorizontalOverflow {
-    pub fn from_xml(value: &str) -> Option<Self> {
-        match value {
-            "overflow" => Some(Self::Overflow),
-            "clip" => Some(Self::Clip),
-            _ => None,
-        }
-    }
-
-    pub fn xml(self) -> &'static str {
-        match self {
-            Self::Overflow => "overflow",
-            Self::Clip => "clip",
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Cell {
@@ -42,18 +17,14 @@ pub struct Cell {
     /// Margins (l, r, t, b) in points; `None` = defaults (7.2, 7.2, 3.6, 3.6).
     pub margins: Option<[f64; 4]>,
     pub anchor: Option<Anchor>,
-    /// Horizontal text overflow (`a:tcPr/@horzOverflow`); absent uses the file default.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub horz_overflow: Option<HorizontalOverflow>,
-    /// Whether the text anchor is centered (`a:tcPr/@anchorCtr`), including explicit false.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub anchor_ctr: Option<bool>,
     pub grid_span: u32,
     pub row_span: u32,
     /// Covered by a merge to the left / above.
     pub h_merge: bool,
     pub v_merge: bool,
     pub vertical: Option<crate::text::TextDir>,
+    pub anchor_ctr: Option<bool>,
+    pub horz_overflow: Option<crate::text::TextOverflow>,
 }
 
 impl Cell {
@@ -89,12 +60,12 @@ pub struct Table {
     pub last_col: bool,
     pub band_row: bool,
     pub band_col: bool,
+    /// Whether columns are ordered right-to-left (`a:tblPr/@rtl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtl: Option<bool>,
     /// `a:tblPr` fill: a fill behind the whole table (over the style's own background).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Fill>,
-    /// `a:tblPr rtl`: the first grid column is on the right.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub rtl: bool,
     /// Column identity ids (`a16:colId`), kept as read, by column (empty when the file has none);
     /// a new column has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -113,8 +84,8 @@ impl Default for Table {
             last_col: false,
             band_row: true,
             band_col: false,
+            rtl: None,
             background: None,
-            rtl: false,
             col_ids: vec![],
         }
     }
