@@ -331,7 +331,7 @@ pub(crate) fn label(ctx: &mut RenderContext, rctx: &Ctx, m: Affine, text: &str, 
     label_with_axis(ctx, rctx, m, text, r, style, &Default::default());
 }
 
-fn label_with_axis(
+pub(crate) fn label_with_axis(
     ctx: &mut RenderContext,
     rctx: &Ctx,
     m: Affine,
@@ -396,7 +396,7 @@ fn label_body(text: &str, style: &LabelStyle, axis: &deckcraft_model::chart::Axi
 }
 
 /// Measure the same unwrapped runs that are drawn, including resolved font faces.
-fn axis_label_extent(rctx: &Ctx, text: &str, base: f64, axis: &deckcraft_model::chart::AxisLabelText) -> (f64, f64) {
+pub(crate) fn axis_label_extent(rctx: &Ctx, text: &str, base: f64, axis: &deckcraft_model::chart::AxisLabelText) -> (f64, f64) {
     let body = label_body(text, &LabelStyle { size: base, align: Align::Left, anchor: Anchor::Top, col: Rgba::BLACK, bold: false }, axis);
     let tmp = Shape { text: Some(body.clone()), ..Default::default() };
     let layout = deckcraft_text::layout(
@@ -549,7 +549,7 @@ pub(crate) fn chart_line(ctx: &Ctx, line: Option<&deckcraft_model::Line>, fallba
 /// Strokes gridlines or axis lines. Under an unrotated transform each horizontal or vertical
 /// segment is moved by under a pixel so its edges fall on device pixels: crisp lines, as
 /// PowerPoint draws them, rather than half-covered pixel rows either side.
-fn stroke_chart_line(ctx: &mut RenderContext, m: Affine, path: &BezPath, (col, width): (Rgba, f64)) {
+pub(crate) fn stroke_chart_line(ctx: &mut RenderContext, m: Affine, path: &BezPath, (col, width): (Rgba, f64)) {
     let [a, b, c, d, e, f] = m.as_coeffs();
     let mut snapped = BezPath::new();
     if b == 0.0 && c == 0.0 && a != 0.0 && d != 0.0 {
@@ -706,6 +706,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let names = category_names(c);
     let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan, base, horiz);
     let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, !horiz && !labels_top);
+    // A multi-level category axis: its bands take the room the labels had.
+    let (plot, levels) = if labels_moved { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -779,6 +781,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         above: labels_top,
         names: &names,
         label_text: &cat_text,
+        levels: levels.as_ref(),
     };
 
     if let Some(b) = boxes {
@@ -973,12 +976,17 @@ struct AxisLines<'a> {
     to_v: &'a dyn Fn(f64) -> f64,
 }
 
+/// The category axis line's colour and width.
+fn category_axis_line(rctx: &Ctx, c: &Chart) -> Option<(Rgba, f64)> {
+    chart_line(rctx, c.cat_axis_line.as_ref(), if c.implicit_format { IMPLICIT_LINE } else { (Rgba::rgb(0xBF, 0xBF, 0xBF), 0.75) })
+}
+
 /// The category and value axis lines, with the value axis' implicit tick marks.
 fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, axes: AxisLines<'_>) {
     let AxisLines { plot, horiz, cross, val_x, primary_ticks, to_v } = axes;
     let implicit = c.implicit_format;
     // Category axis line.
-    if let Some(line) = chart_line(rctx, c.cat_axis_line.as_ref(), if implicit { IMPLICIT_LINE } else { (Rgba::rgb(0xBF, 0xBF, 0xBF), 0.75) }) {
+    if let Some(line) = category_axis_line(rctx, c) {
         let mut ax = BezPath::new();
         if horiz {
             ax.move_to((cross, plot.y0));
@@ -1374,6 +1382,8 @@ struct CategoryLabelDrawing<'a, 'ctx> {
     /// The category names and their text properties as drawn (see `category_label_text`).
     names: &'a [String],
     label_text: &'a deckcraft_model::chart::AxisLabelText,
+    /// A multi-level axis' levels, drawn in place of the plain labels.
+    levels: Option<&'a crate::chart_levels::Levels>,
 }
 
 fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_, '_>) {
@@ -1389,6 +1399,25 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
     let base = draw.base;
     let text_col = draw.text_color;
     let ticks = axis_ticks;
+    if let Some(lv) = draw.levels.filter(|_| xscale.is_none()) {
+        let along = if horiz { plot.y0 } else { plot.x0 };
+        let edges = |i: usize| {
+            let lo = along + band * slot(i);
+            (lo, lo + band)
+        };
+        let d = crate::chart_levels::LevelDrawing {
+            rctx,
+            chart: c,
+            transform: m,
+            base,
+            text_color: text_col,
+            axis: if horiz { plot.x0 } else { draw.axis_y },
+            edges: &edges,
+            line: category_axis_line(rctx, c),
+        };
+        crate::chart_levels::draw(ctx, lv, &d);
+        return;
+    }
     // A label box `lines` high next to the axis line.
     let next_to = |x0: f64, x1: f64, lines: f64| {
         if draw.above {

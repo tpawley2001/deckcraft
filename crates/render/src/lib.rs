@@ -11,6 +11,7 @@ mod bevel;
 mod camera;
 mod chart;
 mod chart3d;
+mod chart_levels;
 mod chartex;
 mod colr;
 mod extrude;
