@@ -101,3 +101,33 @@ fn unscaled_sizes_are_not_rounded() {
     let r = l.runs.iter().find(|r| !r.glyphs.is_empty()).expect("a run");
     assert!((r.size - 10.5).abs() < 1e-6, "drawn {} pt", r.size);
 }
+
+#[test]
+fn bullets_take_the_rounded_text_size() {
+    // A bullet follows its text: `buSzPct` is a percentage of the drawn (rounded) size, and
+    // `buSzPts` is scaled and rounded like a run.
+    for (pct, pts, want) in [(None, None, 17.0), (Some(1.5), None, 26.0), (None, Some(20.0), 17.0)] {
+        let (p, mut sh) = setup("One", 20.0, None, shrink(0.85, 0.0));
+        let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+        para.props.bullet = Some(super::Bullet::Char { char: "\u{2022}".into() });
+        para.props.bullet_size = pct;
+        para.props.bullet_size_points = pts;
+        let l = lay(&p, &sh);
+        let bullet = l.runs.iter().find(|r| r.chars == (0, 0)).expect("bullet run");
+        assert!((bullet.size - want).abs() < 1e-6, "{pct:?} {pts:?}: bullet {} pt, want {want}", bullet.size);
+    }
+}
+
+#[test]
+fn shrink_search_lands_on_a_scale_that_fits() {
+    // Sizes round to whole points under shrink, so the height steps with the scale: the search
+    // still returns a layout that fits.
+    for (size, h) in [(20.0, 120.0), (16.0, 100.0), (28.0, 160.0), (14.0, 80.0)] {
+        let (p, sh) = setup(LONG, size, None, shrink(1.0, 0.0));
+        let ctx = Ctx::for_slide(&p, &p.slides[0]).unwrap();
+        let opts = Opts { rect: Rect::new(0.0, 0.0, 400.0, h), fields: &NoFields, prompt_color: None, no_shrink: false };
+        let l = layout(&ctx, &sh, sh.text.as_ref().unwrap(), &opts);
+        assert!(l.font_scale < 1.0, "{size} pt: scale {}", l.font_scale);
+        assert!(!l.overflow, "{size} pt: scale {} overflows", l.font_scale);
+    }
+}

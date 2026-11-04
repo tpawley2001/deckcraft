@@ -505,7 +505,8 @@ fn place_line(env: &ParaEnv, pi: usize, rl: &RawLine, li: usize, is_last: bool, 
         // The reduction comes off the percentage (90 % less 20 % is 70 %), as PowerPoint
         // applies `lnSpcReduction`.
         Some(Spacing::Pct(f)) => natural * (f - env.reduce).max(f * 0.1).max(0.0),
-        Some(Spacing::Pts(v)) => v * (1.0 - env.reduce),
+        // Exact spacing keeps its pitch: `lnSpcReduction` doesn't apply to `spcPts`.
+        Some(Spacing::Pts(v)) => v,
         None => natural * (1.0 - env.reduce),
     };
     let ratio = if natural > 0.0 { lh / natural } else { 1.0 };
