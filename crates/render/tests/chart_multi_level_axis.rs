@@ -166,6 +166,8 @@ fn leaf_labels_turn_when_the_longest_does_not_fit() {
 fn leaf_labels_only_without_multi_level_labels() {
     let mut c = chart(ChartType::Column);
     c.no_multi_level_labels = true;
+    // Short leaves, so the row is neither turned nor slanted (D0112's -45 degree slant).
+    c.categories = s(&["a", "b", "c", "d", "e", "f", "g", "h"]);
     let img = render(c);
     let (axis, seps) = column_axis(&img);
     assert!(seps.is_empty(), "no separators: {seps:?}");
