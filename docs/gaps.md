@@ -245,7 +245,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   (colourful or one accent). Still missing: DeckCraft's own layout definitions are simple (not yet
   checked in PowerPoint itself); PowerPoint has ~200 layouts, picture layouts and 3-D styles; editing an
   imported diagram's outline redraws it with DeckCraft's layout; a diagram with no cached drawing
-  isn't drawn.
+  isn't drawn (a drawing part named by `dsp:dataModelExt` that holds no shapes falls back to the
+  slide's other `diagramDrawing` part).
 - **Impact:** a PowerPoint diagram edited in DeckCraft changes look.
 - **Estimate:** 6–10 h.
 

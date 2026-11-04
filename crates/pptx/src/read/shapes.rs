@@ -877,17 +877,9 @@ fn smartart(imp: &mut Imp, part: &Part, gd: &El, frame: &Shape, depth: usize) ->
     let rel_ids = gd.child("relIds")?;
     let dm = part.rels.get(rel_ids.attr("r:dm").unwrap_or(""))?;
     let data = imp.pkg.xml(&dm.target)?;
-    let drawing_rel = data.root.find("dataModelExt").and_then(|x| x.attr("relId")).and_then(|id| part.rels.get(id)).map(|r| r.target.clone())?;
-    let mut d = imp.pkg.xml(&drawing_rel)?;
-    super::resolve_mc(&mut d.root, 0);
-    let dpart = Part::new(imp.pkg, &drawing_rel, &d);
-    let tree = d.root.child("spTree")?;
-    let mut sub = IdCtx { fresh: true, ..Default::default() };
-    let children = sp_tree(imp, &dpart, &mut sub, tree, depth + 1);
-    if children.is_empty() {
-        return None;
-    }
-    let children = smartart_text_rects(imp, &mut sub, tree, children, depth + 1);
+    let ext_rel = data.root.find("dataModelExt").and_then(|x| x.attr("relId"));
+    let (_, tree, mut sub, children) = drawing_shapes(imp, part, ext_rel, depth)?;
+    let children = smartart_text_rects(imp, &mut sub, &tree, children, depth + 1);
     let mut g = frame.clone();
     let x = frame.xfrm.unwrap_or_default();
     g.kind = ShapeKind::Group { children, child: Xfrm::new(0.0, 0.0, x.w, x.h) };
@@ -904,6 +896,51 @@ fn smartart(imp: &mut Imp, part: &Part, gd: &El, frame: &Shape, depth: usize) ->
         }
     }
     Some(g)
+}
+
+/// The drawing part of a SmartArt frame and the shapes it holds: its name, its `spTree`, the id
+/// context the shapes were read with, and the shapes (never empty).
+///
+/// The part named by `dsp:dataModelExt/@relId` (the MS-ODRAWXML extension; ECMA-376 has no drawing
+/// part) comes first. PowerPoint also writes a second `diagramDrawing` relationship to the full
+/// pre-drawn shapes, while the extension may name a part whose `spTree` is empty; then the first
+/// other `diagramDrawing` relationship of the slide part, in relationship order, whose part holds
+/// shapes is read instead. A relationship named by another frame's `dataModelExt` is skipped, so
+/// several frames on one slide each get their own drawing.
+fn drawing_shapes(imp: &mut Imp, part: &Part, ext_rel: Option<&str>, depth: usize) -> Option<(String, El, IdCtx, Vec<Shape>)> {
+    if depth > 8 {
+        return None;
+    }
+    let read = |imp: &mut Imp, name: &str| -> Option<(El, IdCtx, Vec<Shape>)> {
+        let mut d = imp.pkg.xml(name)?;
+        super::resolve_mc(&mut d.root, 0);
+        let tree = d.root.child("spTree")?.clone();
+        let dpart = Part::new(imp.pkg, name, &d);
+        let mut sub = IdCtx { fresh: true, ..Default::default() };
+        let children = sp_tree(imp, &dpart, &mut sub, &tree, depth + 1);
+        (!children.is_empty()).then_some((tree, sub, children))
+    };
+    if let Some(name) = ext_rel.and_then(|id| part.rels.get(id)).map(|r| r.target.clone())
+        && let Some((tree, sub, children)) = read(imp, &name)
+    {
+        return Some((name, tree, sub, children));
+    }
+    let used: Vec<String> = part
+        .rels
+        .items
+        .iter()
+        .filter(|r| r.kind == "diagramData")
+        .filter_map(|r| imp.pkg.xml(&r.target).and_then(|d| d.root.find("dataModelExt").and_then(|x| x.attr("relId")).map(str::to_string)))
+        .collect();
+    for r in part.rels.items.iter().filter(|r| r.kind == "diagramDrawing" && !r.external) {
+        if ext_rel == Some(r.id.as_str()) || used.contains(&r.id) {
+            continue;
+        }
+        if let Some((tree, sub, children)) = read(imp, &r.target) {
+            return Some((r.target.clone(), tree, sub, children));
+        }
+    }
+    None
 }
 
 /// A SmartArt drawing shape (`dsp:sp`) keeps its text rectangle in `dsp:txXfrm`, apart from the
