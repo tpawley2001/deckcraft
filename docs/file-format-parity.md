@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-03 · **Change:** minor (cell anchorCtr, vertOverflow/horzOverflow, compatLnSpc, normalizeH, thaiDist, table rtl, run altLang and reflection transforms round-trip; Reuse Slides brings referenced custom table styles; previous: minor (native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: seven owned PPTX corpus files, embedded fonts, EMF/WMF clip regions, threaded comments (#70), chart trendlines and workbooks (#335), SmartArt written as a diagram, tags and custom XML kept, picture export DPI; duplicated rows and headers folded; previous: trivial, lines in scaled groups, #233)) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-03 · **Change:** minor (Strict decks’ kept XML is written with Transitional namespaces; cell anchorCtr, vertOverflow/horzOverflow, compatLnSpc, normalizeH, thaiDist, table rtl, run altLang and reflection transforms round-trip; Reuse Slides brings referenced custom table styles; previous: minor (native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: seven owned PPTX corpus files, embedded fonts, EMF/WMF clip regions, threaded comments (#70), chart trendlines and workbooks (#335), SmartArt written as a diagram, tags and custom XML kept, picture export DPI; duplicated rows and headers folded; previous: trivial, lines in scaled groups, #233)) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
 Gaps are itemized in [gaps.md](gaps.md#file-formats). Dimension score: **~58% ready**
@@ -89,6 +89,7 @@ slides without their own transition inherit them without gaining a slide transit
 
 What `crates/pptx` reads and writes, from ECMA-376. "Kept" means the XML is preserved untouched for
 the round trip even though DeckCraft doesn't model it.
+Strict decks’ kept XML is written with Transitional namespaces.
 
 | Part / feature | Read | Write | Notes |
 |---|---|---|---|
@@ -163,6 +164,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0110: Strict decks’ kept XML is written with Transitional namespaces |
 | 2026-11-03 | trivial | D0101: presentation reading direction (`p:presentation/@rtl`) and embedded-object zoom (`@serverZoom`, 1000ths of a percent) survive PPTX and native saves; absent stays absent and unreadable values are dropped (`presentation_direction_zoom.rs`). Not used for rendering; scores unchanged |
 | 2026-11-03 | minor | D0081: chart styles 17–24 paint 2-D bars, columns and pie slices with no fill of their own with the theme's intense fill over each bar's or slice's own box (style 18 measured against PowerPoint's PDF); explicit fills stay flat. Tests in `crates/render/src/tests_chart_style_fill.rs` |
 | 2026-11-03 | minor | D0084: chart styles 17–24 also shade 2-D area series (over each series' own box), bubbles and doughnut slices with the theme's intense fill; stacked area series no longer hide the series below. Tests in `crates/render/src/tests_chart_style_fill_area.rs` |

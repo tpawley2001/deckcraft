@@ -174,7 +174,7 @@ pub fn keep_xml(el: &El, ns: &[(String, String)]) -> String {
     for (k, v) in ns {
         let p = k.strip_prefix("xmlns:").unwrap_or("");
         if !p.is_empty() && used.contains(p) && !el.attrs.iter().any(|(a, _)| a == k) {
-            el.attrs.push((k.clone(), v.clone()));
+            el.attrs.push((k.clone(), crate::xml::transitional_ns(v).to_string()));
         }
     }
     el.to_xml()
@@ -885,7 +885,11 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
         if let Some(sp) = d.root.child("showPr") {
             p.show = read_show(sp, &imp.custom_show_names);
         }
-        let part = Part::new(pkg, &r.target, &d);
+        let mut part = Part::new(pkg, &r.target, &d);
+        // The output presentation-properties root already binds these standard prefixes.
+        part.ns.retain(|(k, v)| {
+            ![("xmlns:a", opc::NS_A), ("xmlns:r", opc::NS_R), ("xmlns:p", opc::NS_P)].contains(&(k.as_str(), crate::xml::transitional_ns(v)))
+        });
         let keep = |name: &str| d.root.child(name).map(|e| part.keep(e));
         // The laser colour is read into the model; other `p:showPr` extensions are kept as XML.
         let show_exts =

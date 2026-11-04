@@ -19,7 +19,7 @@ pub fn kept_namespaces(raw: Option<&str>) -> Vec<(String, String)> {
     {
         for (key, value) in doc.ns_decls() {
             if !matches!(key.as_str(), "xmlns:p" | "xmlns:a" | "xmlns:r" | "xmlns") {
-                attrs.push((key, value));
+                attrs.push((key, crate::xml::transitional_ns(&value).to_string()));
             }
         }
     }
