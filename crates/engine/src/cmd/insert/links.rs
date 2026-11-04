@@ -23,6 +23,8 @@ pub(super) fn hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
         sound: None,
         stop_sound: false,
         zoom_return: None,
+        history: None,
+        target_frame: None,
     };
     if s.doc()?.selection.text.is_some() {
         return crate::cmd::text::link_text(s, link, &display);
@@ -71,7 +73,16 @@ pub(super) fn shape_action(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let highlight = bool_param(p, "highlight").unwrap_or(true);
     let tooltip = str_param(p, "tooltip").unwrap_or("").to_string();
-    let link = action.map(|action| Hyperlink { action, tooltip, highlight_click: highlight, sound: None, stop_sound: false, zoom_return: None });
+    let link = action.map(|action| Hyperlink {
+        action,
+        tooltip,
+        highlight_click: highlight,
+        sound: None,
+        stop_sound: false,
+        zoom_return: None,
+        history: None,
+        target_frame: None,
+    });
     edit_shapes(s, p, CMD, |sh| {
         if hover {
             sh.hover = link.clone();
@@ -111,6 +122,8 @@ pub(super) fn action_button(s: &mut Session, p: &Value) -> Result<Value> {
             sound: None,
             stop_sound: false,
             zoom_return: None,
+            history: None,
+            target_frame: None,
         }),
         ..Default::default()
     };

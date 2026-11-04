@@ -4,7 +4,7 @@ use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_geom::{Xfrm, emu_to_pt};
 use deckcraft_model::style::{
     ColorBase, ColorRef, Compound, Dash, Effects, Fill, Glow, Gradient, GradientFlip, GradientShape, GradientStop, Line, LineAlign, LineCap, LineEnd,
-    LineJoin, PatternFill, PictureFill, PictureMode, Reflection, Shadow,
+    LineJoin, PatternFill, PictureFill, PictureMode, PresetShadow, PresetShadowKind, Reflection, Shadow,
 };
 use deckcraft_model::text::{
     Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, FontAttrs, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind,
@@ -315,9 +315,12 @@ pub fn effects(el: &El) -> Effects {
         match e.local() {
             "outerShdw" => fx.outer_shadow = Some(shadow(e, false)),
             "prstShdw" => {
-                let mut s = shadow(e, false);
-                s.align = "b".into();
-                fx.outer_shadow = Some(s);
+                if let Some(preset) = e.attr("prst").and_then(PresetShadowKind::from_xml) {
+                    let mut s = shadow(e, false);
+                    s.align = "b".into();
+                    fx.preset_shadow = Some(PresetShadow { preset, shadow: s.clone() });
+                    fx.outer_shadow = Some(s);
+                }
             }
             "innerShdw" => fx.inner_shadow = Some(shadow(e, true)),
             "glow" => fx.glow = Some(Glow { color: color(e).unwrap_or(ColorRef::rgb(Rgba::BLACK)), radius: pt(e, "rad").unwrap_or(0.0).max(0.0) }),
@@ -585,6 +588,8 @@ pub fn hyperlink(imp: &mut Imp, part: &Part, h: &El) -> Option<Hyperlink> {
         stop_sound: h.bool("endSnd").unwrap_or(false),
         sound: h.child("snd").and_then(|s| media_ref(imp, part, s)),
         zoom_return: None,
+        history: h.bool("history"),
+        target_frame: h.attr("tgtFrame").filter(|f| !f.is_empty()).map(String::from),
     })
 }
 
@@ -651,6 +656,7 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
         kern: r.f64("kern").map(|k| (k / 100.0).clamp(0.0, 4000.0)),
         no_proof: r.bool("noProof"),
         normalize_height: r.bool("normalizeH"),
+        bookmark: r.attr("bmk").filter(|b| !b.is_empty()).map(String::from),
         ..Default::default()
     };
     for e in r.elements() {
@@ -933,3 +939,7 @@ mod tests {
         assert_eq!(body_pr(&d.root).vert.map(|v| v.xml()), Some("wordArtVertRtl"));
     }
 }
+
+#[cfg(test)]
+#[path = "preset_shadow_tests.rs"]
+mod preset_shadow_tests;

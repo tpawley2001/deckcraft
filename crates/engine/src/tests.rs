@@ -1554,6 +1554,35 @@ fn hyperlink_can_keep_highlight_click() {
     assert!(!click.highlight_click, "omitting the flag still stores false");
 }
 
+#[test]
+fn relinking_text_keeps_navigation_metadata_and_bookmarks_stay_put() {
+    let mut s = session();
+    let title = s.doc().unwrap().current_slide().unwrap().shapes[0].id.0;
+    s.execute("text.edit", &json!({"id": title})).unwrap();
+    s.execute("text.insert", &json!({"text": "Hello world"})).unwrap();
+    s.execute("text.move", &json!({"to": "left"})).unwrap();
+    s.execute("insert.hyperlink", &json!({"url": "https://example.org"})).unwrap();
+    {
+        let doc = std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc);
+        let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
+        let runs = &mut slide.shapes[0].text.as_mut().unwrap().paragraphs[0].runs;
+        runs[1].props.bookmark = Some("start".into());
+        let link = runs[1].props.link.as_mut().unwrap();
+        link.history = Some(false);
+        link.target_frame = Some("side".into());
+    }
+    s.execute("insert.hyperlink", &json!({"url": "https://example.com"})).unwrap();
+    let runs = |s: &Session| s.doc().unwrap().current_slide().unwrap().shapes[0].text.as_ref().unwrap().paragraphs[0].runs.clone();
+    let link = runs(&s)[1].props.link.clone().unwrap();
+    assert_eq!(link.action, model::text::Action::Url { url: "https://example.com".into() }, "the target changes");
+    assert_eq!((link.history, link.target_frame.as_deref()), (Some(false), Some("side")), "history and frame stay");
+    // Text typed after the bookmarked link is a run of its own, without the bookmark.
+    s.execute("text.move", &json!({"to": "end"})).unwrap();
+    s.execute("text.insert", &json!({"text": " now"})).unwrap();
+    let marks: Vec<_> = runs(&s).iter().map(|r| (r.text.clone(), r.props.bookmark.clone())).collect();
+    assert_eq!(marks, vec![("Hello ".into(), None), ("world".into(), Some("start".into())), (" now".into(), None)]);
+}
+
 /// A .pptx (base64) whose first slide's title is set in `font`.
 fn deck_in_font(font: &str) -> String {
     let mut p = deckcraft_model::Presentation::default();
@@ -6567,4 +6596,28 @@ fn save_to_image_path_is_an_error_not_zip_bytes() {
         assert_eq!(s.doc().unwrap().path, before);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn shadow_commands_discard_retained_preset_identity() {
+    use deckcraft_model::style::{PresetShadow, PresetShadowKind};
+    for params in [json!({"shadow": "none"}), json!({"shadow": "outer"}), json!({"shadow": "inner"}), json!({"shadowProps": {"dist": 6}})] {
+        let mut s = Session::with_new();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 200, 100]})).unwrap();
+        s.execute("shape.effects", &json!({"shadow": "outer"})).unwrap();
+        s.edit(|doc, sel| {
+            for sh in crate::shapes_mut(doc, sel).unwrap() {
+                let fx = sh.effects.as_mut().unwrap();
+                fx.preset_shadow = Some(PresetShadow { preset: PresetShadowKind::Shdw14, shadow: fx.outer_shadow.clone().unwrap() });
+            }
+            Ok(())
+        })
+        .unwrap();
+        // Unrelated effects must keep the preset, while every shadow edit discards it.
+        s.execute("shape.effects", &json!({"softEdges": 4})).unwrap();
+        assert!(s.doc().unwrap().selected_shapes()[0].effects.as_ref().unwrap().preset_shadow.is_some());
+        s.execute("shape.effects", &params).unwrap();
+        assert!(s.doc().unwrap().selected_shapes()[0].effects.as_ref().unwrap().preset_shadow.is_none());
+    }
 }

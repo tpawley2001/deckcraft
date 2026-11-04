@@ -857,9 +857,23 @@ impl Background {
     }
 }
 
+/// Imported comment author identity, independent of the display name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CommentAuthorIdentity {
+    /// Modern author GUID, kept as read.
+    pub id: Option<String>,
+    /// Legacy source id; output may remap it consistently.
+    pub legacy_id: Option<String>,
+    pub user_id: Option<String>,
+    pub provider_id: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Comment {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_identity: Option<CommentAuthorIdentity>,
     pub author: String,
     pub initials: String,
     pub text: String,
@@ -918,6 +932,13 @@ pub struct Slide {
     /// copy has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub creation_id: Option<String>,
+    /// The other extensions of the common slide data (`p:cSld/p:extLst`, ECMA-376 Part 1
+    /// §19.3.1.16) kept verbatim, without the modelled `creation_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csld_ext: Option<String>,
+    /// The notes page's `p:cSld/p:extLst` extensions (its `p14:creationId` included), kept verbatim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_csld_ext: Option<String>,
 }
 
 impl Default for Slide {
@@ -942,6 +963,8 @@ impl Default for Slide {
             tags: vec![],
             raw_ext: None,
             creation_id: None,
+            csld_ext: None,
+            notes_csld_ext: None,
         }
     }
 }
@@ -1045,6 +1068,10 @@ pub struct Layout {
     pub header_footer: Option<HeaderFooterFlags>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// The common slide data's extensions (`p:cSld/p:extLst`, ECMA-376 Part 1 §19.3.1.16, its
+    /// `p14:creationId` included), kept verbatim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csld_ext: Option<String>,
     /// `p:sldLayout/@userDrawn` (ECMA-376 Part 1 §19.3.1.39), kept as read.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub user_drawn: bool,
@@ -1126,6 +1153,10 @@ pub struct Master {
     pub preserve: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// The common slide data's extensions (`p:cSld/p:extLst`, ECMA-376 Part 1 §19.3.1.16, its
+    /// `p14:creationId` included), kept verbatim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csld_ext: Option<String>,
     /// `userDrawn` on the shape tree's own `p:nvPr`, kept as read.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tree_user_drawn: bool,

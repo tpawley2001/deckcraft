@@ -383,7 +383,13 @@ pub fn effects(w: &mut W, fx: &Effects) {
     if let Some(s) = &fx.inner_shadow {
         shadow(w, "a:innerShdw", s);
     }
-    if let Some(s) = &fx.outer_shadow {
+    // Direct model edits, as well as commands, must replace retained preset formatting.
+    let preset = fx.preset_shadow.as_ref().filter(|p| fx.outer_shadow.as_ref() == Some(&p.shadow));
+    if let Some(p) = preset {
+        w.open("a:prstShdw", A::new().a("prst", p.preset.xml()).a("dist", emu(p.shadow.dist).max(0)).a("dir", ang(p.shadow.dir)));
+        color(w, &p.shadow.color);
+        w.close("a:prstShdw");
+    } else if let Some(s) = &fx.outer_shadow {
         shadow(w, "a:outerShdw", s);
     }
     if let Some(r) = &fx.reflection {
@@ -493,6 +499,8 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
         .a("r:id", rid)
         .o("action", action)
         .o("tooltip", (!h.tooltip.is_empty()).then_some(h.tooltip.as_str()))
+        .o("tgtFrame", h.target_frame.as_deref().filter(|f| !f.is_empty()))
+        .b("history", h.history)
         .t("highlightClick", h.highlight_click)
         .t("endSnd", h.stop_sound);
     let sound = h.sound.and_then(|id| x.media_rel(o, id, "audio").map(|rid| (rid, id)));
@@ -742,7 +750,8 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         .o("spc", r.spacing.map(|s| (s.clamp(-4000.0, 4000.0) * 100.0).round() as i64))
         .o("baseline", r.baseline.map(|b| pct(b.clamp(-10.0, 10.0))))
         .b("noProof", r.no_proof)
-        .b("normalizeH", r.normalize_height);
+        .b("normalizeH", r.normalize_height)
+        .o("bmk", r.bookmark.as_deref().filter(|b| !b.is_empty()));
     let has_fx = r.shadow.is_some() || r.inner_shadow.is_some() || r.glow.is_some() || r.reflection.is_some() || r.soft_edge.is_some();
     let has_kids = r.outline.is_some()
         || r.fill.is_some()

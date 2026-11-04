@@ -540,6 +540,8 @@ fn read_zoom(imp: &Imp, part: &Part, s: &mut Shape, kind: ZoomKind, obj: &El) {
         sound: None,
         stop_sound: false,
         zoom_return: None,
+        history: None,
+        target_frame: None,
     });
     link.zoom_return = back.then_some(last);
 }
