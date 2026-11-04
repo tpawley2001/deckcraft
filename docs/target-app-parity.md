@@ -289,6 +289,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | trivial | Text: shrink on overflow (`a:normAutofit`) leaves exact line spacing (`a:spcPts`) at its pitch and draws every run at its size × `fontScale` rounded to a whole point (halves up, at least 1 pt), as PowerPoint's PDF exports show; bullets follow the rounded size. Scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-03 | trivial | 3-D text: a text body's own tilted camera (`bodyPr` `scene3d` camera `a:rot`) turns its glyphs, bullets, underlines and extrusion about the text box's centre as a shape's camera turns the shape (an orthographic tilt of 30°: the text's height × cos 30°, as PowerPoint's PDF shows); the text was drawn flat. Scores unchanged |
 | 2026-11-03 | trivial | Shapes: text in 56 preset shapes (stars 6–32, corner, diagonal stripe, scrolls, braces and brackets, block and circular arrows, flowchart shapes, gears…) is laid out in the text rectangle ECMA-376's presetShapeDefinitions give, evaluated from the spec's guide formulas with the shape's adjust values, as PowerPoint does; outlines unchanged. Scores unchanged |

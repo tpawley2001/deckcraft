@@ -76,7 +76,7 @@ pub(crate) fn shape_para(
             if let Some(c) = &props.bullet_color {
                 rp.fill = Some(Fill::solid(c.clone()));
             }
-            rp.size = Some(props.bullet_size_points.unwrap_or(lead.size.unwrap_or(18.0) * props.bullet_size.unwrap_or(1.0)));
+            rp.size = Some(bullet_size(&props, lead_size, scale));
             rp.underline = None;
             rp.strike = None;
             rp.highlight = None;
@@ -105,7 +105,7 @@ pub(crate) fn shape_para(
             if let Some(c) = &props.bullet_color {
                 rp.fill = Some(Fill::solid(c.clone()));
             }
-            rp.size = Some(props.bullet_size_points.unwrap_or(lead.size.unwrap_or(18.0) * props.bullet_size.unwrap_or(1.0)));
+            rp.size = Some(bullet_size(&props, lead_size, scale));
             rp.underline = None;
             let mut st = make_style(ctx, &rp, scale, opts.prompt_color);
             let label = autonum(scheme, start_at.saturating_sub(1).saturating_add(number.unwrap_or(1)));
@@ -115,6 +115,12 @@ pub(crate) fn shape_para(
         _ => None,
     };
     ParaShaped { cells, styles, faces, props, lead_size, lead_face, end_size, end_face, bullet, level: para.level, rtl }
+}
+
+/// A bullet's size in points before the layout's `scale`: `buSzPts` as it is, or `buSzPct` of the
+/// paragraph's drawn (already scaled and rounded) text size.
+fn bullet_size(props: &ParaProps, lead_size: f64, scale: f64) -> f64 {
+    props.bullet_size_points.unwrap_or(lead_size * props.bullet_size.unwrap_or(1.0) / scale)
 }
 
 /// A face that draws the bullet `label` when the bullet's own can't (circled numbers ①, arrows

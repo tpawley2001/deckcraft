@@ -119,6 +119,14 @@ fn style_name(bold: bool, italic: bool) -> &'static str {
     }
 }
 
+/// A run's drawn size under shrink on overflow: its size times `fontScale`, rounded to the
+/// nearest whole point (halves up, never below 1 pt) when the scale is below 100 %, as PowerPoint
+/// draws it. At 100 % the size is kept as it is (10.5 pt stays 10.5 pt).
+pub(crate) fn scaled_size(size: f64, scale: f64) -> f64 {
+    let size = size * scale;
+    if scale < 1.0 && size.is_finite() { (size + 0.5).floor().max(1.0) } else { size.clamp(0.5, 4000.0) }
+}
+
 pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgba>) -> Style {
     let family = resolve::font_family(ctx, r);
     let bold = r.bold.unwrap_or(false);
@@ -126,7 +134,10 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
     let face = FontDb::global().document_face(&family, style_name(bold, italic));
     let fake_bold = bold && face.weight < 550.0;
     let fake_italic = italic && !face.italic;
-    let size = (r.size.unwrap_or(18.0) * scale).clamp(0.5, 4000.0);
+    let base = r.size.unwrap_or(18.0);
+    let size = scaled_size(base, scale);
+    // Effects shrink with the drawn size, so they follow the rounded one too.
+    let size_scale = if base > 0.0 { size / base } else { scale };
     let (mut color, alpha, gradient) = match &r.fill {
         // The resolved colour carries the fill's transparency (`a:alpha`): it is applied once.
         Some(Fill::Solid { color }) => (ctx.color(color, None), 1.0, None),
@@ -175,14 +186,14 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         outline,
         link: r.link.is_some(),
         gradient,
-        effects: run_effects(ctx, r, scale),
+        effects: run_effects(ctx, r, size_scale),
         style_name: style_name(bold, italic),
         lang: r.lang.clone().filter(|l| !l.is_empty()),
         ea,
         cs,
         sym: r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty()),
         major,
-        kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= k * scale),
+        kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
     }
 }
 
