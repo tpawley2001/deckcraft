@@ -248,6 +248,20 @@ pub enum TextBuild {
     ByLetter,
 }
 
+/// Imported paragraph build attributes (ECMA-376 Part 1 §19.5, `p:bldP`).
+/// Shared by effects of one shape and group; retention does not change playback.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ParagraphBuild {
+    pub group: String,
+    pub build: Option<String>,
+    pub anim_bg: Option<bool>,
+    pub build_level: Option<u32>,
+    pub reverse: Option<bool>,
+    pub ui_expand: Option<bool>,
+    pub auto_update_anim_bg: Option<bool>,
+}
+
 /// Iteration within an effect, independent of paragraph grouping (OOXML `p:iterate`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -329,6 +343,9 @@ pub struct Animation {
     pub repeat: u32,
     pub rewind: bool,
     pub text_build: TextBuild,
+    /// The paragraph build this effect belongs to, including optional authored attributes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paragraph_build: Option<ParagraphBuild>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iterate: Option<Iterate>,
     /// Paragraph index when the effect animates one paragraph of a text body.
@@ -417,6 +434,7 @@ impl Animation {
             bounce_end: 0.0,
             kept: None,
             iterate: None,
+            paragraph_build: None,
             ..self.clone()
         }
     }
@@ -442,6 +460,7 @@ impl Default for Animation {
             repeat: 1,
             rewind: false,
             text_build: TextBuild::AsOne,
+            paragraph_build: None,
             iterate: None,
             paragraph: None,
             path: None,
