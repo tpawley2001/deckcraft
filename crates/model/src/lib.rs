@@ -1058,6 +1058,13 @@ pub struct Layout {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_timing: Option<String>,
     pub show_master_shapes: bool,
+    /// `p:sldLayout/@showMasterPhAnim` (ECMA-376 Part 1 §19.3.1.39): None when the file left it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_master_placeholder_animations: Option<bool>,
+    /// `p:sldLayout/@matchingName`, the name used to match layouts when a theme is applied; kept
+    /// apart from the display name (`p:cSld/@name`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matching_name: Option<String>,
     pub preserve: bool,
     /// `clrMapOvr`: a colour map replacing the master's for this layout and the slides using it
     /// (dark "section" layouts map `bg1` to `dk1`); None follows the master.

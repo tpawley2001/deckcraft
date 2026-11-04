@@ -244,6 +244,8 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
             transition: None,
             raw_timing: None,
             show_master_shapes: true,
+            show_master_placeholder_animations: None,
+            matching_name: None,
             preserve: true,
             color_map: None,
             header_footer: None,
