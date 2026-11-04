@@ -1,7 +1,7 @@
 # PowerPoint feature checklist
 
 
-> **Last updated:** 2026-11-04 · **Change:** trivial (D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged)
+> **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line legend keys use series strokes; chart elements remain P and scores unchanged)
@@ -258,6 +258,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
 | 2026-11-03 | minor | D0102: shape effect DAGs, including empty graphs, retain ordered containers, references, attributes and colour transforms through PPTX saves and native JSON; effect edits supersede the source. Rendering and scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
