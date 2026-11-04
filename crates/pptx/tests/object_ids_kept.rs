@@ -99,7 +99,7 @@ fn with_ids() -> Vec<u8> {
             assert!(!x.contains("<p:extLst>"), "fixture assumes the writer emits no slide extLst: {x}");
             let body = format!("{}{}{}</p:spTree>", shape(10, "Box A", SHAPE_GUID, 914400), shape(11, "Box B", PIC_FREE_GUID, 2057400), table());
             x = x.replacen("</p:spTree>", &body, 1);
-            x = x.replacen("</p:sld>", &format!("{}</p:sld>", slide_ext()), 1);
+            x = x.replacen("</p:cSld>", &format!("{}</p:cSld>", slide_ext()), 1);
             *d = x.into_bytes();
         }
     }
@@ -140,9 +140,10 @@ fn slide_creation_id_kept() {
     let xml = saved_twice();
     assert!(xml.contains("BB962C8B-B14F-4D97-AF65-F5344CB8AC3E"), "slide ext uri: {xml}");
     assert!(xml.contains(&format!("val=\"{SLIDE_ID}\"")), "p14:creationId: {xml}");
-    // extLst is the last child of p:sld
-    let tail = &xml[xml.rfind("</p:extLst>").expect("extLst")..];
-    assert!(tail.trim_start_matches("</p:extLst>").trim().starts_with("</p:sld>"), "slide extLst not last: {tail}");
+    // PowerPoint keeps it in the common slide data: extLst is the last child of p:cSld.
+    let csld = &xml[..xml.find("</p:cSld>").expect("p:cSld end") + "</p:cSld>".len()];
+    let tail = &csld[csld.rfind("</p:extLst>").expect("extLst in p:cSld")..];
+    assert_eq!(tail, "</p:extLst></p:cSld>", "slide extLst not last in p:cSld: {xml}");
     assert_eq!(count(&xml, "<p:extLst>"), count(&xml, "</p:extLst>"));
 }
 
