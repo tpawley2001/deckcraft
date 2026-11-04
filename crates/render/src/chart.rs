@@ -1,5 +1,7 @@
 //! Charts: title, plot area with axes and gridlines, series marks, legend.
 
+use std::collections::HashMap;
+
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::Shape;
 use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, TrendlineType, axis_scale, value_axis_max_intervals};
@@ -235,8 +237,19 @@ pub(crate) fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Opti
 /// Paint of one bar: a `<c:dPt>` fill wins, and a single-series chart that varies colours by point uses one accent per point
 /// (not waterfalls, which are never read from a `<c:barChart>`). Pattern fills draw as patterns and
 /// `a:noFill` leaves the bar empty, as in PowerPoint.
-pub(crate) fn bar_paint(ctx: &Ctx, c: &Chart, si: usize, pi: usize, s: &deckcraft_model::chart::Series) -> Paint {
-    if let Some((_, f)) = s.point_fills.iter().find(|(k, _)| *k == pi) {
+pub(crate) fn bar_paint(
+    ctx: &Ctx,
+    c: &Chart,
+    si: usize,
+    pi: usize,
+    s: &deckcraft_model::chart::Series,
+    fills: Option<&HashMap<usize, &Fill>>,
+) -> Paint {
+    let own = match fills {
+        Some(m) => m.get(&pi).copied(),
+        None => s.point_fills.iter().find(|(k, _)| *k == pi).map(|(_, f)| f),
+    };
+    if let Some(f) = own {
         return paint_of(ctx, Some(f), series_fill(ctx, c, si, Some(s)));
     }
     if c.vary_colors && c.series.len() == 1 && s.fill.is_none() && c.kind != ChartType::Waterfall {
@@ -1388,6 +1401,8 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
         let mut pts = vec![];
         let mut pt_index = vec![];
         let mut bottoms = Vec::new();
+        // Whether the series has any x value, found once rather than per point.
+        let any_x = s.x_values.iter().flatten().next().is_some();
         for i in 0..ncat {
             let Some(v) = s.values.get(i).copied().flatten() else { continue };
             let v = if kind.percent() {
@@ -1408,11 +1423,11 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             };
             let x = match kind {
                 ChartType::Scatter | ChartType::Bubble => {
-                    match (s.x_values.get(i).copied().flatten().and_then(to_x), s.x_values.iter().flatten().next()) {
+                    match (s.x_values.get(i).copied().flatten().and_then(to_x), any_x) {
                         (Some(x), _) => x,
                         // No x values at all: the points are numbered 1, 2, 3...
-                        (None, None) => to_x(i as f64 + 1.0).unwrap_or(plot.x0 + band * (slot(i) + 0.5)),
-                        (None, Some(_)) => continue,
+                        (None, false) => to_x(i as f64 + 1.0).unwrap_or(plot.x0 + band * (slot(i) + 0.5)),
+                        (None, true) => continue,
                     }
                 }
                 _ => plot.x0 + band * (slot(i) + 0.5),
@@ -1728,7 +1743,7 @@ fn cast_bar_shadows(
         .iter()
         .filter_map(|&(i, bi, _, _, _, r)| {
             let (si, s) = bars.get(bi)?;
-            Some((r.to_path(0.1), paint_color(&bar_paint(rctx, c, *si, i, s))?))
+            Some((r.to_path(0.1), paint_color(&bar_paint(rctx, c, *si, i, s, None))?))
         })
         .collect();
     cast_shadows(ctx, rctx, sh, m, &items);
@@ -1769,6 +1784,19 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
         // Every bar's box first (category, bar, value, start and end), so a style's shadow goes
         // under all of them before any bar is drawn.
         let mut boxes: Vec<(usize, usize, f64, f64, f64, Rect)> = vec![];
+        // Each series' per-point fills by point (the first for a point wins), not searched per bar.
+        let point_fills: Vec<HashMap<usize, &Fill>> = bars
+            .iter()
+            .map(|(_, s)| {
+                let mut m = HashMap::new();
+                for (k, f) in &s.point_fills {
+                    m.entry(*k).or_insert(f);
+                }
+                m
+            })
+            .collect();
+        // A waterfall's running bars, worked out once for all its categories.
+        let waterfall_bars = if waterfall { c.waterfall_bars() } else { Vec::new() };
         for i in 0..ncat {
             let mut pos_acc = 0.0;
             let mut neg_acc = 0.0;
@@ -1782,7 +1810,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                 let v = s.values.get(i).copied().flatten().unwrap_or(0.0) / total;
                 let start = band * slot(i) + (band - group) / 2.0 + if stacked { 0.0 } else { step * bi as f64 };
                 let (a, b) = if waterfall {
-                    c.waterfall_bars().get(i).copied().unwrap_or_default()
+                    waterfall_bars.get(i).copied().unwrap_or_default()
                 } else if stacked {
                     if v >= 0.0 {
                         let r = (pos_acc, pos_acc + v);
@@ -1821,7 +1849,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                 };
                 Paint::Color(series_color(rctx, c, slot))
             } else {
-                bar_paint(rctx, c, *si, i, s)
+                bar_paint(rctx, c, *si, i, s, point_fills.get(bi))
             };
             fill_with(ctx, &paint, r.abs(), m);
             if !waterfall && let Some((oc, ow)) = bar_outline(rctx, s).filter(|o| o.1 > 0.0) {

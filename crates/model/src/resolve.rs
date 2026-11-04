@@ -242,8 +242,6 @@ pub fn body(ctx: &Ctx, shape: &Shape) -> BodyProps {
         }),
         anchor_ctr: Some(false),
         wrap: Some(true),
-        vert_overflow: None,
-        horz_overflow: None,
         from_word_art: None,
         autofit: Some(if shape.text_box { AutoFit::Shape } else { AutoFit::None }),
         vert: Some(crate::text::TextDir::Horizontal),
@@ -257,6 +255,8 @@ pub fn body(ctx: &Ctx, shape: &Shape) -> BodyProps {
         space_first_last: Some(false),
         compat_ln_spc: None,
         raw3d: None,
+        vert_overflow: None,
+        horz_overflow: None,
     });
     b
 }
