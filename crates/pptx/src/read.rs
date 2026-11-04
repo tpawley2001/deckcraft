@@ -873,8 +873,16 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
         }
         let part = Part::new(pkg, &r.target, &d);
         let keep = |name: &str| d.root.child(name).map(|e| part.keep(e));
-        let kept =
-            deckcraft_model::KeptPresProps { web: keep("webPr"), print: keep("prnPr"), recent_colors: keep("clrMru"), ext_lst: keep("extLst") };
+        // The laser colour is read into the model; other `p:showPr` extensions are kept as XML.
+        let show_exts =
+            d.root.child("showPr").into_iter().flat_map(show_exts).filter(|e| e.attr("uri") != Some(LASER_EXT)).map(|e| part.keep_inner(e)).collect();
+        let kept = deckcraft_model::KeptPresProps {
+            web: keep("webPr"),
+            print: keep("prnPr"),
+            recent_colors: keep("clrMru"),
+            ext_lst: keep("extLst"),
+            show_exts,
+        };
         if kept != deckcraft_model::KeptPresProps::default() {
             p.pres_props_kept = Some(kept);
         }
@@ -1556,8 +1564,9 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
         use_timings: sp.bool("useTimings").unwrap_or(true),
         ..Default::default()
     };
-    if sp.child("browse").is_some() {
+    if let Some(b) = sp.child("browse") {
         s.show_type = "browsed".into();
+        s.browse_scrollbar = b.bool("showScrollbar");
     } else if sp.child("kiosk").is_some() {
         s.show_type = "kiosk".into();
     }
@@ -1573,7 +1582,20 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
     {
         s.pen_color = rgb;
     }
+    if let Some(c) = show_exts(sp).find(|e| e.attr("uri") == Some(LASER_EXT)).and_then(|e| e.child("laserClr")).and_then(dml::color) {
+        if let deckcraft_model::ColorBase::Rgb { rgb } = c.base {
+            s.laser_color = rgb;
+        }
+        s.laser_color_ref = Some(c);
+    }
     s
+}
+
+/// `p:ext/@uri` of the Office 2010 `p14:laserClr` extension of `p:showPr`.
+const LASER_EXT: &str = "{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}";
+
+fn show_exts(sp: &El) -> impl Iterator<Item = &El> {
+    sp.child("extLst").into_iter().flat_map(|l| l.children_named("ext")).take(1000)
 }
 
 fn read_core(root: &El, p: &mut Properties) {
