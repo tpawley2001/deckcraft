@@ -675,20 +675,23 @@ impl Renderer {
         }
         // A fill overlay blends with the shape's own fill only (ECMA-376 20.1.8.29), not with the
         // slide behind a see-through fill: fill and overlay form one isolated group. Inside it the
-        // overlay blends with the fill made opaque over white, and that result takes the fill's
-        // own coverage and alpha (source-in) before the group is composited over the slide.
+        // fill is drawn over opaque white and the overlay blends with that; PowerPoint draws the
+        // result opaque wherever the fill's geometry is (a "Flow" band shows none of the photo
+        // behind it), so the fill's own transparency only matters inside the group.
         let overlay = d.effects.as_ref().is_some_and(|e| e.fill_overlay.is_some()) && d.fill.as_ref().is_some_and(|f| !f.is_none());
         if overlay {
             ctx.set_transform(m);
             ctx.push_layer(Some(&d.outline), None, None, None, None);
-            self.draw_fill(ctx, &d);
-            ctx.set_transform(m);
-            ctx.push_layer(Some(&d.outline), Some(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcIn)), None, None, None);
-            ctx.set_paint(peniko::Color::WHITE);
-            ctx.fill_path(&d.outline);
+            for (i, sp) in d.geo.paths.iter().enumerate().filter(|(_, sp)| sp.fill != FillMode::None) {
+                let a = d.fade(i).fill.clamp(0.0, 1.0);
+                if a > 0.0 {
+                    ctx.set_transform(m);
+                    ctx.set_paint(peniko::Color::WHITE.multiply_alpha(a as f32));
+                    ctx.fill_path(&sp.path);
+                }
+            }
             self.draw_fill(ctx, &d);
             self.draw_fill_overlay(ctx, &d);
-            ctx.pop_layer();
             ctx.pop_layer();
         } else {
             self.draw_fill(ctx, &d);
@@ -921,8 +924,8 @@ impl Renderer {
         let fade = |i: usize| d.fade(i);
         // `a:fillOverlay`: a fill blended over the shape's fill (PowerPoint's "Flow" themes multiply
         // a gradient over a tiled picture), inside the filled outline, under the line. Drawn into the
-        // fill's isolated group (see `geometry_shape`) with source-atop, so it colours only what the
-        // fill covers.
+        // fill's isolated group (see `geometry_shape`) with source-atop over the fill and its opaque
+        // white backing, so it colours only the filled subpaths.
         if let Some(ov) = effects.as_ref().and_then(|e| e.fill_overlay.as_ref())
             && fill.as_ref().is_some_and(|f| !f.is_none())
         {

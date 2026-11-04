@@ -235,6 +235,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | 2026-10-16 | minor | PNG slide export with a transparent background (#784) |
 | 2026-11-01 | minor | Object identity ids (shape and slide `creationId`, table `modId`, row and column ids) survive saving; copies drop them |
 | 2026-11-01 | trivial | Effects: a shape's `a:fillOverlay` blends with the shape's own fill only, so a see-through fill (Flow-style theme bands) no longer darkens or hides the slide behind it |
+| 2026-11-04 | trivial | Effects: a shape's `a:fillOverlay` result is drawn opaque over the fill's geometry, as PowerPoint draws Flow-style theme bands: the fill's own transparency is not applied a second time (`fill_overlay_isolated.rs`) |
 | 2026-11-01 | trivial | Legacy OLE objects find their VML preview by the shape's `o:spid` as well as its `id`, so a save keeps the preview instead of a blank placeholder |
 | 2026-10-23 | minor | Chart text colour (`c:txPr` on the axes, legend, data labels and chart; the title's run defaults) is written as well as read, so an imported chart's colours survive an edit and a save; `chart.options {textColor}`, Font Color on a chart (#1015) |
 | 2026-10-16 | trivial | A `.ppsx` opened from the command line or the file association starts the slide show (#862) |
