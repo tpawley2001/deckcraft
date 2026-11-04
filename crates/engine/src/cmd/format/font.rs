@@ -122,7 +122,11 @@ pub(super) fn color(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
     }
-    format_run(s, &move |r| r.fill = Some(Fill::solid(c.clone())))
+    format_run(s, &move |r| {
+        r.fill = Some(Fill::solid(c.clone()));
+        // A new text colour makes a retained gradient or pattern underline fill stale.
+        r.underline_fill = None;
+    })
 }
 
 /// `a:alpha` for `transparency` (0–1) on `c`, replacing any alpha it had; fully opaque drops it.
@@ -309,6 +313,8 @@ impl FontEdits {
         }
         if let Some(c) = &self.color {
             r.fill = Some(Fill::solid(c.clone()));
+            // A new text colour makes a retained gradient or pattern underline fill stale.
+            r.underline_fill = None;
         }
         if let Some(v) = self.strike {
             r.strike = Some(v);

@@ -632,6 +632,11 @@ fn typeface(e: &El) -> Option<String> {
     Some(t.chars().take(256).collect())
 }
 
+/// Whether no `a:uFill` / `a:uFillTx` has been read yet.
+fn underline_fill_unchosen(p: &RunProps) -> bool {
+    p.underline_color.is_none() && p.underline_fill_follows_text.is_none() && p.underline_fill.is_none()
+}
+
 pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
     let mut p = RunProps {
         lang: r.attr("lang").map(String::from),
@@ -675,10 +680,13 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
             // `uLnTx | uLn` and `uFillTx | uFill` are choices: the first one wins.
             "uLnTx" if p.underline_line.is_none() => p.underline_line = Some(UnderlineLine::FollowText),
             "uLn" if p.underline_line.is_none() => p.underline_line = Some(UnderlineLine::Line(line(imp, part, e))),
-            "uFillTx" if p.underline_color.is_none() && p.underline_fill_follows_text.is_none() => p.underline_fill_follows_text = Some(true),
-            "uFill" if p.underline_color.is_none() && p.underline_fill_follows_text.is_none() => {
-                p.underline_color = e.child("solidFill").and_then(color)
-            }
+            "uFillTx" if underline_fill_unchosen(&p) => p.underline_fill_follows_text = Some(true),
+            "uFill" if underline_fill_unchosen(&p) => match fill_of(imp, part, e) {
+                Some(Fill::Solid { color }) => p.underline_color = Some(color),
+                // A picture underline fill is not kept; it reads as no fill.
+                Some(Fill::Picture(_)) => p.underline_fill = Some(Fill::None),
+                other => p.underline_fill = other,
+            },
             "latin" => {
                 p.font = typeface(e);
                 let attrs = font_attrs(e);

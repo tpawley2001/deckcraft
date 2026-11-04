@@ -568,6 +568,10 @@ pub struct RunProps {
     /// `Some(true)`: `a:uFillTx`, the underline takes the text colour even if a style sets
     /// `underline_color`. A choice with `underline_color`.
     pub underline_fill_follows_text: Option<bool>,
+    /// `a:uFill` as authored: a gradient or pattern underline fill, or an explicit `a:noFill`.
+    /// A solid one is kept in `underline_color`; a picture fill is not kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline_fill: Option<Fill>,
     /// `a:uLnTx` / `a:uLn`.
     pub underline_line: Option<UnderlineLine>,
     pub strike: Option<Strike>,
@@ -646,10 +650,11 @@ impl RunProps {
             take!(shadow, inner_shadow, glow, reflection, soft_edge);
             self.effects_own = p.effects_own;
         }
-        // `a:uFill` and `a:uFillTx` are one choice: an explicit one at this level hides both inherited.
-        if self.underline_color.is_none() && self.underline_fill_follows_text.is_none() {
+        // `a:uFill` and `a:uFillTx` are one choice: an explicit one at this level hides all inherited.
+        if self.underline_color.is_none() && self.underline_fill_follows_text.is_none() && self.underline_fill.is_none() {
             self.underline_color.clone_from(&p.underline_color);
             self.underline_fill_follows_text = p.underline_fill_follows_text;
+            self.underline_fill.clone_from(&p.underline_fill);
         }
     }
 
@@ -984,6 +989,46 @@ mod tests {
         let mut plain = RunProps::default();
         plain.inherit(&parent);
         assert_eq!(plain.underline_fill_follows_text, Some(true));
+    }
+
+    #[test]
+    fn underline_fill_inherits_and_any_explicit_choice_suppresses_it() {
+        let gradient = Fill::Gradient(crate::style::Gradient {
+            stops: vec![crate::style::GradientStop { pos: 0.0, color: ColorRef::rgb(Rgba::rgb(1, 2, 3)) }],
+            shape: crate::style::GradientShape::Linear { angle: 0.0, scaled: false },
+            flip: None,
+            rotate_with_shape: true,
+            tile: [0.0; 4],
+        });
+        let parent = RunProps { underline_fill: Some(gradient.clone()), ..Default::default() };
+        let mut inherited = RunProps::default();
+        inherited.inherit(&parent);
+        assert_eq!(inherited.underline_fill, Some(gradient.clone()));
+        for own in [
+            RunProps { underline_fill: Some(Fill::None), ..Default::default() },
+            RunProps { underline_color: Some(ColorRef::rgb(Rgba::rgb(1, 2, 3))), ..Default::default() },
+            RunProps { underline_fill_follows_text: Some(true), ..Default::default() },
+        ] {
+            let mut props = own.clone();
+            props.inherit(&parent);
+            assert_eq!(props, own);
+        }
+        let mut plain = RunProps::default();
+        plain.inherit(&RunProps::default());
+        assert_eq!(plain.underline_fill, None);
+    }
+
+    #[test]
+    fn underline_fill_is_absent_from_older_native_files() {
+        let mut old = serde_json::to_value(RunProps::default()).expect("encode");
+        let old = old.as_object_mut().expect("object");
+        old.remove("underlineFill");
+        old.insert("underlineColor".into(), serde_json::json!({"base": {"kind": "rgb", "rgb": {"r": 1, "g": 2, "b": 3, "a": 255}}, "mods": []}));
+        let text = serde_json::to_string(&serde_json::Value::Object(old.clone())).expect("text");
+        let props: RunProps = serde_json::from_str(&text).expect(&text);
+        assert_eq!(props.underline_fill, None);
+        assert!(props.underline_color.is_some());
+        assert!(!old.contains_key("underlineFill"));
     }
 
     #[test]
