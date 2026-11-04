@@ -28,7 +28,7 @@ fn other_wingdings_fonts_and_rows_are_unchanged() {
         ("\u{f071}", "❑"),
         ("\u{f06e}", "■"),
         ("\u{f06c}", "●"),
-        ("\u{f0a8}", "◆"),
+        ("\u{f0a8}", "\u{25FB}"),
         ("\u{f0b7}", "•"),
         ("\u{f02d}", "\u{1F4EB}"),
     ] {

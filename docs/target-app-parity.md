@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-02 · **Change:** trivial (reused slide contents fit the destination size; thumbnails remain; parity estimates unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-04 · **Change:** trivial (D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -225,7 +225,7 @@ Carried from the 2026-10-07 ROADMAP status and updated with what has landed sinc
   freeform/curve/scribble, merge shapes, ink, action buttons, WordArt; flipped shapes keep their
   text readable.
 - **Text:** in-place editing with caret, selection, keyboard and mouse; every Home-tab font and
-  paragraph control; bullets and numbering; levels; autofit; columns; vertical text; date fields in
+  paragraph control; bullets and numbering (Wingdings 0xA8 uses U+25FB hollow squares); levels; autofit; columns; vertical text; date fields in
   their own format (Insert › Date and Time picks the format and language, or inserts the sample as
   fixed text); hyperlinks drawn in the theme's hyperlink colour and followed in the show.
   UAX #9 bidi and Arabic shaping with HarfRust, script font slots with per-cluster fallback,
@@ -289,6 +289,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
 | 2026-11-04 | trivial | Text: Wingdings 3 arrowhead bullets (`buChar` 0x7D, 0x7C), when Wingdings 3 is not installed, draw as a narrow triangle 0.8 em tall and 0.4 em wide of the bullet size, flat edge at the back, as PowerPoint's PDF exports show, instead of the wide ► / ◄ look-alike; the bullet's width, colour and size are unchanged, and an installed Wingdings 3 still draws its own glyph. Scores unchanged |
 | 2026-11-03 | trivial | Text: shrink on overflow (`a:normAutofit`) leaves exact line spacing (`a:spcPts`) at its pitch and draws every run at its size × `fontScale` rounded to a whole point (halves up, at least 1 pt), as PowerPoint's PDF exports show; bullets follow the rounded size. Scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |

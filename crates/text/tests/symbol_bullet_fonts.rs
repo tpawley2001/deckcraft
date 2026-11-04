@@ -39,7 +39,7 @@ fn other_wingdings_bullets_are_unchanged() {
         ("q", "❑"),
         ("n", "■"),
         ("l", "●"),
-        ("\u{f0a8}", "◆"),
+        ("\u{f0a8}", "\u{25FB}"),
         ("\u{f0b7}", "•"),
     ] {
         assert_eq!(map_symbol_bullet(c, Some("Wingdings")), want, "{:?}", c);
