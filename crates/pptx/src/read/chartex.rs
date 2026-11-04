@@ -209,6 +209,8 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
     c.text_size =
         [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or_else(|| text_size(root.child("txPr")));
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
+    c.chart_text_size = text_size(root.child("txPr"));
+    c.title_bold = super::chart::title_bold(ch.child("title"));
     c.data_labels = c.series.iter().any(|s| s.data_labels == Some(true));
     c.vary_colors = matches!(c.kind, ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::Waterfall);
     // Waterfall, histogram and box charts have a value axis with gridlines by default.

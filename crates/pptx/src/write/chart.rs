@@ -94,16 +94,22 @@ fn area_sp_pr(w: &mut W, fill: Option<&Fill>, line: Option<&deckcraft_model::Lin
 }
 
 /// `a:defRPr` carrying the chart's text colour, where PowerPoint keeps it: the paragraph
-/// defaults of a title's rich text and of every `c:txPr`.
-fn def_rpr(w: &mut W, color: Option<&deckcraft_model::ColorRef>) {
+/// defaults of a title's rich text and of every `c:txPr`. `a` holds its size and weight, if any.
+fn def_rpr(w: &mut W, color: Option<&deckcraft_model::ColorRef>, a: A) {
     match color {
         Some(c) => {
-            w.open0("a:defRPr");
+            w.open("a:defRPr", a);
             super::dml::solid(w, c);
             w.close("a:defRPr");
         }
-        None => w.empty0("a:defRPr"),
+        None => w.empty("a:defRPr", a),
     }
+}
+
+/// The `sz` (hundredths of a point) and `b` of run properties.
+fn run_attrs(a: A, size: Option<f64>, bold: Option<bool>) -> A {
+    let sz = size.filter(|s| s.is_finite() && *s > 0.0).map(|s| (s.clamp(1.0, 400.0) * 100.0).round() as i64);
+    a.o("sz", sz).b("b", bold)
 }
 
 /// The text colour to write: the chart's own, else for a chart without PowerPoint's implicit
@@ -132,13 +138,21 @@ fn chart_line(c: &Chart, own: Option<&deckcraft_model::Line>, modern: Option<Rgb
 /// the axes, the legend, the data labels and the chart itself, as PowerPoint writes it. Nothing
 /// without a colour: the theme's default then applies on reading.
 fn tx_pr(w: &mut W, c: &Chart) {
-    let Some(color) = &text_color(c) else { return };
+    tx_pr_sized(w, c, None);
+}
+
+/// [`tx_pr`] with a text size, written even without a colour (the whole chart's `c:txPr`).
+fn tx_pr_sized(w: &mut W, c: &Chart, size: Option<f64>) {
+    let color = text_color(c);
+    if color.is_none() && size.is_none() {
+        return;
+    }
     w.open0("c:txPr");
     w.empty0("a:bodyPr");
     w.empty0("a:lstStyle");
     w.open0("a:p");
     w.open0("a:pPr");
-    def_rpr(w, Some(color));
+    def_rpr(w, color.as_ref(), run_attrs(A::new(), size, None));
     w.close("a:pPr");
     w.empty("a:endParaRPr", A::new().a("lang", "en-US"));
     w.close("a:p");
@@ -183,22 +197,26 @@ fn axis_tx_pr(w: &mut W, c: &Chart, text: &deckcraft_model::chart::AxisLabelText
     w.close("c:txPr");
 }
 
-fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>) {
+/// Rich text in `color`, its runs and paragraph defaults at `size` and weight `bold` when set.
+fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: Option<f64>, bold: Option<bool>) {
     w.open0("c:tx");
     w.open0("c:rich");
     w.empty0("a:bodyPr");
     w.empty0("a:lstStyle");
+    let props = color.is_some() || size.is_some() || bold.is_some();
     for line in text.split('\n') {
         w.open0("a:p");
-        if color.is_some() {
+        if props {
             w.open0("a:pPr");
-            def_rpr(w, color);
+            def_rpr(w, color, run_attrs(A::new(), size, bold));
             w.close("a:pPr");
         }
         w.open0("a:r");
-        if let Some(c) = color {
-            w.open("a:rPr", A::new().a("lang", "en-US"));
-            super::dml::solid(w, c);
+        if props {
+            w.open("a:rPr", run_attrs(A::new().a("lang", "en-US"), size, bold));
+            if let Some(c) = color {
+                super::dml::solid(w, c);
+            }
             w.close("a:rPr");
         }
         w.elt("a:t", line);
@@ -209,10 +227,15 @@ fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>) {
     w.close("c:tx");
 }
 
-/// A title (the chart's or an axis's) in the chart's text colour.
+/// An axis title in the chart's text colour.
 fn title(w: &mut W, text: &str, c: &Chart) {
+    title_sized(w, text, c, None, None);
+}
+
+/// A title in the chart's text colour, at `size` and weight `bold` when set (the chart's own title).
+fn title_sized(w: &mut W, text: &str, c: &Chart, size: Option<f64>, bold: Option<bool>) {
     w.open0("c:title");
-    rich(w, text, text_color(c).as_ref());
+    rich(w, text, text_color(c).as_ref(), size, bold);
     w.val("c:overlay", 0);
     w.close("c:title");
 }
@@ -937,7 +960,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     w.open0("c:chart");
     match &c.title {
         Some(t) => {
-            title(&mut w, t, c);
+            title_sized(&mut w, t, c, c.title_size, c.title_bold);
             w.val("c:autoTitleDeleted", 0);
         }
         None => w.val("c:autoTitleDeleted", 1),
@@ -1030,7 +1053,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     w.val("c:dispBlanksAs", "gap");
     w.close("c:chart");
     area_sp_pr(&mut w, c.chart_fill.as_ref(), c.chart_line.as_ref(), &mut pics);
-    tx_pr(&mut w, c);
+    tx_pr_sized(&mut w, c, c.chart_text_size);
     w.close("c:chartSpace");
     (w.finish(), false)
 }
