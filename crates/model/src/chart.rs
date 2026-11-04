@@ -412,6 +412,9 @@ pub struct Chart {
     pub title: Option<String>,
     pub categories: Vec<String>,
     pub series: Vec<Series>,
+    /// Additional plotted extent for a derived rendering frame, independent of fixed axis bounds.
+    #[serde(skip)]
+    pub frame_value_extent: Option<(f64, f64)>,
     pub legend: Option<String>,
     /// `c:legend/c:overlay`: the legend is drawn over the plot instead of shrinking it.
     pub legend_overlay: bool,
@@ -747,6 +750,7 @@ impl Default for Chart {
             title: Some("Chart Title".into()),
             categories: vec![],
             series: vec![],
+            frame_value_extent: None,
             legend: Some("b".into()),
             legend_overlay: false,
             text_size: None,
@@ -949,6 +953,10 @@ impl Chart {
         };
         if !percent {
             self.fold_trendlines(&ser, &mut ext);
+        }
+        if let Some((lo, hi)) = self.frame_value_extent.filter(|(lo, hi)| !secondary && lo.is_finite() && hi.is_finite()) {
+            widen(&mut ext, lo);
+            widen(&mut ext, hi);
         }
         if percent {
             ext.0 = ext.0.min(0.0);

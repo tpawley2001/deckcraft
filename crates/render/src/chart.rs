@@ -697,9 +697,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     };
     let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
-    // Box frames may include an extra value solely to cover the lowest whisker or outlier.
-    let ncat = boxes
-        .map_or_else(|| c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1), |_| c.categories.len().max(1));
+    let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
     // forecast keep the old band.
     let (back, fwd) = forecast_pad(c);

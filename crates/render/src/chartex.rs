@@ -535,11 +535,8 @@ pub fn box_view(c: &Chart) -> (Chart, Boxes) {
         s.values = st.iter().map(|b| b.as_ref().map(|b| ext(b, true))).collect();
     }
     if lowest.is_finite() && lowest < 0.0 {
-        // Include the low in automatic scaling without pinning an axis bound. The box renderer
-        // draws only `stats`; this extra frame value contributes no bar or category.
-        if let Some(s) = v.series.first_mut() {
-            s.values.push(Some(lowest));
-        }
+        // Cover the lowest whisker or outlier without fixing a bound or adding a category.
+        v.frame_value_extent = Some((lowest, lowest));
     }
     (v, Boxes { stats })
 }
