@@ -173,6 +173,27 @@ impl El {
     }
 }
 
+/// Namespace declarations in kept XML follow the Transitional package we write.
+pub(crate) fn transitional_ns(uri: &str) -> &str {
+    match uri {
+        "http://purl.oclc.org/ooxml/drawingml/main" => "http://schemas.openxmlformats.org/drawingml/2006/main",
+        "http://purl.oclc.org/ooxml/presentationml/main" => "http://schemas.openxmlformats.org/presentationml/2006/main",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships" => "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+        "http://purl.oclc.org/ooxml/drawingml/chart" => "http://schemas.openxmlformats.org/drawingml/2006/chart",
+        "http://purl.oclc.org/ooxml/drawingml/chartDrawing" => "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing",
+        "http://purl.oclc.org/ooxml/drawingml/diagram" => "http://schemas.openxmlformats.org/drawingml/2006/diagram",
+        "http://purl.oclc.org/ooxml/drawingml/picture" => "http://schemas.openxmlformats.org/drawingml/2006/picture",
+        "http://purl.oclc.org/ooxml/drawingml/lockedCanvas" => "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas",
+        "http://purl.oclc.org/ooxml/officeDocument/math" => "http://schemas.openxmlformats.org/officeDocument/2006/math",
+        "http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes" => "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes",
+        "http://purl.oclc.org/ooxml/officeDocument/extendedProperties" => "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties",
+        "http://purl.oclc.org/ooxml/officeDocument/customProperties" => "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties",
+        "http://purl.oclc.org/ooxml/spreadsheetml/main" => "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+        "http://purl.oclc.org/ooxml/wordprocessingml/main" => "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+        _ => uri,
+    }
+}
+
 fn write_el(e: &El, s: &mut String, depth: usize) {
     if depth > MAX_DEPTH {
         return;
@@ -180,7 +201,8 @@ fn write_el(e: &El, s: &mut String, depth: usize) {
     s.push('<');
     s.push_str(&e.name);
     for (k, v) in &e.attrs {
-        let _ = write!(s, " {}=\"{}\"", k, esc_attr(v));
+        let value = if k == "xmlns" || k.starts_with("xmlns:") { transitional_ns(v) } else { v };
+        let _ = write!(s, " {}=\"{}\"", k, esc_attr(value));
     }
     if e.children.is_empty() {
         s.push_str("/>");
@@ -518,6 +540,50 @@ impl W {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strict_namespace_mapping() {
+        let pairs = [
+            ("http://purl.oclc.org/ooxml/drawingml/main", "http://schemas.openxmlformats.org/drawingml/2006/main"),
+            ("http://purl.oclc.org/ooxml/presentationml/main", "http://schemas.openxmlformats.org/presentationml/2006/main"),
+            ("http://purl.oclc.org/ooxml/officeDocument/relationships", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"),
+            ("http://purl.oclc.org/ooxml/drawingml/chart", "http://schemas.openxmlformats.org/drawingml/2006/chart"),
+            ("http://purl.oclc.org/ooxml/drawingml/chartDrawing", "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"),
+            ("http://purl.oclc.org/ooxml/drawingml/diagram", "http://schemas.openxmlformats.org/drawingml/2006/diagram"),
+            ("http://purl.oclc.org/ooxml/drawingml/picture", "http://schemas.openxmlformats.org/drawingml/2006/picture"),
+            ("http://purl.oclc.org/ooxml/drawingml/lockedCanvas", "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas"),
+            ("http://purl.oclc.org/ooxml/officeDocument/math", "http://schemas.openxmlformats.org/officeDocument/2006/math"),
+            ("http://purl.oclc.org/ooxml/officeDocument/docPropsVTypes", "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"),
+            (
+                "http://purl.oclc.org/ooxml/officeDocument/extendedProperties",
+                "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties",
+            ),
+            ("http://purl.oclc.org/ooxml/officeDocument/customProperties", "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"),
+            ("http://purl.oclc.org/ooxml/spreadsheetml/main", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"),
+            ("http://purl.oclc.org/ooxml/wordprocessingml/main", "http://schemas.openxmlformats.org/wordprocessingml/2006/main"),
+        ];
+        for (strict, transitional) in pairs {
+            assert_eq!(transitional_ns(strict), transitional);
+            assert_eq!(transitional_ns(transitional), transitional);
+        }
+        for uri in ["", "urn:custom", crate::opc::NS_P14, crate::opc::NS_MC, "urn:schemas-microsoft-com:vml"] {
+            assert_eq!(transitional_ns(uri), uri);
+        }
+    }
+
+    #[test]
+    fn kept_namespace_declarations_only_are_normalized() {
+        let strict = "http://purl.oclc.org/ooxml/drawingml/main";
+        let doc = parse(format!(r#"<x xmlns:a="{strict}"><a:y xmlns="{strict}" xmlns:b="{strict}" value="{strict}">{strict}</a:y></x>"#).as_bytes())
+            .unwrap();
+        let xml = crate::read::keep_xml(doc.root.elements().next().unwrap(), &doc.ns_decls());
+        let saved = parse(xml.as_bytes()).unwrap();
+        for key in ["xmlns", "xmlns:a", "xmlns:b"] {
+            assert_eq!(saved.root.attr(key), Some(crate::opc::NS_A));
+        }
+        assert_eq!(saved.root.attr("value"), Some(strict));
+        assert_eq!(saved.root.text(), strict);
+    }
 
     #[test]
     fn ordered_dynamic_attributes_are_escaped() {
