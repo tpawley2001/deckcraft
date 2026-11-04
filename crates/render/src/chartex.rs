@@ -430,7 +430,9 @@ fn tree_treemap(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area:
 }
 
 /// A multi-level sunburst: the top level as the inner ring, each deeper level in the next ring
-/// out within its parent's angle, coloured by top-level group and lighter further out.
+/// out within its parent's angle. Siblings run clockwise from 12 o'clock, largest value first (file
+/// order for equal values); every ring is in its top-level branch's colour, picked by the branch's
+/// file-order index.
 fn tree_sunburst(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64) {
     let tree = c.category_tree();
     fn depth(n: &[TreeNode]) -> usize {
@@ -465,7 +467,9 @@ fn tree_sunburst(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area
         }
         let (ri, ro) = (hole + ring * d as f64, hole + ring * (d + 1) as f64);
         let mut a = a0;
-        for (i, n) in nodes.iter().enumerate() {
+        let mut order: Vec<(usize, &TreeNode)> = nodes.iter().enumerate().collect();
+        order.sort_by(|x, y| y.1.value.total_cmp(&x.1.value));
+        for (i, n) in order {
             let sweep = n.value / sum * span;
             if sweep <= 0.0 {
                 continue;
@@ -501,8 +505,7 @@ fn tree_sunburst(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area
                 );
             }
             if !n.children.is_empty() {
-                let k = lighten(fill, 0.15);
-                ring_of(ctx, rctx, m, &n.children, a, sweep, d + 1, (cen, hole, ring, total), base, &|_| k);
+                ring_of(ctx, rctx, m, &n.children, a, sweep, d + 1, (cen, hole, ring, total), base, &|_| fill);
             }
             a = a1;
         }
