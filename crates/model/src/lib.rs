@@ -1197,6 +1197,13 @@ pub struct ShowSettings {
     pub custom_show: Option<String>,
     pub pen_color: Rgba,
     pub laser_color: Rgba,
+    /// `p14:laserClr` as authored (scheme, preset or RGB with transforms); `None` when the file has
+    /// none. Written back in place of `laser_color` so scheme colours keep following the theme.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub laser_color_ref: Option<ColorRef>,
+    /// `p:browse/@showScrollbar`: `None` when absent (the schema default, shown).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub browse_scrollbar: Option<bool>,
     pub show_media_controls: bool,
 }
 
@@ -1212,6 +1219,8 @@ impl Default for ShowSettings {
             custom_show: None,
             pen_color: Rgba::rgb(0xFF, 0x00, 0x00),
             laser_color: Rgba::rgb(0xFF, 0x00, 0x00),
+            laser_color_ref: None,
+            browse_scrollbar: None,
             show_media_controls: true,
         }
     }
@@ -1438,6 +1447,14 @@ pub struct PresentationOptions {
     /// `bookmarkIdSeed`: the next bookmark id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bookmark_id_seed: Option<u32>,
+    /// `rtl`: the presentation reads right to left. Kept for round trip; paragraph and table
+    /// direction are separate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtl: Option<bool>,
+    /// `serverZoom` (ST_Percentage, 1000 units per percent: 50000 is 50%): the zoom of the
+    /// presentation when shown as an embedded object. Not a view zoom.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_zoom: Option<i32>,
 }
 
 impl PresentationOptions {
@@ -1510,6 +1527,9 @@ pub struct KeptPresProps {
     /// `p:extLst` of `p:presentationPr` (image size and quality, chart tracking).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ext_lst: Option<String>,
+    /// `p:ext` children of `p:showPr/p:extLst` other than the laser colour, in file order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub show_exts: Vec<String>,
 }
 
 /// A drawing guide: a vertical line at `pos` points from the slide's left edge, or a horizontal
