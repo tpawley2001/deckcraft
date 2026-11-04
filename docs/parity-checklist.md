@@ -1,5 +1,7 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-03 · **Change:** minor (D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
+
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line legend keys use series strokes; chart elements remain P and scores unchanged)
@@ -221,7 +223,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Animations | Motion paths | P1 | P |
 | Animations | Effect options, start (on click/with/after), duration, delay | P0 | D |
 | Animations | Animation pane (reorder, timing) | P0 | P |
-| Animations | By-paragraph text builds (layout/master timing and slide master placeholder animation switch kept on save; playback unchanged) | P1 | D |
+| Animations | By-paragraph text builds (build options retained through timing rebuilds; layout/master timing and slide master placeholder animation switch kept on save; playback unchanged) | P1 | D |
 | Animations | Triggers (separate click steps and paragraph builds round-trip; `crates/pptx/tests/it/trigger_steps.rs`) | P2 | D |
 | Animations | Animation Painter | P2 | D |
 | Animations | Preview in editor | P1 | D |
@@ -254,6 +256,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |

@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-03 · **Change:** minor (D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
+
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -96,6 +98,10 @@ Detail in [file-format-parity.md](file-format-parity.md).
 
 Title and body placeholder text no longer inherits presentation default italics; the master
 title/body styles now end that inheritance chain. The corpus coverage gap below remains open.
+
+Paragraph build options (`bldLvl`, `rev`, `uiExpand`, `autoUpdateAnimBg`) now survive
+rebuilt timing and native saves (D0105), isolated by shape and group. This retention does not
+change reverse-order playback or paragraph scheduling.
 
 Word/letter text iteration and its delay now survive PPTX saves, including paragraph builds
 (D0040), and the slide show and preview play them word by word or letter by letter.
@@ -433,6 +439,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |

@@ -1,8 +1,8 @@
 //! Slide transitions (`p:transition`) and animations (`p:timing`).
 
 use deckcraft_model::anim::{
-    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, Iterate, IterateDelay, IterateUnit, KeptBehaviours, TextBuild,
-    Transition, build_filled, paragraph_build_roles,
+    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, Iterate, IterateDelay, IterateUnit, KeptBehaviours, ParagraphBuild,
+    TextBuild, Transition, build_filled, paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeKind, TextBody, find_shape, find_shape_mut};
 
@@ -171,13 +171,25 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
     let Some(tn) = timing.child("tnLst") else { return vec![] };
     let mut found = vec![];
     collect(tn, None, &mut found, 0);
-    // Paragraph builds (`bldP build="p"`) by (spid, grpId).
-    let by_para: Vec<(u32, String)> = timing
+    // Keep each build independently by shape and file group, even without paragraph targets.
+    let paragraph_builds: Vec<(u32, ParagraphBuild)> = timing
         .child("bldLst")
         .map(|b| {
             b.children_named("bldP")
-                .filter(|p| p.attr("build") == Some("p"))
-                .filter_map(|p| Some((p.u32("spid")?, p.attr("grpId").unwrap_or("0").to_string())))
+                .filter_map(|p| {
+                    Some((
+                        p.u32("spid")?,
+                        ParagraphBuild {
+                            group: p.attr("grpId").unwrap_or("0").to_string(),
+                            build: p.attr("build").map(String::from),
+                            anim_bg: p.bool("animBg"),
+                            build_level: p.u32("bldLvl"),
+                            reverse: p.bool("rev"),
+                            ui_expand: p.bool("uiExpand"),
+                            auto_update_anim_bg: p.bool("autoUpdateAnimBg"),
+                        },
+                    ))
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -248,13 +260,14 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             a.color = dml::color(clr);
         }
         let grp = c.attr("grpId").unwrap_or("0").to_string();
+        a.paragraph_build = paragraph_builds.iter().find(|(s, b)| *s == file_id && b.group == grp).map(|(_, b)| b.clone());
         a.graphic_build = graphic.iter().find(|(s, g)| *s == file_id && g.group == grp).map(|(_, g)| g.clone());
         a.sound = sub_sound(imp, part, c);
         if let Some((xml, sound)) = kept_behaviours(imp, part, c, file_id) {
             a.sound = sound.or(a.sound);
             a.kept = Some(KeptBehaviours { xml, read: Box::new(a.behaviour_settings()) });
         }
-        let build = paragraph.is_some() && by_para.iter().any(|(s, g)| *s == file_id && *g == grp);
+        let build = paragraph.is_some() && a.paragraph_build.as_ref().is_some_and(|b| b.build.as_deref() == Some("p"));
         out.push((a, file_id, grp, build));
     }
     // A paragraph build's effects, one per paragraph, become one by-paragraph animation only when

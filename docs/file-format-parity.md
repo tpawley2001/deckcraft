@@ -1,5 +1,7 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-03 · **Change:** minor (D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
+
 > **Last updated:** 2026-11-02 · **Change:** minor (exploded pie slices drawn and retained; scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** minor (D0074: chart marker symbols drawn and sizes kept; scores unchanged)
@@ -148,7 +150,7 @@ the round trip even though DeckCraft doesn't model it.
 | Ink (`contentPart`) | yes | kept / as a group of freeform lines | PowerPoint's ink (`p:contentPart` → InkML part, also as an `mc:AlternateContent` `p14` choice) opens as ink strokes; unchanged, it saves back as the same InkML part with the freeform lines as fallback. Ink drawn or edited here saves as freeform lines only |
 | Transitions incl. p14/p15 (Vortex, Morph…) | all 48 | all 48 | `every_transition_kind_round_trips` |
 | Layout/master animations | yes (opaque timing XML) | yes (kept on save; dropped if any shape target is missing) | `layout_master_timing_kept.rs`; playback unchanged |
-| Animations: timing tree, build paragraphs, triggers, motion paths | yes (flattened to the Animation Pane list) | yes (rebuilt) | `every_animation_effect_survives`; repeat, triggers, bounce end, rewind and `p:iterate` word/letter delay kept; chart/SmartArt builds keep `p:bldGraphic` and one `grpId` (`graphic_build_kept.rs`) |
+| Animations: timing tree, build paragraphs, triggers, motion paths | yes (flattened to the Animation Pane list) | yes (rebuilt) | `text_build_options.rs` and `text_build_options_edges.rs`: paragraph build options retained through rebuilds; playback unchanged. `every_animation_effect_survives`; repeat, triggers, bounce end, rewind and `p:iterate` word/letter delay kept; chart/SmartArt builds keep `p:bldGraphic` and one `grpId` (`graphic_build_kept.rs`) |
 | Comments: legacy | yes | yes | |
 | Comments: modern threaded (`p188`) | yes | yes | Written next to the flattened legacy part; replies and resolved state round-trip (`threads_and_resolved_round_trip`) |
 | Unknown slide-level elements (`graphicFrame` OLE, extensions, `mc:AlternateContent`) | kept | kept | Rendered as a labelled placeholder with the preview picture when present |
@@ -178,6 +180,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged |
 | 2026-11-03 | minor | D0081: chart styles 17–24 paint 2-D bars, columns and pie slices with no fill of their own with the theme's intense fill over each bar's or slice's own box (style 18 measured against PowerPoint's PDF); explicit fills stay flat. Tests in `crates/render/src/tests_chart_style_fill.rs` |
 | 2026-11-03 | minor | D0084: chart styles 17–24 also shade 2-D area series (over each series' own box), bubbles and doughnut slices with the theme's intense fill; stacked area series no longer hide the series below. Tests in `crates/render/src/tests_chart_style_fill_area.rs` |
 | 2026-11-03 | minor | D0085: with chart styles 17–24 a bar or column series with no fill of its own paints its legend key with the theme's intense fill over the key's square, as PowerPoint draws it (style 18 measured); explicit fills stay flat. Tests in `crates/render/src/tests_chart_style_legend.rs` |
