@@ -109,12 +109,13 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     }
     w.open(tag, fa.a("rotWithShape", if pf.upright { "0" } else { "1" }));
     let adj = &pf.adjust;
+    let change = adj.color_change_effect();
     let has_kids = pf.alpha.is_some()
         || adj.brightness != 0.0
         || adj.contrast != 0.0
         || adj.grayscale
         || adj.duotone.is_some()
-        || adj.clear_color.is_some()
+        || change.is_some()
         || adj.bilevel.is_some()
         || adj.alpha_inv
         || pf.artistic.is_some()
@@ -126,13 +127,16 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     }
     if has_kids {
         w.open("a:blip", a);
-        if let Some(c) = adj.clear_color {
-            w.open0("a:clrChange");
+        if let Some(cc) = &change {
+            match cc.use_alpha {
+                Some(u) => w.open("a:clrChange", A::new().a("useA", if u { "1" } else { "0" })),
+                None => w.open0("a:clrChange"),
+            }
             w.open0("a:clrFrom");
-            color(w, &ColorRef::rgb(c));
+            color(w, &cc.from);
             w.close("a:clrFrom");
             w.open0("a:clrTo");
-            color(w, &ColorRef::rgb(c).with(deckcraft_color::ColorTransform::Alpha(0)));
+            color(w, &cc.to);
             w.close("a:clrTo");
             w.close("a:clrChange");
         }

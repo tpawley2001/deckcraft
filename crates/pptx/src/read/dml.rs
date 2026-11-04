@@ -191,8 +191,14 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
                     }
                 }
                 "clrChange" => {
-                    if let Some(ColorRef { base: ColorBase::Rgb { rgb }, .. }) = e.child("clrFrom").and_then(color) {
-                        pf.adjust.clear_color = Some(rgb);
+                    let from = e.child("clrFrom").and_then(color);
+                    if let Some(ColorRef { base: ColorBase::Rgb { rgb }, mods }) = &from
+                        && mods.is_empty()
+                    {
+                        pf.adjust.clear_color = Some(*rgb);
+                    }
+                    if let (Some(from), Some(to)) = (from, e.child("clrTo").and_then(color)) {
+                        pf.adjust.color_change = Some(deckcraft_model::style::PictureColorChange { from, to, use_alpha: e.bool("useA") });
                     }
                 }
                 _ => {}
