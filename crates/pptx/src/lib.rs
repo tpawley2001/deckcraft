@@ -10,6 +10,7 @@
 mod cfb;
 mod custgeom;
 mod dgm;
+mod effect_graph;
 mod maps;
 mod opc;
 mod png;

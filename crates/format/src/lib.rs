@@ -508,6 +508,9 @@ fn sane_list_style(ls: &mut deckcraft_model::text::ListStyle) {
 }
 
 fn sane_effects(e: &mut deckcraft_model::Effects) {
+    if let Some(preset) = &mut e.preset_shadow {
+        sane_shadow(&mut preset.shadow);
+    }
     for s in e.outer_shadow.iter_mut().chain(e.inner_shadow.iter_mut()) {
         sane_shadow(s);
     }

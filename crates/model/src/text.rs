@@ -514,6 +514,13 @@ pub struct Hyperlink {
     /// of the shape's [`crate::Zoom`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoom_return: Option<crate::SlideId>,
+    /// `history`: whether following the link is added to the viewed-links list. `None` is the
+    /// schema default (on); an explicit `Some(false)` is kept apart from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<bool>,
+    /// `tgtFrame`: the frame the link's target opens in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_frame: Option<String>,
 }
 
 /// DrawingML font classification and character encoding hints.
@@ -595,6 +602,10 @@ pub struct RunProps {
     /// Spelling/grammar errors are not flagged.
     pub no_proof: Option<bool>,
     pub normalize_height: Option<bool>,
+    /// `bmk`: the bookmark name of this run. Belongs to the run it is authored on: never
+    /// inherited from list styles or copied to text typed next to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bookmark: Option<String>,
 }
 
 fn bounded_language<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>

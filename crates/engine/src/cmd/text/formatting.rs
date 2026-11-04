@@ -177,20 +177,37 @@ pub(crate) fn link_text(s: &mut Session, link: Hyperlink, display: &str) -> Resu
     let Some(t) = st.selection.text.clone() else { return Err(bad("insert.hyperlink", "not editing text")) };
     let (a, b) = format_range(st, &t);
     if a != b {
-        return format_run(s, &move |rp| rp.link = Some(link.clone()));
+        return format_run(s, &move |rp| rp.link = Some(relink(rp.link.as_ref(), &link)));
     }
     if display.is_empty() {
         return Err(bad("insert.hyperlink", "nothing to link: select text or give `text`"));
     }
     let pos = edit_text(s, |body, t| {
         let mut props = ed::props_at(body, a);
-        props.link = Some(link);
+        // The new text is a run of its own: a neighbour's bookmark stays on the neighbour.
+        props.bookmark = None;
+        props.link = Some(relink(props.link.as_ref(), &link));
         let c = ed::insert(body, a, display, Some(props));
         t.anchor = c;
         t.caret = c;
         c
     })?;
     Ok(json!({"caret": [pos.0, pos.1]}))
+}
+
+/// `link` in place of `old`: a new target, but the navigation metadata the new link does not
+/// set itself (history, target frame) stays as authored.
+fn relink(old: Option<&Hyperlink>, link: &Hyperlink) -> Hyperlink {
+    let mut out = link.clone();
+    if let Some(old) = old {
+        if out.history.is_none() {
+            out.history = old.history;
+        }
+        if out.target_frame.is_none() {
+            out.target_frame.clone_from(&old.target_frame);
+        }
+    }
+    out
 }
 
 /// Apply paragraph changes to the paragraphs touched by the selection (or all paragraphs of the

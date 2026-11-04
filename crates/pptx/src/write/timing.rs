@@ -1,8 +1,8 @@
 //! Transitions and the animation timing tree.
 
 use deckcraft_model::anim::{
-    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, IterateDelay, IterateUnit, TextBuild, Transition, build_filled,
-    paragraph_build_roles,
+    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, IterateDelay, IterateUnit, ParagraphBuild, TextBuild, Transition,
+    build_filled, paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeId, ShapeKind};
 
@@ -754,7 +754,7 @@ fn click_pars(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, clicks: &Group
 
 /// One `p:bldLst` entry: a text build (`p:bldP`, `build="p"` when by paragraph) or a graphic build.
 enum Bld<'a> {
-    Text(bool),
+    Text(bool, Option<&'a ParagraphBuild>),
     Graphic(&'a GraphicBuild),
 }
 
@@ -793,8 +793,8 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     let mut bld: Vec<(u32, u32, Bld)> = vec![];
     // Graphic builds written so far: (shape, file group key) to the written `grpId`.
     let mut graphic_grp: std::collections::HashMap<(u32, &str), u32> = Default::default();
-    // The last paragraph effect written: (shape, class, trigger, grpId).
-    let mut prev_para: Option<(ShapeId, AnimClass, Option<ShapeId>, u32)> = None;
+    // The last paragraph effect written: (shape, class, trigger, grpId, imported group).
+    let mut prev_para: Option<(ShapeId, AnimClass, Option<ShapeId>, u32, Option<&str>)> = None;
     let mut by_id = std::collections::HashMap::new();
     shape_index(shapes, 0, &mut by_id);
     let mut roles_of: std::collections::HashMap<ShapeId, Vec<BuildRole>> = Default::default();
@@ -822,12 +822,14 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         // `build="p"`; the reader turns them back into a by-paragraph build only if that plays them
         // the same way.
         let para_effect = !by_para && text_sp && a.paragraph.is_some();
-        let joins = para_effect && prev_para.is_some_and(|(s, c, t, _)| s == a.shape && c == a.class && t == a.trigger);
+        let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp);
+        let source_group = paragraph_build.map(|b| b.group.as_str());
+        let joins = para_effect && prev_para.is_some_and(|(s, c, t, _, g)| s == a.shape && c == a.class && t == a.trigger && g == source_group);
         // Every effect of a chart or diagram build shares the build's one `grpId`.
         let graphic = a.graphic_build.as_ref().filter(|_| !para_effect && !by_para);
         let shared = graphic.and_then(|g| graphic_grp.get(&(spid, g.group.as_str())).copied());
         let grp = match (prev_para, shared) {
-            (Some((.., g)), _) if joins => g,
+            (Some((_, _, _, g, _)), _) if joins => g,
             (_, Some(g)) => g,
             _ => {
                 let c = grp_count.entry(spid).or_insert(0);
@@ -842,7 +844,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
             graphic_grp.insert((spid, g.group.as_str()), grp);
             bld.push((spid, grp, Bld::Graphic(g)));
         }
-        prev_para = para_effect.then_some((a.shape, a.class, a.trigger, grp));
+        prev_para = para_effect.then_some((a.shape, a.class, a.trigger, grp, source_group));
         let mut effs = vec![];
         if by_para {
             // One effect per paragraph the build animates on its own, deeper ones with their
@@ -874,7 +876,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         }
         effect_count += effs.len();
         if text_sp && !joins && graphic.is_none() {
-            bld.push((spid, grp, Bld::Text(by_para || para_effect)));
+            bld.push((spid, grp, Bld::Text(by_para || para_effect, paragraph_build)));
         }
         match a.trigger.and_then(|t| idmap.get(t)) {
             Some(t) => match triggered.iter_mut().find(|(s, _)| *s == t) {
@@ -977,8 +979,20 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         w.open0("p:bldLst");
         for (spid, grp, b) in bld {
             match b {
-                Bld::Text(build_p) => {
-                    w.empty("p:bldP", A::new().a("spid", spid).a("grpId", grp).o("build", build_p.then_some("p")).t("animBg", !build_p));
+                Bld::Text(build_p, kept) => {
+                    let attrs = A::new().a("spid", spid).a("grpId", grp);
+                    let attrs = if let Some(b) = kept {
+                        attrs
+                            .o("build", b.build.as_deref())
+                            .b("animBg", b.anim_bg)
+                            .o("bldLvl", b.build_level)
+                            .b("rev", b.reverse)
+                            .b("uiExpand", b.ui_expand)
+                            .b("autoUpdateAnimBg", b.auto_update_anim_bg)
+                    } else {
+                        attrs.o("build", build_p.then_some("p")).t("animBg", !build_p)
+                    };
+                    w.empty("p:bldP", attrs);
                 }
                 Bld::Graphic(g) => bld_graphic(w, spid, grp, g),
             }

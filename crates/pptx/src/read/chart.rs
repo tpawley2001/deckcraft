@@ -284,8 +284,14 @@ fn read_view3d(v: Option<&El>, g: &El) -> View3d {
 /// Chart-wide settings a plot group carries (vary colours, gap, overlap, hole, data labels).
 /// Returns the group's own data-label setting.
 fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
-    // A missing <c:varyColors> means "vary by point" (the schema default is true), as PowerPoint draws it.
-    c.vary_colors = g.child_val("varyColors").is_none_or(|v| v == "1" || v == "true");
+    // <c:varyColors/> without val takes the schema default (true). A missing element is not that
+    // default: PowerPoint draws a bar, line, area, scatter, radar, bubble or surface group without one
+    // in one colour per series; pie-family groups still vary by point.
+    let pie_group = g.is("pieChart") || g.is("pie3DChart") || g.is("doughnutChart") || g.is("ofPieChart");
+    c.vary_colors = match g.child("varyColors") {
+        Some(v) => v.attr("val").is_none_or(|v| v == "1" || v == "true"),
+        None => pie_group,
+    };
     // A bar group without c:gapWidth / c:overlap takes the schema's defaults (150 %, 0 %),
     // not the 219 % / -27 % PowerPoint writes into its new charts.
     let bar_group = g.is("barChart") || g.is("bar3DChart");
@@ -533,6 +539,32 @@ fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_
     // Text colour likewise: the axes' and legend's, else the whole chart's.
     c.text_color = [val_ax, cat_ax, ch.child("legend"), Some(root)].into_iter().flatten().find_map(|e| text_color(e.child("txPr")));
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
+    c.chart_text_size = chart_size;
+    c.title_bold = title_bold(ch.child("title"));
+}
+
+/// Whether a chart title is bold as the file says: its rich text's first run, else its paragraph
+/// defaults, else its own `c:txPr`. `None`: the file says nothing.
+pub(super) fn title_bold(t: Option<&El>) -> Option<bool> {
+    fn first<'a>(e: &'a El, tag: &str, depth: usize) -> Option<&'a El> {
+        if depth > 8 {
+            return None;
+        }
+        e.elements().find_map(|c| if c.is(tag) { Some(c) } else { first(c, tag, depth + 1) })
+    }
+    fn bold(e: Option<&El>) -> Option<bool> {
+        match e?.attr("b")? {
+            "1" | "true" => Some(true),
+            "0" | "false" => Some(false),
+            _ => None,
+        }
+    }
+    let t = t?;
+    let rich = t.child("tx").and_then(|x| x.child("rich"));
+    let tx_pr = t.child("txPr");
+    bold(rich.and_then(|r| first(r, "rPr", 0)))
+        .or_else(|| bold(rich.and_then(|r| first(r, "defRPr", 0))))
+        .or_else(|| bold(tx_pr.and_then(|r| first(r, "defRPr", 0))))
 }
 
 fn axis_label_text(tx: Option<&El>) -> deckcraft_model::chart::AxisLabelText {
@@ -549,7 +581,8 @@ fn axis_label_text(tx: Option<&El>) -> deckcraft_model::chart::AxisLabelText {
             .and_then(|t| t.child("bodyPr"))
             .and_then(|b| b.attr("rot"))
             .and_then(|v| v.parse::<f64>().ok())
-            .filter(|v| v.is_finite())
+            // PowerPoint's automatic angle marker has the same meaning as an absent rotation.
+            .filter(|v| v.is_finite() && *v != -60_000_000.0)
             .map(|v| (v / 60_000.0).clamp(-90.0, 90.0)),
         bold: flag("b"),
         italic: flag("i"),
@@ -1020,6 +1053,33 @@ mod tests {
     }
 
     #[test]
+    fn title_weight_and_chart_text_size_are_read() {
+        // The whole chart's size is the root c:txPr's, not the axes' (which `text_size` prefers).
+        let xml = |title: &str| {
+            format!(
+                r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>{title}<c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1197"/></a:pPr></a:p></c:txPr></c:catAx><c:valAx><c:axId val="2"/></c:valAx></c:plotArea></c:chart><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1800"/></a:pPr></a:p></c:txPr></c:chartSpace>"#
+            )
+        };
+        let rich =
+            |def: &str, runs: &str| format!(r#"<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr>{def}</a:pPr>{runs}</a:p></c:rich></c:tx></c:title>"#);
+        let read = |t: &str| {
+            let c = read_chart_xml(xml(t).as_bytes()).unwrap();
+            (c.chart_text_size, c.title_size, c.title_bold)
+        };
+        // A bare title: no size or weight of its own.
+        assert_eq!(read(&rich("<a:defRPr/>", r#"<a:r><a:rPr lang="en-US"/><a:t>T</a:t></a:r>"#)), (Some(18.0), None, None));
+        // Runs that differ: the first run's weight.
+        let runs = r#"<a:r><a:rPr sz="1862" b="0"/><a:t>A</a:t></a:r><a:r><a:rPr sz="1862" b="1"/><a:t>B</a:t></a:r>"#;
+        assert_eq!(read(&rich("<a:defRPr/>", runs)), (Some(18.0), Some(18.62), Some(false)));
+        // A run without a weight: the paragraph defaults'.
+        assert_eq!(read(&rich(r#"<a:defRPr b="0"/>"#, "<a:r><a:rPr/><a:t>T</a:t></a:r>")).2, Some(false));
+        // The title's own c:txPr.
+        let own = r#"<c:title><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr b="1"/></a:pPr></a:p></c:txPr></c:title>"#;
+        assert_eq!(read(own).2, Some(true));
+        assert_eq!(read("").2, None);
+    }
+
+    #[test]
     fn text_sizes_are_read_from_the_file() {
         // PowerPoint's new charts set the axes' and legend's text to 11.97 pt and the title's to
         // 18.62 pt; a chart that only sets its overall text size uses it everywhere.
@@ -1188,8 +1248,8 @@ mod tests {
     }
 
     #[test]
-    fn missing_vary_colors_means_vary_by_point() {
-        assert!(read_chart_xml(vary_xml("").as_bytes()).is_some_and(|c| c.vary_colors));
+    fn missing_vary_colors_on_a_bar_group_means_one_colour_per_series() {
+        assert!(read_chart_xml(vary_xml("").as_bytes()).is_some_and(|c| !c.vary_colors));
     }
 
     #[test]

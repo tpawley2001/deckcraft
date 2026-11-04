@@ -282,8 +282,11 @@ fn sp_pr_tag(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, geom: bool, tag: &s
     if let Some(l) = &s.line {
         dml::line(w, x, o, "a:ln", l);
     }
+    let kept_graph = tag == "p:spPr" && crate::effect_graph::write_source(w, s);
     if let Some(fx) = &s.effects {
-        dml::effects(w, fx);
+        if !kept_graph {
+            dml::effects(w, fx);
+        }
         if let Some(raw) = &fx.raw3d {
             w.raw(raw);
         } else if let Some(xml) = fx.bevel.as_deref().and_then(dml::bevel_sp3d) {
@@ -988,6 +991,8 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &deckcraft_
             sound: None,
             stop_sound: false,
             zoom_return: None,
+            history: None,
+            target_frame: None,
         });
     }
     cnvpr(w, x, o, id, &s2);
