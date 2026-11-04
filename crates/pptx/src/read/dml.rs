@@ -329,6 +329,8 @@ pub fn effects(el: &El) -> Effects {
                 let fill = e.elements().find_map(|f| match f.local() {
                     "solidFill" => color(f).map(|c| Fill::Solid { color: c }),
                     "gradFill" => Some(Fill::Gradient(gradient(f))),
+                    "pattFill" => Some(Fill::Pattern(pattern(f))),
+                    "noFill" => Some(Fill::None),
                     _ => None,
                 });
                 fx.fill_overlay = fill.map(|fill| deckcraft_model::style::FillOverlay { blend: e.attr("blend").unwrap_or("over").to_string(), fill });

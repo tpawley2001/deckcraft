@@ -138,6 +138,38 @@ fn a_fill_overlay_round_trips() {
 }
 
 #[test]
+fn patterned_and_empty_fill_overlays_round_trip() {
+    use deckcraft_color::{ColorTransform, SchemeSlot};
+    use deckcraft_model::style::{FillOverlay, PatternFill};
+    let pattern = Fill::Pattern(PatternFill {
+        preset: "dkUpDiag".into(),
+        fg: deckcraft_model::ColorRef::scheme(SchemeSlot::Accent2).with(ColorTransform::LumMod(75000)),
+        bg: deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::WHITE).with(ColorTransform::Alpha(40000)),
+    });
+    for (blend, fill) in [("darken", pattern), ("lighten", Fill::None)] {
+        let mut p = defaults::new_presentation(None);
+        let id = ShapeId(p.alloc_id().expect("ids"));
+        let first = p.slides[0].id;
+        let overlay = FillOverlay { blend: blend.into(), fill };
+        p.slide_mut(first).expect("slide").shapes.push(Shape {
+            id,
+            name: "Overlaid".into(),
+            xfrm: Some(Xfrm::new(10.0, 10.0, 200.0, 100.0)),
+            fill: Some(Fill::solid(deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::WHITE))),
+            effects: Some(deckcraft_model::Effects { fill_overlay: Some(overlay.clone()), ..Default::default() }),
+            ..Default::default()
+        });
+        let mut bytes = deckcraft_pptx::export(&p).expect("export");
+        for _ in 0..2 {
+            let q = deckcraft_pptx::import(&bytes).expect("import");
+            let s = q.slides[0].shapes.iter().find(|s| s.name == "Overlaid").expect("shape");
+            assert_eq!(s.effects.as_ref().and_then(|e| e.fill_overlay.clone()), Some(overlay.clone()));
+            bytes = deckcraft_pptx::export(&q).expect("re-export");
+        }
+    }
+}
+
+#[test]
 fn a_gradient_tile_rect_is_read_and_round_trips() {
     use deckcraft_model::style::{Gradient, GradientShape, GradientStop};
     // PowerPoint's "from top-left corner" radial: focus on the corner, tile reaching a box up and
