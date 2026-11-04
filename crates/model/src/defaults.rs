@@ -248,6 +248,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
             color_map: None,
             header_footer: None,
             raw_ext: None,
+            csld_ext: None,
             user_drawn: false,
             tree_user_drawn: false,
         });
@@ -484,6 +485,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         header_footer: None,
         preserve: false,
         raw_ext: None,
+        csld_ext: None,
         tree_user_drawn: false,
     };
     (master, b.next + 1)
