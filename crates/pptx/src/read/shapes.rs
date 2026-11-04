@@ -933,7 +933,7 @@ fn drawing_shapes(imp: &mut Imp, part: &Part, ext_rel: Option<&str>, depth: usiz
         .filter_map(|r| imp.pkg.xml(&r.target).and_then(|d| d.root.find("dataModelExt").and_then(|x| x.attr("relId")).map(str::to_string)))
         .collect();
     for r in part.rels.items.iter().filter(|r| r.kind == "diagramDrawing" && !r.external) {
-        if ext_rel == Some(r.id.as_str()) || used.iter().any(|u| *u == r.id) {
+        if ext_rel == Some(r.id.as_str()) || used.contains(&r.id) {
             continue;
         }
         if let Some((tree, sub, children)) = read(imp, &r.target) {
