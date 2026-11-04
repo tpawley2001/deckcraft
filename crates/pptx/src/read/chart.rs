@@ -581,7 +581,8 @@ fn axis_label_text(tx: Option<&El>) -> deckcraft_model::chart::AxisLabelText {
             .and_then(|t| t.child("bodyPr"))
             .and_then(|b| b.attr("rot"))
             .and_then(|v| v.parse::<f64>().ok())
-            .filter(|v| v.is_finite())
+            // PowerPoint's automatic angle marker has the same meaning as an absent rotation.
+            .filter(|v| v.is_finite() && *v != -60_000_000.0)
             .map(|v| (v / 60_000.0).clamp(-90.0, 90.0)),
         bold: flag("b"),
         italic: flag("i"),
