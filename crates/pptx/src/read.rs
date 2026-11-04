@@ -777,6 +777,7 @@ fn read_slides(
             slide.notes_shapes = notes.shapes;
             slide.notes_image_xfrm = notes.image_xfrm;
             slide.notes_body_xfrm = notes.body_xfrm;
+            slide.notes_csld_ext = notes.csld_ext;
         }
         read_slide_comments(pkg, pres_part, &part, &mut slide, &mut owned_parts);
         file_slide_ids.insert(*file_id, *id);
@@ -797,7 +798,8 @@ fn slide_notes(imp: &mut Imp, part: &Part, owned: &mut HashSet<String>) -> Optio
     let nd = load(pkg, &n.target)?;
     let np = Part::new(pkg, &n.target, &nd);
     let (shapes, image_xfrm, body_xfrm) = read_notes_shapes(imp, &np, &nd.root);
-    Some(NotesPage { text: read_notes(imp, &np, &nd.root), shapes, image_xfrm, body_xfrm })
+    let csld_ext = nd.root.child("cSld").and_then(|c| kept_csld_ext(&np, c, false));
+    Some(NotesPage { text: read_notes(imp, &np, &nd.root), shapes, image_xfrm, body_xfrm, csld_ext })
 }
 
 /// Comments. A modern part and the legacy part can describe the same threads (PowerPoint
@@ -940,6 +942,7 @@ fn read_aux_master(imp: &mut Imp, part: &Part, doc: &Doc, m: &mut Master) {
         if let Some(tree) = csld.child("spTree") {
             m.shapes = shapes::sp_tree(imp, part, &mut ctx, tree, 0);
         }
+        m.csld_ext = kept_csld_ext(part, csld, false);
     }
     if let Some(cm) = doc.root.child("clrMap") {
         m.color_map = color_map(cm);
@@ -1330,6 +1333,7 @@ fn read_master(imp: &mut Imp, path: &str, doc: &Doc, docs: &HashMap<String, Doc>
             m.shapes = shapes::sp_tree(imp, &part, &mut ctx, tree, 0);
             m.tree_user_drawn = tree_user_drawn(tree);
         }
+        m.csld_ext = kept_csld_ext(&part, csld, false);
     }
     if m.name.is_empty() {
         m.name = m.theme.name.clone();
@@ -1403,6 +1407,7 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
             l.shapes = shapes::sp_tree(imp, part, &mut ctx, tree, 0);
             l.tree_user_drawn = tree_user_drawn(tree);
         }
+        l.csld_ext = kept_csld_ext(part, csld, false);
     }
     l.color_map = color_map_override(root);
     if let Some(t) = root.child("transition") {
@@ -1444,6 +1449,9 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
             let pics = shapes::controls(imp, part, &mut ctx, c);
             s.shapes.extend(pics);
         }
+        // PowerPoint keeps the slide's identity id in the common slide data's list.
+        s.creation_id = ext_value(csld, opc::EXT_SLIDE_CREATION_ID, "creationId", "val");
+        s.csld_ext = kept_csld_ext(part, csld, true);
     }
     if let Some(t) = root.child("transition") {
         s.transition = Some(timing::transition(imp, part, t).unwrap_or_default());
@@ -1452,13 +1460,26 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
         s.animations = timing::animations(imp, part, &ctx, t, &s.shapes);
         timing::media_settings(t, &ctx, &mut s.shapes);
     }
-    // The identity id is modelled (a copy drops it); the rest of the list is kept as read.
-    s.creation_id = ext_value(root, opc::EXT_SLIDE_CREATION_ID, "creationId", "val");
+    // The identity id is modelled (a copy drops it); the rest of the list is kept as read. Files
+    // saved by earlier builds carried it in the root's list instead.
+    if s.creation_id.is_none() {
+        s.creation_id = ext_value(root, opc::EXT_SLIDE_CREATION_ID, "creationId", "val");
+    }
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
         let is_id = |e: &El| e.attr("uri").is_some_and(|u| u.eq_ignore_ascii_case(opc::EXT_SLIDE_CREATION_ID));
         s.raw_ext = Some(ext.elements().filter(|e| !is_id(e)).map(|e| part.keep(e)).collect());
     }
     s
+}
+
+/// The `p:ext` children of `csld`'s `p:extLst` (ECMA-376 Part 1 §19.3.1.16), kept verbatim in
+/// file order; `skip_id` leaves out the `p14:creationId` extension (modelled on slides). None when
+/// nothing is kept or the list references relationships.
+fn kept_csld_ext(part: &Part, csld: &El, skip_id: bool) -> Option<String> {
+    let ext = csld.child("extLst").filter(|e| !has_rel_refs(e))?;
+    let is_id = |e: &El| skip_id && e.attr("uri").is_some_and(|u| u.eq_ignore_ascii_case(opc::EXT_SLIDE_CREATION_ID));
+    let kept: String = ext.children_named("ext").filter(|e| !is_id(e)).map(|e| part.keep(e)).collect();
+    (!kept.is_empty()).then_some(kept)
 }
 
 /// The `attr` of the `local` element in `el`'s `extLst` extension with `uri`, kept as written.
@@ -1496,6 +1517,7 @@ struct NotesPage {
     shapes: Vec<deckcraft_model::Shape>,
     image_xfrm: Option<deckcraft_model::Xfrm>,
     body_xfrm: Option<deckcraft_model::Xfrm>,
+    csld_ext: Option<String>,
 }
 
 /// The notes page's own shapes (ECMA-376 Part 1 §19.3.1.26): header, footer and date placeholders
