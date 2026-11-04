@@ -186,6 +186,12 @@ fn style_shadow<'a>(ctx: &'a Ctx, c: &Chart) -> Option<&'a deckcraft_model::styl
     ctx.master.theme.format.effects.get(2)?.outer_shadow.as_ref().filter(|sh| !sh.inner)
 }
 
+/// Does chart `c` cast the style shadow ([`style_shadow`])? It is drawn through a blur filter, so
+/// the slide needs a canvas that can run filters. Conservative: true for any chart type.
+pub(crate) fn casts_style_shadow(ctx: &Ctx, c: &Chart) -> bool {
+    style_shadow(ctx, c).is_some()
+}
+
 /// The colour a paint stands for, as an effect's `phClr`; `None` for a paint that draws nothing.
 fn paint_color(p: &Paint) -> Option<Rgba> {
     match p {
