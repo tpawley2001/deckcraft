@@ -766,9 +766,8 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     let mut bld: Vec<(u32, u32, Bld)> = vec![];
     // Graphic builds written so far: (shape, file group key) to the written `grpId`.
     let mut graphic_grp: std::collections::HashMap<(u32, &str), u32> = Default::default();
-    let mut text_grp: std::collections::HashMap<(u32, &str), u32> = Default::default();
-    // The last paragraph effect written: (shape, class, trigger, grpId).
-    let mut prev_para: Option<(ShapeId, AnimClass, Option<ShapeId>, u32)> = None;
+    // The last paragraph effect written: (shape, class, trigger, grpId, imported group).
+    let mut prev_para: Option<(ShapeId, AnimClass, Option<ShapeId>, u32, Option<&str>)> = None;
     for a in anims.iter().take(10_000) {
         let Some(spid) = idmap.get(a.shape) else {
             log::warn!("pptx: animation on missing shape {} skipped", a.shape);
@@ -784,15 +783,14 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         // `build="p"`; the reader turns them back into a by-paragraph build only if that plays them
         // the same way.
         let para_effect = !by_para && text_sp && a.paragraph.is_some();
-        let joins =
-            a.paragraph_build.is_none() && para_effect && prev_para.is_some_and(|(s, c, t, _)| s == a.shape && c == a.class && t == a.trigger);
+        let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp);
+        let source_group = paragraph_build.map(|b| b.group.as_str());
+        let joins = para_effect && prev_para.is_some_and(|(s, c, t, _, g)| s == a.shape && c == a.class && t == a.trigger && g == source_group);
         // Every effect of a chart or diagram build shares the build's one `grpId`.
         let graphic = a.graphic_build.as_ref().filter(|_| !para_effect && !by_para);
-        let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp);
-        let text_shared = paragraph_build.and_then(|b| text_grp.get(&(spid, b.group.as_str())).copied());
-        let shared = text_shared.or_else(|| graphic.and_then(|g| graphic_grp.get(&(spid, g.group.as_str())).copied()));
+        let shared = graphic.and_then(|g| graphic_grp.get(&(spid, g.group.as_str())).copied());
         let grp = match (prev_para, shared) {
-            (Some((.., g)), _) if joins => g,
+            (Some((_, _, _, g, _)), _) if joins => g,
             (_, Some(g)) => g,
             _ => {
                 let c = grp_count.entry(spid).or_insert(0);
@@ -807,7 +805,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
             graphic_grp.insert((spid, g.group.as_str()), grp);
             bld.push((spid, grp, Bld::Graphic(g)));
         }
-        prev_para = (para_effect && paragraph_build.is_none()).then_some((a.shape, a.class, a.trigger, grp));
+        prev_para = para_effect.then_some((a.shape, a.class, a.trigger, grp, source_group));
         let mut effs = vec![];
         if by_para {
             // One effect per paragraph the build animates on its own, deeper ones with their
@@ -834,10 +832,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         } else {
             effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp });
         }
-        if text_sp && !joins && graphic.is_none() && text_shared.is_none() {
-            if let Some(b) = paragraph_build {
-                text_grp.insert((spid, b.group.as_str()), grp);
-            }
+        if text_sp && !joins && graphic.is_none() {
             bld.push((spid, grp, Bld::Text(by_para || para_effect, paragraph_build)));
         }
         match a.trigger.and_then(|t| idmap.get(t)) {

@@ -136,21 +136,26 @@ fn absent_options_stay_absent_and_shapes_and_groups_stay_isolated_after_edit() {
     for _ in 0..2 {
         let xml = part(&bytes, SLIDE);
         let els = parse(&xml);
-        assert_eq!(selected(&els, &[(P, "bldLst"), (P, "bldP")]).len(), 3);
+        assert_eq!(selected(&els, &[(P, "bldLst"), (P, "bldP")]).len(), 4);
         let first = build(&els, "first", "0");
         assert_eq!(first.attrs.get("build").map(String::as_str), Some("p"));
         for key in ["bldLvl", "rev", "uiExpand", "autoUpdateAnimBg", "animBg"] {
             assert!(!first.attrs.contains_key(key), "absent {key}");
         }
+        let resumed = build(&els, "first", "1");
+        assert_eq!(resumed.attrs.get("build").map(String::as_str), Some("p"));
+        for key in ["bldLvl", "rev", "uiExpand", "autoUpdateAnimBg", "animBg"] {
+            assert!(!resumed.attrs.contains_key(key), "absent {key} on resumed build");
+        }
         let second = build(&els, "second", "0");
         for (key, value) in [("build", "allAtOnce"), ("rev", "0"), ("uiExpand", "0"), ("autoUpdateAnimBg", "1"), ("animBg", "0")] {
             assert_eq!(second.attrs.get(key).map(String::as_str), Some(value));
         }
-        assert_eq!(build(&els, "first", "1").attrs.get("build").map(String::as_str), Some("whole"));
+        assert_eq!(build(&els, "first", "2").attrs.get("build").map(String::as_str), Some("whole"));
         let effects = selected(&els, &[(P, "par"), (P, "cTn")]).into_iter().filter(|e| e.attrs.contains_key("presetID")).collect::<Vec<_>>();
         assert_eq!(
             effects.iter().map(|e| e.attrs.get("grpId").map(String::as_str)).collect::<Vec<_>>(),
-            [Some("0"), Some("0"), Some("0"), Some("1")]
+            [Some("0"), Some("0"), Some("1"), Some("2")]
         );
         let ranges = selected(&els, &[(P, "txEl"), (P, "pRg")]);
         assert_eq!(ranges.iter().map(|e| e.attrs.get("st").map(String::as_str)).collect::<Vec<_>>(), [Some("1"), Some("0"), Some("0"), Some("1")]);
@@ -165,9 +170,12 @@ fn full_unsigned_build_level_and_explicit_options_survive_effect_edit() {
     Arc::make_mut(&mut p.slides[0]).animations[0].effect = "fade".into();
     Arc::make_mut(&mut p.slides[0]).animations[0].duration_ms = 900;
     let els = parse(&part(&save_native(&p), SLIDE));
-    let b = build(&els, "first", "0");
-    for (key, value) in [("bldLvl", "4294967295"), ("rev", "1"), ("uiExpand", "0"), ("autoUpdateAnimBg", "0"), ("animBg", "1")] {
-        assert_eq!(b.attrs.get(key).map(String::as_str), Some(value));
+    // Both uninterrupted runs retain the authored options, on their respective new groups.
+    for group in ["0", "1"] {
+        let b = build(&els, "first", group);
+        for (key, value) in [("bldLvl", "4294967295"), ("rev", "1"), ("uiExpand", "0"), ("autoUpdateAnimBg", "0"), ("animBg", "1")] {
+            assert_eq!(b.attrs.get(key).map(String::as_str), Some(value));
+        }
     }
 }
 
@@ -206,4 +214,24 @@ fn collapsed_paragraph_build_keeps_options_when_expanded_on_save() {
     for (key, value) in [("build", "p"), ("bldLvl", "2"), ("rev", "0"), ("uiExpand", "1"), ("autoUpdateAnimBg", "0")] {
         assert_eq!(b.attrs.get(key).map(String::as_str), Some(value));
     }
+}
+
+#[test]
+fn consecutive_paragraph_effects_share_one_build_and_keep_the_options() {
+    let mut p = deckcraft_pptx::import(&fixture(r#"bldLvl="2" rev="1" uiExpand="0" autoUpdateAnimBg="1""#)).expect("import");
+    // Put the two reverse-order effects next to each other, keeping them as individual effects.
+    Arc::make_mut(&mut p.slides[0]).animations.swap(1, 2);
+    // A different authored group on the same shape must still get its own build.
+    Arc::make_mut(&mut p.slides[0]).animations.swap(2, 3);
+    let bytes = save_native(&p);
+    let els = parse(&part(&bytes, SLIDE));
+    assert_eq!(selected(&els, &[(P, "bldLst"), (P, "bldP")]).len(), 3);
+    let b = build(&els, "first", "0");
+    for (key, value) in [("build", "p"), ("bldLvl", "2"), ("rev", "1"), ("uiExpand", "0"), ("autoUpdateAnimBg", "1")] {
+        assert_eq!(b.attrs.get(key).map(String::as_str), Some(value));
+    }
+    assert_eq!(build(&els, "first", "1").attrs.get("build").map(String::as_str), Some("whole"));
+    let back = deckcraft_pptx::import(&bytes).expect("reimport");
+    assert_eq!(back.slides[0].animations.len(), 4);
+    assert_eq!(back.slides[0].animations.iter().map(|a| a.paragraph).collect::<Vec<_>>(), [Some(1), Some(0), Some(1), Some(0)]);
 }
