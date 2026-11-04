@@ -712,29 +712,27 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     };
     // The category axis line.
     let cross = to_pos(cross_e);
-    draw_gridlines(
-        ctx,
-        &GridlineDrawing {
-            rctx,
-            chart: c,
-            transform: m,
-            area,
-            plot,
-            horiz,
-            base,
-            text_color: text_col,
-            grid_line,
-            minor_line,
-            min,
-            max,
-            step,
-            log,
-            primary_ticks: &primary_ticks,
-            second,
-            to_v: &to_v,
-            to_axis: &to_axis,
-        },
-    );
+    let grid_drawing = GridlineDrawing {
+        rctx,
+        chart: c,
+        transform: m,
+        area,
+        plot,
+        horiz,
+        base,
+        text_color: text_col,
+        grid_line,
+        minor_line,
+        min,
+        max,
+        step,
+        log,
+        primary_ticks: &primary_ticks,
+        second,
+        to_v: &to_v,
+        to_axis: &to_axis,
+    };
+    draw_gridlines(ctx, &grid_drawing);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
     // forecast keep the old band.
@@ -753,26 +751,26 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // A scatter chart's vertical axis line, where it meets the X axis.
     let val_x = value_axis_x(c, xscale, plot);
     let label_y = if labels_moved { cross } else { plot.y1 };
-    draw_category_labels(
-        ctx,
-        &CategoryLabelDrawing {
-            rctx,
-            chart: c,
-            transform: m,
-            area,
-            plot,
-            horiz,
-            band,
-            slot: &slot,
-            xscale,
-            base,
-            text_color: text_col,
-            axis_y: label_y,
-            above: labels_top,
-        },
-    );
+    let category_drawing = CategoryLabelDrawing {
+        rctx,
+        chart: c,
+        transform: m,
+        area,
+        plot,
+        horiz,
+        band,
+        slot: &slot,
+        xscale,
+        base,
+        text_color: text_col,
+        axis_y: label_y,
+        above: labels_top,
+    };
+
     if let Some(b) = boxes {
         crate::chartex::draw_boxes(ctx, rctx, c, b, m, plot, band, horiz, &to_v);
+        draw_value_labels(ctx, &grid_drawing);
+        draw_category_labels(ctx, &category_drawing);
         return;
     }
     let zero = match log {
@@ -846,6 +844,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         ctx.stroke_path(&p);
     }
     draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v });
+    draw_value_labels(ctx, &grid_drawing);
+    draw_category_labels(ctx, &category_drawing);
 }
 
 struct CategoryCrossing {
@@ -1202,23 +1202,16 @@ struct GridlineDrawing<'a, 'ctx> {
 }
 
 fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
-    let rctx = draw.rctx;
     let c = draw.chart;
     let m = draw.transform;
-    let area = draw.area;
     let plot = draw.plot;
     let horiz = draw.horiz;
-    let base = draw.base;
-    let text_col = draw.text_color;
     let min = draw.min;
     let max = draw.max;
     let step = draw.step;
     let log = draw.log;
     let primary_ticks = draw.primary_ticks;
-    let second = draw.second;
     let to_v = draw.to_v;
-    let to_axis = draw.to_axis;
-    let ticks = axis_ticks;
     // Minor gridlines, under the major ones: five to a major unit.
     if let Some(line) = draw.minor_line.filter(|_| c.minor_gridlines) {
         let minor = step / 5.0;
@@ -1238,14 +1231,41 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
         }
         stroke_chart_line(ctx, m, &g, line);
     }
-    // Gridlines and value labels.
     for &v in primary_ticks {
         let pos = to_v(v);
-        let text = if c.y_hidden { String::new() } else { c.axis_label(false, v) };
         let mut g = BezPath::new();
         if horiz {
             g.move_to((pos, plot.y0));
             g.line_to((pos, plot.y1));
+        } else {
+            g.move_to((plot.x0, pos));
+            g.line_to((plot.x1, pos));
+        }
+        if let Some(line) = draw.grid_line.filter(|_| c.gridlines) {
+            stroke_chart_line(ctx, m, &g, line);
+        }
+    }
+}
+
+fn draw_value_labels(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
+    let rctx = draw.rctx;
+    let c = draw.chart;
+    let m = draw.transform;
+    let area = draw.area;
+    let plot = draw.plot;
+    let horiz = draw.horiz;
+    let base = draw.base;
+    let text_col = draw.text_color;
+    let primary_ticks = draw.primary_ticks;
+    let second = draw.second;
+    let to_v = draw.to_v;
+    let to_axis = draw.to_axis;
+    let ticks = axis_ticks;
+    // Tick labels sit above the series and axis lines.
+    for &v in primary_ticks {
+        let pos = to_v(v);
+        let text = if c.y_hidden { String::new() } else { c.axis_label(false, v) };
+        if horiz {
             label_with_axis(
                 ctx,
                 rctx,
@@ -1256,8 +1276,6 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 &c.val_label_text,
             );
         } else {
-            g.move_to((plot.x0, pos));
-            g.line_to((plot.x1, pos));
             label_with_axis(
                 ctx,
                 rctx,
@@ -1267,9 +1285,6 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
                 &c.val_label_text,
             );
-        }
-        if let Some(line) = draw.grid_line.filter(|_| c.gridlines) {
-            stroke_chart_line(ctx, m, &g, line);
         }
     }
     // The secondary axis' labels, on the right, without gridlines of their own.
