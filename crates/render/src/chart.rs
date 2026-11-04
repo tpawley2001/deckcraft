@@ -1749,6 +1749,27 @@ fn cast_bar_shadows(
     cast_shadows(ctx, rctx, sh, m, &items);
 }
 
+/// A waterfall bar's colour: totals, decreases and increases each take their own series colour.
+fn waterfall_paint(rctx: &Ctx, c: &Chart, i: usize, a: f64, b: f64) -> Paint {
+    let slot = if c.subtotals.contains(&i) {
+        2
+    } else if b < a {
+        1
+    } else {
+        0
+    };
+    Paint::Color(series_color(rctx, c, slot))
+}
+
+/// A series' per-point fills by point; the first for a point wins.
+fn point_fills_by_index(s: &deckcraft_model::chart::Series) -> HashMap<usize, &Fill> {
+    let mut m = HashMap::new();
+    for (k, f) in &s.point_fills {
+        m.entry(*k).or_insert(f);
+    }
+    m
+}
+
 fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, f64, f64, bool)> {
     let c = draw.chart;
     let rctx = draw.rctx;
@@ -1785,16 +1806,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
         // under all of them before any bar is drawn.
         let mut boxes: Vec<(usize, usize, f64, f64, f64, Rect)> = vec![];
         // Each series' per-point fills by point (the first for a point wins), not searched per bar.
-        let point_fills: Vec<HashMap<usize, &Fill>> = bars
-            .iter()
-            .map(|(_, s)| {
-                let mut m = HashMap::new();
-                for (k, f) in &s.point_fills {
-                    m.entry(*k).or_insert(f);
-                }
-                m
-            })
-            .collect();
+        let point_fills: Vec<HashMap<usize, &Fill>> = bars.iter().map(|(_, s)| point_fills_by_index(s)).collect();
         // A waterfall's running bars, worked out once for all its categories.
         let waterfall_bars = if waterfall { c.waterfall_bars() } else { Vec::new() };
         for i in 0..ncat {
@@ -1839,18 +1851,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
             let sec = c.on_secondary(s);
             // A waterfall colours increases, decreases and totals, and with connector lines
             // joins each bar's end to the next bar's start.
-            let paint = if waterfall {
-                let slot = if c.subtotals.contains(&i) {
-                    2
-                } else if b < a {
-                    1
-                } else {
-                    0
-                };
-                Paint::Color(series_color(rctx, c, slot))
-            } else {
-                bar_paint(rctx, c, *si, i, s, point_fills.get(bi))
-            };
+            let paint = if waterfall { waterfall_paint(rctx, c, i, a, b) } else { bar_paint(rctx, c, *si, i, s, point_fills.get(bi)) };
             fill_with(ctx, &paint, r.abs(), m);
             if !waterfall && let Some((oc, ow)) = bar_outline(rctx, s).filter(|o| o.1 > 0.0) {
                 ctx.set_transform(m);

@@ -773,6 +773,18 @@ fn shape_index<'a>(shapes: &'a [Shape], depth: usize, out: &mut std::collections
     }
 }
 
+/// Whether `count` effects reach `MAX_EFFECTS`, warning the first time.
+fn effects_full(count: usize, warned: &mut bool) -> bool {
+    if count < MAX_EFFECTS {
+        return false;
+    }
+    if !*warned {
+        log::warn!("pptx: more than {MAX_EFFECTS} animation effects; the rest are left out");
+        *warned = true;
+    }
+    true
+}
+
 /// Write `p:timing` for a slide's animations and media playback options; nothing when it has neither.
 pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
@@ -789,10 +801,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     let mut effect_count = 0usize;
     let mut warned = false;
     for a in anims.iter().take(10_000) {
-        if effect_count >= MAX_EFFECTS {
-            if !warned {
-                log::warn!("pptx: more than {MAX_EFFECTS} animation effects; the rest are left out");
-            }
+        if effects_full(effect_count, &mut warned) {
             break;
         }
         let Some(spid) = idmap.get(a.shape) else {
@@ -855,11 +864,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
                     _ => continue,
                 };
                 let Ok(pi) = u32::try_from(i) else { break };
-                if effect_count + effs.len() >= MAX_EFFECTS {
-                    if !warned {
-                        log::warn!("pptx: more than {MAX_EFFECTS} animation effects; the rest are left out");
-                        warned = true;
-                    }
+                if effects_full(effect_count + effs.len(), &mut warned) {
                     break;
                 }
                 effs.push(Eff { a, spid, start, paragraph: Some(pi), grp });
