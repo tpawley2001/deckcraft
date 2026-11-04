@@ -93,59 +93,6 @@ impl TextDir {
     }
 }
 
-/// Text overflow policy preserved from `bodyPr`; rendering is handled separately.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum VerticalOverflow {
-    Overflow,
-    Ellipsis,
-    Clip,
-}
-
-impl VerticalOverflow {
-    pub fn xml(self) -> &'static str {
-        match self {
-            Self::Overflow => "overflow",
-            Self::Ellipsis => "ellipsis",
-            Self::Clip => "clip",
-        }
-    }
-
-    pub fn from_xml(s: &str) -> Option<Self> {
-        match s {
-            "overflow" => Some(Self::Overflow),
-            "ellipsis" => Some(Self::Ellipsis),
-            "clip" => Some(Self::Clip),
-            _ => None,
-        }
-    }
-}
-
-/// Text overflow policy preserved from `bodyPr`; rendering is handled separately.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HorizontalOverflow {
-    Overflow,
-    Clip,
-}
-
-impl HorizontalOverflow {
-    pub fn xml(self) -> &'static str {
-        match self {
-            Self::Overflow => "overflow",
-            Self::Clip => "clip",
-        }
-    }
-
-    pub fn from_xml(s: &str) -> Option<Self> {
-        match s {
-            "overflow" => Some(Self::Overflow),
-            "clip" => Some(Self::Clip),
-            _ => None,
-        }
-    }
-}
-
 /// `bodyPr`: insets in points, anchoring, wrapping, autofit, columns, direction, warp.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -157,10 +104,6 @@ pub struct BodyProps {
     pub anchor: Option<Anchor>,
     pub anchor_ctr: Option<bool>,
     pub wrap: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub vert_overflow: Option<VerticalOverflow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub horz_overflow: Option<HorizontalOverflow>,
     /// Whether the text originated as WordArt, including an explicit false value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from_word_art: Option<bool>,
@@ -187,6 +130,45 @@ pub struct BodyProps {
     /// 3-D text (`a:scene3d` + `a:sp3d` or `a:flatTx`) kept as read, in schema order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw3d: Option<String>,
+    pub vert_overflow: Option<TextOverflow>,
+    pub horz_overflow: Option<TextOverflow>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextOverflow {
+    Overflow,
+    Clip,
+    Ellipsis,
+}
+
+impl TextOverflow {
+    pub fn xml(self) -> &'static str {
+        match self {
+            Self::Overflow => "overflow",
+            Self::Clip => "clip",
+            Self::Ellipsis => "ellipsis",
+        }
+    }
+
+    pub fn from_xml(value: &str) -> Option<Self> {
+        Some(match value {
+            "overflow" => Self::Overflow,
+            "clip" => Self::Clip,
+            "ellipsis" => Self::Ellipsis,
+            _ => return None,
+        })
+    }
+
+    /// A `horzOverflow` value: `ST_TextHorzOverflowType` has only `overflow` and `clip`.
+    pub fn from_horz_xml(value: &str) -> Option<Self> {
+        Self::from_xml(value).filter(|v| *v != Self::Ellipsis)
+    }
+
+    /// The `horzOverflow` attribute to write, leaving out `ellipsis`, which is vertical only.
+    pub fn horz_xml(v: Option<Self>) -> Option<&'static str> {
+        v.filter(|v| *v != Self::Ellipsis).map(Self::xml)
+    }
 }
 
 impl BodyProps {
@@ -198,8 +180,6 @@ impl BodyProps {
         self.anchor = self.anchor.or(p.anchor);
         self.anchor_ctr = self.anchor_ctr.or(p.anchor_ctr);
         self.wrap = self.wrap.or(p.wrap);
-        self.vert_overflow = self.vert_overflow.or(p.vert_overflow);
-        self.horz_overflow = self.horz_overflow.or(p.horz_overflow);
         self.from_word_art = self.from_word_art.or(p.from_word_art);
         self.autofit = self.autofit.or(p.autofit);
         self.vert = self.vert.or(p.vert);
@@ -217,6 +197,8 @@ impl BodyProps {
         if self.raw3d.is_none() {
             self.raw3d.clone_from(&p.raw3d);
         }
+        self.vert_overflow = self.vert_overflow.or(p.vert_overflow);
+        self.horz_overflow = self.horz_overflow.or(p.horz_overflow);
     }
 }
 
@@ -230,6 +212,7 @@ pub enum Align {
     /// Justified with kashida (tatweel) elongation for Arabic (`justLow`).
     JustLow,
     Distributed,
+    ThaiDistributed,
 }
 
 impl Align {
@@ -241,6 +224,7 @@ impl Align {
             Align::Justify => "just",
             Align::JustLow => "justLow",
             Align::Distributed => "dist",
+            Align::ThaiDistributed => "thaiDist",
         }
     }
     pub fn from_xml(s: &str) -> Option<Self> {
@@ -248,7 +232,8 @@ impl Align {
             "l" => Align::Left,
             "ctr" => Align::Center,
             "r" => Align::Right,
-            "just" | "thaiDist" => Align::Justify,
+            "just" => Align::Justify,
+            "thaiDist" => Align::ThaiDistributed,
             "justLow" => Align::JustLow,
             "dist" => Align::Distributed,
             _ => return None,
@@ -601,11 +586,8 @@ pub struct RunProps {
     pub hover: Option<Hyperlink>,
     pub lang: Option<String>,
     /// Alternate language tag (`altLang`); preserved without changing proofing.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "bounded_language")]
     pub alt_lang: Option<String>,
-    /// Optional character-height normalization (`normalizeH`); preservation only.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub normalize_h: Option<bool>,
     /// `Some(true)`: these props carry their own `a:effectLst`; the five effect fields
     /// are the whole list, empty included, and nothing is inherited for them.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -619,10 +601,18 @@ pub struct RunProps {
     pub soft_edge: Option<f64>,
     /// Spelling/grammar errors are not flagged.
     pub no_proof: Option<bool>,
+    pub normalize_height: Option<bool>,
     /// `bmk`: the bookmark name of this run. Belongs to the run it is authored on: never
     /// inherited from list styles or copied to text typed next to it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bookmark: Option<String>,
+}
+
+fn bounded_language<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(|lang| lang.map(|value| value.chars().take(256).collect()))
 }
 
 impl RunProps {
@@ -649,8 +639,8 @@ impl RunProps {
             hover,
             lang,
             alt_lang,
-            normalize_h,
-            no_proof
+            no_proof,
+            normalize_height
         );
         if self.effects_own != Some(true) {
             take!(shadow, inner_shadow, glow, reflection, soft_edge);
@@ -877,11 +867,11 @@ mod tests {
 
     #[test]
     fn alternate_language_and_height_cascade_without_overwriting_explicit_values() {
-        let parent = RunProps { alt_lang: Some("ja-JP".into()), normalize_h: Some(true), ..Default::default() };
+        let parent = RunProps { alt_lang: Some("ja-JP".into()), normalize_height: Some(true), ..Default::default() };
         let mut inherited = RunProps::default();
         inherited.inherit(&parent);
         assert_eq!(inherited, parent);
-        let mut own = RunProps { alt_lang: Some("de-DE".into()), normalize_h: Some(false), ..Default::default() };
+        let mut own = RunProps { alt_lang: Some("de-DE".into()), normalize_height: Some(false), ..Default::default() };
         let before = own.clone();
         own.inherit(&parent);
         assert_eq!(own, before);
@@ -894,9 +884,9 @@ mod tests {
     fn alternate_language_and_height_json_defaults_and_roundtrip() {
         let old: RunProps = serde_json::from_str(r#"{"lang":"en-US"}"#).expect("older run properties");
         assert_eq!(old.alt_lang, None);
-        assert_eq!(old.normalize_h, None);
-        for normalize_h in [None, Some(false), Some(true)] {
-            let props = RunProps { alt_lang: Some("ja-JP".into()), normalize_h, ..Default::default() };
+        assert_eq!(old.normalize_height, None);
+        for normalize_height in [None, Some(false), Some(true)] {
+            let props = RunProps { alt_lang: Some("ja-JP".into()), normalize_height, ..Default::default() };
             let json = serde_json::to_string(&props).expect("serialize");
             assert_eq!(serde_json::from_str::<RunProps>(&json).expect("deserialize"), props);
         }
@@ -935,7 +925,7 @@ mod tests {
             shadow: Some(shadow.clone()),
             inner_shadow: Some(crate::style::Shadow { inner: true, ..shadow }),
             glow: Some(crate::style::Glow { color: ColorRef::rgb(Rgba::BLACK), radius: 5.0 }),
-            reflection: Some(crate::style::Reflection { blur: 1.0, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.5, dist: 0.0 }),
+            reflection: Some(crate::style::Reflection { blur: 1.0, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.5, dist: 0.0, ..Default::default() }),
             soft_edge: Some(2.0),
             ..Default::default()
         }
@@ -994,6 +984,20 @@ mod tests {
         let mut plain = RunProps::default();
         plain.inherit(&parent);
         assert_eq!(plain.underline_fill_follows_text, Some(true));
+    }
+
+    #[test]
+    fn alternate_language_inherits_and_native_input_is_bounded() {
+        let mut child = RunProps::default();
+        child.inherit(&RunProps { lang: Some("en-US".into()), alt_lang: Some("fr-FR".into()), ..Default::default() });
+        assert_eq!(child.lang.as_deref(), Some("en-US"));
+        assert_eq!(child.alt_lang.as_deref(), Some("fr-FR"));
+
+        let oversized = "x".repeat(300);
+        let json = serde_json::json!({"altLang": oversized});
+        let props: RunProps = serde_json::from_value(json).expect("run props");
+        assert_eq!(props.alt_lang.as_deref().map(str::len), Some(256));
+        assert_eq!(serde_json::from_value::<RunProps>(serde_json::json!({})).expect("old run props"), RunProps::default());
     }
 
     #[test]

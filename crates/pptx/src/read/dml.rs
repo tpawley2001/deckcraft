@@ -4,11 +4,11 @@ use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_geom::{Xfrm, emu_to_pt};
 use deckcraft_model::style::{
     ColorBase, ColorRef, Compound, Dash, Effects, Fill, Glow, Gradient, GradientFlip, GradientShape, GradientStop, Line, LineAlign, LineCap, LineEnd,
-    LineJoin, PatternFill, PictureFill, PictureMode, Reflection, Shadow,
+    LineJoin, PatternFill, PictureFill, PictureMode, PresetShadow, PresetShadowKind, Reflection, Shadow,
 };
 use deckcraft_model::text::{
-    Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, FontAttrs, HorizontalOverflow, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph,
-    Run, RunKind, RunProps, Spacing, Strike, TabStop, TextBody, TextDir, UnderlineLine, VerticalOverflow,
+    Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, FontAttrs, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind,
+    RunProps, Spacing, Strike, TabStop, TextBody, TextDir, UnderlineLine,
 };
 
 use super::{Imp, Part};
@@ -315,9 +315,12 @@ pub fn effects(el: &El) -> Effects {
         match e.local() {
             "outerShdw" => fx.outer_shadow = Some(shadow(e, false)),
             "prstShdw" => {
-                let mut s = shadow(e, false);
-                s.align = "b".into();
-                fx.outer_shadow = Some(s);
+                if let Some(preset) = e.attr("prst").and_then(PresetShadowKind::from_xml) {
+                    let mut s = shadow(e, false);
+                    s.align = "b".into();
+                    fx.preset_shadow = Some(PresetShadow { preset, shadow: s.clone() });
+                    fx.outer_shadow = Some(s);
+                }
             }
             "innerShdw" => fx.inner_shadow = Some(shadow(e, true)),
             "glow" => fx.glow = Some(Glow { color: color(e).unwrap_or(ColorRef::rgb(Rgba::BLACK)), radius: pt(e, "rad").unwrap_or(0.0).max(0.0) }),
@@ -337,6 +340,15 @@ pub fn effects(el: &El) -> Effects {
                     end_alpha: pct(e, "endA").unwrap_or(0.0),
                     end_pos: pct(e, "endPos").unwrap_or(1.0),
                     dist: pt(e, "dist").unwrap_or(0.0),
+                    st_pos: e.i64("stPos").and_then(|v| i32::try_from(v).ok()),
+                    dir: e.i64("dir").and_then(|v| i32::try_from(v).ok()),
+                    fade_dir: e.i64("fadeDir").and_then(|v| i32::try_from(v).ok()),
+                    sx: e.i64("sx").and_then(|v| i32::try_from(v).ok()),
+                    sy: e.i64("sy").and_then(|v| i32::try_from(v).ok()),
+                    kx: e.i64("kx").and_then(|v| i32::try_from(v).ok()),
+                    ky: e.i64("ky").and_then(|v| i32::try_from(v).ok()),
+                    align: e.attr("algn").filter(|v| matches!(*v, "tl" | "t" | "tr" | "l" | "ctr" | "r" | "bl" | "b" | "br")).map(str::to_owned),
+                    rotate_with_shape: e.bool("rotWithShape"),
                 })
             }
             _ => {}
@@ -376,8 +388,6 @@ pub fn body_pr(b: &El) -> BodyProps {
         anchor: b.attr("anchor").and_then(Anchor::from_xml),
         anchor_ctr: b.bool("anchorCtr"),
         wrap: b.attr("wrap").map(|w| w != "none"),
-        vert_overflow: b.attr("vertOverflow").and_then(VerticalOverflow::from_xml),
-        horz_overflow: b.attr("horzOverflow").and_then(HorizontalOverflow::from_xml),
         from_word_art: b.bool("fromWordArt"),
         vert: b.attr("vert").and_then(TextDir::from_xml),
         rot: ang(b, "rot"),
@@ -387,6 +397,8 @@ pub fn body_pr(b: &El) -> BodyProps {
         upright: b.bool("upright"),
         space_first_last: b.bool("spcFirstLastPara"),
         compat_ln_spc: b.bool("compatLnSpc"),
+        vert_overflow: b.attr("vertOverflow").and_then(deckcraft_model::text::TextOverflow::from_xml),
+        horz_overflow: b.attr("horzOverflow").and_then(deckcraft_model::text::TextOverflow::from_horz_xml),
         ..Default::default()
     };
     for e in b.elements() {
@@ -624,8 +636,7 @@ fn typeface(e: &El) -> Option<String> {
 pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
     let mut p = RunProps {
         lang: r.attr("lang").map(String::from),
-        alt_lang: r.attr("altLang").map(String::from),
-        normalize_h: r.bool("normalizeH"),
+        alt_lang: r.attr("altLang").map(|lang| lang.chars().take(256).collect()),
         size: r.f64("sz").map(|s| (s / 100.0).clamp(1.0, 4000.0)),
         bold: r.bool("b"),
         italic: r.bool("i"),
@@ -644,6 +655,7 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
         spacing: r.f64("spc").map(|s| (s / 100.0).clamp(-4000.0, 4000.0)),
         kern: r.f64("kern").map(|k| (k / 100.0).clamp(0.0, 4000.0)),
         no_proof: r.bool("noProof"),
+        normalize_height: r.bool("normalizeH"),
         bookmark: r.attr("bmk").filter(|b| !b.is_empty()).map(String::from),
         ..Default::default()
     };
@@ -771,12 +783,22 @@ fn push_text_runs(para: &mut Paragraph, props: RunProps, text: &str) {
 /// Appends an Office Math (a14:m) run: its plain text and its OMML.
 fn push_math_run(para: &mut Paragraph, part: &Part, e: &El) {
     if para.runs.len() < MAX_PARAGRAPH_RUNS {
-        let mut text = String::new();
-        let mut ts = vec![];
-        e.find_all("t", &mut ts);
-        for t in ts {
-            text.push_str(&t.text());
+        // The text of the outermost `t` elements: a `t` nested in another is already part of
+        // the outer one's text, and taking it again would copy it once per nesting level.
+        fn outer_t(e: &El, depth: usize, text: &mut String) {
+            if depth > crate::xml::MAX_DEPTH {
+                return;
+            }
+            for c in e.elements() {
+                if c.is("t") {
+                    text.push_str(&c.text());
+                } else {
+                    outer_t(c, depth + 1, text);
+                }
+            }
         }
+        let mut text = String::new();
+        outer_t(e, 0, &mut text);
         let omml = e.elements().map(|c| part.keep_inner(c)).collect::<String>();
         para.runs.push(Run { text, props: RunProps::default(), kind: RunKind::Math { omml } });
     }
@@ -820,6 +842,17 @@ pub fn paragraph(imp: &mut Imp, part: &Part, p: &El) -> Paragraph {
 mod tests {
     use super::*;
     use crate::xml::parse;
+
+    #[test]
+    fn nested_math_text_is_taken_once() {
+        // 200 `m:t` nested in each other around one word: the word, not 200 copies of it.
+        let x = format!(r#"<a14:m xmlns:a14="a" xmlns:m="m"><m:oMath>{}word{}</m:oMath></a14:m>"#, "<m:t>".repeat(200), "</m:t>".repeat(200));
+        let d = parse(x.as_bytes()).unwrap();
+        let part = Part { name: "ppt/slides/slide1.xml".into(), rels: Default::default(), ns: vec![], inner_ns: vec![] };
+        let mut para = Paragraph::default();
+        push_math_run(&mut para, &part, &d.root);
+        assert_eq!(para.runs[0].text, "word");
+    }
 
     #[test]
     fn colors_and_transforms() {
@@ -906,3 +939,7 @@ mod tests {
         assert_eq!(body_pr(&d.root).vert.map(|v| v.xml()), Some("wordArtVertRtl"));
     }
 }
+
+#[cfg(test)]
+#[path = "preset_shadow_tests.rs"]
+mod preset_shadow_tests;

@@ -1470,7 +1470,7 @@ fn a_right_to_left_table_draws_its_first_column_on_the_right() {
     use deckcraft_model::style::Fill;
     let mut t = Table::new(2, 2, 200.0, 50.0);
     t.style = "none".into();
-    t.rtl = true;
+    t.rtl = Some(true);
     t.cols = vec![60.0, 140.0];
     for r in 0..2 {
         for c in 0..2 {
