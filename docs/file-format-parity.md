@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-03 · **Change:** minor (D0104: comment author identity and presence retained through native JSON and PPTX; rendering and scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (exploded pie slices drawn and retained; scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** minor (D0074: chart marker symbols drawn and sizes kept; scores unchanged)
@@ -149,8 +150,8 @@ the round trip even though DeckCraft doesn't model it.
 | Transitions incl. p14/p15 (Vortex, Morph…) | all 48 | all 48 | `every_transition_kind_round_trips` |
 | Layout/master animations | yes (opaque timing XML) | yes (kept on save; dropped if any shape target is missing) | `layout_master_timing_kept.rs`; playback unchanged |
 | Animations: timing tree, build paragraphs, triggers, motion paths | yes (flattened to the Animation Pane list) | yes (rebuilt) | `every_animation_effect_survives`; repeat, triggers, bounce end, rewind and `p:iterate` word/letter delay kept; chart/SmartArt builds keep `p:bldGraphic` and one `grpId` (`graphic_build_kept.rs`) |
-| Comments: legacy | yes | yes | |
-| Comments: modern threaded (`p188`) | yes | yes | Written next to the flattened legacy part; replies and resolved state round-trip (`threads_and_resolved_round_trip`) |
+| Comments: legacy | yes | yes | Author identity and `p15:presenceInfo` user/provider retained; IDs remapped consistently with comment indices |
+| Comments: modern threaded (`p188`) | yes | yes | Author GUIDs and user/provider identity retained, including distinct users sharing a name. Written next to the flattened legacy part; replies and resolved state round-trip (`threads_and_resolved_round_trip`) |
 | Unknown slide-level elements (`graphicFrame` OLE, extensions, `mc:AlternateContent`) | kept | kept | Rendered as a labelled placeholder with the preview picture when present |
 | Embedded fonts | yes | yes | MicroType Express subsets kept, not drawn |
 | Object identity ids (`a16:creationId` on shapes, `p14:creationId` on slides, `p14:modId` on tables, `a16:rowId`/`a16:colId`) | yes | yes | Kept on the same object through open and save, so modern comments stay anchored; a duplicated or pasted copy, and a new table row or column, takes none (`object_ids_kept.rs`) |
@@ -178,6 +179,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0104: retain imported comment author IDs, user/provider identity and legacy presence; distinct same-name authors and reply references survive saves. Rendering and scores unchanged |
 | 2026-11-03 | minor | D0081: chart styles 17–24 paint 2-D bars, columns and pie slices with no fill of their own with the theme's intense fill over each bar's or slice's own box (style 18 measured against PowerPoint's PDF); explicit fills stay flat. Tests in `crates/render/src/tests_chart_style_fill.rs` |
 | 2026-11-03 | minor | D0084: chart styles 17–24 also shade 2-D area series (over each series' own box), bubbles and doughnut slices with the theme's intense fill; stacked area series no longer hide the series below. Tests in `crates/render/src/tests_chart_style_fill_area.rs` |
 | 2026-11-03 | minor | D0085: with chart styles 17–24 a bar or column series with no fill of its own paints its legend key with the theme's intense fill over the key's square, as PowerPoint draws it (style 18 measured); explicit fills stay flat. Tests in `crates/render/src/tests_chart_style_legend.rs` |

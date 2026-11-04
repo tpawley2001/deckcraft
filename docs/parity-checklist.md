@@ -1,5 +1,6 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-03 · **Change:** minor (D0104: comment author identity and presence retained through native JSON and PPTX; rendering and scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line legend keys use series strokes; chart elements remain P and scores unchanged)
@@ -235,7 +236,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Slide show | Set up show (loop, kiosk, without animation) | P1 | D |
 | Slide show | Record slide show (narration) | P2 | M |
 | Slide show | Multi-monitor presenting | P1 | M |
-| Review | Comments (add, reply, resolve, delete) | P1 | D |
+| Review | Comments (add, reply, resolve, delete; imported author identity retained) | P1 | D |
 | Review | Accessibility checker | P2 | D |
 | Review | Compare presentations | P2 | P |
 | Review | Track changes / version history | P2 | M |
@@ -254,6 +255,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0104: retain imported comment author IDs, user/provider identity and legacy presence; distinct same-name authors and reply references survive saves. Rendering and scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |

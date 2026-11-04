@@ -844,9 +844,23 @@ impl Background {
     }
 }
 
+/// Imported comment author identity, independent of the display name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CommentAuthorIdentity {
+    /// Modern author GUID, kept as read.
+    pub id: Option<String>,
+    /// Legacy source id; output may remap it consistently.
+    pub legacy_id: Option<String>,
+    pub user_id: Option<String>,
+    pub provider_id: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Comment {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_identity: Option<CommentAuthorIdentity>,
     pub author: String,
     pub initials: String,
     pub text: String,

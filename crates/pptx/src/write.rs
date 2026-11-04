@@ -752,8 +752,8 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
     }
 
     // Comment authors.
-    let mut authors: Vec<(String, String, u32)> = vec![];
-    let mut author_map: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut authors: Vec<CommentAuthor> = vec![];
+    let mut author_map: HashMap<AuthorKey, usize> = HashMap::new();
     let mut n_comments = 0u32;
 
     // Slides.
@@ -797,8 +797,28 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         let name = "ppt/commentAuthors.xml";
         let mut w = W::new();
         root_open(&mut w, "p:cmAuthorLst", A::new());
-        for (i, (n, ini, last)) in authors.iter().enumerate() {
-            w.empty("p:cmAuthor", A::new().a("id", i).a("name", n).a("initials", ini).a("lastIdx", last).a("clrIdx", i % 8));
+        for (i, author) in authors.iter().enumerate() {
+            let attrs = A::new().a("id", i).a("name", &author.name).a("initials", &author.initials).a("lastIdx", author.last).a("clrIdx", i % 8);
+            if let Some(identity) = &author.identity
+                && (identity.user_id.is_some() || identity.provider_id.is_some())
+            {
+                w.open("p:cmAuthor", attrs);
+                w.open0("p:extLst");
+                w.open("p:ext", A::new().a("uri", "{19B8F6BF-5375-455C-9EA6-DF929625EA0E}"));
+                let mut presence = A::new().a("xmlns:p15", "http://schemas.microsoft.com/office/powerpoint/2012/main");
+                if let Some(user) = &identity.user_id {
+                    presence = presence.a("userId", user);
+                }
+                if let Some(provider) = &identity.provider_id {
+                    presence = presence.a("providerId", provider);
+                }
+                w.empty("p15:presenceInfo", presence);
+                w.close("p:ext");
+                w.close("p:extLst");
+                w.close("p:cmAuthor");
+            } else {
+                w.empty("p:cmAuthor", attrs);
+            }
         }
         w.close("p:cmAuthorLst");
         x.pkg.xml_part(name, CT_AUTHORS, w.finish());
@@ -806,8 +826,17 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         // The modern authors part the threaded comments' authorId GUIDs point at.
         let mut w = W::new();
         w.open("p188:authorLst", A::new().a("xmlns:p188", NS_P188));
-        for (n, ini, _) in authors.iter() {
-            w.empty("p188:author", A::new().a("id", author_guid(n)).a("name", n).a("initials", ini).a("userId", "").a("providerId", "None"));
+        for author in &authors {
+            let identity = author.identity.as_ref();
+            w.empty(
+                "p188:author",
+                A::new()
+                    .a("id", &author.guid)
+                    .a("name", &author.name)
+                    .a("initials", &author.initials)
+                    .a("userId", identity.and_then(|i| i.user_id.as_deref()).unwrap_or(""))
+                    .a("providerId", identity.and_then(|i| i.provider_id.as_deref()).unwrap_or("None")),
+            );
         }
         w.close("p188:authorLst");
         x.pkg.xml_part("ppt/authors.xml", CT_AUTHORS_MODERN, w.finish());
@@ -1002,7 +1031,7 @@ fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
     w.finish()
 }
 
-fn comments_xml(list: &[Comment], authors: &mut Vec<(String, String, u32)>, author_map: &mut std::collections::HashMap<String, usize>) -> Vec<u8> {
+fn comments_xml(list: &[Comment], authors: &mut Vec<CommentAuthor>, author_map: &mut HashMap<AuthorKey, usize>) -> Vec<u8> {
     let mut w = W::new();
     root_open(&mut w, "p:cmLst", A::new());
     let mut flat: Vec<&Comment> = vec![];
@@ -1016,8 +1045,8 @@ fn comments_xml(list: &[Comment], authors: &mut Vec<(String, String, u32)>, auth
         let ai = author_slot(c, authors, author_map);
         let idx = match authors.get_mut(ai) {
             Some(a) => {
-                a.2 += 1;
-                a.2
+                a.last = a.last.saturating_add(1);
+                a.last
             }
             None => 1,
         };
@@ -1032,28 +1061,41 @@ fn comments_xml(list: &[Comment], authors: &mut Vec<(String, String, u32)>, auth
     w.finish()
 }
 
-/// The author's slot in the shared bucket list, adding them on first use. Legacy parts index the
-/// list by number, the modern authors part gives every slot a GUID.
-fn author_slot(c: &Comment, authors: &mut Vec<(String, String, u32)>, map: &mut std::collections::HashMap<String, usize>) -> usize {
+type AuthorKey = (String, Option<deckcraft_model::CommentAuthorIdentity>);
+
+struct CommentAuthor {
+    name: String,
+    initials: String,
+    identity: Option<deckcraft_model::CommentAuthorIdentity>,
+    guid: String,
+    last: u32,
+}
+
+/// Allocate one slot for each display name and imported identity. Both output formats and
+/// replies use this same slot; a name alone is sufficient only for comments without metadata.
+fn author_slot(c: &Comment, authors: &mut Vec<CommentAuthor>, map: &mut HashMap<AuthorKey, usize>) -> usize {
     let author = if c.author.is_empty() { "Author" } else { &c.author };
-    if let Some(&i) = map.get(author) {
+    let key = (author.to_string(), c.author_identity.clone());
+    if let Some(&i) = map.get(&key) {
         return i;
     }
-    let ini = if c.initials.is_empty() { author.chars().filter(|ch| ch.is_alphabetic()).take(2).collect() } else { c.initials.clone() };
+    let initials = if c.initials.is_empty() { author.chars().filter(|ch| ch.is_alphabetic()).take(2).collect() } else { c.initials.clone() };
     let idx = authors.len();
-    authors.push((author.to_string(), ini, 0));
-    map.insert(author.to_string(), idx);
+    let mut guid = c.author_identity.as_ref().and_then(|i| i.id.clone()).unwrap_or_else(|| author_guid(author));
+    // Same-name imported users (or edited copies of an imported author) must never share a GUID.
+    let mut salt = idx;
+    while authors.iter().any(|a| a.guid == guid) {
+        guid = author_guid(&format!("{author}:{salt}"));
+        salt = salt.saturating_add(1);
+    }
+    authors.push(CommentAuthor { name: author.to_string(), initials, identity: c.author_identity.clone(), guid, last: 0 });
+    map.insert(key, idx);
     idx
 }
 
 /// The modern (p188) threaded-comment part: replies nest and the resolved state is kept, which
 /// the flattened legacy part cannot express (issue #70).
-fn modern_comments_xml(
-    list: &[Comment],
-    part: &str,
-    authors: &mut Vec<(String, String, u32)>,
-    author_map: &mut std::collections::HashMap<String, usize>,
-) -> Vec<u8> {
+fn modern_comments_xml(list: &[Comment], part: &str, authors: &mut Vec<CommentAuthor>, author_map: &mut HashMap<AuthorKey, usize>) -> Vec<u8> {
     let mut w = W::new();
     w.open("p188:cmLst", A::new().a("xmlns:p188", NS_P188).a("xmlns:a", NS_A).a("xmlns:r", NS_R));
     for (ti, c) in list.iter().take(10_000).enumerate() {
@@ -1068,14 +1110,14 @@ fn modern_comment(
     c: &Comment,
     part: &str,
     ti: usize,
-    authors: &mut Vec<(String, String, u32)>,
-    author_map: &mut std::collections::HashMap<String, usize>,
+    authors: &mut Vec<CommentAuthor>,
+    author_map: &mut HashMap<AuthorKey, usize>,
     depth: usize,
 ) {
     let ai = author_slot(c, authors, author_map);
-    let author = authors.get(ai).map(|(n, _, _)| n.clone()).unwrap_or_default();
+    let author = authors.get(ai).map(|a| a.guid.clone()).unwrap_or_default();
     let dt = if valid_date(&c.date) { c.date.clone() } else { "2024-01-01T00:00:00.000".into() };
-    let mut a = A::new().a("id", crate::tables::guid(&format!("deckcraft-comment:{part}:{ti}"))).a("authorId", author_guid(&author)).a("created", dt);
+    let mut a = A::new().a("id", crate::tables::guid(&format!("deckcraft-comment:{part}:{ti}"))).a("authorId", author).a("created", dt);
     if c.resolved {
         a = a.a("status", "resolved");
     }
@@ -1087,12 +1129,10 @@ fn modern_comment(
         w.open0("p188:replyLst");
         for (ri, r) in c.replies.iter().take(1000).enumerate() {
             let ri_ai = author_slot(r, authors, author_map);
-            let r_author = authors.get(ri_ai).map(|(n, _, _)| n.clone()).unwrap_or_default();
+            let r_author = authors.get(ri_ai).map(|a| a.guid.clone()).unwrap_or_default();
             let rdt = if valid_date(&r.date) { r.date.clone() } else { "2024-01-01T00:00:00.000".into() };
-            let mut ra = A::new()
-                .a("id", crate::tables::guid(&format!("deckcraft-comment:{part}:{ti}:{ri}")))
-                .a("authorId", author_guid(&r_author))
-                .a("created", rdt);
+            let mut ra =
+                A::new().a("id", crate::tables::guid(&format!("deckcraft-comment:{part}:{ti}:{ri}"))).a("authorId", r_author).a("created", rdt);
             if r.resolved {
                 ra = ra.a("status", "resolved");
             }

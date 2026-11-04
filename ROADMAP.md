@@ -1,5 +1,6 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-03 · **Change:** minor (D0104: comment author identity and presence retained through native JSON and PPTX; rendering and scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0076: Symbol bullets use the Symbol encoding; Wingdings code 0x2D maps to a mailbox; scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (exploded pie slices drawn and retained; scores unchanged)
@@ -177,6 +178,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-03 | D0104: comment author GUIDs and user/provider presence survive native JSON and PPTX saves; same-name users remain distinct, including replies. Retention only; rendering unchanged |
 | 2026-11-03 | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | D0076: Symbol bullets use the Symbol encoding for minus, Greek and other symbols, with printable ASCII fallback; Wingdings code 0x2D maps to the closed mailbox with raised flag. Scores unchanged |
 | 2026-11-02 | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
@@ -390,6 +392,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | minor | D0104: retain imported comment author IDs, user/provider identity and legacy presence; distinct same-name authors and reply references survive saves. Rendering and scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0076: separate Symbol and Wingdings bullet mappings; scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
