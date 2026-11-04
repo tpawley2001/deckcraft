@@ -54,6 +54,9 @@ pub struct Imp<'a> {
     pub tag_bytes: usize,
     /// The tag budget ran out and the warning was given.
     pub tags_capped: bool,
+    /// Whether a part has relationships of its own, by normalized part name: looked up once
+    /// however many embedded objects point at the part.
+    pub has_rels: HashMap<String, bool>,
 }
 
 impl Imp<'_> {
@@ -488,6 +491,7 @@ pub fn import_theme(bytes: &[u8]) -> Result<(deckcraft_model::theme::Theme, Vec<
         tags_by_part: HashMap::new(),
         tag_bytes: 0,
         tags_capped: false,
+        has_rels: HashMap::new(),
     };
     let part = Part::new(&pkg, &theme_path, &doc);
     let theme = theme::read_theme(&mut imp, &part, &doc.root);
@@ -532,6 +536,7 @@ pub fn import_checked(bytes: &[u8]) -> Result<(Presentation, Vec<String>), PptxE
         tags_by_part: HashMap::new(),
         tag_bytes: 0,
         tags_capped: false,
+        has_rels: HashMap::new(),
     };
     // Slide ids first so hyperlinks anywhere can point at slides.
     let slide_ids = register_slides(&mut imp, &docs, &slide_entries, &mut lost_slides);
@@ -716,6 +721,9 @@ fn presentation_options(pres_el: &El) -> deckcraft_model::PresentationOptions {
         save_subset_fonts: pres_el.bool("saveSubsetFonts"),
         compat_mode: pres_el.bool("compatMode"),
         bookmark_id_seed: pres_el.u32("bookmarkIdSeed").filter(|v| *v >= 1),
+        rtl: pres_el.bool("rtl"),
+        // An integer in 1000ths of a percent; anything else is dropped rather than guessed.
+        server_zoom: pres_el.attr("serverZoom").and_then(|v| v.trim().parse::<i32>().ok()),
     }
 }
 
@@ -756,56 +764,60 @@ fn read_slides(
     let pkg = imp.pkg;
     let fallback_layout = p.masters.first().and_then(|m| m.layouts.first()).map(|l| l.id).unwrap_or_default();
     let mut file_slide_ids: HashMap<u32, SlideId> = HashMap::new();
-    let mut notes_by_target: HashMap<String, NotesPage> = HashMap::new();
+    // A notes or comments part belongs to one slide; one shared by many must not be read (and
+    // copied) once per slide that names it.
+    let mut owned_parts: HashSet<String> = HashSet::new();
     for (file_id, path, id) in slide_ids {
         let Some(doc) = docs.get(&opc::norm(path)) else { continue };
         let part = Part::new(pkg, path, doc);
         let layout = part.rels.first_of("slideLayout").and_then(|r| layout_by_part.get(&opc::norm(&r.target)).copied()).unwrap_or(fallback_layout);
         let mut slide = read_slide(imp, &part, doc, *id, layout);
-        if let Some(notes) = slide_notes(imp, &part, &mut notes_by_target) {
+        if let Some(notes) = slide_notes(imp, &part, &mut owned_parts) {
             slide.notes = notes.text;
             slide.notes_shapes = notes.shapes;
             slide.notes_image_xfrm = notes.image_xfrm;
             slide.notes_body_xfrm = notes.body_xfrm;
         }
-        read_slide_comments(pkg, pres_part, &part, &mut slide);
+        read_slide_comments(pkg, pres_part, &part, &mut slide, &mut owned_parts);
         file_slide_ids.insert(*file_id, *id);
         p.slides.push(Arc::new(slide));
     }
     file_slide_ids
 }
 
-/// The slide's notes text and the notes page's own shapes, read once per notes part.
-fn slide_notes(imp: &mut Imp, part: &Part, cache: &mut HashMap<String, NotesPage>) -> Option<NotesPage> {
+/// The slide's notes text and the notes page's own shapes. A notes part is the notes of the
+/// first slide that names it.
+fn slide_notes(imp: &mut Imp, part: &Part, owned: &mut HashSet<String>) -> Option<NotesPage> {
     let n = part.rels.first_of("notesSlide")?;
-    let key = opc::norm(&n.target);
-    if let Some(cached) = cache.get(&key) {
-        return Some(cached.clone());
+    if !owned.insert(opc::norm(&n.target)) {
+        log::warn!("pptx: notes part {} is named by more than one slide; kept on the first", n.target);
+        return None;
     }
     let pkg = imp.pkg;
     let nd = load(pkg, &n.target)?;
     let np = Part::new(pkg, &n.target, &nd);
     let (shapes, image_xfrm, body_xfrm) = read_notes_shapes(imp, &np, &nd.root);
-    let notes = NotesPage { text: read_notes(imp, &np, &nd.root), shapes, image_xfrm, body_xfrm };
-    cache.insert(key, notes.clone());
-    Some(notes)
+    Some(NotesPage { text: read_notes(imp, &np, &nd.root), shapes, image_xfrm, body_xfrm })
 }
 
 /// Comments. A modern part and the legacy part can describe the same threads (PowerPoint
 /// writes both): the modern one wins, its flattened legacy copy is skipped.
-fn read_slide_comments(pkg: &Package, pres_part: &Part, part: &Part, slide: &mut Slide) {
-    let mut parts: Vec<(Doc, bool)> = vec![];
+/// Each comments part is read once, for the first slide that names it.
+fn read_slide_comments(pkg: &Package, pres_part: &Part, part: &Part, slide: &mut Slide, owned: &mut HashSet<String>) {
+    let mut parts: Vec<(Doc, bool, bool)> = vec![];
     for c in part.rels.all_of("comments") {
+        // An already-owned part is not re-read, but its kind still decides modern precedence.
+        let fresh = owned.insert(opc::norm(&c.target));
         if let Some(cd) = pkg.xml(&c.target) {
             // The content type names the modern part; a package that types it only through a
             // Default entry instead of an Override is still modern when its root is p188.
             let modern = pkg.content_type(&c.target).as_deref() == Some(crate::write::CT_COMMENTS_MODERN) || cd.root.prefix() == "p188";
-            parts.push((cd, modern));
+            parts.push((cd, modern, fresh));
         }
     }
-    let has_modern = parts.iter().any(|(_, m)| *m);
-    for (cd, modern) in parts {
-        if has_modern && !modern {
+    let has_modern = parts.iter().any(|(_, m, _)| *m);
+    for (cd, modern, fresh) in parts {
+        if !fresh || (has_modern && !modern) {
             continue;
         }
         slide.comments.extend(read_comments(pkg, pres_part, &cd.root, modern));
@@ -873,8 +885,16 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
         }
         let part = Part::new(pkg, &r.target, &d);
         let keep = |name: &str| d.root.child(name).map(|e| part.keep(e));
-        let kept =
-            deckcraft_model::KeptPresProps { web: keep("webPr"), print: keep("prnPr"), recent_colors: keep("clrMru"), ext_lst: keep("extLst") };
+        // The laser colour is read into the model; other `p:showPr` extensions are kept as XML.
+        let show_exts =
+            d.root.child("showPr").into_iter().flat_map(show_exts).filter(|e| e.attr("uri") != Some(LASER_EXT)).map(|e| part.keep_inner(e)).collect();
+        let kept = deckcraft_model::KeptPresProps {
+            web: keep("webPr"),
+            print: keep("prnPr"),
+            recent_colors: keep("clrMru"),
+            ext_lst: keep("extLst"),
+            show_exts,
+        };
         if kept != deckcraft_model::KeptPresProps::default() {
             p.pres_props_kept = Some(kept);
         }
@@ -1458,9 +1478,8 @@ fn read_notes(imp: &mut Imp, part: &Part, root: &El) -> TextBody {
         let ph = sp.path(&["nvSpPr", "nvPr", "ph"]);
         let is_body = ph.is_some_and(|ph| matches!(ph.attr("type"), Some("body") | None) && ph.attr("type") != Some("sldImg"));
         if is_body && let Some(tx) = sp.child("txBody") {
-            let mut t = dml::text_body(imp, part, tx);
-            // Notes keep only content: drop body formatting from the notes master placeholder.
-            t.list_style = Default::default();
+            // The page's own bodyPr and lstStyle stay local; the notes master's are inherited, not copied.
+            let t = dml::text_body(imp, part, tx);
             if t.is_empty() {
                 return TextBody::default();
             }
@@ -1556,8 +1575,9 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
         use_timings: sp.bool("useTimings").unwrap_or(true),
         ..Default::default()
     };
-    if sp.child("browse").is_some() {
+    if let Some(b) = sp.child("browse") {
         s.show_type = "browsed".into();
+        s.browse_scrollbar = b.bool("showScrollbar");
     } else if sp.child("kiosk").is_some() {
         s.show_type = "kiosk".into();
     }
@@ -1573,7 +1593,20 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
     {
         s.pen_color = rgb;
     }
+    if let Some(c) = show_exts(sp).find(|e| e.attr("uri") == Some(LASER_EXT)).and_then(|e| e.child("laserClr")).and_then(dml::color) {
+        if let deckcraft_model::ColorBase::Rgb { rgb } = c.base {
+            s.laser_color = rgb;
+        }
+        s.laser_color_ref = Some(c);
+    }
     s
+}
+
+/// `p:ext/@uri` of the Office 2010 `p14:laserClr` extension of `p:showPr`.
+const LASER_EXT: &str = "{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}";
+
+fn show_exts(sp: &El) -> impl Iterator<Item = &El> {
+    sp.child("extLst").into_iter().flat_map(|l| l.children_named("ext")).take(1000)
 }
 
 fn read_core(root: &El, p: &mut Properties) {

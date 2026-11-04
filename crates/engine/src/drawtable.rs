@@ -98,7 +98,7 @@ fn edges(sizes: impl Iterator<Item = f64>) -> Vec<f64> {
 /// A drawn table point in left-to-right grid space: a right-to-left table's first column is at
 /// the right edge.
 fn logical(t: &Table, p: (f64, f64)) -> (f64, f64) {
-    if t.rtl { (t.width() - p.0, p.1) } else { p }
+    if t.rtl == Some(true) { (t.width() - p.0, p.1) } else { p }
 }
 
 /// Draw a line from `a` to `b` (table points). Mostly-horizontal lines split rows, mostly-vertical

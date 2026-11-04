@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use deckcraft_model::text::{BodyProps, HorizontalOverflow, TextBody, VerticalOverflow};
+use deckcraft_model::text::{BodyProps, TextBody, TextOverflow};
 use deckcraft_model::{Presentation, Shape, Slide};
 
 #[test]
 fn overflow_and_origin_survive_json_and_native_saves() {
-    for vert in [None, Some(VerticalOverflow::Overflow), Some(VerticalOverflow::Ellipsis), Some(VerticalOverflow::Clip)] {
-        for horz in [None, Some(HorizontalOverflow::Overflow), Some(HorizontalOverflow::Clip)] {
+    for vert in [None, Some(TextOverflow::Overflow), Some(TextOverflow::Ellipsis), Some(TextOverflow::Clip)] {
+        for horz in [None, Some(TextOverflow::Overflow), Some(TextOverflow::Clip)] {
             for origin in [None, Some(false), Some(true)] {
                 let body = BodyProps { vert_overflow: vert, horz_overflow: horz, from_word_art: origin, ..Default::default() };
                 let json = serde_json::to_vec(&body).expect("serialize body properties");
@@ -28,8 +28,8 @@ fn overflow_and_origin_survive_json_and_native_saves() {
 #[test]
 fn optional_body_values_inherit_without_overriding_explicit_values() {
     let parent = BodyProps {
-        vert_overflow: Some(VerticalOverflow::Ellipsis),
-        horz_overflow: Some(HorizontalOverflow::Clip),
+        vert_overflow: Some(TextOverflow::Ellipsis),
+        horz_overflow: Some(TextOverflow::Clip),
         from_word_art: Some(true),
         ..Default::default()
     };
@@ -37,8 +37,8 @@ fn optional_body_values_inherit_without_overriding_explicit_values() {
     absent.inherit(&parent);
     assert_eq!(absent, parent);
     let explicit = BodyProps {
-        vert_overflow: Some(VerticalOverflow::Overflow),
-        horz_overflow: Some(HorizontalOverflow::Overflow),
+        vert_overflow: Some(TextOverflow::Overflow),
+        horz_overflow: Some(TextOverflow::Overflow),
         from_word_art: Some(false),
         ..Default::default()
     };
