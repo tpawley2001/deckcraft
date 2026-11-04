@@ -691,7 +691,15 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     };
     let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
-    let plot = axis_label_plot(rctx, c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), area, base, !horiz && !labels_top);
+    let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
+    // Forecast reserves empty category slots so the line can run past the data. Charts with no
+    // forecast keep the old band.
+    let (back, fwd) = forecast_pad(c);
+    let nspan = ncat as f64 + back + fwd;
+    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
+    let names = category_names(c);
+    let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan, base, horiz);
+    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, !horiz && !labels_top);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -736,11 +744,6 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         to_axis: &to_axis,
     };
     draw_gridlines(ctx, &grid_drawing);
-    let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
-    // Forecast reserves empty category slots so the line can run past the data. Charts with no
-    // forecast keep the old band.
-    let (back, fwd) = forecast_pad(c);
-    let nspan = ncat as f64 + back + fwd;
     let band = if horiz { plot.height() / nspan } else { plot.width() / nspan };
     // Where category `i`'s band starts along its axis: left to right, or bottom to top on a
     // horizontal bar chart, unless the axis is reversed. The forecast's empty slots stay on
@@ -768,6 +771,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         text_color: text_col,
         axis_y: label_y,
         above: labels_top,
+        names: &names,
+        label_text: &cat_text,
     };
 
     if let Some(b) = boxes {
@@ -874,16 +879,54 @@ fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool,
     }
 }
 
+/// The category labels' names; with no category data PowerPoint numbers the points from 1.
+fn category_names(c: &Chart) -> Vec<String> {
+    if c.index_categories && c.categories.is_empty() {
+        (1..=c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).map(|i| i.to_string()).collect()
+    } else {
+        (0..c.categories.len()).map(|i| c.category_label(i)).collect()
+    }
+}
+
+/// The category labels' text properties as drawn. Labels along a horizontal axis with no angle
+/// in the file turn to -45 degrees when the widest one is wider than its band, as PowerPoint
+/// draws them; an explicit angle (0 included) is kept.
+fn category_label_text<'a>(
+    rctx: &Ctx,
+    c: &'a Chart,
+    names: &[String],
+    band: f64,
+    base: f64,
+    horiz: bool,
+) -> std::borrow::Cow<'a, deckcraft_model::chart::AxisLabelText> {
+    let axis = &c.cat_label_text;
+    if horiz || axis.rotation.is_some() || value_x_scale(c, 2).is_some() {
+        return std::borrow::Cow::Borrowed(axis);
+    }
+    let widest = names.iter().map(|n| axis_label_extent(rctx, n, base, axis).0).fold(0.0, f64::max);
+    if widest > band + 0.5 {
+        std::borrow::Cow::Owned(deckcraft_model::chart::AxisLabelText { rotation: Some(-45.0), ..axis.clone() })
+    } else {
+        std::borrow::Cow::Borrowed(axis)
+    }
+}
+
 /// Reserve the projected category-label height in the automatic plot.
-fn axis_label_plot(rctx: &Ctx, c: &Chart, mut plot: Rect, area: Rect, base: f64, reserve_bottom: bool) -> Rect {
-    if reserve_bottom && label_angle(&c.cat_label_text) != 0.0 {
-        let angle = label_angle(&c.cat_label_text).to_radians().abs();
-        let height = c
-            .categories
+fn axis_label_plot(
+    rctx: &Ctx,
+    names: &[String],
+    axis: &deckcraft_model::chart::AxisLabelText,
+    mut plot: Rect,
+    area: Rect,
+    base: f64,
+    reserve_bottom: bool,
+) -> Rect {
+    if reserve_bottom && label_angle(axis) != 0.0 {
+        let angle = label_angle(axis).to_radians().abs();
+        let height = names
             .iter()
-            .enumerate()
-            .map(|(i, _)| {
-                let (width, height) = axis_label_extent(rctx, &c.category_label(i), base, &c.cat_label_text);
+            .map(|name| {
+                let (width, height) = axis_label_extent(rctx, name, base, axis);
                 width * angle.sin() + height * angle.cos()
             })
             .fold(0.0, f64::max);
@@ -1322,6 +1365,9 @@ struct CategoryLabelDrawing<'a, 'ctx> {
     /// The horizontal axis line the labels sit next to, and whether they go above it.
     axis_y: f64,
     above: bool,
+    /// The category names and their text properties as drawn (see `category_label_text`).
+    names: &'a [String],
+    label_text: &'a deckcraft_model::chart::AxisLabelText,
 }
 
 fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_, '_>) {
@@ -1360,15 +1406,12 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
             );
         }
     }
-    // Category labels: wrapped onto two lines when they don't fit their band (long date ranges).
-    let names: Vec<String> = if c.index_categories && c.categories.is_empty() {
-        // No category data: PowerPoint numbers the points from 1.
-        (1..=c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).map(|i| i.to_string()).collect()
-    } else {
-        (0..c.categories.len()).map(|i| c.category_label(i)).collect()
-    };
-    let rotated = label_angle(&c.cat_label_text) != 0.0;
-    let wraps = !rotated && !horiz && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
+    // Category labels: slanted when they don't fit their band and the file gives no angle; with
+    // an explicit horizontal angle, wrapped onto two lines instead (long date ranges).
+    let names = draw.names;
+    let axis = draw.label_text;
+    let rotated = label_angle(axis) != 0.0;
+    let wraps = !rotated && !horiz && axis.rotation.is_some() && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
     for (i, name) in names.iter().enumerate().filter(|_| xscale.is_none()) {
         let mid = if horiz { plot.y0 + band * (slot(i) + 0.5) } else { plot.x0 + band * (slot(i) + 0.5) };
         if horiz {
@@ -1379,11 +1422,11 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
                 name,
                 Rect::new(area.x0, mid - base, plot.x0 - base * 0.4, mid + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
-                &c.cat_label_text,
+                axis,
             );
         } else if rotated {
-            let (width, height) = axis_label_extent(rctx, name, base, &c.cat_label_text);
-            let angle = label_angle(&c.cat_label_text);
+            let (width, height) = axis_label_extent(rctx, name, base, axis);
+            let angle = label_angle(axis);
             let x0 = if angle < 0.0 { mid - width } else { mid };
             let y = if draw.above { draw.axis_y - 3.0 - width * angle.to_radians().sin().abs() - height } else { draw.axis_y + 3.0 };
             label_with_axis(
@@ -1399,20 +1442,12 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
                     col: text_col,
                     bold: false,
                 },
-                &c.cat_label_text,
+                axis,
             );
         } else {
             let text = if wraps { split_label(name) } else { name.clone() };
             let (r, anchor) = next_to(mid - band / 2.0, mid + band / 2.0, if wraps { 2.8 } else { 1.6 });
-            label_with_axis(
-                ctx,
-                rctx,
-                m,
-                &text,
-                r,
-                LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false },
-                &c.cat_label_text,
-            );
+            label_with_axis(ctx, rctx, m, &text, r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false }, axis);
         }
     }
 }
