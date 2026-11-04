@@ -284,8 +284,14 @@ fn read_view3d(v: Option<&El>, g: &El) -> View3d {
 /// Chart-wide settings a plot group carries (vary colours, gap, overlap, hole, data labels).
 /// Returns the group's own data-label setting.
 fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
-    // A missing <c:varyColors> means "vary by point" (the schema default is true), as PowerPoint draws it.
-    c.vary_colors = g.child_val("varyColors").is_none_or(|v| v == "1" || v == "true");
+    // <c:varyColors/> without val takes the schema default (true). A missing element is not that
+    // default: PowerPoint draws a bar, line, area, scatter, radar, bubble or surface group without one
+    // in one colour per series; pie-family groups still vary by point.
+    let pie_group = g.is("pieChart") || g.is("pie3DChart") || g.is("doughnutChart") || g.is("ofPieChart");
+    c.vary_colors = match g.child("varyColors") {
+        Some(v) => v.attr("val").is_none_or(|v| v == "1" || v == "true"),
+        None => pie_group,
+    };
     // A bar group without c:gapWidth / c:overlap takes the schema's defaults (150 %, 0 %),
     // not the 219 % / -27 % PowerPoint writes into its new charts.
     let bar_group = g.is("barChart") || g.is("bar3DChart");
@@ -1188,8 +1194,8 @@ mod tests {
     }
 
     #[test]
-    fn missing_vary_colors_means_vary_by_point() {
-        assert!(read_chart_xml(vary_xml("").as_bytes()).is_some_and(|c| c.vary_colors));
+    fn missing_vary_colors_on_a_bar_group_means_one_colour_per_series() {
+        assert!(read_chart_xml(vary_xml("").as_bytes()).is_some_and(|c| !c.vary_colors));
     }
 
     #[test]
