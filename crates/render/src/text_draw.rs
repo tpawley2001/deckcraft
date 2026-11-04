@@ -261,6 +261,10 @@ pub(crate) fn glyph_place(run: &deckcraft_text::GlyphRun, gid: u32, x: f64, y: f
 /// Fill an underline, strikethrough or highlight with the current paint and transform: its box,
 /// its dashes, or its zigzag stroked.
 pub(crate) fn fill_deco(ctx: &mut RenderContext, d: &deckcraft_text::Deco) {
+    if let Some(path) = triangle_path(d) {
+        ctx.fill_path(&path);
+        return;
+    }
     if let Some((pts, w)) = d.wave() {
         let mut path = BezPath::new();
         for (i, p) in pts.iter().enumerate() {
@@ -277,6 +281,17 @@ pub(crate) fn fill_deco(ctx: &mut RenderContext, d: &deckcraft_text::Deco) {
     for r in d.pieces() {
         ctx.fill_rect(&r);
     }
+}
+
+/// The outline of a triangle decoration (a bullet drawn as a shape); None for lines.
+pub(crate) fn triangle_path(d: &deckcraft_text::Deco) -> Option<BezPath> {
+    let [a, b, c] = d.triangle()?;
+    let mut path = BezPath::new();
+    path.move_to(a);
+    path.line_to(b);
+    path.line_to(c);
+    path.close_path();
+    Some(path)
 }
 
 /// Finds the line of a paragraph holding a glyph on baseline `y` without scanning the paragraph's

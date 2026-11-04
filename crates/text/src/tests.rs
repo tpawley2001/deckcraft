@@ -1992,3 +1992,32 @@ fn signed_insets_are_preserved_when_they_fit() {
     assert_eq!(l.lines.len(), 1);
     assert_eq!(l.inner.x0, -10.0);
 }
+
+#[test]
+fn wingdings3_arrowhead_bullets_draw_as_a_triangle_that_keeps_the_bullet_width() {
+    let lay_bullet = |font: &str, char: &str| {
+        let (p, mut sh) = setup("One", 600.0, 300.0);
+        let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+        para.props.bullet = Some(Bullet::Char { char: char.into() });
+        para.props.bullet_font = Some(font.into());
+        para.props.bullet_size = Some(0.68);
+        lay(&p, &sh, 600.0, 300.0)
+    };
+    for (char, right) in [("}", true), ("\u{f07d}", true), ("|", false)] {
+        let l = lay_bullet("Wingdings 3", char);
+        assert!(l.runs.iter().all(|r| r.chars != (0, 0)), "{char:?}: no glyph bullet");
+        let d = l.decos.iter().find(|d| d.line == DecoLine::Triangle { right }).expect("triangle bullet");
+        let size = l.runs[0].size * 0.68;
+        assert!((d.rect.height() - 0.8 * size).abs() < 0.01 && (d.rect.width() - 0.4 * size).abs() < 0.01);
+        assert!(d.pieces().is_empty());
+        let [a, b, c] = d.triangle().unwrap();
+        assert_eq!(a.x, c.x);
+        assert!((b.y - (a.y + c.y) / 2.0).abs() < 1e-9 && (b.x > a.x) == right);
+        // The text starts where the ► / ◄ look-alike puts it (0x75 / 0x74 map to it too).
+        let glyph = lay_bullet("Wingdings 3", if right { "u" } else { "t" });
+        assert!((l.lines[0].extent.0 - glyph.lines[0].extent.0).abs() < 0.5, "{char:?} {} {}", l.lines[0].extent.0, glyph.lines[0].extent.0);
+    }
+    // Other Wingdings 3 codes keep their glyph.
+    let l = lay_bullet("Wingdings 3", "u");
+    assert!(l.runs.iter().any(|r| r.chars == (0, 0)) && l.decos.is_empty());
+}

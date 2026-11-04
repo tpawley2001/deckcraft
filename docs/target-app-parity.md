@@ -289,6 +289,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-04 | trivial | Text: Wingdings 3 arrowhead bullets (`buChar` 0x7D, 0x7C), when Wingdings 3 is not installed, draw as a narrow triangle 0.8 em tall and 0.4 em wide of the bullet size, flat edge at the back, as PowerPoint's PDF exports show, instead of the wide ► / ◄ look-alike; the bullet's width, colour and size are unchanged, and an installed Wingdings 3 still draws its own glyph. Scores unchanged |
 | 2026-11-03 | trivial | Text: shrink on overflow (`a:normAutofit`) leaves exact line spacing (`a:spcPts`) at its pitch and draws every run at its size × `fontScale` rounded to a whole point (halves up, at least 1 pt), as PowerPoint's PDF exports show; bullets follow the rounded size. Scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-03 | trivial | 3-D text: a text body's own tilted camera (`bodyPr` `scene3d` camera `a:rot`) turns its glyphs, bullets, underlines and extrusion about the text box's centre as a shape's camera turns the shape (an orthographic tilt of 30°: the text's height × cos 30°, as PowerPoint's PDF shows); the text was drawn flat. Scores unchanged |

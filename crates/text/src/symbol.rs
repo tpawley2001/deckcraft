@@ -257,6 +257,24 @@ pub fn symbol_char(face: &FontFace, font: &str, c: char) -> Option<char> {
     Some(symbol_font_char(face, &s, Some(font)).unwrap_or_else(|| map_symbol_bullet(&s, Some(font)).chars().next().unwrap_or('•')))
 }
 
+/// Whether bullet `c` in `font` is Wingdings 3's narrow arrowhead (code 0x7D pointing right, 0x7C
+/// pointing left), which no Unicode look-alike matches: `Some(true)` for the right-pointing one.
+/// PowerPoint draws it about 0.8 em tall and 0.4 em wide, a flat edge at the back.
+pub(crate) fn wingdings3_triangle(c: &str, font: Option<&str>) -> Option<bool> {
+    if !font?.to_ascii_lowercase().starts_with("wingdings 3") {
+        return None;
+    }
+    let cp = c.chars().next()? as u32;
+    if !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    match cp & 0xff {
+        0x7d => Some(true),
+        0x7c => Some(false),
+        _ => None,
+    }
+}
+
 /// The Unicode bullet for a symbol-font bullet character (Wingdings, Symbol), or the character.
 pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     let f = font.unwrap_or("").to_ascii_lowercase();

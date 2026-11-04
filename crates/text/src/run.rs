@@ -106,6 +106,9 @@ pub enum DecoLine {
     Dashed(Dash),
     /// A zigzag between the box's top and bottom: `stroke` wide, one wave every `period`.
     Wave { stroke: f64, period: f64 },
+    /// A filled triangle across the box's height, its flat edge on one side and its apex at the
+    /// other's middle (`right`: pointing right). Bullets drawn as shapes, not glyphs.
+    Triangle { right: bool },
 }
 
 /// Dash patterns of the dotted and dashed underlines, in units of the line's thickness. Measured
@@ -135,11 +138,13 @@ impl Dash {
 
 impl Deco {
     /// The filled boxes of a solid or dashed line (dashes start at the box's left end). A wavy
-    /// line gives a thin box along its middle, for drawing that can't stroke a path.
+    /// line gives a thin box along its middle, for drawing that can't stroke a path; a triangle
+    /// none ([`Deco::triangle`]).
     pub fn pieces(&self) -> Vec<Rect> {
         let r = self.rect;
         match self.line {
             DecoLine::Solid => vec![r],
+            DecoLine::Triangle { .. } => vec![],
             DecoLine::Wave { stroke, .. } => {
                 let c = (r.y0 + r.y1) / 2.0;
                 vec![Rect::new(r.x0, c - stroke / 2.0, r.x1, c + stroke / 2.0)]
@@ -161,6 +166,15 @@ impl Deco {
                 out
             }
         }
+    }
+
+    /// The corners of a triangle decoration; None for lines.
+    pub fn triangle(&self) -> Option<[Point; 3]> {
+        let DecoLine::Triangle { right } = self.line else { return None };
+        let r = self.rect;
+        let mid = (r.y0 + r.y1) / 2.0;
+        let (back, apex) = if right { (r.x0, r.x1) } else { (r.x1, r.x0) };
+        Some([Point::new(back, r.y0), Point::new(apex, mid), Point::new(back, r.y1)])
     }
 
     /// The zigzag of a wavy underline, left to right from the box's top, and its stroke width;
