@@ -322,7 +322,50 @@ pub(crate) struct LabelStyle {
 }
 
 pub(crate) fn label(ctx: &mut RenderContext, rctx: &Ctx, m: Affine, text: &str, r: Rect, style: LabelStyle) {
-    let LabelStyle { size, align, anchor, col, bold } = style;
+    label_with_axis(ctx, rctx, m, text, r, style, &Default::default());
+}
+
+fn label_with_axis(
+    ctx: &mut RenderContext,
+    rctx: &Ctx,
+    m: Affine,
+    text: &str,
+    r: Rect,
+    style: LabelStyle,
+    axis: &deckcraft_model::chart::AxisLabelText,
+) {
+    let body = label_body(text, &style, axis);
+    let tmp = Shape { text: Some(body.clone()), ..Default::default() };
+    let angle = label_angle(axis);
+    let m = if angle == 0.0 {
+        m
+    } else {
+        let pivot = Point::new(
+            match style.align {
+                Align::Right => r.x1,
+                Align::Left => r.x0,
+                _ => r.center().x,
+            },
+            r.y0,
+        );
+        m * Affine::translate(pivot.to_vec2()) * Affine::rotate(angle.to_radians()) * Affine::translate(-pivot.to_vec2())
+    };
+    crate::draw_text(
+        ctx,
+        rctx,
+        &tmp,
+        &body,
+        m,
+        &deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: angle != 0.0 },
+    );
+}
+
+fn label_angle(axis: &deckcraft_model::chart::AxisLabelText) -> f64 {
+    axis.rotation.filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-90.0, 90.0)
+}
+
+fn label_body(text: &str, style: &LabelStyle, axis: &deckcraft_model::chart::AxisLabelText) -> TextBody {
+    let LabelStyle { size, align, anchor, col, bold } = *style;
     let mut body = TextBody::from_text(text);
     body.body.inset_l = Some(0.0);
     body.body.inset_r = Some(0.0);
@@ -336,20 +379,32 @@ pub(crate) fn label(ctx: &mut RenderContext, rctx: &Ctx, m: Affine, text: &str, 
         p.props.margin_left = Some(0.0);
         p.props.indent = Some(0.0);
         for run in &mut p.runs {
-            run.props.size = Some(size);
-            run.props.bold = Some(bold);
-            run.props.fill = Some(Fill::solid(ColorRef::rgb(col)));
+            run.props.size = Some(axis.size.filter(|v| v.is_finite()).map(|v| v.clamp(1.0, 400.0)).unwrap_or(size));
+            run.props.bold = Some(axis.bold.unwrap_or(bold));
+            run.props.italic = axis.italic;
+            run.props.font = axis.typeface.clone();
+            run.props.fill = Some(Fill::solid(axis.color.clone().unwrap_or_else(|| ColorRef::rgb(col))));
         }
     }
+    body
+}
+
+/// Measure the same unwrapped runs that are drawn, including resolved font faces.
+fn axis_label_extent(rctx: &Ctx, text: &str, base: f64, axis: &deckcraft_model::chart::AxisLabelText) -> (f64, f64) {
+    let body = label_body(text, &LabelStyle { size: base, align: Align::Left, anchor: Anchor::Top, col: Rgba::BLACK, bold: false }, axis);
     let tmp = Shape { text: Some(body.clone()), ..Default::default() };
-    crate::draw_text(
-        ctx,
+    let layout = deckcraft_text::layout(
         rctx,
         &tmp,
         &body,
-        m,
-        &deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: false },
+        &deckcraft_text::Opts {
+            rect: Rect::new(0.0, 0.0, 100_000.0, 1000.0),
+            fields: &deckcraft_text::NoFields,
+            prompt_color: None,
+            no_shrink: true,
+        },
     );
+    (layout.content_width, layout.content_height)
 }
 
 fn fmt_num(v: f64) -> String {
@@ -633,7 +688,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     };
     let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
-    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
+    let plot = axis_label_plot(rctx, c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), area, base, !horiz && !labels_top);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -814,6 +869,24 @@ fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool,
     } else {
         Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
     }
+}
+
+/// Reserve the projected category-label height in the automatic plot.
+fn axis_label_plot(rctx: &Ctx, c: &Chart, mut plot: Rect, area: Rect, base: f64, reserve_bottom: bool) -> Rect {
+    if reserve_bottom && label_angle(&c.cat_label_text) != 0.0 {
+        let angle = label_angle(&c.cat_label_text).to_radians().abs();
+        let height = c
+            .categories
+            .iter()
+            .enumerate()
+            .map(|(i, _)| {
+                let (width, height) = axis_label_extent(rctx, &c.category_label(i), base, &c.cat_label_text);
+                width * angle.sin() + height * angle.cos()
+            })
+            .fold(0.0, f64::max);
+        plot.y1 = (area.y1 - height - 3.0).min(plot.y1).max(plot.y0 + 1.0);
+    }
+    plot
 }
 
 /// Where a vertical value axis line is drawn: at a scatter chart's crossing of its X axis, else
@@ -1173,24 +1246,26 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
         if horiz {
             g.move_to((pos, plot.y0));
             g.line_to((pos, plot.y1));
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 &text,
                 Rect::new(pos - 30.0, plot.y1 + 2.0, pos + 30.0, plot.y1 + base * 1.5),
                 LabelStyle { size: base, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: false },
+                &c.val_label_text,
             );
         } else {
             g.move_to((plot.x0, pos));
             g.line_to((plot.x1, pos));
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 &text,
                 Rect::new(area.x0, pos - base, plot.x0 - base * 0.4, pos + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
+                &c.val_label_text,
             );
         }
         if let Some(line) = draw.grid_line.filter(|_| c.gridlines) {
@@ -1201,13 +1276,14 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
     if let Some(sc) = second.filter(|_| !c.y2_hidden) {
         for v in ticks(sc) {
             let pos = to_axis(true, v);
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 &c.axis_label(true, v),
                 Rect::new(plot.x1 + base * 0.4, pos - base, area.x1, pos + base),
                 LabelStyle { size: base, align: Align::Left, anchor: Anchor::Middle, col: text_col, bold: false },
+                &c.val_label_text,
             );
         }
     }
@@ -1255,7 +1331,15 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
         for v in ticks(sc) {
             let pos = plot.x0 + (v - sc.0) / positive_span(sc.1 - sc.0) * plot.width();
             let (r, anchor) = next_to(pos - 30.0, pos + 30.0, 1.6);
-            label(ctx, rctx, m, &fmt_num(v), r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false });
+            label_with_axis(
+                ctx,
+                rctx,
+                m,
+                &fmt_num(v),
+                r,
+                LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false },
+                &c.cat_label_text,
+            );
         }
     }
     // Category labels: wrapped onto two lines when they don't fit their band (long date ranges).
@@ -1265,22 +1349,52 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
     } else {
         (0..c.categories.len()).map(|i| c.category_label(i)).collect()
     };
-    let wraps = !horiz && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
+    let rotated = label_angle(&c.cat_label_text) != 0.0;
+    let wraps = !rotated && !horiz && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
     for (i, name) in names.iter().enumerate().filter(|_| xscale.is_none()) {
         let mid = if horiz { plot.y0 + band * (slot(i) + 0.5) } else { plot.x0 + band * (slot(i) + 0.5) };
         if horiz {
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 name,
                 Rect::new(area.x0, mid - base, plot.x0 - base * 0.4, mid + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
+                &c.cat_label_text,
+            );
+        } else if rotated {
+            let (width, height) = axis_label_extent(rctx, name, base, &c.cat_label_text);
+            let angle = label_angle(&c.cat_label_text);
+            let x0 = if angle < 0.0 { mid - width } else { mid };
+            let y = if draw.above { draw.axis_y - 3.0 - width * angle.to_radians().sin().abs() - height } else { draw.axis_y + 3.0 };
+            label_with_axis(
+                ctx,
+                rctx,
+                m,
+                name,
+                Rect::new(x0, y, x0 + width, y + height),
+                LabelStyle {
+                    size: base,
+                    align: if angle < 0.0 { Align::Right } else { Align::Left },
+                    anchor: Anchor::Top,
+                    col: text_col,
+                    bold: false,
+                },
+                &c.cat_label_text,
             );
         } else {
             let text = if wraps { split_label(name) } else { name.clone() };
             let (r, anchor) = next_to(mid - band / 2.0, mid + band / 2.0, if wraps { 2.8 } else { 1.6 });
-            label(ctx, rctx, m, &text, r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false });
+            label_with_axis(
+                ctx,
+                rctx,
+                m,
+                &text,
+                r,
+                LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false },
+                &c.cat_label_text,
+            );
         }
     }
 }

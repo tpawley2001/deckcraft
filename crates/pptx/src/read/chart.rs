@@ -526,11 +526,37 @@ fn category_format(pa: &El, cat_ax: Option<&El>) -> Option<String> {
 fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_ax: Option<&El>) {
     // Text sizes as the file sets them (PowerPoint draws chart text at these sizes, not scaled to
     // the chart): the axes' and legend's, else the whole chart's; the title's own.
+    c.cat_label_text = axis_label_text(cat_ax.and_then(|a| a.child("txPr")));
+    c.val_label_text = axis_label_text(val_ax.and_then(|a| a.child("txPr")));
     let chart_size = text_size(root.child("txPr"));
     c.text_size = [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or(chart_size);
     // Text colour likewise: the axes' and legend's, else the whole chart's.
     c.text_color = [val_ax, cat_ax, ch.child("legend"), Some(root)].into_iter().flatten().find_map(|e| text_color(e.child("txPr")));
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
+}
+
+fn axis_label_text(tx: Option<&El>) -> deckcraft_model::chart::AxisLabelText {
+    let props = tx.and_then(|t| t.find("defRPr"));
+    let flag = |name| {
+        props.and_then(|p| p.attr(name)).and_then(|v| match v {
+            "1" | "true" => Some(true),
+            "0" | "false" => Some(false),
+            _ => None,
+        })
+    };
+    deckcraft_model::chart::AxisLabelText {
+        rotation: tx
+            .and_then(|t| t.child("bodyPr"))
+            .and_then(|b| b.attr("rot"))
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .map(|v| (v / 60_000.0).clamp(-90.0, 90.0)),
+        bold: flag("b"),
+        italic: flag("i"),
+        typeface: props.and_then(|p| p.child("latin")).and_then(|l| l.attr("typeface")).map(str::to_owned),
+        size: text_size(tx),
+        color: text_color(tx),
+    }
 }
 
 fn trend_num(e: &El, k: &str) -> Option<f64> {
