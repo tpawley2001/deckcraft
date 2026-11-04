@@ -17,8 +17,8 @@ use std::sync::Arc;
 use deckcraft_geom::{Size, emu_to_pt};
 use deckcraft_model::text::TextBody;
 use deckcraft_model::{
-    Background, Comment, CustomShow, EmbeddedFont, Geom, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Master, MasterId, MediaId,
-    MediaItem, PhType, Presentation, Properties, Section, ShowSettings, Slide, SlideId, defaults,
+    Background, Comment, CommentAuthorIdentity, CustomShow, EmbeddedFont, Geom, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType,
+    Master, MasterId, MediaId, MediaItem, PhType, Presentation, Properties, Section, ShowSettings, Slide, SlideId, defaults,
 };
 
 use crate::PptxError;
@@ -1522,23 +1522,36 @@ fn read_notes_shapes(
 }
 
 fn read_comments(pkg: &Package, pres: &Part, root: &El, modern: bool) -> Vec<Comment> {
-    // Authors: legacy commentAuthors.xml (numeric ids) and modern authors.xml (GUIDs).
-    let mut authors: HashMap<String, (String, String)> = HashMap::new();
-    for kind in ["commentAuthors", "authors"] {
-        if let Some(r) = pres.rels.first_of(kind)
-            && let Some(d) = pkg.xml(&r.target)
-        {
-            for a in d.root.elements() {
-                if let Some(id) = a.attr("id") {
-                    authors.insert(id.to_string(), (a.attr("name").unwrap_or("").to_string(), a.attr("initials").unwrap_or("").to_string()));
-                }
+    // Consult the author table belonging to the selected comment format.
+    let mut authors: HashMap<String, (String, String, CommentAuthorIdentity)> = HashMap::new();
+    let kind = if modern { "authors" } else { "commentAuthors" };
+    if let Some(r) = pres.rels.first_of(kind)
+        && let Some(d) = pkg.xml(&r.target)
+    {
+        for a in d.root.children_named(if modern { "author" } else { "cmAuthor" }) {
+            if let Some(id) = a.attr("id") {
+                let presence = if modern {
+                    Some(a)
+                } else {
+                    a.child("extLst")
+                        .and_then(|l| l.children_named("ext").find(|e| e.attr("uri") == Some("{19B8F6BF-5375-455C-9EA6-DF929625EA0E}")))
+                        .and_then(|e| e.child("presenceInfo"))
+                };
+                let identity = CommentAuthorIdentity {
+                    id: modern.then(|| id.to_string()),
+                    legacy_id: (!modern).then(|| id.to_string()),
+                    user_id: presence.and_then(|p| p.attr("userId")).map(str::to_string),
+                    provider_id: presence.and_then(|p| p.attr("providerId")).map(str::to_string),
+                };
+                authors.insert(id.to_string(), (a.attr("name").unwrap_or("").to_string(), a.attr("initials").unwrap_or("").to_string(), identity));
             }
         }
     }
     // Legacy positions are 1/8 pt; the modern part's p188:pos is an a:CT_Point2D in EMU.
     let scale = if modern { 12_700.0 } else { 8.0 };
-    fn one(e: &El, authors: &HashMap<String, (String, String)>, depth: usize, scale: f64) -> Comment {
-        let (author, initials) = e.attr("authorId").and_then(|a| authors.get(a).cloned()).unwrap_or_default();
+    fn one(e: &El, authors: &HashMap<String, (String, String, CommentAuthorIdentity)>, depth: usize, scale: f64) -> Comment {
+        let entry = e.attr("authorId").and_then(|a| authors.get(a));
+        let (author, initials, identity) = entry.cloned().unwrap_or_default();
         let text = if let Some(t) = e.child("text") {
             t.text()
         } else if let Some(tb) = e.child("txBody") {
@@ -1553,6 +1566,7 @@ fn read_comments(pkg: &Package, pres: &Part, root: &El, modern: bool) -> Vec<Com
             vec![]
         };
         Comment {
+            author_identity: entry.map(|_| identity),
             author,
             initials,
             text,
