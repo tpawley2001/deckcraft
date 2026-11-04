@@ -132,6 +132,10 @@ mod mt_tests {
 #[cfg(test)]
 mod tests_chart_area;
 #[cfg(test)]
+mod tests_chart_axis_label_rot;
+#[cfg(test)]
+mod tests_chart_label_order;
+#[cfg(test)]
 mod tests_chart_style;
 #[cfg(test)]
 mod tests_chart_style_fill;

@@ -1241,7 +1241,7 @@ fn right_to_left_table_cells_and_borders_are_mirrored() {
         let doc = std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc);
         let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
         let deckcraft_model::ShapeKind::Table(t) = &mut slide.shape_mut(id).unwrap().kind else { panic!("not a table") };
-        t.rtl = true;
+        t.rtl = Some(true);
     }
     // Column 0 (50 pt) is at the right: slide x 350..400; column 2 at 100..250.
     let st = s.doc().unwrap();
@@ -1257,7 +1257,7 @@ fn right_to_left_table_cells_and_borders_are_mirrored() {
     s.pointer(tev(PointerKind::Drag, 330.0, 125.0)).unwrap();
     s.pointer(tev(PointerKind::Up, 330.0, 125.0)).unwrap();
     assert_eq!(table_of(&s, id).cols, vec![70.0, 80.0, 150.0]);
-    assert!(table_of(&s, id).rtl);
+    assert_eq!(table_of(&s, id).rtl, Some(true));
 }
 
 #[test]
@@ -5424,7 +5424,8 @@ fn opening_a_file_caps_absurd_effect_sizes() {
                 e.soft_edge = Some(f64::NAN);
                 let sw = e.outer_shadow.as_mut().unwrap();
                 (sw.blur, sw.dist, sw.sx) = (huge, huge, huge);
-                *e.reflection.as_mut().unwrap() = Reflection { blur: huge, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.5, dist: huge };
+                *e.reflection.as_mut().unwrap() =
+                    Reflection { blur: huge, start_alpha: 0.5, end_alpha: 0.0, end_pos: 0.5, dist: huge, ..Default::default() };
             }
             let glow = Some(Glow { color: deckcraft_model::style::ColorRef::rgb(deckcraft_color::Rgba::BLACK), radius: huge });
             let runs: Vec<&mut deckcraft_model::text::Run> = match &mut sh.kind {
@@ -6566,4 +6567,28 @@ fn save_to_image_path_is_an_error_not_zip_bytes() {
         assert_eq!(s.doc().unwrap().path, before);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn shadow_commands_discard_retained_preset_identity() {
+    use deckcraft_model::style::{PresetShadow, PresetShadowKind};
+    for params in [json!({"shadow": "none"}), json!({"shadow": "outer"}), json!({"shadow": "inner"}), json!({"shadowProps": {"dist": 6}})] {
+        let mut s = Session::with_new();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 200, 100]})).unwrap();
+        s.execute("shape.effects", &json!({"shadow": "outer"})).unwrap();
+        s.edit(|doc, sel| {
+            for sh in crate::shapes_mut(doc, sel).unwrap() {
+                let fx = sh.effects.as_mut().unwrap();
+                fx.preset_shadow = Some(PresetShadow { preset: PresetShadowKind::Shdw14, shadow: fx.outer_shadow.clone().unwrap() });
+            }
+            Ok(())
+        })
+        .unwrap();
+        // Unrelated effects must keep the preset, while every shadow edit discards it.
+        s.execute("shape.effects", &json!({"softEdges": 4})).unwrap();
+        assert!(s.doc().unwrap().selected_shapes()[0].effects.as_ref().unwrap().preset_shadow.is_some());
+        s.execute("shape.effects", &params).unwrap();
+        assert!(s.doc().unwrap().selected_shapes()[0].effects.as_ref().unwrap().preset_shadow.is_none());
+    }
 }

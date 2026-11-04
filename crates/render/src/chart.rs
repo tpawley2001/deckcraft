@@ -1,5 +1,7 @@
 //! Charts: title, plot area with axes and gridlines, series marks, legend.
 
+use std::collections::HashMap;
+
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::Shape;
 use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, TrendlineType, axis_scale, value_axis_max_intervals};
@@ -235,8 +237,19 @@ pub(crate) fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Opti
 /// Paint of one bar: a `<c:dPt>` fill wins, and a single-series chart that varies colours by point uses one accent per point
 /// (not waterfalls, which are never read from a `<c:barChart>`). Pattern fills draw as patterns and
 /// `a:noFill` leaves the bar empty, as in PowerPoint.
-pub(crate) fn bar_paint(ctx: &Ctx, c: &Chart, si: usize, pi: usize, s: &deckcraft_model::chart::Series) -> Paint {
-    if let Some((_, f)) = s.point_fills.iter().find(|(k, _)| *k == pi) {
+pub(crate) fn bar_paint(
+    ctx: &Ctx,
+    c: &Chart,
+    si: usize,
+    pi: usize,
+    s: &deckcraft_model::chart::Series,
+    fills: Option<&HashMap<usize, &Fill>>,
+) -> Paint {
+    let own = match fills {
+        Some(m) => m.get(&pi).copied(),
+        None => s.point_fills.iter().find(|(k, _)| *k == pi).map(|(_, f)| f),
+    };
+    if let Some(f) = own {
         return paint_of(ctx, Some(f), series_fill(ctx, c, si, Some(s)));
     }
     if c.vary_colors && c.series.len() == 1 && s.fill.is_none() && c.kind != ChartType::Waterfall {
@@ -309,7 +322,50 @@ pub(crate) struct LabelStyle {
 }
 
 pub(crate) fn label(ctx: &mut RenderContext, rctx: &Ctx, m: Affine, text: &str, r: Rect, style: LabelStyle) {
-    let LabelStyle { size, align, anchor, col, bold } = style;
+    label_with_axis(ctx, rctx, m, text, r, style, &Default::default());
+}
+
+fn label_with_axis(
+    ctx: &mut RenderContext,
+    rctx: &Ctx,
+    m: Affine,
+    text: &str,
+    r: Rect,
+    style: LabelStyle,
+    axis: &deckcraft_model::chart::AxisLabelText,
+) {
+    let body = label_body(text, &style, axis);
+    let tmp = Shape { text: Some(body.clone()), ..Default::default() };
+    let angle = label_angle(axis);
+    let m = if angle == 0.0 {
+        m
+    } else {
+        let pivot = Point::new(
+            match style.align {
+                Align::Right => r.x1,
+                Align::Left => r.x0,
+                _ => r.center().x,
+            },
+            r.y0,
+        );
+        m * Affine::translate(pivot.to_vec2()) * Affine::rotate(angle.to_radians()) * Affine::translate(-pivot.to_vec2())
+    };
+    crate::draw_text(
+        ctx,
+        rctx,
+        &tmp,
+        &body,
+        m,
+        &deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: angle != 0.0 },
+    );
+}
+
+fn label_angle(axis: &deckcraft_model::chart::AxisLabelText) -> f64 {
+    axis.rotation.filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-90.0, 90.0)
+}
+
+fn label_body(text: &str, style: &LabelStyle, axis: &deckcraft_model::chart::AxisLabelText) -> TextBody {
+    let LabelStyle { size, align, anchor, col, bold } = *style;
     let mut body = TextBody::from_text(text);
     body.body.inset_l = Some(0.0);
     body.body.inset_r = Some(0.0);
@@ -323,20 +379,32 @@ pub(crate) fn label(ctx: &mut RenderContext, rctx: &Ctx, m: Affine, text: &str, 
         p.props.margin_left = Some(0.0);
         p.props.indent = Some(0.0);
         for run in &mut p.runs {
-            run.props.size = Some(size);
-            run.props.bold = Some(bold);
-            run.props.fill = Some(Fill::solid(ColorRef::rgb(col)));
+            run.props.size = Some(axis.size.filter(|v| v.is_finite()).map(|v| v.clamp(1.0, 400.0)).unwrap_or(size));
+            run.props.bold = Some(axis.bold.unwrap_or(bold));
+            run.props.italic = axis.italic;
+            run.props.font = axis.typeface.clone();
+            run.props.fill = Some(Fill::solid(axis.color.clone().unwrap_or_else(|| ColorRef::rgb(col))));
         }
     }
+    body
+}
+
+/// Measure the same unwrapped runs that are drawn, including resolved font faces.
+fn axis_label_extent(rctx: &Ctx, text: &str, base: f64, axis: &deckcraft_model::chart::AxisLabelText) -> (f64, f64) {
+    let body = label_body(text, &LabelStyle { size: base, align: Align::Left, anchor: Anchor::Top, col: Rgba::BLACK, bold: false }, axis);
     let tmp = Shape { text: Some(body.clone()), ..Default::default() };
-    crate::draw_text(
-        ctx,
+    let layout = deckcraft_text::layout(
         rctx,
         &tmp,
         &body,
-        m,
-        &deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: false },
+        &deckcraft_text::Opts {
+            rect: Rect::new(0.0, 0.0, 100_000.0, 1000.0),
+            fields: &deckcraft_text::NoFields,
+            prompt_color: None,
+            no_shrink: true,
+        },
     );
+    (layout.content_width, layout.content_height)
 }
 
 fn fmt_num(v: f64) -> String {
@@ -620,7 +688,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     };
     let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
-    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
+    let plot = axis_label_plot(rctx, c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), area, base, !horiz && !labels_top);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -644,29 +712,27 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     };
     // The category axis line.
     let cross = to_pos(cross_e);
-    draw_gridlines(
-        ctx,
-        &GridlineDrawing {
-            rctx,
-            chart: c,
-            transform: m,
-            area,
-            plot,
-            horiz,
-            base,
-            text_color: text_col,
-            grid_line,
-            minor_line,
-            min,
-            max,
-            step,
-            log,
-            primary_ticks: &primary_ticks,
-            second,
-            to_v: &to_v,
-            to_axis: &to_axis,
-        },
-    );
+    let grid_drawing = GridlineDrawing {
+        rctx,
+        chart: c,
+        transform: m,
+        area,
+        plot,
+        horiz,
+        base,
+        text_color: text_col,
+        grid_line,
+        minor_line,
+        min,
+        max,
+        step,
+        log,
+        primary_ticks: &primary_ticks,
+        second,
+        to_v: &to_v,
+        to_axis: &to_axis,
+    };
+    draw_gridlines(ctx, &grid_drawing);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
     // forecast keep the old band.
@@ -685,26 +751,26 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // A scatter chart's vertical axis line, where it meets the X axis.
     let val_x = value_axis_x(c, xscale, plot);
     let label_y = if labels_moved { cross } else { plot.y1 };
-    draw_category_labels(
-        ctx,
-        &CategoryLabelDrawing {
-            rctx,
-            chart: c,
-            transform: m,
-            area,
-            plot,
-            horiz,
-            band,
-            slot: &slot,
-            xscale,
-            base,
-            text_color: text_col,
-            axis_y: label_y,
-            above: labels_top,
-        },
-    );
+    let category_drawing = CategoryLabelDrawing {
+        rctx,
+        chart: c,
+        transform: m,
+        area,
+        plot,
+        horiz,
+        band,
+        slot: &slot,
+        xscale,
+        base,
+        text_color: text_col,
+        axis_y: label_y,
+        above: labels_top,
+    };
+
     if let Some(b) = boxes {
         crate::chartex::draw_boxes(ctx, rctx, c, b, m, plot, band, horiz, &to_v);
+        draw_value_labels(ctx, &grid_drawing);
+        draw_category_labels(ctx, &category_drawing);
         return;
     }
     let zero = match log {
@@ -778,6 +844,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         ctx.stroke_path(&p);
     }
     draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v });
+    draw_value_labels(ctx, &grid_drawing);
+    draw_category_labels(ctx, &category_drawing);
 }
 
 struct CategoryCrossing {
@@ -801,6 +869,24 @@ fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool,
     } else {
         Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
     }
+}
+
+/// Reserve the projected category-label height in the automatic plot.
+fn axis_label_plot(rctx: &Ctx, c: &Chart, mut plot: Rect, area: Rect, base: f64, reserve_bottom: bool) -> Rect {
+    if reserve_bottom && label_angle(&c.cat_label_text) != 0.0 {
+        let angle = label_angle(&c.cat_label_text).to_radians().abs();
+        let height = c
+            .categories
+            .iter()
+            .enumerate()
+            .map(|(i, _)| {
+                let (width, height) = axis_label_extent(rctx, &c.category_label(i), base, &c.cat_label_text);
+                width * angle.sin() + height * angle.cos()
+            })
+            .fold(0.0, f64::max);
+        plot.y1 = (area.y1 - height - 3.0).min(plot.y1).max(plot.y0 + 1.0);
+    }
+    plot
 }
 
 /// Where a vertical value axis line is drawn: at a scatter chart's crossing of its X axis, else
@@ -1116,23 +1202,16 @@ struct GridlineDrawing<'a, 'ctx> {
 }
 
 fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
-    let rctx = draw.rctx;
     let c = draw.chart;
     let m = draw.transform;
-    let area = draw.area;
     let plot = draw.plot;
     let horiz = draw.horiz;
-    let base = draw.base;
-    let text_col = draw.text_color;
     let min = draw.min;
     let max = draw.max;
     let step = draw.step;
     let log = draw.log;
     let primary_ticks = draw.primary_ticks;
-    let second = draw.second;
     let to_v = draw.to_v;
-    let to_axis = draw.to_axis;
-    let ticks = axis_ticks;
     // Minor gridlines, under the major ones: five to a major unit.
     if let Some(line) = draw.minor_line.filter(|_| c.minor_gridlines) {
         let minor = step / 5.0;
@@ -1152,49 +1231,74 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
         }
         stroke_chart_line(ctx, m, &g, line);
     }
-    // Gridlines and value labels.
     for &v in primary_ticks {
         let pos = to_v(v);
-        let text = if c.y_hidden { String::new() } else { c.axis_label(false, v) };
         let mut g = BezPath::new();
         if horiz {
             g.move_to((pos, plot.y0));
             g.line_to((pos, plot.y1));
-            label(
+        } else {
+            g.move_to((plot.x0, pos));
+            g.line_to((plot.x1, pos));
+        }
+        if let Some(line) = draw.grid_line.filter(|_| c.gridlines) {
+            stroke_chart_line(ctx, m, &g, line);
+        }
+    }
+}
+
+fn draw_value_labels(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
+    let rctx = draw.rctx;
+    let c = draw.chart;
+    let m = draw.transform;
+    let area = draw.area;
+    let plot = draw.plot;
+    let horiz = draw.horiz;
+    let base = draw.base;
+    let text_col = draw.text_color;
+    let primary_ticks = draw.primary_ticks;
+    let second = draw.second;
+    let to_v = draw.to_v;
+    let to_axis = draw.to_axis;
+    let ticks = axis_ticks;
+    // Tick labels sit above the series and axis lines.
+    for &v in primary_ticks {
+        let pos = to_v(v);
+        let text = if c.y_hidden { String::new() } else { c.axis_label(false, v) };
+        if horiz {
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 &text,
                 Rect::new(pos - 30.0, plot.y1 + 2.0, pos + 30.0, plot.y1 + base * 1.5),
                 LabelStyle { size: base, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: false },
+                &c.val_label_text,
             );
         } else {
-            g.move_to((plot.x0, pos));
-            g.line_to((plot.x1, pos));
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 &text,
                 Rect::new(area.x0, pos - base, plot.x0 - base * 0.4, pos + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
+                &c.val_label_text,
             );
-        }
-        if let Some(line) = draw.grid_line.filter(|_| c.gridlines) {
-            stroke_chart_line(ctx, m, &g, line);
         }
     }
     // The secondary axis' labels, on the right, without gridlines of their own.
     if let Some(sc) = second.filter(|_| !c.y2_hidden) {
         for v in ticks(sc) {
             let pos = to_axis(true, v);
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 &c.axis_label(true, v),
                 Rect::new(plot.x1 + base * 0.4, pos - base, area.x1, pos + base),
                 LabelStyle { size: base, align: Align::Left, anchor: Anchor::Middle, col: text_col, bold: false },
+                &c.val_label_text,
             );
         }
     }
@@ -1242,7 +1346,15 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
         for v in ticks(sc) {
             let pos = plot.x0 + (v - sc.0) / positive_span(sc.1 - sc.0) * plot.width();
             let (r, anchor) = next_to(pos - 30.0, pos + 30.0, 1.6);
-            label(ctx, rctx, m, &fmt_num(v), r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false });
+            label_with_axis(
+                ctx,
+                rctx,
+                m,
+                &fmt_num(v),
+                r,
+                LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false },
+                &c.cat_label_text,
+            );
         }
     }
     // Category labels: wrapped onto two lines when they don't fit their band (long date ranges).
@@ -1252,22 +1364,52 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
     } else {
         (0..c.categories.len()).map(|i| c.category_label(i)).collect()
     };
-    let wraps = !horiz && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
+    let rotated = label_angle(&c.cat_label_text) != 0.0;
+    let wraps = !rotated && !horiz && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
     for (i, name) in names.iter().enumerate().filter(|_| xscale.is_none()) {
         let mid = if horiz { plot.y0 + band * (slot(i) + 0.5) } else { plot.x0 + band * (slot(i) + 0.5) };
         if horiz {
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 name,
                 Rect::new(area.x0, mid - base, plot.x0 - base * 0.4, mid + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
+                &c.cat_label_text,
+            );
+        } else if rotated {
+            let (width, height) = axis_label_extent(rctx, name, base, &c.cat_label_text);
+            let angle = label_angle(&c.cat_label_text);
+            let x0 = if angle < 0.0 { mid - width } else { mid };
+            let y = if draw.above { draw.axis_y - 3.0 - width * angle.to_radians().sin().abs() - height } else { draw.axis_y + 3.0 };
+            label_with_axis(
+                ctx,
+                rctx,
+                m,
+                name,
+                Rect::new(x0, y, x0 + width, y + height),
+                LabelStyle {
+                    size: base,
+                    align: if angle < 0.0 { Align::Right } else { Align::Left },
+                    anchor: Anchor::Top,
+                    col: text_col,
+                    bold: false,
+                },
+                &c.cat_label_text,
             );
         } else {
             let text = if wraps { split_label(name) } else { name.clone() };
             let (r, anchor) = next_to(mid - band / 2.0, mid + band / 2.0, if wraps { 2.8 } else { 1.6 });
-            label(ctx, rctx, m, &text, r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false });
+            label_with_axis(
+                ctx,
+                rctx,
+                m,
+                &text,
+                r,
+                LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false },
+                &c.cat_label_text,
+            );
         }
     }
 }
@@ -1388,6 +1530,8 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
         let mut pts = vec![];
         let mut pt_index = vec![];
         let mut bottoms = Vec::new();
+        // Whether the series has any x value, found once rather than per point.
+        let any_x = s.x_values.iter().flatten().next().is_some();
         for i in 0..ncat {
             let Some(v) = s.values.get(i).copied().flatten() else { continue };
             let v = if kind.percent() {
@@ -1408,11 +1552,11 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
             };
             let x = match kind {
                 ChartType::Scatter | ChartType::Bubble => {
-                    match (s.x_values.get(i).copied().flatten().and_then(to_x), s.x_values.iter().flatten().next()) {
+                    match (s.x_values.get(i).copied().flatten().and_then(to_x), any_x) {
                         (Some(x), _) => x,
                         // No x values at all: the points are numbered 1, 2, 3...
-                        (None, None) => to_x(i as f64 + 1.0).unwrap_or(plot.x0 + band * (slot(i) + 0.5)),
-                        (None, Some(_)) => continue,
+                        (None, false) => to_x(i as f64 + 1.0).unwrap_or(plot.x0 + band * (slot(i) + 0.5)),
+                        (None, true) => continue,
                     }
                 }
                 _ => plot.x0 + band * (slot(i) + 0.5),
@@ -1728,10 +1872,31 @@ fn cast_bar_shadows(
         .iter()
         .filter_map(|&(i, bi, _, _, _, r)| {
             let (si, s) = bars.get(bi)?;
-            Some((r.to_path(0.1), paint_color(&bar_paint(rctx, c, *si, i, s))?))
+            Some((r.to_path(0.1), paint_color(&bar_paint(rctx, c, *si, i, s, None))?))
         })
         .collect();
     cast_shadows(ctx, rctx, sh, m, &items);
+}
+
+/// A waterfall bar's colour: totals, decreases and increases each take their own series colour.
+fn waterfall_paint(rctx: &Ctx, c: &Chart, i: usize, a: f64, b: f64) -> Paint {
+    let slot = if c.subtotals.contains(&i) {
+        2
+    } else if b < a {
+        1
+    } else {
+        0
+    };
+    Paint::Color(series_color(rctx, c, slot))
+}
+
+/// A series' per-point fills by point; the first for a point wins.
+fn point_fills_by_index(s: &deckcraft_model::chart::Series) -> HashMap<usize, &Fill> {
+    let mut m = HashMap::new();
+    for (k, f) in &s.point_fills {
+        m.entry(*k).or_insert(f);
+    }
+    m
 }
 
 fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, f64, f64, bool)> {
@@ -1769,6 +1934,10 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
         // Every bar's box first (category, bar, value, start and end), so a style's shadow goes
         // under all of them before any bar is drawn.
         let mut boxes: Vec<(usize, usize, f64, f64, f64, Rect)> = vec![];
+        // Each series' per-point fills by point (the first for a point wins), not searched per bar.
+        let point_fills: Vec<HashMap<usize, &Fill>> = bars.iter().map(|(_, s)| point_fills_by_index(s)).collect();
+        // A waterfall's running bars, worked out once for all its categories.
+        let waterfall_bars = if waterfall { c.waterfall_bars() } else { Vec::new() };
         for i in 0..ncat {
             let mut pos_acc = 0.0;
             let mut neg_acc = 0.0;
@@ -1782,7 +1951,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                 let v = s.values.get(i).copied().flatten().unwrap_or(0.0) / total;
                 let start = band * slot(i) + (band - group) / 2.0 + if stacked { 0.0 } else { step * bi as f64 };
                 let (a, b) = if waterfall {
-                    c.waterfall_bars().get(i).copied().unwrap_or_default()
+                    waterfall_bars.get(i).copied().unwrap_or_default()
                 } else if stacked {
                     if v >= 0.0 {
                         let r = (pos_acc, pos_acc + v);
@@ -1811,18 +1980,7 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
             let sec = c.on_secondary(s);
             // A waterfall colours increases, decreases and totals, and with connector lines
             // joins each bar's end to the next bar's start.
-            let paint = if waterfall {
-                let slot = if c.subtotals.contains(&i) {
-                    2
-                } else if b < a {
-                    1
-                } else {
-                    0
-                };
-                Paint::Color(series_color(rctx, c, slot))
-            } else {
-                bar_paint(rctx, c, *si, i, s)
-            };
+            let paint = if waterfall { waterfall_paint(rctx, c, i, a, b) } else { bar_paint(rctx, c, *si, i, s, point_fills.get(bi)) };
             fill_with(ctx, &paint, r.abs(), m);
             if !waterfall && let Some((oc, ow)) = bar_outline(rctx, s).filter(|o| o.1 > 0.0) {
                 ctx.set_transform(m);

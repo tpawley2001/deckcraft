@@ -483,6 +483,96 @@ fn one() -> f64 {
     1.0
 }
 
+/// ECMA-376 ST_PresetShadowVal. Unknown tokens are not shadow presets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PresetShadowKind {
+    Shdw1,
+    Shdw2,
+    Shdw3,
+    Shdw4,
+    Shdw5,
+    Shdw6,
+    Shdw7,
+    Shdw8,
+    Shdw9,
+    Shdw10,
+    Shdw11,
+    Shdw12,
+    Shdw13,
+    Shdw14,
+    Shdw15,
+    Shdw16,
+    Shdw17,
+    Shdw18,
+    Shdw19,
+    Shdw20,
+}
+
+impl PresetShadowKind {
+    pub fn from_xml(value: &str) -> Option<Self> {
+        match value {
+            "shdw1" => Some(Self::Shdw1),
+            "shdw2" => Some(Self::Shdw2),
+            "shdw3" => Some(Self::Shdw3),
+            "shdw4" => Some(Self::Shdw4),
+            "shdw5" => Some(Self::Shdw5),
+            "shdw6" => Some(Self::Shdw6),
+            "shdw7" => Some(Self::Shdw7),
+            "shdw8" => Some(Self::Shdw8),
+            "shdw9" => Some(Self::Shdw9),
+            "shdw10" => Some(Self::Shdw10),
+            "shdw11" => Some(Self::Shdw11),
+            "shdw12" => Some(Self::Shdw12),
+            "shdw13" => Some(Self::Shdw13),
+            "shdw14" => Some(Self::Shdw14),
+            "shdw15" => Some(Self::Shdw15),
+            "shdw16" => Some(Self::Shdw16),
+            "shdw17" => Some(Self::Shdw17),
+            "shdw18" => Some(Self::Shdw18),
+            "shdw19" => Some(Self::Shdw19),
+            "shdw20" => Some(Self::Shdw20),
+            _ => None,
+        }
+    }
+
+    pub fn xml(self) -> &'static str {
+        match self {
+            Self::Shdw1 => "shdw1",
+            Self::Shdw2 => "shdw2",
+            Self::Shdw3 => "shdw3",
+            Self::Shdw4 => "shdw4",
+            Self::Shdw5 => "shdw5",
+            Self::Shdw6 => "shdw6",
+            Self::Shdw7 => "shdw7",
+            Self::Shdw8 => "shdw8",
+            Self::Shdw9 => "shdw9",
+            Self::Shdw10 => "shdw10",
+            Self::Shdw11 => "shdw11",
+            Self::Shdw12 => "shdw12",
+            Self::Shdw13 => "shdw13",
+            Self::Shdw14 => "shdw14",
+            Self::Shdw15 => "shdw15",
+            Self::Shdw16 => "shdw16",
+            Self::Shdw17 => "shdw17",
+            Self::Shdw18 => "shdw18",
+            Self::Shdw19 => "shdw19",
+            Self::Shdw20 => "shdw20",
+        }
+    }
+}
+
+/// Authored preset identity and its imported shadow parameters.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetShadow {
+    pub preset: PresetShadowKind,
+    /// Snapshot of the legacy approximate preview, including authored colour, distance and
+    /// direction. This is not a geometric interpretation of the preset. Only retain the preset
+    /// on export while `Effects::outer_shadow` still matches; edits replace it.
+    pub shadow: Shadow,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Glow {
@@ -491,19 +581,52 @@ pub struct Glow {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct Reflection {
     pub blur: f64,
     pub start_alpha: f64,
     pub end_alpha: f64,
     pub end_pos: f64,
     pub dist: f64,
+    /// DrawingML reflection transform values retain their native integer units.
+    pub st_pos: Option<i32>,
+    pub dir: Option<i32>,
+    pub fade_dir: Option<i32>,
+    pub sx: Option<i32>,
+    pub sy: Option<i32>,
+    pub kx: Option<i32>,
+    pub ky: Option<i32>,
+    pub align: Option<String>,
+    pub rotate_with_shape: Option<bool>,
+}
+
+impl Default for Reflection {
+    fn default() -> Self {
+        Self {
+            blur: 0.0,
+            start_alpha: 0.0,
+            end_alpha: 0.0,
+            end_pos: 0.0,
+            dist: 0.0,
+            st_pos: None,
+            dir: Some(5_400_000),
+            fade_dir: None,
+            sx: None,
+            sy: Some(-100_000),
+            kx: None,
+            ky: None,
+            align: Some("bl".into()),
+            rotate_with_shape: Some(false),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Effects {
     pub outer_shadow: Option<Shadow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset_shadow: Option<PresetShadow>,
     pub inner_shadow: Option<Shadow>,
     pub glow: Option<Glow>,
     /// Soft edges radius in points.
@@ -528,6 +651,7 @@ pub struct FillOverlay {
 impl Effects {
     pub fn is_empty(&self) -> bool {
         self.outer_shadow.is_none()
+            && self.preset_shadow.is_none()
             && self.inner_shadow.is_none()
             && self.glow.is_none()
             && self.soft_edge.is_none()

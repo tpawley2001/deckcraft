@@ -1,7 +1,8 @@
 //! Cell overflow metadata is editable model state, without a stale XML sidecar.
 use std::sync::Arc;
 
-use deckcraft_model::table::{HorizontalOverflow, Table};
+use deckcraft_model::table::Table;
+use deckcraft_model::text::TextOverflow;
 use deckcraft_model::{LayoutType, Shape, ShapeKind, TextBody, defaults};
 
 #[test]
@@ -12,12 +13,12 @@ fn editing_and_clearing_cell_metadata_keeps_neighboring_content() {
     let mut table = Table::new(2, 2, 200.0, 30.0);
     let cell = table.cell_mut(0, 0).expect("cell");
     cell.text = TextBody::from_text("Edited cell");
-    cell.horz_overflow = Some(HorizontalOverflow::Overflow);
+    cell.horz_overflow = Some(TextOverflow::Overflow);
     cell.anchor_ctr = Some(true);
     cell.margins = Some([1.0, 2.0, 3.0, 4.0]);
     let neighbor = table.cell_mut(0, 1).expect("neighbor");
     neighbor.text = TextBody::from_text("Neighbor");
-    neighbor.horz_overflow = Some(HorizontalOverflow::Clip);
+    neighbor.horz_overflow = Some(TextOverflow::Clip);
     neighbor.anchor_ctr = Some(false);
     assert!(table.merge(1, 0, 1, 1));
     slide.shapes.push(Shape { kind: ShapeKind::Table(table), ..Default::default() });
@@ -25,7 +26,7 @@ fn editing_and_clearing_cell_metadata_keeps_neighboring_content() {
     p.slides = vec![Arc::new(slide)];
     let bytes = deckcraft_pptx::export(&p).expect("export");
     let mut p = deckcraft_pptx::import(&bytes).expect("import");
-    for (overflow, centered) in [(Some(HorizontalOverflow::Clip), Some(false)), (None, None)] {
+    for (overflow, centered) in [(Some(TextOverflow::Clip), Some(false)), (None, None)] {
         let slide = Arc::make_mut(&mut p.slides[0]);
         let ShapeKind::Table(table) = &mut slide.shapes[0].kind else { panic!("table") };
         let cell = table.cell_mut(0, 0).expect("edited cell");
@@ -45,7 +46,7 @@ fn editing_and_clearing_cell_metadata_keeps_neighboring_content() {
         assert_eq!(cell.margins, Some([1.0, 2.0, 3.0, 4.0]));
         let neighbor = table.cell(0, 1).expect("neighbor");
         assert_eq!(neighbor.text.text(), "Neighbor");
-        assert_eq!(neighbor.horz_overflow, Some(HorizontalOverflow::Clip));
+        assert_eq!(neighbor.horz_overflow, Some(TextOverflow::Clip));
         assert_eq!(neighbor.anchor_ctr, Some(false));
         assert_eq!(table.cell(1, 0).expect("merge anchor").grid_span, 2);
         assert!(table.cell(1, 1).expect("covered cell").h_merge);
