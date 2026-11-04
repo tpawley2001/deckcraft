@@ -4,7 +4,7 @@ use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_geom::{Xfrm, emu_to_pt};
 use deckcraft_model::style::{
     ColorBase, ColorRef, Compound, Dash, Effects, Fill, Glow, Gradient, GradientFlip, GradientShape, GradientStop, Line, LineAlign, LineCap, LineEnd,
-    LineJoin, PatternFill, PictureFill, PictureMode, Reflection, Shadow,
+    LineJoin, PatternFill, PictureFill, PictureMode, PresetShadow, PresetShadowKind, Reflection, Shadow,
 };
 use deckcraft_model::text::{
     Action, Align, Anchor, AutoFit, BodyProps, Bullet, Caps, FontAttrs, Hyperlink, LevelStyle, ListStyle, ParaProps, Paragraph, Run, RunKind,
@@ -315,9 +315,12 @@ pub fn effects(el: &El) -> Effects {
         match e.local() {
             "outerShdw" => fx.outer_shadow = Some(shadow(e, false)),
             "prstShdw" => {
-                let mut s = shadow(e, false);
-                s.align = "b".into();
-                fx.outer_shadow = Some(s);
+                if let Some(preset) = e.attr("prst").and_then(PresetShadowKind::from_xml) {
+                    let mut s = shadow(e, false);
+                    s.align = "b".into();
+                    fx.preset_shadow = Some(PresetShadow { preset, shadow: s.clone() });
+                    fx.outer_shadow = Some(s);
+                }
             }
             "innerShdw" => fx.inner_shadow = Some(shadow(e, true)),
             "glow" => fx.glow = Some(Glow { color: color(e).unwrap_or(ColorRef::rgb(Rgba::BLACK)), radius: pt(e, "rad").unwrap_or(0.0).max(0.0) }),
@@ -933,3 +936,7 @@ mod tests {
         assert_eq!(body_pr(&d.root).vert.map(|v| v.xml()), Some("wordArtVertRtl"));
     }
 }
+
+#[cfg(test)]
+#[path = "preset_shadow_tests.rs"]
+mod preset_shadow_tests;

@@ -385,6 +385,7 @@ pub(super) fn effects(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let e = sh.effects.get_or_insert_with(Effects::default);
         if let Some(sw) = &shadow {
+            e.preset_shadow = None;
             match sw {
                 Some(x) if x.inner => {
                     e.inner_shadow = Some(x.clone());
@@ -423,6 +424,7 @@ pub(super) fn effects(s: &mut Session, p: &Value) -> Result<Value> {
             crate::cmd::three_d::store(e, &s3);
         }
         if let Some(v) = &shadow_props {
+            e.preset_shadow = None;
             let slot = if e.inner_shadow.is_some() { &mut e.inner_shadow } else { &mut e.outer_shadow };
             let mut x = slot.take().or_else(|| shadow_preset(&json!("outer")).flatten()).ok_or_else(|| bad("shape.effects", "no shadow preset"))?;
             if let Some(c) = v.get("color").and_then(color_value) {
