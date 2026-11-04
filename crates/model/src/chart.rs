@@ -403,6 +403,14 @@ pub struct Chart {
     /// Title text size in points (its rich text or `c:txPr`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_size: Option<f64>,
+    /// The whole chart's text size in points (`c:chartSpace/c:txPr`), which a title without a
+    /// size of its own is drawn 1.2 times; `None`: the file gives none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chart_text_size: Option<f64>,
+    /// Whether the title is bold (`b` on its first run, else on its paragraph defaults); `None`:
+    /// the file says nothing and the title is drawn bold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_bold: Option<bool>,
     pub data_labels: bool,
     pub gridlines: bool,
     /// `c:minorGridlines` on the value axis: five to a major unit, between the major ones.
@@ -713,6 +721,8 @@ impl Default for Chart {
             legend_overlay: false,
             text_size: None,
             title_size: None,
+            chart_text_size: None,
+            title_bold: None,
             data_labels: false,
             gridlines: true,
             minor_gridlines: false,

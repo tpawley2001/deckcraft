@@ -549,7 +549,10 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // An Office 2016 chart's style part gives the defaults the chart itself leaves unset.
     let style = &c.style_text_sizes;
     let base = c.text_size.or(style.labels()).unwrap_or_else(|| (h.min(w) / 22.0).clamp(7.0, 18.0));
-    let title_size = c.title_size.or(style.title).unwrap_or(base * 1.4);
+    // A title without a size of its own is drawn, as PowerPoint draws it, at 1.2 times the whole
+    // chart's text size, else at 18 pt; and bold unless the file says otherwise.
+    let title_size = c.title_size.or(style.title).unwrap_or_else(|| c.chart_text_size.map_or(18.0, |s| s * 1.2));
+    let title_bold = c.title_bold.unwrap_or(true);
     let mut area = Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96);
     if let Some(t) = &c.title {
         label(
@@ -558,7 +561,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
             m,
             t,
             Rect::new(0.0, area.y0, w, area.y0 + title_size * 1.3),
-            LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: false },
+            LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: title_bold },
         );
         area.y0 += title_size * 1.7;
     }
