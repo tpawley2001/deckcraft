@@ -579,7 +579,7 @@ mod tests {
         let xml = crate::read::keep_xml(doc.root.elements().next().unwrap(), &doc.ns_decls());
         let saved = parse(xml.as_bytes()).unwrap();
         for key in ["xmlns", "xmlns:a", "xmlns:b"] {
-            assert_eq!(saved.root.attr(key), Some(crate::opc::NS_A));
+            assert_eq!(saved.root.attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str()), Some(crate::opc::NS_A));
         }
         assert_eq!(saved.root.attr("value"), Some(strict));
         assert_eq!(saved.root.text(), strict);
