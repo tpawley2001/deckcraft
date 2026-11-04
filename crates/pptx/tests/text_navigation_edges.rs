@@ -119,9 +119,9 @@ fn empty_and_absent_bookmarks_write_nothing() {
     let p = deckcraft_pptx::import(&bytes).expect("import");
     assert!(first_runs(&p).iter().all(|r| r.props.bookmark.is_none()));
     let xml = part(&cycle(bytes, 1), SLIDE);
-    let runs = scoped(&xml, &[(A, "r"), (A, "rPr")]);
-    assert_eq!(runs.len(), 2);
-    assert!(runs.iter().all(|a| !a.contains_key("bmk")));
+    // Both runs keep their text; a run with no own properties may omit `a:rPr` (§21.1.2.3.8).
+    assert_eq!(scoped(&xml, &[(A, "r")]).len(), 2);
+    assert!(scoped(&xml, &[(A, "r"), (A, "rPr")]).iter().all(|a| !a.contains_key("bmk")));
 }
 
 #[test]
