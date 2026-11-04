@@ -373,6 +373,7 @@ fn sp_pr(imp: &mut Imp, part: &Part, s: &mut Shape, pr: &El) {
         fx.bevel = pr.path(&["sp3d", "bevelT"]).map(|b| b.attr("prst").unwrap_or("circle").to_string());
         fx.raw3d = Some(raw);
     }
+    s.effect_graph_source = pr.child("effectDag").and_then(|graph| crate::effect_graph::keep_source(part, graph, &s.effects));
     if let Some(ext) = pr.child("extLst").filter(|e| !super::has_rel_refs(e)) {
         let kept: String = ext.elements().map(|e| part.keep(e)).collect();
         s.sp_pr_ext = Some(kept).filter(|k| !k.is_empty());

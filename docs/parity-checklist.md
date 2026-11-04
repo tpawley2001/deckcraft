@@ -1,7 +1,7 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-03 · **Change:** minor (D0103: preset shadows retain shdw1–shdw20 identity, distance, direction and ordered colour transforms on save; shadow edits replace retained presets. Preview remains approximate; scores unchanged)
 
+> **Last updated:** 2026-11-03 · **Change:** minor (D0102: shape effect DAGs, including empty graphs, retain ordered containers, references, attributes and colour transforms through PPTX saves and native JSON; effect edits supersede the source. Rendering and scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line legend keys use series strokes; chart elements remain P and scores unchanged)
@@ -141,8 +141,8 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Format | Pattern fill | P2 | P |
 | Format | Line colour, width, dash, compound, cap, join | P0 | D |
 | Format | Arrowheads | P0 | D |
-| Format | Shadow (outer, inner, presets; preset identity retained on save, preview approximate; reviewed D0103) | P1 | D |
-| Format | Reflection, glow, soft edges | P2 | P |
+| Format | Shadow (outer, inner, presets) | P1 | D |
+| Format | Reflection, glow, soft edges (shape effect DAG retention reviewed 2026-11-03; graph rendering pending) | P2 | P |
 | Format | Bevel and 3-D rotation | P2 | P |
 | Format | Format Painter | P1 | D |
 | Format | Format Shape pane | P0 | P |
@@ -258,7 +258,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-03 | minor | D0103: preset shadows retain shdw1–shdw20 identity, distance, direction and ordered colour transforms on save; shadow edits replace retained presets. Preview remains approximate; scores unchanged |
+| 2026-11-03 | minor | D0102: shape effect DAGs, including empty graphs, retain ordered containers, references, attributes and colour transforms through PPTX saves and native JSON; effect edits supersede the source. Rendering and scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |

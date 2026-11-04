@@ -1478,9 +1478,8 @@ fn read_notes(imp: &mut Imp, part: &Part, root: &El) -> TextBody {
         let ph = sp.path(&["nvSpPr", "nvPr", "ph"]);
         let is_body = ph.is_some_and(|ph| matches!(ph.attr("type"), Some("body") | None) && ph.attr("type") != Some("sldImg"));
         if is_body && let Some(tx) = sp.child("txBody") {
-            let mut t = dml::text_body(imp, part, tx);
-            // Notes keep only content: drop body formatting from the notes master placeholder.
-            t.list_style = Default::default();
+            // The page's own bodyPr and lstStyle stay local; the notes master's are inherited, not copied.
+            let t = dml::text_body(imp, part, tx);
             if t.is_empty() {
                 return TextBody::default();
             }
