@@ -876,7 +876,10 @@ fn run_text(w: &mut W, x: &mut Exp, o: &mut Out, text: &str, props: &RunProps) {
             continue;
         }
         w.open0("a:r");
-        put_rpr(w);
+        // `a:rPr` is optional (§21.1.2.3.8); a run with no own properties writes none.
+        if *props != RunProps::default() {
+            put_rpr(w);
+        }
         w.elt("a:t", piece);
         w.close("a:r");
     }
