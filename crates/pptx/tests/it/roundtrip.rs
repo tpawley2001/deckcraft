@@ -74,7 +74,7 @@ pub fn rich_deck() -> Presentation {
                             ..Default::default()
                         },
                     ),
-                    Run { text: String::new(), props: RunProps::default(), kind: RunKind::Break },
+                    Run { text: String::new(), props: RunProps::default(), kind: RunKind::Break, field_id: None, field_ppr: None },
                     Run::with(
                         "link",
                         RunProps {
@@ -379,7 +379,7 @@ pub fn rich_deck() -> Presentation {
                 kind: RunKind::Math {
                     omml: r#"<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath></m:oMathPara>"#.into(),
                 },
-            }],
+             field_id: None, field_ppr: None }],
             ..Default::default()
         }],
         ..Default::default()
@@ -1066,8 +1066,13 @@ fn date_fields_keep_their_type_and_saved_text() {
     let mut p = Presentation::default();
     let mut auto = shape(&mut p, "Auto date", 10.0, 10.0, 200.0, 40.0);
     let mut body = TextBody::from_text("");
-    body.paragraphs[0].runs =
-        vec![Run { text: "March 3, 2025".into(), props: RunProps::default(), kind: RunKind::Field { field: "datetime4".into() } }];
+    body.paragraphs[0].runs = vec![Run {
+        text: "March 3, 2025".into(),
+        props: RunProps::default(),
+        kind: RunKind::Field { field: "datetime4".into() },
+        field_id: None,
+        field_ppr: None,
+    }];
     auto.text = Some(body);
     let mut fixed = shape(&mut p, "Fixed date", 10.0, 60.0, 200.0, 40.0);
     fixed.text = Some(TextBody::from_text("Launch day"));

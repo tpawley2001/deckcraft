@@ -223,11 +223,11 @@ mod tests {
     }
 
     fn text_run(t: &str) -> Run {
-        Run { text: t.into(), props: RunProps::default(), kind: RunKind::Text }
+        Run { text: t.into(), props: RunProps::default(), kind: RunKind::Text, field_id: None, field_ppr: None }
     }
 
     fn br() -> Run {
-        Run { text: String::new(), props: RunProps::default(), kind: RunKind::Break }
+        Run { text: String::new(), props: RunProps::default(), kind: RunKind::Break, field_id: None, field_ppr: None }
     }
 
     #[test]
@@ -255,8 +255,8 @@ mod tests {
         let bold = RunProps { bold: Some(true), ..Default::default() };
         let mut p = Paragraph {
             runs: vec![
-                Run { text: "Hel".into(), props: bold.clone(), kind: RunKind::Text },
-                Run { text: "lo world".into(), props: RunProps::default(), kind: RunKind::Text },
+                Run { text: "Hel".into(), props: bold.clone(), kind: RunKind::Text, field_id: None, field_ppr: None },
+                Run { text: "lo world".into(), props: RunProps::default(), kind: RunKind::Text, field_id: None, field_ppr: None },
             ],
             ..Default::default()
         };

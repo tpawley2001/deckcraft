@@ -693,6 +693,12 @@ pub enum RunKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
+    /// Authored DrawingML field identity; meaningful only for `RunKind::Field`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_id: Option<String>,
+    /// Field-local `a:pPr` XML with namespace declarations, without relationship references.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_ppr: Option<String>,
     #[serde(default)]
     pub text: String,
     #[serde(default, skip_serializing_if = "is_default_props")]
@@ -713,10 +719,10 @@ fn is_text_kind(k: &RunKind) -> bool {
 
 impl Run {
     pub fn new(text: impl Into<String>) -> Self {
-        Run { text: text.into(), props: RunProps::default(), kind: RunKind::Text }
+        Run { text: text.into(), props: RunProps::default(), kind: RunKind::Text, field_id: None, field_ppr: None }
     }
     pub fn with(text: impl Into<String>, props: RunProps) -> Self {
-        Run { text: text.into(), props, kind: RunKind::Text }
+        Run { text: text.into(), props, kind: RunKind::Text, field_id: None, field_ppr: None }
     }
     /// The characters this run contributes to the paragraph (a break is one `\u{b}`).
     pub fn content(&self) -> &str {

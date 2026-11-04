@@ -38,7 +38,7 @@ fn split_at(p: &mut Paragraph, at: usize) -> usize {
             let k = at - pos;
             let byte = r.text.char_indices().nth(k).map(|(b, _)| b).unwrap_or(r.text.len());
             let (a, b) = r.text.split_at(byte);
-            let second = Run { text: b.to_string(), props: r.props.clone(), kind: RunKind::Text };
+            let second = Run { text: b.to_string(), props: r.props.clone(), kind: RunKind::Text, field_id: None, field_ppr: None };
             let first = a.to_string();
             if let Some(r) = p.runs.get_mut(i) {
                 r.text = first;
@@ -109,7 +109,7 @@ pub fn insert(body: &mut TextBody, pos: Pos, text: &str, props: Option<RunProps>
         for (k, seg) in part.split('\u{b}').enumerate() {
             if k > 0 {
                 let idx = next.unwrap_or_else(|| split_at(&mut cur, ch));
-                cur.runs.insert(idx, Run { text: String::new(), props: props.clone(), kind: RunKind::Break });
+                cur.runs.insert(idx, Run { text: String::new(), props: props.clone(), kind: RunKind::Break, field_id: None, field_ppr: None });
                 ch += 1;
                 next = Some(idx + 1);
             }
@@ -647,7 +647,7 @@ mod tests {
             Paragraph {
                 runs: vec![
                     bold("h"),
-                    Run { text: String::new(), props: RunProps::default(), kind: RunKind::Break },
+                    Run { text: String::new(), props: RunProps::default(), kind: RunKind::Break, field_id: None, field_ppr: None },
                     Run::with("i", RunProps::default()),
                 ],
                 level: 1,

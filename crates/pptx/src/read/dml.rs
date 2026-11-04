@@ -777,13 +777,13 @@ fn push_text_runs(para: &mut Paragraph, props: RunProps, text: &str) {
             break;
         }
         if i > 0 {
-            para.runs.push(Run { text: String::new(), props: props.clone(), kind: RunKind::Break });
+            para.runs.push(Run { text: String::new(), props: props.clone(), kind: RunKind::Break, field_id: None, field_ppr: None });
         }
         if !piece.is_empty() {
             if para.runs.len() >= MAX_PARAGRAPH_RUNS {
                 break;
             }
-            para.runs.push(Run { text: piece.to_string(), props: props.clone(), kind: RunKind::Text });
+            para.runs.push(Run { text: piece.to_string(), props: props.clone(), kind: RunKind::Text, field_id: None, field_ppr: None });
         }
     }
 }
@@ -808,7 +808,7 @@ fn push_math_run(para: &mut Paragraph, part: &Part, e: &El) {
         let mut text = String::new();
         outer_t(e, 0, &mut text);
         let omml = e.elements().map(|c| part.keep_inner(c)).collect::<String>();
-        para.runs.push(Run { text, props: RunProps::default(), kind: RunKind::Math { omml } });
+        para.runs.push(Run { text, props: RunProps::default(), kind: RunKind::Math { omml }, field_id: None, field_ppr: None });
     }
 }
 
@@ -831,12 +831,18 @@ pub fn paragraph(imp: &mut Imp, part: &Part, p: &El) -> Paragraph {
             }
             "br" if para.runs.len() < MAX_PARAGRAPH_RUNS => {
                 let props = run_props(imp, part, e);
-                para.runs.push(Run { text: String::new(), props, kind: RunKind::Break });
+                para.runs.push(Run { text: String::new(), props, kind: RunKind::Break, field_id: None, field_ppr: None });
             }
             "fld" if para.runs.len() < MAX_PARAGRAPH_RUNS => {
                 let props = run_props(imp, part, e);
                 let text = e.child("t").map(|t| t.text()).unwrap_or_default();
-                para.runs.push(Run { text, props, kind: RunKind::Field { field: e.attr("type").unwrap_or("").to_string() } });
+                para.runs.push(Run {
+                    text,
+                    props,
+                    kind: RunKind::Field { field: e.attr("type").unwrap_or("").to_string() },
+                    field_id: e.attr("id").map(str::to_owned),
+                    field_ppr: e.child("pPr").filter(|pr| !super::has_rel_refs(pr)).map(|pr| part.keep(pr)),
+                });
             }
             "m" => push_math_run(&mut para, part, e),
             "endParaRPr" => para.end_props = rpr(imp, part, e),

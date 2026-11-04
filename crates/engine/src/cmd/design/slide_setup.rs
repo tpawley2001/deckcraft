@@ -142,6 +142,8 @@ pub(super) fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                                         text: "‹#›".into(),
                                         props: Default::default(),
                                         kind: RunKind::Field { field: "slidenum".into() },
+                                        field_id: None,
+                                        field_ppr: None,
                                     }],
                                     ..Default::default()
                                 }],
@@ -153,6 +155,8 @@ pub(super) fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
                                         text: date_now(&hf.date_format),
                                         props: Default::default(),
                                         kind: RunKind::Field { field: date_kind(&hf.date_format).into() },
+                                        field_id: None,
+                                        field_ppr: None,
                                     }],
                                     ..Default::default()
                                 }],
@@ -218,7 +222,7 @@ fn set_date(sh: &mut Shape, fixed: &str, format: &str) {
         _ if !has_field && sh.text.as_ref().is_some_and(|t| t.text() == fixed) => return,
         _ => (fixed.to_string(), RunKind::Text),
     };
-    let para = deckcraft_model::Paragraph { runs: vec![Run { text, props, kind }], ..Default::default() };
+    let para = deckcraft_model::Paragraph { runs: vec![Run { text, props, kind, field_id: None, field_ppr: None }], ..Default::default() };
     sh.text = Some(TextBody { paragraphs: vec![para], ..sh.text.clone().unwrap_or_default() });
 }
 

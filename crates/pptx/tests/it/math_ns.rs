@@ -42,7 +42,7 @@ fn moved_to(host: &str) -> String {
         xfrm: Some(Xfrm::new(10.0, 10.0, 200.0, 40.0)),
         text: Some(TextBody {
             paragraphs: vec![Paragraph {
-                runs: vec![Run { text: "x=1".into(), props: RunProps::default(), kind: RunKind::Math { omml } }],
+                runs: vec![Run { text: "x=1".into(), props: RunProps::default(), kind: RunKind::Math { omml }, field_id: None, field_ppr: None }],
                 ..Default::default()
             }],
             ..Default::default()

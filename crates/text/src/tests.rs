@@ -399,7 +399,7 @@ fn empty_and_hostile_bodies_never_panic() {
     t.paragraphs = vec![Paragraph {
         runs: vec![
             Run::new("\t\u{b}\u{b}🙂 ﷽ 日本語"),
-            Run { text: String::new(), props: Default::default(), kind: deckcraft_model::text::RunKind::Break },
+            Run { text: String::new(), props: Default::default(), kind: deckcraft_model::text::RunKind::Break, field_id: None, field_ppr: None },
         ],
         ..Default::default()
     }];
@@ -1845,7 +1845,7 @@ fn sized_run(text: &str, size: f64) -> Run {
 
 /// A line break whose own run properties are `size` points.
 fn sized_break(size: f64) -> Run {
-    let mut r = Run { text: String::new(), props: Default::default(), kind: deckcraft_model::text::RunKind::Break };
+    let mut r = Run { text: String::new(), props: Default::default(), kind: deckcraft_model::text::RunKind::Break, field_id: None, field_ppr: None };
     r.props.size = Some(size);
     r
 }

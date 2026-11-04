@@ -202,7 +202,7 @@ fn write_master_date(s: &mut Session, o: &DateOpts) -> Result<Value> {
         let body = sh.text.clone().unwrap_or_default();
         let mut para = body.paragraphs.first().cloned().unwrap_or_default();
         written.clone_from(&text);
-        para.runs = vec![deckcraft_model::Run { text, props, kind }];
+        para.runs = vec![deckcraft_model::Run { text, props, kind, field_id: None, field_ppr: None }];
         sh.text = Some(TextBody { paragraphs: vec![para], ..body });
         Ok(true)
     })?;
@@ -226,7 +226,10 @@ fn write_date_placeholder(s: &mut Session, o: &DateOpts) -> Result<bool> {
             props.lang = Some(lang);
         }
         let kind = if update { RunKind::Field { field: format } } else { RunKind::Text };
-        let para = deckcraft_model::Paragraph { runs: vec![deckcraft_model::Run { text: sample, props, kind }], ..Default::default() };
+        let para = deckcraft_model::Paragraph {
+            runs: vec![deckcraft_model::Run { text: sample, props, kind, field_id: None, field_ppr: None }],
+            ..Default::default()
+        };
         let body = sh.text.clone().unwrap_or_default();
         sh.text = Some(TextBody { paragraphs: vec![para], ..body });
         Ok(true)

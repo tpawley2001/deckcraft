@@ -503,7 +503,13 @@ fn placeholder_rect(kind: PhType, size: Size) -> deckcraft_geom::Xfrm {
 
 fn slide_number_paragraph() -> deckcraft_model::Paragraph {
     deckcraft_model::Paragraph {
-        runs: vec![Run { text: "‹#›".into(), props: Default::default(), kind: RunKind::Field { field: "slidenum".into() } }],
+        runs: vec![Run {
+            text: "‹#›".into(),
+            props: Default::default(),
+            kind: RunKind::Field { field: "slidenum".into() },
+            field_id: None,
+            field_ppr: None,
+        }],
         ..Default::default()
     }
 }
