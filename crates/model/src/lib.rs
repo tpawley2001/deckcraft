@@ -1447,6 +1447,14 @@ pub struct PresentationOptions {
     /// `bookmarkIdSeed`: the next bookmark id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bookmark_id_seed: Option<u32>,
+    /// `rtl`: the presentation reads right to left. Kept for round trip; paragraph and table
+    /// direction are separate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtl: Option<bool>,
+    /// `serverZoom` (ST_Percentage, 1000 units per percent: 50000 is 50%): the zoom of the
+    /// presentation when shown as an embedded object. Not a view zoom.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_zoom: Option<i32>,
 }
 
 impl PresentationOptions {

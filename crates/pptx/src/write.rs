@@ -1254,7 +1254,9 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
         &mut w,
         "p:presentation",
         A::new()
+            .o("serverZoom", opt.server_zoom)
             .o("showSpecialPlsOnTitleSld", bit(opt.show_special_pls_on_title_sld))
+            .o("rtl", bit(opt.rtl))
             .o("removePersonalInfoOnSave", bit(opt.remove_personal_info_on_save))
             .a("saveSubsetFonts", bit(opt.save_subset_fonts).unwrap_or("1"))
             .t("embedTrueTypeFonts", !fonts.is_empty())

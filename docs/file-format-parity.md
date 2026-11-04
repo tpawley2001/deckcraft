@@ -178,6 +178,7 @@ the round trip even though DeckCraft doesn't model it.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-03 | trivial | D0101: presentation reading direction (`p:presentation/@rtl`) and embedded-object zoom (`@serverZoom`, 1000ths of a percent) survive PPTX and native saves; absent stays absent and unreadable values are dropped (`presentation_direction_zoom.rs`). Not used for rendering; scores unchanged |
 | 2026-11-03 | minor | D0081: chart styles 17–24 paint 2-D bars, columns and pie slices with no fill of their own with the theme's intense fill over each bar's or slice's own box (style 18 measured against PowerPoint's PDF); explicit fills stay flat. Tests in `crates/render/src/tests_chart_style_fill.rs` |
 | 2026-11-03 | minor | D0084: chart styles 17–24 also shade 2-D area series (over each series' own box), bubbles and doughnut slices with the theme's intense fill; stacked area series no longer hide the series below. Tests in `crates/render/src/tests_chart_style_fill_area.rs` |
 | 2026-11-03 | minor | D0085: with chart styles 17–24 a bar or column series with no fill of its own paints its legend key with the theme's intense fill over the key's square, as PowerPoint draws it (style 18 measured); explicit fills stay flat. Tests in `crates/render/src/tests_chart_style_legend.rs` |
