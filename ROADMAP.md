@@ -5,6 +5,7 @@
 
 > **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged)
 > **Last updated:** 2026-11-04 · **Change:** trivial (D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged)
+> **Last updated:** 2026-11-04 · **Change:** trivial (D0128: table cell `a:cell3D` and `a:tcPr/a:extLst` survive saves. Scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (D0076: Symbol bullets use the Symbol encoding; Wingdings code 0x2D maps to a mailbox; scores unchanged)
 > **Last updated:** 2026-11-02 · **Change:** minor (exploded pie slices drawn and retained; scores unchanged)
@@ -185,6 +186,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 |---|---|
 | 2026-11-04 | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | D0122: Carlito underline matches Calibri in PowerPoint: about 1.85 pt below baseline and 1 pt thick at 16 pt, for all styles |
+| 2026-11-04 | D0128: table cell 3-D properties (`a:cell3D`) and cell property extensions (`a:tcPr/a:extLst`) are kept through PPTX saves and native JSON; cell text, margins, borders and fill stay editable. Rendering and scores unchanged |
 | 2026-11-04 | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
 | 2026-11-04 | D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged |
 | 2026-11-03 | D0102: shape effect DAGs, including empty graphs, retain ordered containers, references, attributes and colour transforms through PPTX saves and native JSON; effect edits supersede the source. Rendering and scores unchanged |

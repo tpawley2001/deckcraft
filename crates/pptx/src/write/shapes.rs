@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use deckcraft_geom::Xfrm;
 use deckcraft_model::style::Fill;
 use deckcraft_model::style::PictureFill;
-use deckcraft_model::table::Table;
+use deckcraft_model::table::{Cell, Table};
 use deckcraft_model::{Geom, PhType, Shape, ShapeId, ShapeKind, ShapeStyle, Zoom, ZoomKind, walk};
 
 use super::dml::{self, emu, emu_pos};
@@ -965,6 +965,8 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
                     f => dml::fill(w, x, o, f),
                 }
             }
+            cell_3d(w, c);
+            cell_properties_ext(w, c);
             w.close("a:tcPr");
             w.close("a:tc");
         }
@@ -974,6 +976,30 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
         w.close("a:tr");
     }
     w.close("a:tbl");
+}
+
+/// The kept `a:tcPr/a:cell3D` (ECMA-376 Part 1 §21.1.3, `CT_Cell3D`), after the fill.
+fn cell_3d(w: &mut W, c: &Cell) {
+    let Some(raw) = c.raw_cell_3d.as_deref().filter(|r| !r.trim().is_empty()) else { return };
+    let Ok(d) = crate::xml::parse(format!("<x>{raw}</x>").as_bytes()) else { return };
+    if let Some(e) = d.root.elements().find(|e| e.is("cell3D")) {
+        w.raw(&e.to_xml());
+    }
+}
+
+/// The kept `a:tcPr/a:extLst` children, last in `tcPr`.
+fn cell_properties_ext(w: &mut W, c: &Cell) {
+    let Some(raw) = c.raw_properties_ext.as_deref().filter(|r| !r.trim().is_empty()) else { return };
+    let Ok(d) = crate::xml::parse(format!("<x>{raw}</x>").as_bytes()) else { return };
+    let exts: Vec<String> = d.root.elements().filter(|e| e.is("ext") && e.has_attr("uri")).map(|e| e.to_xml()).collect();
+    if exts.is_empty() {
+        return;
+    }
+    w.open0("a:extLst");
+    for e in exts {
+        w.raw(&e);
+    }
+    w.close("a:extLst");
 }
 
 fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &deckcraft_model::MediaClip) {
@@ -1312,6 +1338,52 @@ pub fn tree_header(w: &mut W, user_drawn: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Editing a cell's text and margins keeps its kept `a:cell3D` and `a:extLst`, in order.
+    #[test]
+    fn cell_edits_keep_3d_and_extensions() {
+        let cell3d = r#"<a:cell3D prstMaterial="matte"><a:bevel w="25400" h="12700" prst="circle"/></a:cell3D>"#;
+        let ext = r#"<a:ext uri="urn:deckcraft:test:cell"><probe:payload xmlns:probe="urn:deckcraft:test" value="kept"/></a:ext>"#;
+        let c = Cell {
+            text: deckcraft_model::text::TextBody::from_text("edited"),
+            margins: Some([1.0, 2.0, 3.0, 4.0]),
+            raw_cell_3d: Some(cell3d.to_string()),
+            raw_properties_ext: Some(ext.to_string()),
+            ..Default::default()
+        };
+        let t = Table { cols: vec![72.0], rows: vec![deckcraft_model::table::Row { height: 36.0, cells: vec![c], id: None }], ..Default::default() };
+        let p = deckcraft_model::defaults::new_presentation(None);
+        let mut x = Exp {
+            p: &p,
+            pkg: Default::default(),
+            media_parts: Default::default(),
+            media_at: Default::default(),
+            n_image: 0,
+            n_media: 0,
+            n_ink: 0,
+            n_chart: 0,
+            n_diagram: 0,
+            n_tags: 0,
+            n_chartex: 0,
+            n_kept: 0,
+            n_activex: 0,
+            vml_parts: Default::default(),
+            slide_parts: Default::default(),
+            table_styles: vec![],
+            table_style_set: Default::default(),
+            placeholder: None,
+        };
+        let mut o = Out::new("ppt/slides/slide1.xml");
+        let mut w = W::frag();
+        table(&mut w, &mut x, &mut o, &t);
+        let xml = String::from_utf8(w.finish()).unwrap_or_default();
+        let at = |needle: &str| xml.find(needle);
+        let (fill, bevel, ext_at) = (at("<a:marL"), at("<a:cell3D"), at("<a:extLst"));
+        assert!(bevel.is_some() && ext_at.is_some(), "{xml}");
+        assert!(fill < bevel && bevel < ext_at, "cell3D after fill, extLst last: {xml}");
+        assert!(xml.contains("edited") && xml.contains(r#"marL="12700""#), "{xml}");
+        assert!(xml.contains(r#"prstMaterial="matte""#) && xml.contains(r#"value="kept""#), "{xml}");
+    }
 
     /// PowerPoint asks to repair a `star5` whose guide list lacks `hf`/`vf` (found black-box).
     #[test]

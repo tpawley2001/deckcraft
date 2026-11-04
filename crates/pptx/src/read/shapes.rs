@@ -1176,6 +1176,11 @@ fn cell(imp: &mut Imp, part: &Part, tc: &El) -> Cell {
         c.diag_down = pr.child("lnTlToBr").map(|l| dml::line(imp, part, l));
         c.diag_up = pr.child("lnBlToTr").map(|l| dml::line(imp, part, l));
         c.fill = dml::fill_of(imp, part, pr);
+        c.raw_cell_3d = pr.child("cell3D").filter(|e| !super::has_rel_refs(e)).map(|e| part.keep(e));
+        if let Some(ext) = pr.child("extLst").filter(|e| !super::has_rel_refs(e)) {
+            let kept: String = ext.elements().map(|e| part.keep(e)).collect();
+            c.raw_properties_ext = Some(kept).filter(|k| !k.is_empty());
+        }
     }
     c
 }

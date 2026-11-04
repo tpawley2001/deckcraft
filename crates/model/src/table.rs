@@ -25,6 +25,12 @@ pub struct Cell {
     pub vertical: Option<crate::text::TextDir>,
     pub anchor_ctr: Option<bool>,
     pub horz_overflow: Option<crate::text::TextOverflow>,
+    /// The cell's 3-D properties (`a:tcPr/a:cell3D`), kept as read for round trip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_cell_3d: Option<String>,
+    /// The cell properties' extension list children (`a:tcPr/a:extLst`), kept as read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_properties_ext: Option<String>,
 }
 
 impl Cell {
