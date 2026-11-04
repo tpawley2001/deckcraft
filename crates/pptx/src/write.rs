@@ -351,9 +351,20 @@ fn background(w: &mut W, x: &mut Exp, o: &mut Out, bg: &Background) {
 
 type Tags = [(String, String)];
 
-/// The common slide data; `user_drawn` is the shape tree's own `userDrawn` flag.
+/// The common slide data; `user_drawn` is the shape tree's own `userDrawn` flag and `ext` the
+/// `p:ext` children of its extension list (written last, ECMA-376 Part 1 §19.3.1.16).
 #[allow(clippy::too_many_arguments)]
-fn csld(w: &mut W, x: &mut Exp, o: &mut Out, name: &str, bg: Option<&Background>, list: &[Shape], tags: &Tags, user_drawn: bool) -> shapes::IdMap {
+fn csld(
+    w: &mut W,
+    x: &mut Exp,
+    o: &mut Out,
+    name: &str,
+    bg: Option<&Background>,
+    list: &[Shape],
+    tags: &Tags,
+    user_drawn: bool,
+    ext: Option<&str>,
+) -> shapes::IdMap {
     w.open("p:cSld", A::new().o("name", (!name.is_empty()).then_some(name)));
     if let Some(bg) = bg {
         background(w, x, o, bg);
@@ -376,6 +387,7 @@ fn csld(w: &mut W, x: &mut Exp, o: &mut Out, name: &str, bg: Option<&Background>
         cust_data(w, x, o, tags);
         shapes::controls(w, x, o, &mut cx, &controls);
     }
+    ext_list(w, ext);
     w.close("p:cSld");
     ids
 }
@@ -450,21 +462,28 @@ fn ext_children(raw: Option<&str>) -> Option<String> {
     Some(raw.to_string())
 }
 
-/// The slide's extension list, plus the modern-comments anchor when the slide has a threaded
-/// comment part: the rel reference is how PowerPoint finds it.
-fn slide_ext_list(w: &mut W, raw: Option<&str>, creation_id: Option<&str>, comment_rel: Option<&str>) {
-    let mut exts: Vec<String> = raw
-        .filter(|r| !r.trim().is_empty())
-        .and_then(|raw| crate::xml::parse(format!("<x>{raw}</x>").as_bytes()).ok())
-        .map(|d| d.root.elements().filter(|e| e.is("ext") && e.has_attr("uri")).map(|e| e.to_xml()).collect())
-        .unwrap_or_default();
+/// The slide's common slide data extensions: the kept ones, then its identity id
+/// (`p14:creationId`), where PowerPoint puts it.
+fn slide_csld_ext(raw: Option<&str>, creation_id: Option<&str>) -> String {
+    let mut out = raw.unwrap_or_default().to_string();
     if let Some(id) = creation_id {
         let mut e = W::frag();
         e.open("p:ext", A::new().a("uri", opc::EXT_SLIDE_CREATION_ID));
         e.empty("p14:creationId", A::new().a("xmlns:p14", NS_P14).a("val", id));
         e.close("p:ext");
-        exts.push(e.s);
+        out.push_str(&e.s);
     }
+    out
+}
+
+/// The slide's extension list, plus the modern-comments anchor when the slide has a threaded
+/// comment part: the rel reference is how PowerPoint finds it.
+fn slide_ext_list(w: &mut W, raw: Option<&str>, comment_rel: Option<&str>) {
+    let mut exts: Vec<String> = raw
+        .filter(|r| !r.trim().is_empty())
+        .and_then(|raw| crate::xml::parse(format!("<x>{raw}</x>").as_bytes()).ok())
+        .map(|d| d.root.elements().filter(|e| e.is("ext") && e.has_attr("uri")).map(|e| e.to_xml()).collect())
+        .unwrap_or_default();
     if let Some(rid) = comment_rel {
         let mut e = W::frag();
         e.open("p:ext", A::new().a("uri", crate::COMMENTS_EXT_URI));
@@ -518,6 +537,7 @@ struct NotesMasterWrite {
     color_map: Vec<(String, String)>,
     style: ListStyle,
     theme: Option<Theme>,
+    csld_ext: Option<String>,
 }
 
 fn notes_master_write(p: &Presentation) -> Option<NotesMasterWrite> {
@@ -535,6 +555,7 @@ fn notes_master_write(p: &Presentation) -> Option<NotesMasterWrite> {
             color_map: m.color_map.clone(),
             style: if m.body_style.is_empty() { notes_style() } else { m.body_style.clone() },
             theme: Some(m.theme.clone()),
+            csld_ext: m.csld_ext.clone(),
         },
         // A master without placeholders of its own gets PowerPoint's defaults, keeping its
         // background and colour map.
@@ -544,6 +565,7 @@ fn notes_master_write(p: &Presentation) -> Option<NotesMasterWrite> {
             color_map: nm.map(|m| m.color_map.clone()).unwrap_or_default(),
             style: notes_style(),
             theme: None,
+            csld_ext: nm.and_then(|m| m.csld_ext.clone()),
         },
     })
 }
@@ -717,7 +739,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         x.pkg.rels(&tname, &to.rels);
         let mut w = W::new();
         root_open(&mut w, "p:notesMaster", A::new());
-        csld(&mut w, &mut x, &mut no, "", nm.background.as_ref(), &nm.shapes, &[], false);
+        csld(&mut w, &mut x, &mut no, "", nm.background.as_ref(), &nm.shapes, &[], false, nm.csld_ext.as_deref());
         clr_map(&mut w, &nm.color_map);
         header_footer_flags(&mut w, p.notes_master.as_deref().and_then(|m| m.header_footer.as_ref()));
         dml::list_style(&mut w, &mut x, &mut no, "p:notesStyle", &nm.style);
@@ -742,7 +764,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         x.pkg.rels(&tname, &to.rels);
         let mut w = W::new();
         root_open(&mut w, "p:handoutMaster", A::new());
-        csld(&mut w, &mut x, &mut ho, &hm.name, hm.background.as_ref(), &hm.shapes, &[], false);
+        csld(&mut w, &mut x, &mut ho, &hm.name, hm.background.as_ref(), &hm.shapes, &[], false, hm.csld_ext.as_deref());
         clr_map(&mut w, &hm.color_map);
         header_footer_flags(&mut w, hm.header_footer.as_ref());
         w.close("p:handoutMaster");
@@ -891,7 +913,7 @@ fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
             .t("userDrawn", l.user_drawn),
         l.raw_timing.as_deref(),
     );
-    let ids = csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[], l.tree_user_drawn);
+    let ids = csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[], l.tree_user_drawn, l.csld_ext.as_deref());
     clr_map_ovr(&mut w, l.color_map.as_deref());
     if let Some(t) = &l.transition {
         timing::transition(&mut w, x, o, t);
@@ -913,7 +935,7 @@ fn header_footer_flags(w: &mut W, hf: Option<&HeaderFooterFlags>) {
 fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -> Vec<u8> {
     let mut w = W::new();
     timing_root_open(&mut w, "p:sldMaster", A::new().t("preserve", m.preserve), m.raw_timing.as_deref());
-    let ids = csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[], m.tree_user_drawn);
+    let ids = csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[], m.tree_user_drawn, m.csld_ext.as_deref());
     clr_map(&mut w, &m.color_map);
     w.open0("p:sldLayoutIdLst");
     for (id, rid) in layouts {
@@ -953,13 +975,14 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
             .b("showMasterPhAnim", s.show_master_placeholder_animations)
             .o("show", s.hidden.then_some("0")),
     );
-    let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags, false);
+    let ext = slide_csld_ext(s.csld_ext.as_deref(), s.creation_id.as_deref());
+    let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags, false, Some(&ext));
     clr_map_ovr(&mut w, s.color_map.as_deref());
     if let Some(t) = &s.transition {
         timing::transition(&mut w, x, o, t);
     }
     timing::timing(&mut w, x, o, &s.animations, &s.shapes, &ids);
-    slide_ext_list(&mut w, s.raw_ext.as_deref(), s.creation_id.as_deref(), comment_rel);
+    slide_ext_list(&mut w, s.raw_ext.as_deref(), comment_rel);
     w.close("p:sld");
     w.finish()
 }
@@ -994,7 +1017,7 @@ fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
     };
     let mut list = vec![img, body];
     list.extend(extra.iter().cloned());
-    csld(&mut w, x, o, "", None, &list, &[], false);
+    csld(&mut w, x, o, "", None, &list, &[], false, s.notes_csld_ext.as_deref());
     w.open0("p:clrMapOvr");
     w.empty0("a:masterClrMapping");
     w.close("p:clrMapOvr");

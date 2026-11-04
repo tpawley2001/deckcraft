@@ -260,6 +260,7 @@ pub(super) fn insert_layout(s: &mut Session, p: &Value) -> Result<Value> {
                 color_map: None,
                 header_footer: None,
                 raw_ext: None,
+                csld_ext: None,
                 user_drawn: false,
                 tree_user_drawn: false,
             },
