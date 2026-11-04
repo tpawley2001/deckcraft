@@ -142,7 +142,7 @@ pub(super) fn promote_rtl_if_needed(para: &mut deckcraft_model::text::Paragraph,
 }
 
 /// Typing right after a hyperlink doesn't extend it (as in PowerPoint): at the end of a linked
-/// run, the props to type with are the run's without the link. `None` elsewhere.
+/// run, the props to type with are the run's without the link or its bookmark. `None` elsewhere.
 pub(super) fn unlinked_at_link_end(body: &TextBody, at: Pos) -> Option<RunProps> {
     let mut props = ed::props_at(body, at);
     props.link.as_ref()?;
@@ -152,6 +152,8 @@ pub(super) fn unlinked_at_link_end(body: &TextBody, at: Pos) -> Option<RunProps>
         return None;
     }
     props.link = None;
+    // The typed text is a new run: the link's bookmark stays on the link.
+    props.bookmark = None;
     Some(props)
 }
 

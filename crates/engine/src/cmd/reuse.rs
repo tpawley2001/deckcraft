@@ -335,6 +335,8 @@ mod tests {
                     sound: Some(id(5)),
                     stop_sound: false,
                     zoom_return: None,
+                    history: None,
+                    target_frame: None,
                 }),
                 text: Some(text),
                 ..Default::default()
@@ -368,6 +370,8 @@ mod tests {
             sound: None,
             stop_sound: false,
             zoom_return: None,
+            history: None,
+            target_frame: None,
         }
     }
 

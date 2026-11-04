@@ -166,6 +166,8 @@ fn zoom(s: &mut Session, p: &Value) -> Result<Value> {
                     tooltip: label,
                     highlight_click: false,
                     zoom_return: back.then_some(t.last),
+                    history: None,
+                    target_frame: None,
                     sound: None,
                     stop_sound: false,
                 }),
