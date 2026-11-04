@@ -588,6 +588,8 @@ pub fn hyperlink(imp: &mut Imp, part: &Part, h: &El) -> Option<Hyperlink> {
         stop_sound: h.bool("endSnd").unwrap_or(false),
         sound: h.child("snd").and_then(|s| media_ref(imp, part, s)),
         zoom_return: None,
+        history: h.bool("history"),
+        target_frame: h.attr("tgtFrame").filter(|f| !f.is_empty()).map(String::from),
     })
 }
 
@@ -654,6 +656,7 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
         kern: r.f64("kern").map(|k| (k / 100.0).clamp(0.0, 4000.0)),
         no_proof: r.bool("noProof"),
         normalize_height: r.bool("normalizeH"),
+        bookmark: r.attr("bmk").filter(|b| !b.is_empty()).map(String::from),
         ..Default::default()
     };
     for e in r.elements() {

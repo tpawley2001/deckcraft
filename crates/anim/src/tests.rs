@@ -1085,6 +1085,8 @@ fn show_returns_to_the_zoom_slide() {
         tooltip: String::new(),
         highlight_click: false,
         zoom_return: last.map(|l| SlideId(1000 + l)),
+        history: None,
+        target_frame: None,
         sound: None,
         stop_sound: false,
     };
@@ -1116,6 +1118,8 @@ fn zoom_returning_to_its_own_slide_comes_back_after_the_target() {
         tooltip: String::new(),
         highlight_click: false,
         zoom_return: Some(SlideId(1000)),
+        history: None,
+        target_frame: None,
         sound: None,
         stop_sound: false,
     };

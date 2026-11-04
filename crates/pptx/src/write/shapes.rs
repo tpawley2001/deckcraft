@@ -991,6 +991,8 @@ fn media(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, m: &deckcraft_
             sound: None,
             stop_sound: false,
             zoom_return: None,
+            history: None,
+            target_frame: None,
         });
     }
     cnvpr(w, x, o, id, &s2);
