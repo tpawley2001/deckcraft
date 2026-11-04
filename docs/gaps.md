@@ -1,6 +1,9 @@
 # Where DeckCraft falls short of PowerPoint
 
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last updated:** 2026-11-04 · **Change:** minor (D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged)
+
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-03 · **Change:** trivial (run alternate language and reflection transforms survive saves; reused slide contents scale to the destination, picker thumbnails remain a gap; previous: trivial (locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged)) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 Every known shortfall, one entry each, ranked by how much it stops someone who presents with
 PowerPoint from switching. This is the work list: pick from the top. Numbers are summarized in
@@ -210,6 +213,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - A vertical value axis without a fixed unit allows PowerPoint's number of major intervals (one per
   1.3 label heights, at most 10): a tall chart of 1.8..5.0 draws 0..6 in steps of 1, not halves.
   Horizontal value axes keep the older, unmeasured rule.
+- Box and whisker charts include the lowest whisker or outlier in automatic axis scaling;
+  negative bounds align with the major unit, while file-given bounds are kept (D0119).
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
@@ -415,6 +420,7 @@ Detail in [localization-parity.md](localization-parity.md).
 |---|---|---|
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
+| 2026-11-04 | minor | D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |

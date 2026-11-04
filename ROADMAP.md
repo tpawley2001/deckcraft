@@ -1,5 +1,7 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-04 · **Change:** minor (D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged)
+
 
 > **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
@@ -182,6 +184,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 |---|---|
 | 2026-11-04 | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
+| 2026-11-04 | D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged |
 | 2026-11-03 | D0102: shape effect DAGs, including empty graphs, retain ordered containers, references, attributes and colour transforms through PPTX saves and native JSON; effect edits supersede the source. Rendering and scores unchanged |
 | 2026-11-03 | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | D0076: Symbol bullets use the Symbol encoding for minus, Greek and other symbols, with printable ASCII fallback; Wingdings code 0x2D maps to the closed mailbox with raised flag. Scores unchanged |
@@ -405,6 +408,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 |---|---|---|
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
+| 2026-11-04 | minor | D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged |
 | 2026-11-03 | minor | D0102: shape effect DAGs, including empty graphs, retain ordered containers, references, attributes and colour transforms through PPTX saves and native JSON; effect edits supersede the source. Rendering and scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0076: separate Symbol and Wingdings bullet mappings; scores unchanged |
