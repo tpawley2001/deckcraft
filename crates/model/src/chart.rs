@@ -1571,6 +1571,15 @@ mod tests {
     }
 
     #[test]
+    fn hidden_category_axis_survives_json() {
+        let mut c = Chart::sample(ChartType::Column);
+        assert!(serde_json::to_value(&c).ok().is_some_and(|v| v.get("xHidden").is_none()), "false is skipped");
+        c.x_hidden = true;
+        let back = serde_json::to_string(&c).ok().and_then(|s| serde_json::from_str::<Chart>(&s).ok());
+        assert!(back.is_some_and(|b| b.x_hidden));
+    }
+
+    #[test]
     fn percent_line_area_types_and_axes() {
         for (kind, name, label) in
             [(ChartType::PercentLine, "percentLine", "100% Stacked Line"), (ChartType::PercentArea, "percentArea", "100% Stacked Area")]
