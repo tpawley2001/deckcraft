@@ -163,6 +163,18 @@ fn webdings_disc(family: &str, original: char, drawn: char, em: f64, cell: f64) 
     }
 }
 
+/// Apply LOGFONT width to glyphs while replacement discs keep their one-em cells.
+fn scale_text_width(shaped: &mut [(Glyph, usize)], width: f64, scale: f64, em: f64) -> f64 {
+    let mut disc_adjustment = 0.0;
+    for (g, _) in shaped {
+        g.x = g.x * scale + disc_adjustment;
+        if g.disc.is_some() {
+            disc_adjustment += em * (1.0 - scale);
+        }
+    }
+    width * scale + disc_adjustment
+}
+
 /// Draws a text item; `m` maps its text space to the output.
 fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     let db = FontDb::global();
@@ -275,15 +287,7 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
         let avg = avg_char_width(&face) * k;
         if avg > 0.0 {
             x_scale = (f64::from(font.width) / avg).clamp(0.05, 20.0);
-            let mut disc_adjustment = 0.0;
-            for (g, _) in &mut shaped {
-                g.x = g.x * x_scale + disc_adjustment;
-                if g.disc.is_some() {
-                    // A replacement disc keeps its one-em cell even with a LOGFONT width.
-                    disc_adjustment += em * (1.0 - x_scale);
-                }
-            }
-            width = width * x_scale + disc_adjustment;
+            width = scale_text_width(&mut shaped, width, x_scale, em);
         }
     }
     let x0 = match t.h_align {
@@ -309,7 +313,11 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     ctx.set_paint(color);
     for (g, _) in &shaped {
         if let Some(disc) = g.disc {
-            ctx.fill_path(&(at * Affine::translate((g.x, g.y)) * disc.to_path(0.1)));
+            let p = at * Affine::translate((g.x, g.y)) * disc.to_path(0.1);
+            let sc = scale_of(at);
+            if sc.is_finite() && sc <= 1e5 && p.bounding_box().width() <= 1e6 && p.bounding_box().height() <= 1e6 {
+                ctx.fill_path(&p);
+            }
             continue;
         }
         let path = db.outline(&g.face, g.gid);
