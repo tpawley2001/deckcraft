@@ -175,6 +175,15 @@ fn scale_text_width(shaped: &mut [(Glyph, usize)], width: f64, scale: f64, em: f
     width * scale + disc_adjustment
 }
 
+/// Fill replacement geometry with the same output-size limits as font outlines.
+fn draw_disc(ctx: &mut RenderContext, disc: Circle, at: Affine) {
+    let p = at * disc.to_path(0.1);
+    let sc = scale_of(at);
+    if sc.is_finite() && sc <= 1e5 && p.bounding_box().width() <= 1e6 && p.bounding_box().height() <= 1e6 {
+        ctx.fill_path(&p);
+    }
+}
+
 /// Draws a text item; `m` maps its text space to the output.
 fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     let db = FontDb::global();
@@ -313,11 +322,7 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     ctx.set_paint(color);
     for (g, _) in &shaped {
         if let Some(disc) = g.disc {
-            let p = at * Affine::translate((g.x, g.y)) * disc.to_path(0.1);
-            let sc = scale_of(at);
-            if sc.is_finite() && sc <= 1e5 && p.bounding_box().width() <= 1e6 && p.bounding_box().height() <= 1e6 {
-                ctx.fill_path(&p);
-            }
+            draw_disc(ctx, disc, at * Affine::translate((g.x, g.y)));
             continue;
         }
         let path = db.outline(&g.face, g.gid);
