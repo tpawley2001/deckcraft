@@ -735,19 +735,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let bar_kind = c.series.iter().map(|s| c.series_kind(s)).find(|k| k.is_bar_like());
     let horiz = if combo { bar_kind.is_some_and(ChartType::horizontal) } else { c.kind.horizontal() };
     let chart3d = !combo && c.view3d.is_some() && (c.kind.is_bar_like() || crate::chart3d::is_area(c.kind)) && boxes.is_none();
-    let other = matches!(
-        c.kind,
-        ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::RegionMap | ChartType::Radar | ChartType::FilledRadar
-    );
-    // A 2-D chart with axes is laid out as PowerPoint's automatic layout places it: a small fixed
-    // padding inside the frame (the plot area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95).
-    // Other charts keep a 4 % inset.
-    let auto = !(pie || chart3d || other);
-    let mut area = if auto {
-        Rect::new(AUTO_PAD_LEFT, AUTO_PAD_TOP, (w - AUTO_PAD_RIGHT).max(AUTO_PAD_LEFT), (h - AUTO_PAD_BOTTOM).max(AUTO_PAD_TOP))
-    } else {
-        Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96)
-    };
+    let (mut area, auto) = start_area(c, pie || chart3d, w, h);
     if let Some(t) = &c.title {
         label(
             ctx,
@@ -1110,6 +1098,22 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
     }
     plot
 }
+/// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D chart
+/// with axes is placed as PowerPoint's automatic layout places it, with a small fixed padding inside
+/// the frame (the plot area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); pie and 3-D charts
+/// (`no_axes`), radar and `chartex` charts keep a 4 % inset.
+fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
+    let other = matches!(
+        c.kind,
+        ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::RegionMap | ChartType::Radar | ChartType::FilledRadar
+    );
+    if no_axes || other {
+        (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
+    } else {
+        (Rect::new(AUTO_PAD_LEFT, AUTO_PAD_TOP, (w - AUTO_PAD_RIGHT).max(AUTO_PAD_LEFT), (h - AUTO_PAD_BOTTOM).max(AUTO_PAD_TOP)), true)
+    }
+}
+
 /// PowerPoint's padding between the chart frame and an automatically laid out chart, in points.
 const AUTO_PAD_LEFT: f64 = 6.5;
 const AUTO_PAD_TOP: f64 = 6.5;
