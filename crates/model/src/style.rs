@@ -236,8 +236,13 @@ pub struct PictureAdjust {
     pub grayscale: bool,
     /// Recolour duotone (dark, light).
     pub duotone: Option<(ColorRef, ColorRef)>,
-    /// Make a colour transparent (Set Transparent Color).
+    /// Make a colour transparent (Set Transparent Color). The shorthand for a colour change to
+    /// full transparency; see [`PictureAdjust::color_change_effect`].
     pub clear_color: Option<Rgba>,
+    /// `a:clrChange` as read: both colours and the alpha policy. It is kept only while it agrees
+    /// with `clear_color`; editing `clear_color` makes it stale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_change: Option<PictureColorChange>,
     pub sharpen: f64,
     /// `a:biLevel`: black and white, split at this luminance (0–1).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -245,6 +250,40 @@ pub struct PictureAdjust {
     /// `a:alphaInv`: opacity inverted.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub alpha_inv: bool,
+}
+
+impl PictureAdjust {
+    /// The colour change to write: the retained typed change while `clear_color` still names its
+    /// source colour (a literal RGB `from`) or is unset for a non-literal `from`; otherwise the
+    /// `clear_color` shorthand (that colour to full transparency), or none.
+    pub fn color_change_effect(&self) -> Option<PictureColorChange> {
+        if let Some(cc) = &self.color_change {
+            let literal = match &cc.from.base {
+                ColorBase::Rgb { rgb } if cc.from.mods.is_empty() => Some(*rgb),
+                _ => None,
+            };
+            if literal == self.clear_color && (literal.is_some() || self.clear_color.is_none()) {
+                return Some(cc.clone());
+            }
+        }
+        self.clear_color.map(|c| PictureColorChange { from: ColorRef::rgb(c), to: ColorRef::rgb(c).with(ColorTransform::Alpha(0)), use_alpha: None })
+    }
+
+    /// Set (or remove) the transparent colour, dropping any retained colour change it replaces.
+    pub fn set_clear_color(&mut self, c: Option<Rgba>) {
+        self.clear_color = c;
+        self.color_change = None;
+    }
+}
+
+/// `a:clrChange`: pixels of `from` become `to`; `use_alpha` is `@useA` (absent = unset).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PictureColorChange {
+    pub from: ColorRef,
+    pub to: ColorRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_alpha: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -691,5 +730,42 @@ impl ShapeStyle {
             effect_ref: (0, ColorRef::scheme(slot)),
             font_ref: ("minor".into(), Some(ColorRef::scheme(SchemeSlot::Tx1))),
         }
+    }
+}
+
+#[cfg(test)]
+mod picture_color_change_tests {
+    use super::*;
+
+    #[test]
+    fn old_files_without_a_colour_change_keep_the_transparent_shorthand() {
+        let a: PictureAdjust = serde_json::from_str(r#"{"clearColor":{"r":1,"g":2,"b":3,"a":255}}"#).expect("old adjust");
+        assert_eq!(a.color_change, None);
+        let cc = a.color_change_effect().expect("shorthand");
+        assert_eq!(cc.from, ColorRef::rgb(Rgba::rgb(1, 2, 3)));
+        assert_eq!(cc.to, ColorRef::rgb(Rgba::rgb(1, 2, 3)).with(ColorTransform::Alpha(0)));
+        assert_eq!(cc.use_alpha, None);
+        assert!(!serde_json::to_string(&a).expect("encode").contains("colorChange"));
+        assert_eq!(PictureAdjust::default().color_change_effect(), None);
+    }
+
+    #[test]
+    fn editing_the_transparent_colour_overrides_a_retained_change() {
+        let from = Rgba::rgb(0x11, 0x22, 0x33);
+        let typed = PictureColorChange { from: ColorRef::rgb(from), to: ColorRef::rgb(Rgba::rgb(0x44, 0x55, 0x66)), use_alpha: None };
+        let mut a = PictureAdjust { clear_color: Some(from), color_change: Some(typed.clone()), ..Default::default() };
+        assert_eq!(a.color_change_effect(), Some(typed.clone()));
+        let json = serde_json::to_string(&a).expect("encode");
+        assert!(!json.contains("useAlpha"));
+        assert_eq!(serde_json::from_str::<PictureAdjust>(&json).expect("decode"), a);
+        // A direct field edit leaves stale data that must not win.
+        let other = Rgba::rgb(9, 9, 9);
+        a.clear_color = Some(other);
+        assert_eq!(a.color_change_effect().map(|c| c.from), Some(ColorRef::rgb(other)));
+        a.clear_color = None;
+        assert_eq!(a.color_change_effect(), None);
+        let mut b = PictureAdjust { clear_color: Some(from), color_change: Some(typed), ..Default::default() };
+        b.set_clear_color(None);
+        assert_eq!((b.clear_color, b.color_change_effect()), (None, None));
     }
 }

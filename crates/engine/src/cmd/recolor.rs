@@ -126,7 +126,7 @@ fn transparent_color(s: &mut Session, p: &Value) -> Result<Value> {
         let (id, c) = picture_pixel_at(s, p, at)?;
         return edit_shapes(s, &json!({"ids": [id]}), "picture.transparentColor", |sh| {
             if let ShapeKind::Picture { fill } = &mut sh.kind {
-                fill.adjust.clear_color = Some(c);
+                fill.adjust.set_clear_color(Some(c));
             }
             Ok(())
         });
@@ -139,7 +139,7 @@ fn transparent_color(s: &mut Session, p: &Value) -> Result<Value> {
     };
     edit_shapes(s, p, "picture.transparentColor", |sh| {
         if let ShapeKind::Picture { fill } = &mut sh.kind {
-            fill.adjust.clear_color = c;
+            fill.adjust.set_clear_color(c);
         }
         Ok(())
     })

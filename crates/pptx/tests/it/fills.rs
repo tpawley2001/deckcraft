@@ -284,3 +284,73 @@ fn textured_fill(bytes: &[u8]) -> Option<Fill> {
     let q = deckcraft_pptx::import(bytes).expect("import");
     q.slides[0].shapes.iter().find(|s| s.name == "Textured").and_then(|s| s.fill.clone())
 }
+
+/// The picture fill of the `Textured` shape after the first slide's `a:blip` gains `effect`.
+fn with_blip_effect(effect: &str) -> PictureFill {
+    let bytes = edit_slides(&deck(), |x| {
+        let at = x.find("<a:blip ").and_then(|i| x[i..].find("/>").map(|j| i + j)).expect("empty blip");
+        format!("{}>{effect}</a:blip>{}", &x[..at], &x[at + 2..])
+    });
+    match textured_fill(&bytes) {
+        Some(Fill::Picture(pf)) => pf,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_colour_change_without_use_alpha_keeps_it_unset() {
+    let pf = with_blip_effect(
+        r#"<a:clrChange><a:clrFrom><a:srgbClr val="112233"/></a:clrFrom><a:clrTo><a:srgbClr val="445566"/></a:clrTo></a:clrChange>"#,
+    );
+    let cc = pf.adjust.color_change.clone().expect("colour change");
+    assert_eq!(cc.use_alpha, None);
+    let mut p = defaults::new_presentation(None);
+    let media = p.add_media("tile.png", "image/png", png()).expect("media");
+    let id = ShapeId(p.alloc_id().expect("ids"));
+    let first = p.slides[0].id;
+    p.slide_mut(first).expect("slide").shapes.push(Shape {
+        id,
+        name: "Textured".into(),
+        xfrm: Some(Xfrm::new(10.0, 10.0, 200.0, 100.0)),
+        fill: Some(Fill::Picture(PictureFill { media, ..pf })),
+        ..Default::default()
+    });
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("zip");
+    let mut xml = String::new();
+    z.by_name("ppt/slides/slide1.xml").expect("slide").read_to_string(&mut xml).expect("utf8");
+    assert!(
+        xml.contains(r#"<a:clrChange><a:clrFrom><a:srgbClr val="112233"/></a:clrFrom><a:clrTo><a:srgbClr val="445566"/></a:clrTo></a:clrChange>"#),
+        "{xml}"
+    );
+}
+
+#[test]
+fn the_transparent_colour_shorthand_and_its_edits_win_over_a_retained_change() {
+    let mut pf = with_blip_effect(
+        r#"<a:clrChange useA="1"><a:clrFrom><a:srgbClr val="112233"/></a:clrFrom><a:clrTo><a:srgbClr val="445566"/></a:clrTo></a:clrChange>"#,
+    );
+    assert_eq!(pf.adjust.clear_color, Some(deckcraft_color::Rgba::rgb(0x11, 0x22, 0x33)));
+    pf.adjust.clear_color = Some(deckcraft_color::Rgba::rgb(0xAA, 0xBB, 0xCC));
+    let mut p = defaults::new_presentation(None);
+    let media = p.add_media("tile.png", "image/png", png()).expect("media");
+    let id = ShapeId(p.alloc_id().expect("ids"));
+    let first = p.slides[0].id;
+    p.slide_mut(first).expect("slide").shapes.push(Shape {
+        id,
+        name: "Textured".into(),
+        xfrm: Some(Xfrm::new(10.0, 10.0, 200.0, 100.0)),
+        fill: Some(Fill::Picture(PictureFill { media, ..pf })),
+        ..Default::default()
+    });
+    let q = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("import");
+    let s = q.slides[0].shapes.iter().find(|s| s.name == "Textured").expect("shape");
+    let Some(Fill::Picture(back)) = &s.fill else { panic!("{:?}", s.fill) };
+    let cc = back.adjust.color_change.clone().expect("legacy shorthand written");
+    assert_eq!(cc.from, deckcraft_model::style::ColorRef::rgb(deckcraft_color::Rgba::rgb(0xAA, 0xBB, 0xCC)));
+    assert_eq!(
+        cc.to,
+        deckcraft_model::style::ColorRef::rgb(deckcraft_color::Rgba::rgb(0xAA, 0xBB, 0xCC)).with(deckcraft_color::ColorTransform::Alpha(0))
+    );
+    assert_eq!(cc.use_alpha, None);
+}
