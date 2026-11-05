@@ -428,6 +428,14 @@ fn value_x_scale(c: &Chart, max_intervals: usize) -> Option<(f64, f64, f64)> {
     Some(axis_scale(lo.min(0.0), hi, None, None, None, max_intervals, false))
 }
 
+/// A scatter or bubble chart's (x axis, y axis) scales as (min, max, major unit) for a plot area of
+/// `plot` (points) with axis labels of `label_pt` points. `None` unless every series is scatter or bubble.
+pub(crate) fn xy_axis_scales(c: &Chart, plot: Rect, label_pt: f64) -> Option<((f64, f64, f64), (f64, f64, f64))> {
+    let x = value_x_scale(c, (plot.width() / (label_pt * 2.5)).floor().clamp(2.0, 12.0) as usize)?;
+    let y = c.axis_scale(false, value_axis_max_intervals(plot.height(), label_pt, false))?;
+    Some((x, y))
+}
+
 /// Where the legend goes for `c:legendPos`, and the plot area left over.
 /// `size` is the legend block (width, height); the result is its top-left corner and the plot area.
 /// `r` (also the OOXML default and the fallback for unknown values) and `l` are vertical stacks centred
