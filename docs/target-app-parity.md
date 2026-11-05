@@ -290,6 +290,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-05 | trivial | Charts: a bubble chart's automatic axes widen so the bubbles fit, as PowerPoint scales them: each bubble reaches 0.2 × √(size ratio) × `c:bubbleScale`/100 of the axis' largest centre past its centre, the x axis may go below zero, the y axis keeps the zero rule and 5 % headroom; the bubble x axis allows one major interval per 3.5 label heights. Scatter charts and file-given limits unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
