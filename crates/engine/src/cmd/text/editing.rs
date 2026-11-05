@@ -198,7 +198,7 @@ pub(crate) fn insert_field(s: &mut Session, field: &str, text: &str) -> Result<V
         let props = ed::props_at(body, at);
         let src = TextBody {
             paragraphs: vec![deckcraft_model::text::Paragraph {
-                runs: vec![Run { text: text.clone(), props, kind: RunKind::Field { field: field.clone() } }],
+                runs: vec![Run { text: text.clone(), props, kind: RunKind::Field { field: field.clone() }, field_id: None, field_ppr: None }],
                 ..Default::default()
             }],
             ..Default::default()

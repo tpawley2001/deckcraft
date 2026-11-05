@@ -40,7 +40,8 @@ fn new_slide(p: &mut Presentation, title: &str) -> Slide {
 
 fn field(text: &str, kind: &str) -> TextBody {
     let mut body = TextBody::from_text("");
-    body.paragraphs[0].runs = vec![Run { text: text.into(), props: RunProps::default(), kind: RunKind::Field { field: kind.into() } }];
+    body.paragraphs[0].runs =
+        vec![Run { text: text.into(), props: RunProps::default(), kind: RunKind::Field { field: kind.into() }, field_id: None, field_ppr: None }];
     body
 }
 

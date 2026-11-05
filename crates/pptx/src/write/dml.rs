@@ -921,6 +921,17 @@ fn run_text(w: &mut W, x: &mut Exp, o: &mut Out, text: &str, props: &RunProps) {
     }
 }
 
+// ST_Guid (§22.9.2.4): braces around hexadecimal groups of 8-4-4-4-12.
+fn valid_field_id(id: &str) -> bool {
+    id.len() == 38
+        && id.bytes().enumerate().all(|(i, b)| match i {
+            0 => b == b'{',
+            37 => b == b'}',
+            9 | 14 | 19 | 24 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        })
+}
+
 pub fn paragraph(w: &mut W, x: &mut Exp, o: &mut Out, p: &Paragraph, math: bool, index: usize) {
     w.open0("a:p");
     let def = (p.def_props != RunProps::default()).then_some(&p.def_props);
@@ -936,10 +947,18 @@ pub fn paragraph(w: &mut W, x: &mut Exp, o: &mut Out, p: &Paragraph, math: bool,
                 w.close("a:br");
             }
             RunKind::Field { field } => {
-                let id = crate::tables::guid(&format!("{}:{index}:{ri}:{field}", o.name));
+                let id = r
+                    .field_id
+                    .as_deref()
+                    .filter(|id| valid_field_id(id))
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| crate::tables::guid(&format!("{}:{index}:{ri}:{field}", o.name)));
                 let ty = (!field.is_empty() && field.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then_some(field.as_str());
                 w.open("a:fld", A::new().a("id", id).o("type", ty));
                 rpr(w, x, o, "a:rPr", &r.props);
+                if let Some(pr) = &r.field_ppr {
+                    w.raw(pr);
+                }
                 w.elt("a:t", &r.text);
                 w.close("a:fld");
             }
