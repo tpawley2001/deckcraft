@@ -23,10 +23,7 @@ fn deck_with_target(target: &str, external: bool, include_part: bool) -> Vec<u8>
             name = "projects/opaque.bin".into();
         } else if name == "ppt/_rels/presentation.xml.rels" {
             let mode = if external { " TargetMode=\"External\"" } else { "" };
-            data = String::from_utf8(data)
-                .expect("xml")
-                .replace("Target=\"vbaProject.bin\"", &format!("Target=\"{target}\"{mode}"))
-                .into_bytes();
+            data = String::from_utf8(data).expect("xml").replace("Target=\"vbaProject.bin\"", &format!("Target=\"{target}\"{mode}")).into_bytes();
         }
         output.start_file(name, options).expect("start");
         output.write_all(&data).expect("write");
@@ -42,10 +39,7 @@ fn project_target_is_resolved_relative_to_presentation() {
 
 #[test]
 fn missing_and_external_project_targets_are_optional() {
-    for (target, external, include_part) in [
-        ("../projects/opaque.bin", false, false),
-        ("../projects/opaque.bin", true, true),
-    ] {
+    for (target, external, include_part) in [("../projects/opaque.bin", false, false), ("../projects/opaque.bin", true, true)] {
         let p = deckcraft_pptx::import(&deck_with_target(target, external, include_part)).expect("import");
         assert_eq!(p.vba_project, None);
     }

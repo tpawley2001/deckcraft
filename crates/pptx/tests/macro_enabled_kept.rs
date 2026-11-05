@@ -52,7 +52,9 @@ fn pptm_deck() -> Vec<u8> {
         if name == "[Content_Types].xml" {
             let s = String::from_utf8(d).expect("utf8").replace(CT_PRES, CT_PPTM);
             assert!(s.contains(CT_PPTM), "fixture: main content type not replaced");
-            d = s.replace("</Types>", &format!("<Override PartName=\"/ppt/vbaProject.bin\" ContentType=\"{CT_VBA}\"/></Types>")).into_bytes();
+            d = s
+                .replace("</Types>", &format!("<Override PartName=\"/ppt/vbaProject.bin\" ContentType=\"{CT_VBA}\"/></Types>"))
+                .into_bytes();
         } else if name == "ppt/_rels/presentation.xml.rels" {
             let s = String::from_utf8(d).expect("utf8");
             d = s
