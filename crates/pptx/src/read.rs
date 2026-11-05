@@ -891,16 +891,10 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
             ![("xmlns:a", opc::NS_A), ("xmlns:r", opc::NS_R), ("xmlns:p", opc::NS_P)].contains(&(k.as_str(), crate::xml::transitional_ns(v)))
         });
         let keep = |name: &str| d.root.child(name).map(|e| part.keep(e));
-        // The laser colour and media-controls switch are read into the model; other `p:showPr`
-        // extensions are kept as XML.
-        let show_exts = d
-            .root
-            .child("showPr")
-            .into_iter()
-            .flat_map(show_exts)
-            .filter(|e| !matches!(e.attr("uri"), Some(LASER_EXT | MEDIA_CTRLS_EXT)))
-            .map(|e| part.keep_inner(e))
-            .collect();
+        // The laser colour is read into the model; other `p:showPr` extensions are kept as XML (the
+        // media-controls one too, though the writer writes it from the model).
+        let show_exts =
+            d.root.child("showPr").into_iter().flat_map(show_exts).filter(|e| e.attr("uri") != Some(LASER_EXT)).map(|e| part.keep_inner(e)).collect();
         let kept = deckcraft_model::KeptPresProps {
             web: keep("webPr"),
             print: keep("prnPr"),
@@ -1652,7 +1646,6 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
 
 /// `p:ext/@uri` of the Office 2010 `p14:laserClr` extension of `p:showPr`.
 const LASER_EXT: &str = "{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}";
-const MEDIA_CTRLS_EXT: &str = "{2FDB2607-1784-4EEB-B798-7EB5836EED8A}";
 
 fn show_exts(sp: &El) -> impl Iterator<Item = &El> {
     sp.child("extLst").into_iter().flat_map(|l| l.children_named("ext")).take(1000)
