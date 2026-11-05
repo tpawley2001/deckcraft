@@ -135,6 +135,8 @@ mod mt_tests {
 }
 
 #[cfg(test)]
+mod tests_metafile_webdings_disc;
+#[cfg(test)]
 mod tests_chart_area;
 #[cfg(test)]
 mod tests_chart_auto_slant;
