@@ -513,6 +513,23 @@ fn bubble_reach(c: &Chart) -> Vec<(f64, f64, f64)> {
         .collect()
 }
 
+/// The plot box a scatter or bubble chart's axes are scaled for: the plot's width and the value
+/// axis' length. The y axis depends only on the height, which the label gutters don't change, so
+/// the scale chosen before the gutters is the one drawn.
+fn xy_plot(width: f64, axis_len: f64) -> Rect {
+    Rect::new(0.0, 0.0, width.max(0.0), axis_len.max(0.0))
+}
+
+/// The primary (linear) value axis' scale: a scatter or bubble chart's y axis from
+/// [`xy_axis_scales`] (the bubbles widen it), else the chart's own automatic or fixed scale.
+fn primary_value_scale(c: &Chart, xy: Rect, base: f64, horiz: bool, max_intervals: usize) -> (f64, f64, f64) {
+    let pair = if horiz { None } else { xy_axis_scales(c, xy, base) };
+    match pair {
+        Some((_, y)) => y,
+        None => c.axis_scale(false, max_intervals).unwrap_or_else(|| axis_scale(0.0, 1.0, None, None, None, max_intervals, true)),
+    }
+}
+
 /// Where the legend goes for `c:legendPos`, and the plot area left over.
 /// `size` is the legend block (width, height); the result is its top-left corner and the plot area.
 /// `r` (also the OOXML default and the fallback for unknown values) and `l` are vertical stacks centred
@@ -756,14 +773,9 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let max_intervals = value_axis_max_intervals(axis_len, base, horiz);
     // A logarithmic axis is scaled in exponents of its base.
     let log = c.log_axis_scale(max_intervals).map(|sc| (c.y_log_base.unwrap_or(10.0), sc));
-    // A scatter or bubble chart's axes come as a pair (the bubbles widen both); the y axis depends
-    // only on the plot's height, which the label gutters don't change.
-    let xy_plot = |width: f64| Rect::new(0.0, 0.0, width.max(0.0), axis_len.max(0.0));
-    let xy_y = if horiz { None } else { xy_axis_scales(c, xy_plot(area.width()), base).map(|(_, y)| y) };
-    let (min, max, step) = match (log, xy_y) {
-        (Some((_, sc)), _) => sc,
-        (None, Some(y)) => y,
-        (None, None) => c.axis_scale(false, max_intervals).unwrap_or_else(|| axis_scale(0.0, 1.0, None, None, None, max_intervals, true)),
+    let (min, max, step) = match log {
+        Some((_, sc)) => sc,
+        None => primary_value_scale(c, xy_plot(area.width(), axis_len), base, horiz, max_intervals),
     };
     let to_e = |v: f64| match log {
         Some((b, _)) => v.max(f64::MIN_POSITIVE).log(b).max(min - 1.0),
@@ -850,7 +862,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let slot = |i: usize| if backwards { ncat.saturating_sub(i + 1) as f64 + fwd } else { i as f64 + back };
     // Scatter and bubble charts have a value x axis: one scale over every series' x values, with its
     // own tick labels in place of category names.
-    let xscale = if horiz { None } else { xy_axis_scales(c, xy_plot(plot.width()), base).map(|(x, _)| x) };
+    let xscale = if horiz { None } else { xy_axis_scales(c, xy_plot(plot.width(), axis_len), base).map(|(x, _)| x) };
     let to_x = |v: f64| xscale.map(|(lo, hi, _)| plot.x0 + (v - lo) / positive_span(hi - lo) * plot.width());
     // A scatter chart's vertical axis line, where it meets the X axis.
     let val_x = value_axis_x(c, xscale, plot);
