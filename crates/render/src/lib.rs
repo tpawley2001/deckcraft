@@ -156,4 +156,6 @@ mod tests_chart_style_legend_pie;
 #[cfg(test)]
 mod tests_chart_style_shadow;
 #[cfg(test)]
+mod tests_chart_sunburst_order;
+#[cfg(test)]
 mod tests_hit;
