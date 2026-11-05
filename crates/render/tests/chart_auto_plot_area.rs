@@ -72,9 +72,18 @@ fn plot_edges(case: &Case) -> [f64; 4] {
     let centre = |b: (u32, u32)| (f64::from(b.0) + f64::from(b.1) + 1.0) / 2.0 / SCALE;
     let (top, bottom) = (bands[0], bands[bands.len() - 1]);
     let y = (top.0 + top.1) / 2;
-    let xs: Vec<u32> = (fx0..fx1).filter(|&x| grey(x, y)).collect();
-    let left = f64::from(xs[0]) / SCALE - X0;
-    let right = f64::from(xs[xs.len() - 1] + 1) / SCALE - X0;
+    // The gridline is the longest grey run on its row: the value label centred on the line puts
+    // anti-aliased ink on the same row, left of the plot.
+    let mut runs: Vec<(u32, u32)> = vec![];
+    for x in (fx0..fx1).filter(|&x| grey(x, y)) {
+        match runs.last_mut() {
+            Some(r) if x == r.1 + 1 => r.1 = x,
+            _ => runs.push((x, x)),
+        }
+    }
+    let line = runs.iter().copied().max_by_key(|r| r.1 - r.0).expect("a gridline run");
+    let left = f64::from(line.0) / SCALE - X0;
+    let right = f64::from(line.1 + 1) / SCALE - X0;
     [left, centre(top) - Y0, right, centre(bottom) - Y0]
 }
 
