@@ -305,13 +305,13 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
         "doughnutChart" => ChartType::Doughnut,
         "scatterChart" => ChartType::Scatter,
         "bubbleChart" => ChartType::Bubble,
-        "radarChart" => {
-            if g.child_val("radarStyle") == Some("filled") {
-                ChartType::FilledRadar
-            } else {
-                ChartType::Radar
-            }
-        }
+        "radarChart" => match g.child_val("radarStyle") {
+            Some("filled") => ChartType::FilledRadar,
+            // "marker" is lines with markers, each series' automatic marker at every point unless
+            // it says `c:symbol val="none"`.
+            Some("marker") => ChartType::RadarMarkers,
+            _ => ChartType::Radar,
+        },
         "stockChart" => ChartType::Stock,
         "surfaceChart" | "surface3DChart" => ChartType::Surface,
         _ => return None,
@@ -432,7 +432,11 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
         line: simple_line(s.child("spPr")),
         explosion: if matches!(kind, ChartType::Pie | ChartType::Doughnut) { read_explosion(s) } else { None },
         smooth: s.child("smooth").and_then(|v| v.bool("val")).unwrap_or(false),
-        marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).filter(|m| kind == ChartType::Scatter || *m != "none").map(String::from),
+        marker: s
+            .path(&["marker", "symbol"])
+            .and_then(|m| m.attr("val"))
+            .filter(|m| matches!(kind, ChartType::Scatter | ChartType::Radar | ChartType::RadarMarkers | ChartType::FilledRadar) || *m != "none")
+            .map(String::from),
         marker_size: s
             .path(&["marker", "size"])
             .and_then(|m| m.attr("val"))

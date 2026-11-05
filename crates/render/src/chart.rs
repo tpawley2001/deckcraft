@@ -755,7 +755,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         crate::chartex::draw(ctx, rctx, c, m, area, base, text_col);
         return;
     }
-    if matches!(c.kind, ChartType::Radar | ChartType::FilledRadar) {
+    if matches!(c.kind, ChartType::Radar | ChartType::RadarMarkers | ChartType::FilledRadar) {
         crate::radar::draw(ctx, rctx, c, m, area, base, text_col);
         return;
     }
@@ -1670,7 +1670,7 @@ fn default_line_width(c: &Chart) -> f64 {
 }
 
 fn has_markers(kind: ChartType, s: &deckcraft_model::chart::Series) -> bool {
-    matches!(kind, ChartType::LineMarkers | ChartType::Scatter)
+    matches!(kind, ChartType::LineMarkers | ChartType::RadarMarkers | ChartType::Scatter)
         || (matches!(kind, ChartType::Line | ChartType::StackedLine | ChartType::PercentLine) && s.marker.is_some())
 }
 
@@ -1821,7 +1821,7 @@ fn fill_area(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, kind: ChartType, s:
     ctx.fill_path(a);
 }
 
-fn automatic_marker_symbol(series_index: usize) -> &'static str {
+pub(crate) fn automatic_marker_symbol(series_index: usize) -> &'static str {
     match series_index % 7 {
         0 => "diamond",
         1 => "square",
@@ -1959,14 +1959,14 @@ fn draw_bubbles(
     }
 }
 
-struct MarkerPaint {
+pub(crate) struct MarkerPaint {
     fill: Paint,
     outline: Option<(Paint, f64)>,
     automatic_outline: bool,
 }
 
 /// An explicit marker outline has its own width; automatic outlines keep the series width.
-fn marker_paint(rctx: &Ctx, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>, fallback: Rgba, width: f64) -> MarkerPaint {
+pub(crate) fn marker_paint(rctx: &Ctx, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>, fallback: Rgba, width: f64) -> MarkerPaint {
     let paint = |fill: Option<&Fill>| match fill {
         Some(Fill::Gradient(g)) => Paint::Gradient(g.shape.clone(), g.stops.iter().map(|s| (s.pos, rctx.color(&s.color, None))).collect(), fallback),
         _ => paint_of(rctx, fill, fallback),
@@ -1994,7 +1994,7 @@ fn stroke_marker(ctx: &mut RenderContext, path: &BezPath, paint: &MarkerPaint, m
 }
 
 /// Marker geometry in a point-sized box with separate interior and outline paints.
-fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, paint: &MarkerPaint, m: Affine) {
+pub(crate) fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, paint: &MarkerPaint, m: Affine) {
     if symbol == "none" {
         return;
     }
