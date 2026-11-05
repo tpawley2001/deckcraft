@@ -1046,7 +1046,11 @@ fn writes_notes(s: &Arc<Slide>) -> bool {
 fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
     let (notes, extra) = (&s.notes, &s.notes_shapes);
     let mut w = W::new();
-    root_open(&mut w, "p:notes", A::new());
+    root_open(
+        &mut w,
+        "p:notes",
+        A::new().b("showMasterSp", s.notes_show_master_shapes).b("showMasterPhAnim", s.notes_show_master_placeholder_animations),
+    );
     let img = Shape {
         id: ShapeId(2),
         name: "Slide Image Placeholder 1".into(),

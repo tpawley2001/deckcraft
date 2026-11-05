@@ -939,6 +939,14 @@ pub struct Slide {
     /// The notes page's `p:cSld/p:extLst` extensions (its `p14:creationId` included), kept verbatim.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_csld_ext: Option<String>,
+    /// The notes page's `p:notes/@showMasterSp` (ECMA-376 Part 1 §19.3.1.28), kept as read and
+    /// independent of the slide's own `show_master_shapes`; None leaves it unwritten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_show_master_shapes: Option<bool>,
+    /// The notes page's `p:notes/@showMasterPhAnim` (§19.3.1.28), kept as read and independent of
+    /// the slide's own `show_master_placeholder_animations`; None leaves it unwritten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_show_master_placeholder_animations: Option<bool>,
 }
 
 impl Default for Slide {
@@ -965,6 +973,8 @@ impl Default for Slide {
             creation_id: None,
             csld_ext: None,
             notes_csld_ext: None,
+            notes_show_master_shapes: None,
+            notes_show_master_placeholder_animations: None,
         }
     }
 }
