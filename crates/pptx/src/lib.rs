@@ -81,8 +81,8 @@ pub fn export(p: &Presentation) -> Result<Vec<u8>, PptxError> {
     export_with_thumbnail(p, "pptx", None)
 }
 
-/// Write a package for `ext`: `potx` (template) and `ppsx` (slide show) differ from `pptx` only in
-/// the main part's content type.
+/// Write a package for `ext`: `pptx`, `potx` (template), `ppsx` (slide show), or their
+/// macro-enabled variants `pptm`, `potm`, `ppsm`. Only macro-enabled variants retain the VBA project.
 pub fn export_as(p: &Presentation, ext: &str) -> Result<Vec<u8>, PptxError> {
     export_with_thumbnail(p, ext, None)
 }
@@ -92,9 +92,12 @@ pub fn export_as(p: &Presentation, ext: &str) -> Result<Vec<u8>, PptxError> {
 /// imported thumbnail is never written back, so `None` saves the package without one; an empty
 /// deck never gets one.
 pub fn export_with_thumbnail(p: &Presentation, ext: &str, thumbnail_jpeg: Option<Vec<u8>>) -> Result<Vec<u8>, PptxError> {
-    let ct = match ext {
+    let ct = match ext.to_ascii_lowercase().as_str() {
         "potx" => write::CT_TEMPLATE,
         "ppsx" => write::CT_SHOW,
+        "pptm" => write::CT_PRES_MACRO,
+        "potm" => write::CT_TEMPLATE_MACRO,
+        "ppsm" => write::CT_SHOW_MACRO,
         _ => write::CT_PRES,
     };
     write::export(p, ct, thumbnail_jpeg)

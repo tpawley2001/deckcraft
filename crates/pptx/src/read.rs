@@ -352,6 +352,15 @@ fn kept_parts(pkg: &Package, pres_path: &str) -> Vec<deckcraft_model::KeptPart> 
 /// Relationship type of a printer settings part (ECMA-376 Part 1 §13.3.11).
 pub(crate) const RT_PRINTER_SETTINGS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings";
 
+pub(crate) const RT_VBA_PROJECT: &str = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
+
+/// Keep the related project as opaque bytes; absent or unreadable targets are optional.
+fn vba_project(pkg: &Package, pres_path: &str) -> Option<Vec<u8>> {
+    let rels = pkg.rels(pres_path);
+    let rel = rels.items.iter().find(|r| !r.external && r.ty == RT_VBA_PROJECT)?;
+    pkg.get(&rel.target).map(<[u8]>::to_vec)
+}
+
 /// The bytes of each printer settings part the presentation part links to, in relationship order.
 /// The bytes are device-specific and opaque: kept, never read.
 fn printer_settings(pkg: &Package, pres_path: &str) -> Vec<Vec<u8>> {
@@ -561,6 +570,7 @@ pub fn import_checked(bytes: &[u8]) -> Result<(Presentation, Vec<String>), PptxE
 
     p.kept_parts = kept_parts(&pkg, &pres_path);
     p.printer_settings = printer_settings(&pkg, &pres_path);
+    p.vba_project = vba_project(&pkg, &pres_path);
 
     inherit_placeholder_geometry(&mut p);
     default_text_anchor(&mut p);

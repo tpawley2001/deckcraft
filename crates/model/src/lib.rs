@@ -1414,8 +1414,8 @@ pub struct Presentation {
     /// opaque, device-specific bytes kept as written and never interpreted.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub printer_settings: Vec<Vec<u8>>,
-    /// The VBA project of a macro-enabled deck (`ppt/vbaProject.bin`): opaque bytes kept as read,
-    /// never parsed or run.
+    /// The VBA project of a macro-enabled deck (`ppt/vbaProject.bin`, [MS-OFFMACRO2]/[MS-OVBA]):
+    /// opaque bytes kept as read, never parsed or run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vba_project: Option<Vec<u8>>,
     /// Drawing guides (View › Guides), shared by every slide (`p:guideLst` in viewProps).
