@@ -171,7 +171,11 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     let mut c =
         Chart { categories: vec![], series: vec![], title: None, legend: None, gridlines: false, implicit_format: true, ..Default::default() };
     c.style = root.child_val("style").and_then(|v| v.parse().ok()).unwrap_or(2);
+    // A title without `c:tx` is automatic: the series name of a single-series chart (set below
+    // once the series are read), else "Chart Title".
+    let mut auto_title = false;
     if let Some(t) = ch.child("title") {
+        auto_title = t.child("tx").is_none();
         c.title = Some(rich_text(t).unwrap_or_else(|| "Chart Title".into()));
     }
     if ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(true) {
@@ -221,6 +225,14 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     // `autoTitleDeleted val="0"` without `c:title`: PowerPoint and LibreOffice draw the series name as the title of a single-series chart.
     if ch.child("title").is_none() && ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(false) && c.series.len() == 1 {
         c.title = c.series.first().map(|s| s.name.clone()).filter(|n| !n.is_empty());
+    }
+    // An automatic `c:title` on a single-series chart shows the series name; an unnamed series keeps "Chart Title".
+    if auto_title
+        && c.title.is_some()
+        && c.series.len() == 1
+        && let Some(name) = c.series.first().map(|s| s.name.clone()).filter(|n| !n.is_empty())
+    {
+        c.title = Some(name);
     }
     let first = *kinds.first()?;
     c.kind = if kinds.iter().any(|k| *k != first) { ChartType::Combo } else { first };
