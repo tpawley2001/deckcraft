@@ -137,6 +137,8 @@ mod tests_chart_auto_slant;
 #[cfg(test)]
 mod tests_chart_axis_label_rot;
 #[cfg(test)]
+mod tests_chart_box_axis;
+#[cfg(test)]
 mod tests_chart_label_order;
 #[cfg(test)]
 mod tests_chart_style;
