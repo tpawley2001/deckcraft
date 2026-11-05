@@ -1,5 +1,5 @@
 //! Synthetic guards for field metadata defaults and cache edits.
-use deckcraft_model::{LayoutType, Paragraph, Run, RunKind, Shape, ShapeId, TextBody, defaults};
+use deckcraft_model::{LayoutType, Paragraph, Run, Shape, ShapeId, TextBody, defaults, text::RunKind};
 use std::{
     io::{Cursor, Read},
     sync::Arc,
