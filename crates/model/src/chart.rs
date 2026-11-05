@@ -403,6 +403,28 @@ impl AxisLabelText {
     }
 }
 
+/// A time unit of a date axis (ST_TimeUnit, ECMA-376 Part 1 §21.2.3.48).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TimeUnit {
+    Days,
+    Months,
+    Years,
+}
+
+/// The date-specific settings of a date category axis (`c:dateAx`); `None` fields are automatic.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DateAxis {
+    pub base_time_unit: Option<TimeUnit>,
+    pub major_unit: Option<f64>,
+    pub major_time_unit: Option<TimeUnit>,
+    pub minor_unit: Option<f64>,
+    pub minor_time_unit: Option<TimeUnit>,
+    pub auto: Option<bool>,
+    pub lbl_offset: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chart {
@@ -495,6 +517,9 @@ pub struct Chart {
     /// The category axis runs backwards (`c:orientation val="maxMin"`): right to left, or on a
     /// horizontal bar chart top to bottom (the default puts the first category at the bottom).
     pub cat_reversed: bool,
+    /// The category axis is a date axis (`c:dateAx`, ECMA-376 Part 1 §21.2.2.39) with these time units.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cat_date_axis: Option<DateAxis>,
     /// The value axis runs backwards (`c:orientation val="maxMin"`): its maximum at the top, or
     /// on a horizontal bar chart at the left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -788,6 +813,7 @@ impl Default for Chart {
             y_format: None,
             y_hidden: false,
             cat_reversed: false,
+            cat_date_axis: None,
             y_reversed: false,
             cat_crosses: AxisCrossing::AutoZero,
             val_crosses: AxisCrossing::AutoZero,
