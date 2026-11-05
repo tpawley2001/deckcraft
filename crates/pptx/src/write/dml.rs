@@ -359,6 +359,18 @@ fn gradient(w: &mut W, g: &deckcraft_model::style::Gradient) {
     w.close("a:gradFill");
 }
 
+/// An `a:pattFill` inside `a:fillOverlay` (needs no package resources).
+fn overlay_pattern(w: &mut W, p: &deckcraft_model::style::PatternFill) {
+    w.open("a:pattFill", A::new().a("prst", if p.preset.is_empty() { "pct5" } else { &p.preset }));
+    w.open0("a:fgClr");
+    color(w, &p.fg);
+    w.close("a:fgClr");
+    w.open0("a:bgClr");
+    color(w, &p.bg);
+    w.close("a:bgClr");
+    w.close("a:pattFill");
+}
+
 pub fn effects(w: &mut W, fx: &Effects) {
     w.open0("a:effectLst");
     // Schema order: blur, fillOverlay, glow, innerShdw, outerShdw, prstShdw, reflection, softEdge.
@@ -371,6 +383,8 @@ pub fn effects(w: &mut W, fx: &Effects) {
         match &ov.fill {
             Fill::Solid { color: c } => solid(w, c),
             Fill::Gradient(g) => gradient(w, g),
+            Fill::Pattern(p) => overlay_pattern(w, p),
+            // Picture fills need the export context; group/background have no meaning here.
             _ => w.empty0("a:noFill"),
         }
         w.close("a:fillOverlay");
