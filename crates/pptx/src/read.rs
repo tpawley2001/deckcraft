@@ -891,7 +891,8 @@ fn read_guides_and_show(p: &mut Presentation, imp: &Imp, pres_part: &Part) {
             ![("xmlns:a", opc::NS_A), ("xmlns:r", opc::NS_R), ("xmlns:p", opc::NS_P)].contains(&(k.as_str(), crate::xml::transitional_ns(v)))
         });
         let keep = |name: &str| d.root.child(name).map(|e| part.keep(e));
-        // The laser colour is read into the model; other `p:showPr` extensions are kept as XML.
+        // The laser colour is read into the model; other `p:showPr` extensions are kept as XML (the
+        // media-controls one too, though the writer writes it from the model).
         let show_exts =
             d.root.child("showPr").into_iter().flat_map(show_exts).filter(|e| e.attr("uri") != Some(LASER_EXT)).map(|e| part.keep_inner(e)).collect();
         let kept = deckcraft_model::KeptPresProps {
@@ -1615,6 +1616,7 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
         without_narration: sp.bool("showNarration") == Some(false),
         without_animation: sp.bool("showAnimation") == Some(false),
         use_timings: sp.bool("useTimings").unwrap_or(true),
+        show_media_controls: sp.find("showMediaCtrls").and_then(|e| e.bool("val")).unwrap_or(true),
         ..Default::default()
     };
     if let Some(b) = sp.child("browse") {

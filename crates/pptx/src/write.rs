@@ -1487,9 +1487,19 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
     w.open0("p:penClr");
     w.val("a:srgbClr", s.pen_color.hex());
     w.close("p:penClr");
-    let show_exts = kept.map(|k| k.show_exts.as_slice()).unwrap_or_default();
-    if s.laser_color_ref.is_some() || !show_exts.is_empty() {
+    // The media-controls extension is written from the model, never from the kept XML.
+    let (media, show_exts): (Vec<_>, Vec<_>) =
+        kept.map(|k| k.show_exts.as_slice()).unwrap_or_default().iter().partition(|x| x.contains(MEDIA_CTRLS_EXT));
+    // "Show media controls" is PowerPoint's p14 extension; absent means shown. A file that said
+    // so explicitly keeps saying it.
+    let media_ext = !s.show_media_controls || !media.is_empty();
+    if s.laser_color_ref.is_some() || media_ext || !show_exts.is_empty() {
         w.open0("p:extLst");
+        if media_ext {
+            w.open("p:ext", A::new().a("uri", MEDIA_CTRLS_EXT));
+            w.empty("p14:showMediaCtrls", A::new().a("xmlns:p14", NS_P14).a("val", u8::from(s.show_media_controls)));
+            w.close("p:ext");
+        }
         if let Some(c) = &s.laser_color_ref {
             w.open("p:ext", A::new().a("uri", "{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}"));
             w.open("p14:laserClr", A::new().a("xmlns:p14", NS_P14));
@@ -1509,6 +1519,8 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
     w.close("p:presentationPr");
     w.finish()
 }
+
+const MEDIA_CTRLS_EXT: &str = "{2FDB2607-1784-4EEB-B798-7EB5836EED8A}";
 
 fn view_props_xml(p: &Presentation) -> Vec<u8> {
     let mut w = W::new();
