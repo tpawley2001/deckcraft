@@ -1,6 +1,7 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-04 · **Change:** trivial (D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -290,6 +291,7 @@ scored done (16 open issues).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
+| 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
 | 2026-11-04 | trivial | Text: Wingdings 3 arrowhead bullets (`buChar` 0x7D, 0x7C), when Wingdings 3 is not installed, draw as a narrow triangle 0.8 em tall and 0.4 em wide of the bullet size, flat edge at the back, as PowerPoint's PDF exports show, instead of the wide ► / ◄ look-alike; the bullet's width, colour and size are unchanged, and an installed Wingdings 3 still draws its own glyph. Scores unchanged |
 | 2026-11-03 | trivial | Text: shrink on overflow (`a:normAutofit`) leaves exact line spacing (`a:spcPts`) at its pitch and draws every run at its size × `fontScale` rounded to a whole point (halves up, at least 1 pt), as PowerPoint's PDF exports show; bullets follow the rounded size. Scores unchanged |
