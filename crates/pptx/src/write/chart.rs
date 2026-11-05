@@ -487,6 +487,12 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
         }
         w.close("c:marker");
     }
+    if g == Group::Radar {
+        // The style carries the markers: a series that names none keeps PowerPoint's automatic one.
+        if s.marker.as_deref().is_some_and(|m| !m.is_empty()) || s.marker_size.is_some() || s.marker_fill.is_some() || s.marker_line.is_some() {
+            marker(w, s.marker.as_deref().filter(|m| !m.is_empty() && m.chars().all(|c| c.is_ascii_alphanumeric())), s.marker_size.filter(|v| v.is_finite()), s.marker_fill.as_ref(), s.marker_line.as_ref());
+        }
+    }
     if g == Group::Bar {
         w.val("c:invertIfNegative", 0);
     }

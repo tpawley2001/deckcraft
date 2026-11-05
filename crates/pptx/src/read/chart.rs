@@ -307,8 +307,9 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
         "bubbleChart" => ChartType::Bubble,
         "radarChart" => match g.child_val("radarStyle") {
             Some("filled") => ChartType::FilledRadar,
-            // "standard" is lines only; "marker" (also an absent style) is lines with markers,
-            // each series' automatic marker at every point unless it says `c:symbol val="none"`.
+            // "marker" is lines with markers, each series' automatic marker at every point unless
+            // it says `c:symbol val="none"`; an unknown or absent style keeps the automatic ones.
+            Some("standard") => ChartType::Radar,
             _ => ChartType::RadarMarkers,
         },
         "stockChart" => ChartType::Stock,
