@@ -2,7 +2,7 @@
 //! An unchanged chart also keeps the embedded workbook and the other parts it points at.
 
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, ErrorBars, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, DateAxis, ErrorBars, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::opc::{NS_A, NS_C, NS_R};
@@ -25,6 +25,26 @@ fn col(i: usize) -> String {
 
 fn fmt_num(v: f64) -> String {
     if v == v.trunc() && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
+}
+
+/// A date axis' time units (`c:baseTimeUnit` .. `c:minorTimeUnit`, CT_DateAx order); automatic ones
+/// are left out.
+fn date_units(w: &mut W, d: &DateAxis) {
+    if let Some(u) = d.base_time_unit {
+        w.val("c:baseTimeUnit", u.as_ooxml());
+    }
+    if let Some(v) = d.major_unit.filter(|v| v.is_finite() && *v > 0.0) {
+        w.val("c:majorUnit", fmt_num(v));
+    }
+    if let Some(u) = d.major_time_unit {
+        w.val("c:majorTimeUnit", u.as_ooxml());
+    }
+    if let Some(v) = d.minor_unit.filter(|v| v.is_finite() && *v > 0.0) {
+        w.val("c:minorUnit", fmt_num(v));
+    }
+    if let Some(u) = d.minor_time_unit {
+        w.val("c:minorTimeUnit", u.as_ooxml());
+    }
 }
 
 fn simple_fill(w: &mut W, f: &Fill) {
@@ -711,7 +731,10 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:crossBetween", "midCat");
         w.close("c:valAx");
     } else {
-        w.open0("c:catAx");
+        // A date axis (CT_DateAx) shares the category axis' leading children but has no `c:lblAlgn`
+        // or `c:noMultiLvlLbl`, and ends with its time units.
+        let tag = if c.cat_date_axis.is_some() { "c:dateAx" } else { "c:catAx" };
+        w.open0(tag);
         w.val("c:axId", AX_CAT);
         w.open0("c:scaling");
         w.val("c:orientation", if c.cat_reversed { "maxMin" } else { "minMax" });
@@ -729,11 +752,17 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         axis_tx_pr(w, c, &c.cat_label_text);
         w.val("c:crossAx", AX_VAL);
         crosses(w, c.cat_crosses);
-        w.val("c:auto", 1);
-        w.val("c:lblAlgn", "ctr");
-        w.val("c:lblOffset", 100);
-        w.val("c:noMultiLvlLbl", u8::from(c.no_multi_level_labels));
-        w.close("c:catAx");
+        if let Some(d) = &c.cat_date_axis {
+            w.val("c:auto", u8::from(d.auto.unwrap_or(true)));
+            w.val("c:lblOffset", d.lbl_offset.unwrap_or(100));
+            date_units(w, d);
+        } else {
+            w.val("c:auto", 1);
+            w.val("c:lblAlgn", "ctr");
+            w.val("c:lblOffset", 100);
+            w.val("c:noMultiLvlLbl", u8::from(c.no_multi_level_labels));
+        }
+        w.close(tag);
     }
     w.open0("c:valAx");
     w.val("c:axId", AX_VAL);

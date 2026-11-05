@@ -412,6 +412,27 @@ pub enum TimeUnit {
     Years,
 }
 
+impl TimeUnit {
+    /// The unit for an ST_TimeUnit value (`days`, `months`, `years`).
+    pub fn from_ooxml(s: &str) -> Option<Self> {
+        match s {
+            "days" => Some(Self::Days),
+            "months" => Some(Self::Months),
+            "years" => Some(Self::Years),
+            _ => None,
+        }
+    }
+
+    /// The ST_TimeUnit value for this unit.
+    pub fn as_ooxml(self) -> &'static str {
+        match self {
+            Self::Days => "days",
+            Self::Months => "months",
+            Self::Years => "years",
+        }
+    }
+}
+
 /// The date-specific settings of a date category axis (`c:dateAx`); `None` fields are automatic.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

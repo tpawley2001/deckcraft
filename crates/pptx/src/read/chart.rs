@@ -1,6 +1,8 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
-use deckcraft_model::chart::{AxisCrossing, BarShape, Chart, ChartType, ErrorBars, PointMarker, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{
+    AxisCrossing, BarShape, Chart, ChartType, DateAxis, ErrorBars, PointMarker, Series, TimeUnit, Trendline, TrendlineType, View3d,
+};
 use deckcraft_model::style::Fill;
 
 use crate::xml::El;
@@ -547,6 +549,19 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
         c.cat_axis_line = simple_line(a.child("spPr"));
         c.no_multi_level_labels = a.child("noMultiLvlLbl").and_then(|v| v.bool("val")) == Some(true);
+        if a.is("dateAx") {
+            let unit = |k: &str| a.child_val(k).and_then(|v| TimeUnit::from_ooxml(v.trim()));
+            let step = |k: &str| num(a, k).filter(|v| *v > 0.0);
+            c.cat_date_axis = Some(DateAxis {
+                base_time_unit: unit("baseTimeUnit"),
+                major_unit: step("majorUnit"),
+                major_time_unit: unit("majorTimeUnit"),
+                minor_unit: step("minorUnit"),
+                minor_time_unit: unit("minorTimeUnit"),
+                auto: a.child("auto").and_then(|v| v.bool("val")),
+                lbl_offset: a.child_val("lblOffset").and_then(|v| v.trim().parse().ok()),
+            });
+        }
     }
     c.category_format = category_format(pa, cat_ax);
     (val_ax, cat_ax)
