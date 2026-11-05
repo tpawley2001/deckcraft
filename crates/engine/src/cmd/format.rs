@@ -471,6 +471,32 @@ mod tests {
         assert!(s.execute("format.fontDialog", &json!({"bold": true})).is_err());
     }
 
+    #[test]
+    fn a_new_text_colour_drops_a_retained_underline_fill() {
+        let gradient = Fill::Gradient(deckcraft_model::style::Gradient {
+            stops: vec![deckcraft_model::style::GradientStop {
+                pos: 0.0,
+                color: deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(1, 2, 3)),
+            }],
+            shape: deckcraft_model::style::GradientShape::Linear { angle: 0.0, scaled: false },
+            flip: None,
+            rotate_with_shape: true,
+            tile: [0.0; 4],
+        });
+        for command in ["format.color", "format.fontDialog"] {
+            let mut s = shape();
+            s.edit(|doc, sel| {
+                let id = *sel.shapes.first().unwrap();
+                let sh = deckcraft_model::find_shape_mut(crate::shapes_mut(doc, sel).unwrap(), id).unwrap();
+                sh.text.as_mut().unwrap().paragraphs[0].runs[0].props.underline_fill = Some(gradient.clone());
+                Ok(())
+            })
+            .unwrap();
+            s.execute(command, &json!({"color": "#112233"})).unwrap();
+            assert_eq!(props(&s).underline_fill, None, "{command}");
+        }
+    }
+
     fn para(s: &Session) -> ParaProps {
         s.doc().unwrap().selected_shapes().first().and_then(|sh| sh.text.as_ref()).and_then(|t| t.paragraphs.first()).unwrap().props.clone()
     }
