@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-04 · **Change:** minor (D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged.)
+
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (workflow-breaking regression fixed: Ctrl+C/X/V use the system clipboard again; #1414 to re-test on Windows; previous: trivial, run alternate language and reflection transforms survive saves; reused slide contents scale to the destination, picker thumbnails remain a gap; previous: trivial (locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged)) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -66,6 +68,8 @@ revision history.
 - **Estimate:** 1–2 h (RSS sampling per platform).
 
 ## File formats
+
+DrawingML scRGB and HSL colours retain original integer coordinates, including out-of-gamut scRGB channels, through PPTX and native saves (D0129). Rendering comparison remains unassessed.
 
 Run alternate language and optional height normalization now survive PPTX saves in their original scope (D0060); rendering and proofing support are unchanged.
 Slide master placeholder animation switches survive PPTX and native saves (D0063); applying
@@ -420,6 +424,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-04 | minor | D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged. |
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |

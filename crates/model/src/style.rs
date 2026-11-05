@@ -11,6 +11,18 @@ pub enum ColorBase {
     Rgb {
         rgb: Rgba,
     },
+    /// Linear RGB channels in OOXML 1/1000-percent units, including out-of-gamut values.
+    ScRgb {
+        r: i32,
+        g: i32,
+        b: i32,
+    },
+    /// Hue in 1/60000 degrees; saturation and luminance in 1/1000-percent units.
+    Hsl {
+        hue: i32,
+        sat: i32,
+        lum: i32,
+    },
     Scheme {
         slot: SchemeSlot,
     },
@@ -48,6 +60,16 @@ impl ColorRef {
     pub fn resolve(&self, scheme: &ColorScheme, ph: Option<Rgba>) -> Rgba {
         let base = match &self.base {
             ColorBase::Rgb { rgb } => *rgb,
+            ColorBase::ScRgb { r, g, b } => {
+                let channel = |v: i32| {
+                    let v = (f64::from(v) / 100_000.0).clamp(0.0, 1.0);
+                    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+                };
+                Rgba::from_f64(channel(*r), channel(*g), channel(*b), 1.0)
+            }
+            ColorBase::Hsl { hue, sat, lum } => {
+                Rgba::from_hsl(f64::from(*hue) / 60_000.0, f64::from(*sat) / 100_000.0, f64::from(*lum) / 100_000.0, 255)
+            }
             ColorBase::Scheme { slot: SchemeSlot::PhClr } => ph.unwrap_or_else(|| scheme.get(SchemeSlot::Accent1)),
             ColorBase::Scheme { slot } => scheme.get(*slot),
             ColorBase::Preset { name } => deckcraft_color::preset(name).unwrap_or(Rgba::BLACK),

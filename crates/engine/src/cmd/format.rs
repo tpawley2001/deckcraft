@@ -406,6 +406,20 @@ mod tests {
     }
 
     #[test]
+    fn rgb_font_edit_replaces_source_colour_kind_and_undo_restores_it() {
+        for base in [ColorBase::ScRgb { r: -25_000, g: 150_000, b: 50_000 }, ColorBase::Hsl { hue: 1_234_567, sat: 45_678, lum: 67_890 }] {
+            let mut s = shape();
+            let source = deckcraft_model::ColorRef { base, mods: vec![deckcraft_color::ColorTransform::Shade(70_000)] };
+            s.execute("format.fontDialog", &json!({"color": source})).unwrap();
+            assert_eq!(props(&s).fill, Some(Fill::Solid { color: source.clone() }));
+            s.execute("format.fontDialog", &json!({"color": "#123456"})).unwrap();
+            assert_eq!(props(&s).fill, Some(Fill::Solid { color: deckcraft_model::ColorRef::rgb(deckcraft_color::Rgba::rgb(18, 52, 86)) }));
+            s.execute("edit.undo", &json!({})).unwrap();
+            assert_eq!(props(&s).fill, Some(Fill::Solid { color: source }));
+        }
+    }
+
+    #[test]
     fn font_dialog_changes_only_the_fields_it_is_given() {
         let mut s = shape();
         s.execute("format.bold", &json!({"on": true})).unwrap();

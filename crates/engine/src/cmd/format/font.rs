@@ -418,6 +418,7 @@ fn color_command_value(c: &deckcraft_model::ColorRef) -> Value {
         }
     }
     match &c.base {
+        ColorBase::ScRgb { .. } | ColorBase::Hsl { .. } => serde_json::to_value(c).unwrap_or(Value::Null),
         ColorBase::Rgb { rgb } if o.is_empty() => json!(format!("#{}", rgb.hex())),
         ColorBase::Rgb { rgb } => {
             o.insert("rgb".into(), json!(format!("#{}", rgb.hex())));

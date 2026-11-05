@@ -38,6 +38,8 @@ pub fn ang(deg: f64) -> i64 {
 pub fn color(w: &mut W, c: &ColorRef) {
     let (tag, a) = match &c.base {
         ColorBase::Rgb { rgb } => ("a:srgbClr", A::new().a("val", rgb.hex())),
+        ColorBase::ScRgb { r, g, b } => ("a:scrgbClr", A::new().a("r", r).a("g", g).a("b", b)),
+        ColorBase::Hsl { hue, sat, lum } => ("a:hslClr", A::new().a("hue", (*hue).clamp(0, 21_599_999)).a("sat", sat).a("lum", lum)),
         ColorBase::Scheme { slot } => ("a:schemeClr", A::new().a("val", slot.xml_name())),
         // The reader keeps any name a file has; only names the schema allows are written.
         ColorBase::Preset { name } => ("a:prstClr", A::new().a("val", if deckcraft_color::is_preset_name(name) { name } else { "black" })),
@@ -963,6 +965,18 @@ fn valid_effect_name(name: &str) -> bool {
 mod tests {
     use super::*;
     use deckcraft_color::Rgba;
+
+    #[test]
+    fn source_coordinates_save_without_gamut_clipping_and_hue_stays_valid() {
+        let write = |base| {
+            let mut w = W::frag();
+            color(&mut w, &ColorRef { base, mods: vec![] });
+            w.s
+        };
+        assert_eq!(write(ColorBase::ScRgb { r: -25_000, g: 150_000, b: i32::MAX }), r#"<a:scrgbClr r="-25000" g="150000" b="2147483647"/>"#);
+        assert_eq!(write(ColorBase::Hsl { hue: -1, sat: -25_000, lum: 150_000 }), r#"<a:hslClr hue="0" sat="-25000" lum="150000"/>"#);
+        assert_eq!(write(ColorBase::Hsl { hue: i32::MAX, sat: 0, lum: 0 }), r#"<a:hslClr hue="21599999" sat="0" lum="0"/>"#);
+    }
 
     #[test]
     fn unknown_preset_and_system_names_save_as_black_and_window_text() {

@@ -1,5 +1,7 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-04 · **Change:** minor (D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged.)
+
 > **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-04 · **Change:** minor (SmartArt whose `dsp:dataModelExt` names an empty drawing part reads the slide's other `diagramDrawing` part that holds the shapes; previous: minor (Strict decks’ kept XML is written with Transitional namespaces; cell anchorCtr, vertOverflow/horzOverflow, compatLnSpc, normalizeH, thaiDist, table rtl, run altLang and reflection transforms round-trip; Reuse Slides brings referenced custom table styles; previous: minor (native chart payloads stored in bounded ZIP members; previous: major, community PR wave 2026-10-14: seven owned PPTX corpus files, embedded fonts, EMF/WMF clip regions, threaded comments (#70), chart trendlines and workbooks (#335), SmartArt written as a diagram, tags and custom XML kept, picture export DPI; duplicated rows and headers folded; previous: trivial, lines in scaled groups, #233)) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last updated:** 2026-11-04 · **Change:** minor (D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged)
 
@@ -97,6 +99,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Part / feature | Read | Write | Notes |
 |---|---|---|---|
+| DrawingML scRGB and HSL colours | typed integer coordinates | original colour kind and coordinates | Signed scRGB channels retained without clipping; resolution retains the previous RGB conversion and transform order. Synthetic XML tests (`colour_space_identity.rs`) do not establish rendering parity |
 | OPC package, content types, relationships | yes | yes | Content types found anywhere in the zip (#19); zip bombs capped; relationship cycles bounded |
 | Package thumbnail (`docProps/thumbnail.jpeg`) | ignored | yes | Saving (`file.save`/`file.saveAs`) renders the first non-hidden slide, longer side 256 px, JPEG; an imported thumbnail is never written back. None for an empty deck (`crates/pptx/tests/thumbnail.rs`, `crates/engine/src/thumbnail.rs`) |
 | Presentation, slide size, sections (p14), custom shows | yes | yes | |
@@ -169,6 +172,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-04 | minor | D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged. |
 | 2026-11-04 | minor | D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged |
 | 2026-11-03 | minor | D0110: Strict decks’ kept XML is written with Transitional namespaces |
 | 2026-11-03 | trivial | D0101: presentation reading direction (`p:presentation/@rtl`) and embedded-object zoom (`@serverZoom`, 1000ths of a percent) survive PPTX and native saves; absent stays absent and unreadable values are dropped (`presentation_direction_zoom.rs`). Not used for rendering; scores unchanged |

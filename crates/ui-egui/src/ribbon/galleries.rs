@@ -3,6 +3,7 @@ use super::{Align2, Color32, CornerRadius, Rect, Sense, SlideApp, Stroke, Tokens
 /// A ColorRef as a command colour parameter.
 pub fn cref_param(c: &deckcraft_model::ColorRef) -> Value {
     match &c.base {
+        deckcraft_model::ColorBase::ScRgb { .. } | deckcraft_model::ColorBase::Hsl { .. } => serde_json::to_value(c).unwrap_or(Value::Null),
         deckcraft_model::ColorBase::Scheme { slot } => {
             let mut o = serde_json::Map::new();
             o.insert("scheme".into(), json!(slot.xml_name()));

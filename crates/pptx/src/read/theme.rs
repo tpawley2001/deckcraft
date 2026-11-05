@@ -108,6 +108,7 @@ pub(crate) fn read_color_scheme(cs: &El) -> ColorScheme {
         if let Some(c) = cs.child(slot.xml_name()).and_then(dml::color) {
             let rgb = match c.base {
                 ColorBase::Rgb { rgb } => rgb,
+                ColorBase::ScRgb { .. } | ColorBase::Hsl { .. } => c.resolve(&scheme, None),
                 ColorBase::System { name, last } => {
                     scheme.set_system(slot, name, last);
                     continue;
