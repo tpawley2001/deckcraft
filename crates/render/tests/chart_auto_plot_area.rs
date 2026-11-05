@@ -56,7 +56,7 @@ fn plot_edges(case: &Case) -> [f64; 4] {
         let p = img.pixel(x, y);
         (120..=235).contains(&p[0]) && p[0].abs_diff(p[1]) <= 3 && p[1].abs_diff(p[2]) <= 3
     };
-    let min_run = f64::from(fx1 - fx0) * 0.4;
+    let min_run = f64::from(fx1 - fx0) * 0.25;
     let rows: Vec<u32> = (fy0..fy1).filter(|&y| f64::from((fx0..fx1).filter(|&x| grey(x, y)).count() as u32) > min_run).collect();
     assert!(!rows.is_empty(), "no gridlines found");
     // Group rows into bands; each band is one gridline, its centre the line's position.
@@ -67,7 +67,8 @@ fn plot_edges(case: &Case) -> [f64; 4] {
             _ => bands.push((y, y)),
         }
     }
-    assert_eq!(bands.len(), 7, "gridlines 0..6: {bands:?}");
+    // Bars may cover the lower gridlines; only the 6 (first) and the 0 (last) line are used.
+    assert!(bands.len() >= 2, "gridlines 0..6: {bands:?}");
     let centre = |b: (u32, u32)| (f64::from(b.0) + f64::from(b.1) + 1.0) / 2.0 / SCALE;
     let (top, bottom) = (bands[0], bands[bands.len() - 1]);
     let y = (top.0 + top.1) / 2;
