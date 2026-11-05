@@ -1,5 +1,6 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-05 · **Change:** trivial (D0133: marker-style radar charts draw automatic series markers and retain their radar style on PPTX save. Scores unchanged)
 > **Last updated:** 2026-11-04 · **Change:** minor (D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged.)
 
 > **Last updated:** 2026-11-04 · **Change:** minor (D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged)
@@ -197,7 +198,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Tables | Keyboard navigation between cells | P0 | D |
 | Charts | Insert chart (column, bar, line, area, pie, doughnut, scatter; exploded pie slices drawn and retained) | P0 | D |
 | Charts | Insert chart (column, bar, line, area, pie, doughnut, scatter; 100% stacked line and area read/save/draw) | P0 | D |
-| Charts | Other chart types (radar, stock, combo, waterfall, funnel, treemap, sunburst, histogram, box with automatic negative bounds at major units) | P2 | P |
+| Charts | Other chart types (radar incl. lines-with-markers automatic symbols, stock, combo, waterfall, funnel, treemap, sunburst, histogram, box with automatic negative bounds at major units) | P2 | P |
 | Charts | Edit chart data | P0 | P |
 | Charts | Chart elements (title, legend with series-stroke line keys and capped markers, labels, axes, gridlines) | P1 | P |
 | Charts | Chart styles and colours (chart theme override colours read, drawn and kept) | P2 | P |
@@ -265,6 +266,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-05 | trivial | D0133: marker-style radar charts draw automatic series markers and retain their radar style on PPTX save. Scores unchanged |
 | 2026-11-04 | minor | D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged. |
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |

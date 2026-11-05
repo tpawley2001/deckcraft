@@ -487,19 +487,13 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
         }
         w.close("c:marker");
     }
-    if g == Group::Radar {
-        // The style carries the markers: a series that names none keeps PowerPoint's automatic one.
-        if s.marker.as_deref().is_some_and(|m| !m.is_empty()) || s.marker_size.is_some() || s.marker_fill.is_some() || s.marker_line.is_some() {
-            marker(w, s.marker.as_deref().filter(|m| !m.is_empty() && m.chars().all(|c| c.is_ascii_alphanumeric())), s.marker_size.filter(|v| v.is_finite()), s.marker_fill.as_ref(), s.marker_line.as_ref());
-        }
-    }
     if g == Group::Bar {
         w.val("c:invertIfNegative", 0);
     }
     if matches!(g, Group::Line | Group::Scatter | Group::Radar) {
         let sym = match (&s.marker, kind) {
             (Some(m), _) if !m.is_empty() => Some(m.as_str()),
-            (_, ChartType::LineMarkers) => None,
+            (_, ChartType::LineMarkers | ChartType::RadarMarkers) => None,
             (_, ChartType::Scatter) => None,
             _ => Some("none"),
         };
@@ -848,11 +842,14 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
         }
         Group::Line | Group::Area => w.val("c:grouping", grouping),
         Group::Scatter => w.val("c:scatterStyle", "lineMarker"),
-        Group::Radar => w.val("c:radarStyle", match kind {
-            ChartType::Radar => "standard",
-            ChartType::FilledRadar => "filled",
-            _ => "marker",
-        }),
+        Group::Radar => w.val(
+            "c:radarStyle",
+            match kind {
+                ChartType::Radar => "standard",
+                ChartType::FilledRadar => "filled",
+                _ => "marker",
+            },
+        ),
         _ => {}
     }
     // `c:stockChart` has no `c:varyColors`.

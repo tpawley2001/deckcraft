@@ -10,16 +10,17 @@ fn probe_radar_kind() {
 }
 
 fn probe_deck(xml: &str) -> deckcraft_model::Presentation {
-    use std::io::{Cursor, Read, Write};
-    use deckcraft_model::{LayoutType, Presentation, Shape, ShapeId, ShapeKind, defaults};
-    use deckcraft_model::chart::{Chart, ChartType};
     use deckcraft_geom::Xfrm;
+    use deckcraft_model::chart::{Chart, ChartType};
+    use deckcraft_model::{LayoutType, Shape, ShapeId, ShapeKind, defaults};
+    use std::io::{Cursor, Read, Write};
     use std::sync::Arc;
     let mut p = defaults::new_presentation(None);
     p.slides.clear();
     let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
     let mut slide = defaults::new_slide(&mut p, layout).expect("slide");
-    let mut shape = Shape { id: ShapeId(p.alloc_id().expect("id")), name: "Chart".into(), xfrm: Some(Xfrm::new(40.0, 40.0, 480.0, 320.0)), ..Default::default() };
+    let mut shape =
+        Shape { id: ShapeId(p.alloc_id().expect("id")), name: "Chart".into(), xfrm: Some(Xfrm::new(40.0, 40.0, 480.0, 320.0)), ..Default::default() };
     let mut chart = Chart::sample(ChartType::Column);
     chart.title = None;
     shape.kind = ShapeKind::Chart(Box::new(chart));
@@ -52,18 +53,25 @@ fn chart_kind(p: &deckcraft_model::Presentation) -> Option<deckcraft_model::char
 
 #[test]
 fn probe_written_style() {
-    use std::io::Read;
-    use deckcraft_model::{LayoutType, Presentation, Shape, ShapeId, ShapeKind, defaults};
     use deckcraft_geom::Xfrm;
+    use deckcraft_model::{LayoutType, Shape, ShapeId, ShapeKind, defaults};
+    use std::io::Read;
     use std::sync::Arc;
-    for k in [deckcraft_model::chart::ChartType::Radar, deckcraft_model::chart::ChartType::RadarMarkers, deckcraft_model::chart::ChartType::FilledRadar] {
+    for k in
+        [deckcraft_model::chart::ChartType::Radar, deckcraft_model::chart::ChartType::RadarMarkers, deckcraft_model::chart::ChartType::FilledRadar]
+    {
         let mut p = defaults::new_presentation(None);
         p.slides.clear();
         let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
         let mut slide = defaults::new_slide(&mut p, layout).expect("slide");
         let mut chart = deckcraft_model::chart::Chart::sample(k);
         chart.title = None;
-        let mut shape = Shape { id: ShapeId(p.alloc_id().expect("id")), name: "Chart".into(), xfrm: Some(Xfrm::new(40.0, 40.0, 480.0, 320.0)), ..Default::default() };
+        let mut shape = Shape {
+            id: ShapeId(p.alloc_id().expect("id")),
+            name: "Chart".into(),
+            xfrm: Some(Xfrm::new(40.0, 40.0, 480.0, 320.0)),
+            ..Default::default()
+        };
         shape.kind = ShapeKind::Chart(Box::new(chart));
         slide.shapes.push(shape);
         p.slides.push(Arc::new(slide));
@@ -72,8 +80,9 @@ fn probe_written_style() {
         for i in 0..zip.len() {
             let mut e = zip.by_index(i).expect("e");
             if e.name().starts_with("ppt/charts/chart") && e.name().ends_with(".xml") && !e.name().contains("_rels") {
-                let mut s = String::new();
-                let mut b = vec![]; e.read_to_end(&mut b).expect("read"); let s = String::from_utf8_lossy(&b).into_owned();
+                let mut b = vec![];
+                e.read_to_end(&mut b).expect("read");
+                let s = String::from_utf8_lossy(&b).into_owned();
                 let got = s.split("radarStyle val=\"").nth(1).map(|r| r.split('"').next().unwrap_or_default().to_string());
                 println!("{k:?} writes {got:?}");
                 break;

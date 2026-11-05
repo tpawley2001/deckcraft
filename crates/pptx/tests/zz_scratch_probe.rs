@@ -25,12 +25,8 @@ fn chart_deck() -> Presentation {
     p.slides.clear();
     let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
     let mut slide = defaults::new_slide(&mut p, layout).expect("slide");
-    let mut shape = Shape {
-        id: ShapeId(p.alloc_id().expect("id")),
-        name: "Chart".into(),
-        xfrm: Some(Xfrm::new(40.0, 40.0, 480.0, 320.0)),
-        ..Default::default()
-    };
+    let mut shape =
+        Shape { id: ShapeId(p.alloc_id().expect("id")), name: "Chart".into(), xfrm: Some(Xfrm::new(40.0, 40.0, 480.0, 320.0)), ..Default::default() };
     let mut chart = Chart::sample(ChartType::Column);
     chart.title = None;
     shape.kind = ShapeKind::Chart(Box::new(chart));
@@ -59,10 +55,14 @@ fn with_chart_part(xml: &str) -> Presentation {
 }
 
 fn chart_of(p: &Presentation) -> &Chart {
-    p.slides.iter().flat_map(|s| s.shapes.iter()).find_map(|s| match &s.kind {
-        ShapeKind::Chart(c) => Some(c.as_ref()),
-        _ => None,
-    }).expect("chart")
+    p.slides
+        .iter()
+        .flat_map(|s| s.shapes.iter())
+        .find_map(|s| match &s.kind {
+            ShapeKind::Chart(c) => Some(c.as_ref()),
+            _ => None,
+        })
+        .expect("chart")
 }
 
 #[test]
@@ -74,7 +74,10 @@ fn probe_rows() {
     ] {
         let p = with_chart_part(&xml);
         let c = chart_of(&p);
-        println!("{name}: kind {:?} text_size {:?} cat_text {:?} val_text {:?} legend {:?} gridlines {} implicit {}", c.kind, c.text_size, c.cat_label_text, c.val_label_text, c.legend, c.gridlines, c.implicit_format);
+        println!(
+            "{name}: kind {:?} text_size {:?} cat_text {:?} val_text {:?} legend {:?} gridlines {} implicit {}",
+            c.kind, c.text_size, c.cat_label_text, c.val_label_text, c.legend, c.gridlines, c.implicit_format
+        );
         let img = render_slide(&p, 0, &RenderOpts { scale: SCALE, ..Default::default() });
         let mut rows: Vec<f64> = vec![];
         for y in 0..img.height {

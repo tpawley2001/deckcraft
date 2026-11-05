@@ -117,19 +117,17 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
             ctx.set_paint(color(col, 1.0));
             ctx.set_stroke(kurbo::Stroke::new(lw).with_join(kurbo::Join::Round));
             ctx.stroke_path(&p);
-            if let Some(sym) = s.marker.as_deref().filter(|m| *m != "auto") {
-                if sym != "none" {
-                    for q in &pts {
-                        ctx.fill_path(&kurbo::Circle::new(*q, 3.5).to_path(0.1));
-                    }
-                }
-            } else if c.kind == ChartType::RadarMarkers {
+            if c.kind == ChartType::RadarMarkers {
                 // Lines with markers: the automatic marker at every point, as a line chart's.
-                let symbol = automatic_marker_symbol(si);
+                let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(si));
                 let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 72.0);
                 let paint = marker_paint(rctx, s.marker_fill.as_ref(), s.marker_line.as_ref(), col, lw);
                 for q in &pts {
                     draw_marker(ctx, *q, symbol, size, &paint, m);
+                }
+            } else if s.marker.as_deref().is_some_and(|sym| sym != "none" && sym != "auto") {
+                for q in &pts {
+                    ctx.fill_path(&kurbo::Circle::new(*q, 3.5).to_path(0.1));
                 }
             }
         }
