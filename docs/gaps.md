@@ -444,6 +444,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-02 | minor | D0060: alternate language (`altLang`) and optional height normalization (`normalizeH`) survive PPTX saves on runs, paragraph defaults and paragraph ends, including false and absence. Rendering, proofing and scores unchanged |
 | 2026-11-02 | trivial | D0061: table cell horizontal overflow and centered-anchor attributes survive PPTX and native saves, including absent values and explicit false. Layout and scores unchanged |
 | 2026-11-02 | trivial | D0063: slide master placeholder animation switch (`p:sld/@showMasterPhAnim`) survives PPTX and native saves, preserving explicit false, true and absence. Playback and scores unchanged |
+| 2026-11-04 | trivial | D0130: notes page master shape and placeholder animation switches (`p:notes/@showMasterSp`, `@showMasterPhAnim`) survive PPTX and native saves, preserving explicit false, true and absence independently of the slide's own switches. Notes rendering, playback and scores unchanged |
 | 2026-11-02 | minor | D0064: custom geometry formulas, adjustment handles and arcs retained until geometry edits; resize/rotation retain them. Scores unchanged |
 | 2026-11-01 | minor | D0049: layout/master animations kept on PPTX save; timelines with missing shape targets are dropped. Playback and scores unchanged |
 | 2026-11-01 | minor | Explicit text effect lists replace inherited effects, including empty lists, and survive PPTX saves; scores unchanged |

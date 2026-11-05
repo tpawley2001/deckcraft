@@ -778,6 +778,8 @@ fn read_slides(
             slide.notes_image_xfrm = notes.image_xfrm;
             slide.notes_body_xfrm = notes.body_xfrm;
             slide.notes_csld_ext = notes.csld_ext;
+            slide.notes_show_master_shapes = notes.show_master_shapes;
+            slide.notes_show_master_placeholder_animations = notes.show_master_placeholder_animations;
         }
         read_slide_comments(pkg, pres_part, &part, &mut slide, &mut owned_parts);
         file_slide_ids.insert(*file_id, *id);
@@ -799,7 +801,15 @@ fn slide_notes(imp: &mut Imp, part: &Part, owned: &mut HashSet<String>) -> Optio
     let np = Part::new(pkg, &n.target, &nd);
     let (shapes, image_xfrm, body_xfrm) = read_notes_shapes(imp, &np, &nd.root);
     let csld_ext = nd.root.child("cSld").and_then(|c| kept_csld_ext(&np, c, false));
-    Some(NotesPage { text: read_notes(imp, &np, &nd.root), shapes, image_xfrm, body_xfrm, csld_ext })
+    Some(NotesPage {
+        text: read_notes(imp, &np, &nd.root),
+        shapes,
+        image_xfrm,
+        body_xfrm,
+        csld_ext,
+        show_master_shapes: nd.root.bool("showMasterSp"),
+        show_master_placeholder_animations: nd.root.bool("showMasterPhAnim"),
+    })
 }
 
 /// Comments. A modern part and the legacy part can describe the same threads (PowerPoint
@@ -1525,6 +1535,9 @@ struct NotesPage {
     image_xfrm: Option<deckcraft_model::Xfrm>,
     body_xfrm: Option<deckcraft_model::Xfrm>,
     csld_ext: Option<String>,
+    /// The notes root's own `showMasterSp` / `showMasterPhAnim` (§19.3.1.28), as written.
+    show_master_shapes: Option<bool>,
+    show_master_placeholder_animations: Option<bool>,
 }
 
 /// The notes page's own shapes (ECMA-376 Part 1 §19.3.1.26): header, footer and date placeholders
