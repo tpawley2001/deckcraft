@@ -396,6 +396,13 @@ pub(crate) fn color_value(v: &Value) -> Option<deckcraft_model::ColorRef> {
             deckcraft_color::preset(s).map(ColorRef::rgb)
         }
         Value::Object(o) => {
+            if o.contains_key("base") {
+                let c: ColorRef = serde_json::from_value(v.clone()).ok()?;
+                if matches!(c.base, deckcraft_model::ColorBase::Hsl { hue, .. } if !(0..21_600_000).contains(&hue)) {
+                    return None;
+                }
+                return Some(c);
+            }
             let mut c = if let Some(s) = o.get("scheme").and_then(Value::as_str) {
                 ColorRef::scheme(deckcraft_color::SchemeSlot::from_xml(s)?)
             } else if let Some(name) = o.get("preset").and_then(Value::as_str) {

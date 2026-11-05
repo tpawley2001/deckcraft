@@ -1,7 +1,7 @@
 //! Theme parts (`a:theme`).
 
 use deckcraft_color::{ColorScheme, Rgba, SchemeSlot};
-use deckcraft_model::style::{ColorBase, Effects};
+use deckcraft_model::style::{ColorBase, ColorRef, Effects};
 use deckcraft_model::theme::{FontScheme, FontSet, FormatScheme, ScriptFont, Theme, default_format};
 
 use super::{Imp, Part, dml};
@@ -108,6 +108,7 @@ pub(crate) fn read_color_scheme(cs: &El) -> ColorScheme {
         if let Some(c) = cs.child(slot.xml_name()).and_then(dml::color) {
             let rgb = match c.base {
                 ColorBase::Rgb { rgb } => rgb,
+                ColorBase::ScRgb { .. } | ColorBase::Hsl { .. } => ColorRef { base: c.base.clone(), mods: vec![] }.resolve(&scheme, None),
                 ColorBase::System { name, last } => {
                     scheme.set_system(slot, name, last);
                     continue;

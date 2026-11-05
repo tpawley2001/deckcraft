@@ -38,13 +38,10 @@ pub fn ang(e: &El, name: &str) -> Option<f64> {
     e.f64(name).map(|v| v / 60_000.0)
 }
 
-fn lin_to_srgb(v: f64) -> f64 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
-}
-
 /// A colour element (`srgbClr`, `schemeClr`, …) with its transforms.
 pub fn color_el(c: &El) -> Option<ColorRef> {
+    // Unlike the general numeric reader, source coordinates must fit without truncation.
+    let coordinate = |name: &str| c.attr(name)?.trim().parse::<i32>().ok();
     let base = match c.local() {
         "srgbClr" => ColorBase::Rgb { rgb: Rgba::from_hex(c.attr("val").unwrap_or("000000")).unwrap_or(Rgba::BLACK) },
         "schemeClr" => ColorBase::Scheme { slot: c.attr("val").and_then(SchemeSlot::from_xml).unwrap_or(SchemeSlot::Tx1) },
@@ -53,15 +50,9 @@ pub fn color_el(c: &El) -> Option<ColorRef> {
             last: c.attr("lastClr").and_then(Rgba::from_hex).unwrap_or(if c.attr("val") == Some("window") { Rgba::WHITE } else { Rgba::BLACK }),
         },
         "prstClr" => ColorBase::Preset { name: c.attr("val").unwrap_or("black").to_string() },
-        "scrgbClr" => {
-            let f = |n: &str| lin_to_srgb(c.f64(n).unwrap_or(0.0) / 100_000.0);
-            ColorBase::Rgb { rgb: Rgba::from_f64(f("r"), f("g"), f("b"), 1.0) }
-        }
+        "scrgbClr" => ColorBase::ScRgb { r: coordinate("r")?, g: coordinate("g")?, b: coordinate("b")? },
         "hslClr" => {
-            let h = c.f64("hue").unwrap_or(0.0) / 60_000.0;
-            let s = c.f64("sat").unwrap_or(0.0) / 100_000.0;
-            let l = c.f64("lum").unwrap_or(0.0) / 100_000.0;
-            ColorBase::Rgb { rgb: Rgba::from_hsl(h, s, l, 255) }
+            ColorBase::Hsl { hue: coordinate("hue").filter(|h| (0..21_600_000).contains(h))?, sat: coordinate("sat")?, lum: coordinate("lum")? }
         }
         _ => return None,
     };
@@ -874,7 +865,24 @@ mod tests {
         let d = parse(br#"<x><a:sysClr val="window" lastClr="FFFFFF"/></x>"#).unwrap();
         assert!(matches!(color(&d.root).unwrap().base, ColorBase::System { last: Rgba::WHITE, .. }));
         let d = parse(br#"<x><a:scrgbClr r="100000" g="0" b="0"/></x>"#).unwrap();
-        assert_eq!(color(&d.root).unwrap().base, ColorBase::Rgb { rgb: Rgba::rgb(255, 0, 0) });
+        assert_eq!(color(&d.root).unwrap().base, ColorBase::ScRgb { r: 100_000, g: 0, b: 0 });
+    }
+
+    #[test]
+    fn source_color_coordinates_validate_without_clipping() {
+        let d = parse(br#"<x><scrgbClr r="-25000" g="150000" b="2147483647"/></x>"#).unwrap();
+        assert_eq!(color(&d.root).unwrap().base, ColorBase::ScRgb { r: -25_000, g: 150_000, b: i32::MAX });
+        for xml in [
+            r#"<x><scrgbClr r="2147483648" g="0" b="0"/></x>"#,
+            r#"<x><scrgbClr r="1.5" g="0" b="0"/></x>"#,
+            r#"<x><scrgbClr r="NaN" g="0" b="0"/></x>"#,
+            r#"<x><scrgbClr r="0" g="0"/></x>"#,
+            r#"<x><hslClr hue="-1" sat="50000" lum="50000"/></x>"#,
+            r#"<x><hslClr hue="21600000" sat="50000" lum="50000"/></x>"#,
+        ] {
+            let d = parse(xml.as_bytes()).unwrap();
+            assert!(color(&d.root).is_none(), "{xml}");
+        }
     }
 
     #[test]
