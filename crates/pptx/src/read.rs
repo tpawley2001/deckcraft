@@ -1400,6 +1400,8 @@ fn read_layout(imp: &mut Imp, part: &Part, doc: &Doc) -> Layout {
         id: LayoutId(imp.alloc()),
         kind: LayoutType::from_xml(root.attr("type").unwrap_or("cust")),
         show_master_shapes: root.bool("showMasterSp").unwrap_or(true),
+        show_master_placeholder_animations: root.bool("showMasterPhAnim"),
+        matching_name: root.attr("matchingName").map(str::to_string),
         preserve: root.bool("preserve").unwrap_or(false),
         user_drawn: root.bool("userDrawn").unwrap_or(false),
         ..Default::default()

@@ -138,6 +138,8 @@ mod tests_chart_auto_slant;
 #[cfg(test)]
 mod tests_chart_axis_label_rot;
 #[cfg(test)]
+mod tests_chart_box_axis;
+#[cfg(test)]
 mod tests_chart_label_order;
 #[cfg(test)]
 mod tests_chart_style;
@@ -154,5 +156,7 @@ mod tests_chart_bubble_legend;
 mod tests_chart_style_legend_pie;
 #[cfg(test)]
 mod tests_chart_style_shadow;
+#[cfg(test)]
+mod tests_chart_sunburst_order;
 #[cfg(test)]
 mod tests_hit;

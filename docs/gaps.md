@@ -2,6 +2,9 @@
 
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (workflow-breaking regression fixed: Ctrl+C/X/V use the system clipboard again; #1414 to re-test on Windows; previous: trivial, run alternate language and reflection transforms survive saves; reused slide contents scale to the destination, picker thumbnails remain a gap; previous: trivial (locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged)) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last updated:** 2026-11-04 · **Change:** minor (D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged)
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 Every known shortfall, one entry each, ranked by how much it stops someone who presents with
 PowerPoint from switching. This is the work list: pick from the top. Numbers are summarized in
@@ -211,6 +214,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - A vertical value axis without a fixed unit allows PowerPoint's number of major intervals (one per
   1.3 label heights, at most 10): a tall chart of 1.8..5.0 draws 0..6 in steps of 1, not halves.
   Horizontal value axes keep the older, unmeasured rule.
+- Box and whisker charts include the lowest whisker or outlier in automatic axis scaling;
+  negative bounds align with the major unit, while file-given bounds are kept (D0119).
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
@@ -218,7 +223,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   chart types" (partial); `chartex` parts (waterfall, funnel, treemap, sunburst, histogram, Pareto,
   box & whisker) are read, drawn, inserted, edited and saved as `chartEx` (kept unchanged, else
   written from the model, with a plain chart fallback). Waterfalls float and total, funnels,
-  treemaps (squarified, nested by level with group banners) and sunbursts (one ring per level)
+  treemaps (squarified, nested by level with group banners) and sunbursts (one ring per level, largest first, rings in the branch colour)
   have their own layouts, histograms and Paretos bin their data (count, width or Scott's rule),
   and box & whisker charts use exclusive or inclusive quartiles with 1.5 IQR whiskers. Region maps are kept
   (their cached geography too, also through edits) and drawn as value-coloured tiles with a
@@ -297,8 +302,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   "Bevel and 3-D rotation" (partial: bevels, camera presets and rotations and face lighting render
   as approximations and `scene3d`/`sp3d` round-trip as raw XML; extrusions draw their sides under
   turned cameras, each lit for its own normal; the preset light rigs, rig directions and materials
-  shade bevels and sides approximately (fitted to PowerPoint for three-point/matte only); contours
-  draw as a band round the face outline (not round the extruded silhouette); Format Shape ▸
+  shade bevels and sides approximately (three-point/matte and chilly translucentPowder/dkEdge
+  front faces fitted to PowerPoint); contours draw as a band round the face outline (not round the extruded silhouette); Format Shape ▸
   Effects has 3-D Format and 3-D Rotation).
 - **Estimate:** 1–2 h (fitting the other rigs and materials to PowerPoint renders).
 
@@ -414,7 +419,11 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
+| 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
+| 2026-11-04 | minor | D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged |
+| 2026-11-04 | trivial | Sunbursts draw siblings largest first and every ring in its top-level branch colour, as PowerPoint does. Scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
 | 2026-11-02 | trivial | D0077: line-series legend keys centre the series marker on the line, capped at size 7 with the plot outline; layout and plot unchanged. Scores unchanged |

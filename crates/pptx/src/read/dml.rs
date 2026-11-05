@@ -191,8 +191,14 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
                     }
                 }
                 "clrChange" => {
-                    if let Some(ColorRef { base: ColorBase::Rgb { rgb }, .. }) = e.child("clrFrom").and_then(color) {
-                        pf.adjust.clear_color = Some(rgb);
+                    let from = e.child("clrFrom").and_then(color);
+                    if let Some(ColorRef { base: ColorBase::Rgb { rgb }, mods }) = &from
+                        && mods.is_empty()
+                    {
+                        pf.adjust.clear_color = Some(*rgb);
+                    }
+                    if let (Some(from), Some(to)) = (from, e.child("clrTo").and_then(color)) {
+                        pf.adjust.color_change = Some(deckcraft_model::style::PictureColorChange { from, to, use_alpha: e.bool("useA") });
                     }
                 }
                 _ => {}
@@ -329,6 +335,8 @@ pub fn effects(el: &El) -> Effects {
                 let fill = e.elements().find_map(|f| match f.local() {
                     "solidFill" => color(f).map(|c| Fill::Solid { color: c }),
                     "gradFill" => Some(Fill::Gradient(gradient(f))),
+                    "pattFill" => Some(Fill::Pattern(pattern(f))),
+                    "noFill" => Some(Fill::None),
                     _ => None,
                 });
                 fx.fill_overlay = fill.map(|fill| deckcraft_model::style::FillOverlay { blend: e.attr("blend").unwrap_or("over").to_string(), fill });

@@ -430,7 +430,9 @@ fn tree_treemap(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area:
 }
 
 /// A multi-level sunburst: the top level as the inner ring, each deeper level in the next ring
-/// out within its parent's angle, coloured by top-level group and lighter further out.
+/// out within its parent's angle. Siblings run clockwise from 12 o'clock, largest value first (file
+/// order for equal values); every ring is in its top-level branch's colour, picked by the branch's
+/// file-order index.
 fn tree_sunburst(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64) {
     let tree = c.category_tree();
     fn depth(n: &[TreeNode]) -> usize {
@@ -465,7 +467,9 @@ fn tree_sunburst(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area
         }
         let (ri, ro) = (hole + ring * d as f64, hole + ring * (d + 1) as f64);
         let mut a = a0;
-        for (i, n) in nodes.iter().enumerate() {
+        let mut order: Vec<(usize, &TreeNode)> = nodes.iter().enumerate().collect();
+        order.sort_by(|x, y| y.1.value.total_cmp(&x.1.value));
+        for (i, n) in order {
             let sweep = n.value / sum * span;
             if sweep <= 0.0 {
                 continue;
@@ -501,8 +505,7 @@ fn tree_sunburst(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area
                 );
             }
             if !n.children.is_empty() {
-                let k = lighten(fill, 0.15);
-                ring_of(ctx, rctx, m, &n.children, a, sweep, d + 1, (cen, hole, ring, total), base, &|_| k);
+                ring_of(ctx, rctx, m, &n.children, a, sweep, d + 1, (cen, hole, ring, total), base, &|_| fill);
             }
             a = a1;
         }
@@ -534,10 +537,9 @@ pub fn box_view(c: &Chart) -> (Chart, Boxes) {
     for (s, st) in v.series.iter_mut().zip(&stats) {
         s.values = st.iter().map(|b| b.as_ref().map(|b| ext(b, true))).collect();
     }
-    if lowest.is_finite() && lowest < 0.0 && v.y_min.is_none() {
-        // The frame's values are the highs; below zero the axis must reach the lowest point too.
-        let mag = 10f64.powf(lowest.abs().log10().floor());
-        v.y_min = Some((lowest / mag).floor() * mag);
+    if lowest.is_finite() && lowest < 0.0 {
+        // Cover the lowest whisker or outlier without fixing a bound or adding a category.
+        v.frame_value_extent = Some((lowest, lowest));
     }
     (v, Boxes { stats })
 }

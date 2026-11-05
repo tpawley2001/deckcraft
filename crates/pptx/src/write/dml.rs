@@ -109,12 +109,13 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     }
     w.open(tag, fa.a("rotWithShape", if pf.upright { "0" } else { "1" }));
     let adj = &pf.adjust;
+    let change = adj.color_change_effect();
     let has_kids = pf.alpha.is_some()
         || adj.brightness != 0.0
         || adj.contrast != 0.0
         || adj.grayscale
         || adj.duotone.is_some()
-        || adj.clear_color.is_some()
+        || change.is_some()
         || adj.bilevel.is_some()
         || adj.alpha_inv
         || pf.artistic.is_some()
@@ -126,13 +127,16 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     }
     if has_kids {
         w.open("a:blip", a);
-        if let Some(c) = adj.clear_color {
-            w.open0("a:clrChange");
+        if let Some(cc) = &change {
+            match cc.use_alpha {
+                Some(u) => w.open("a:clrChange", A::new().a("useA", if u { "1" } else { "0" })),
+                None => w.open0("a:clrChange"),
+            }
             w.open0("a:clrFrom");
-            color(w, &ColorRef::rgb(c));
+            color(w, &cc.from);
             w.close("a:clrFrom");
             w.open0("a:clrTo");
-            color(w, &ColorRef::rgb(c).with(deckcraft_color::ColorTransform::Alpha(0)));
+            color(w, &cc.to);
             w.close("a:clrTo");
             w.close("a:clrChange");
         }
@@ -359,6 +363,18 @@ fn gradient(w: &mut W, g: &deckcraft_model::style::Gradient) {
     w.close("a:gradFill");
 }
 
+/// An `a:pattFill` inside `a:fillOverlay` (needs no package resources).
+fn overlay_pattern(w: &mut W, p: &deckcraft_model::style::PatternFill) {
+    w.open("a:pattFill", A::new().a("prst", if p.preset.is_empty() { "pct5" } else { &p.preset }));
+    w.open0("a:fgClr");
+    color(w, &p.fg);
+    w.close("a:fgClr");
+    w.open0("a:bgClr");
+    color(w, &p.bg);
+    w.close("a:bgClr");
+    w.close("a:pattFill");
+}
+
 pub fn effects(w: &mut W, fx: &Effects) {
     w.open0("a:effectLst");
     // Schema order: blur, fillOverlay, glow, innerShdw, outerShdw, prstShdw, reflection, softEdge.
@@ -371,6 +387,8 @@ pub fn effects(w: &mut W, fx: &Effects) {
         match &ov.fill {
             Fill::Solid { color: c } => solid(w, c),
             Fill::Gradient(g) => gradient(w, g),
+            Fill::Pattern(p) => overlay_pattern(w, p),
+            // Picture fills need the export context; group/background have no meaning here.
             _ => w.empty0("a:noFill"),
         }
         w.close("a:fillOverlay");

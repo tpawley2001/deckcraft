@@ -955,6 +955,8 @@ fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
         "p:sldLayout",
         A::new()
             .o("showMasterSp", (!l.show_master_shapes).then_some("0"))
+            .b("showMasterPhAnim", l.show_master_placeholder_animations)
+            .o("matchingName", l.matching_name.as_deref())
             .a("type", l.kind.xml())
             .t("preserve", l.preserve)
             .t("userDrawn", l.user_drawn),

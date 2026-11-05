@@ -203,7 +203,8 @@ pub struct FontFace {
     /// the split PowerPoint uses (computed by `line_split`).
     pub line_split: f64,
     /// Underline position (top edge, below the baseline) and thickness in font units (`post`
-    /// table; 0.1 and 0.05 em when the font has none). PowerPoint draws single underlines there.
+    /// table; 0.1 and 0.05 em when the font has none). Metric-twin decoration overrides give
+    /// Carlito Calibri's measured PowerPoint underline instead.
     pub underline: (f64, f64),
     /// Strikethrough position (top edge, above the baseline) and thickness in font units (OS/2;
     /// 0.26 and 0.05 em when the font has none). PowerPoint draws single strikethroughs there.
@@ -850,6 +851,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, coords
         .or(axis(b"slnt").map(|v| v.abs() > 0.1))
         .unwrap_or(!matches!(a.style, skrifa::attribute::Style::Normal) || style_italic(&style));
     let legacy = if coords.is_empty() { legacy_names(&f, &family) } else { instance_legacy_names(&family, &style) };
+    let underline = underline_metrics(&family, m.underline, m.units_per_em.max(1) as f64);
     Some(FontFace {
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         family,
@@ -863,7 +865,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, coords
         cap_height: m.cap_height.map(|v| v as f64).filter(|v| *v > 0.0).unwrap_or(m.ascent as f64 * 0.72),
         x_height: m.x_height.map(|v| v as f64).filter(|v| *v > 0.0).unwrap_or(m.ascent as f64 * 0.5),
         line_split: line_split(&f, m.ascent as f64, -(m.descent as f64), m.units_per_em.max(1) as f64),
-        underline: underline_metrics(m.underline, m.units_per_em.max(1) as f64),
+        underline,
         strikeout: strikeout_metrics(m.strikeout, m.units_per_em.max(1) as f64),
         shaper,
         coords,
@@ -876,10 +878,18 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, coords
     })
 }
 
+/// Metric-twin decoration overrides: family, underline top below baseline and thickness in em.
+/// Carlito's own `post` underline is thicker and higher than Calibri's measured PowerPoint
+/// underline (about 1.85 pt below the baseline and 1 pt thick at 16 pt), in every style.
+const METRIC_TWIN_DECORATION_OVERRIDES: &[(&str, f64, f64)] = &[("Carlito", 236.0 / 2048.0, 128.0 / 2048.0)];
+
 /// The underline's top edge below the baseline and its thickness, font units, from the `post`
 /// table (its position is the top edge: Arial's -217/2048 is where PowerPoint's underline starts,
 /// 10 px below the baseline at 96 pt); fonts without a usable one get 0.1 em and 0.05 em.
-fn underline_metrics(d: Option<skrifa::metrics::Decoration>, upem: f64) -> (f64, f64) {
+fn underline_metrics(family: &str, d: Option<skrifa::metrics::Decoration>, upem: f64) -> (f64, f64) {
+    if let Some((_, top, thickness)) = METRIC_TWIN_DECORATION_OVERRIDES.iter().find(|(name, _, _)| family.eq_ignore_ascii_case(name)) {
+        return (top * upem, thickness * upem);
+    }
     match d {
         Some(d) if d.thickness > 0.0 && (d.thickness as f64) < upem * 0.3 && (d.offset as f64).abs() < upem * 0.5 => {
             (-(d.offset as f64), d.thickness as f64)

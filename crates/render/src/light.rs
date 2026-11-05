@@ -3,7 +3,8 @@
 //!
 //! The three-point rig with the matte material is fitted to PowerPoint's exports (see
 //! [`crate::bevel`]): `c · (0.453 + 0.731 · max(0, n · L)) + 14.7` with the key light from the upper
-//! left. The other rigs and materials are modelled on it, not measured: each rig is a set of
+//! left. Chilly translucent powder and dark edge front faces are also fitted to export colours.
+//! The remaining pairs are modelled, not measured: each rig is a set of
 //! directional lights with an ambient level and a colour tint, each material scales the diffuse
 //! and ambient terms and adds a specular highlight.
 
@@ -17,8 +18,8 @@ pub struct Lighting {
     pub lights: Vec<([f64; 3], f64)>,
     pub ambient: f64,
     pub diffuse: f64,
-    /// Added to every channel (the measured lift of the three-point rig).
-    pub lift: f64,
+    /// Constant light per channel (the three-point rig has a measured lift of 14.7).
+    pub lift: [f64; 3],
     /// Colour of the light, per channel.
     pub tint: [f64; 3],
     pub specular: f64,
@@ -92,16 +93,34 @@ impl Lighting {
             "clear" => (0.9, 1.0, 0.6, 50.0),
             _ => (1.0, 1.0, 0.0, 1.0),
         };
-        Lighting {
+        let mut lighting = Lighting {
             lights: lights.into_iter().map(|(az, el, s)| (dir(az + turn, el), s)).collect(),
             ambient: ambient * ak,
             diffuse: 0.731 * dk,
-            lift: 14.7,
+            lift: [14.7; 3],
             tint,
             specular,
             shininess,
             flat: rig_name == "flat" || material == "flat",
+        };
+        match (rig_name, material) {
+            ("chilly", "translucentPowder") => {
+                // Four opaque fill samples from PowerPoint PDF exports fit these channel
+                // gains and constant light terms. Keep the rig's normal-dependent diffuse
+                // response, normalizing its front face to the measured gains.
+                let front = lighting.factor([0.0, 0.0, 1.0]);
+                lighting.tint = [0.6825 / front, 0.6954 / front, 0.7200 / front];
+                lighting.lift = [78.1, 77.1, 77.7];
+            }
+            ("chilly", "dkEdge") => {
+                // The measured (208,227,234) fill lights to about (205,222,242) before
+                // compositing. Retain the material's diffuse and specular responses;
+                // the chilly tint needs less red/green attenuation and more blue.
+                lighting.tint = [1.01, 1.012, 1.083];
+            }
+            _ => {}
         }
+        lighting
     }
 
     /// The diffuse brightness factor for unit normal `n` (the three-point matte rig: 0.453 +
@@ -155,8 +174,8 @@ impl Lighting {
             return c;
         }
         let hi = self.highlight(n) * 255.0;
-        let ch = |v: u8, t: f64| (f64::from(v) * f * t + self.lift + hi).round().clamp(0.0, 255.0) as u8;
-        Rgba::rgba(ch(c.r, self.tint[0]), ch(c.g, self.tint[1]), ch(c.b, self.tint[2]), c.a)
+        let ch = |v: u8, t: f64, lift: f64| (f64::from(v) * f * t + lift + hi).round().clamp(0.0, 255.0) as u8;
+        Rgba::rgba(ch(c.r, self.tint[0], self.lift[0]), ch(c.g, self.tint[1], self.lift[1]), ch(c.b, self.tint[2], self.lift[2]), c.a)
     }
 }
 
@@ -173,6 +192,30 @@ mod tests {
         assert_eq!(l.highlight(n), 0.0);
         let c = l.shade(Rgba::rgb(100, 100, 100), n);
         assert_eq!(c.r, (100.0 * expect + 14.7_f64).round() as u8);
+    }
+
+    #[test]
+    fn chilly_calibrated_materials_keep_away_facing_surfaces_darker() {
+        for material in ["translucentPowder", "dkEdge"] {
+            for direction in ["t", "r", "b", "l"] {
+                let l = Lighting::from_raw(&format!(r#"rig="chilly" dir="{direction}" prstMaterial="{material}""#));
+                let fill = Rgba::rgba(79, 129, 189, 230);
+                let front = l.shade(fill, [0.0, 0.0, 1.0]);
+                // Opposite the key's horizontal direction, at several bevel slopes.
+                let key = dir(240.0 + dir_turn(direction), 0.0);
+                for angle in [15.0_f64, 45.0, 90.0] {
+                    let (s, c) = angle.to_radians().sin_cos();
+                    let normal = [-key[0] * s, -key[1] * s, c];
+                    for shaded in [l.shade(fill, normal), l.shade_side(fill, normal)] {
+                        assert!(
+                            shaded.r < front.r && shaded.g < front.g && shaded.b < front.b,
+                            "{material} {direction} {angle}: {shaded:?} vs {front:?}"
+                        );
+                        assert_eq!(shaded.a, fill.a);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
