@@ -1070,7 +1070,7 @@ fn date_fields_keep_their_type_and_saved_text() {
         text: "March 3, 2025".into(),
         props: RunProps::default(),
         kind: RunKind::Field { field: "datetime4".into() },
-        field_id: None,
+        field_id: Some("{01234567-89AB-CDEF-0123-456789ABCDEF}".into()),
         field_ppr: None,
     }];
     auto.text = Some(body);
