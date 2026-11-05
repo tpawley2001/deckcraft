@@ -305,13 +305,12 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
         "doughnutChart" => ChartType::Doughnut,
         "scatterChart" => ChartType::Scatter,
         "bubbleChart" => ChartType::Bubble,
-        "radarChart" => {
-            if g.child_val("radarStyle") == Some("filled") {
-                ChartType::FilledRadar
-            } else {
-                ChartType::Radar
-            }
-        }
+        "radarChart" => match g.child_val("radarStyle") {
+            Some("filled") => ChartType::FilledRadar,
+            // "standard" is lines only; "marker" (also an absent style) is lines with markers,
+            // each series' automatic marker at every point unless it says `c:symbol val="none"`.
+            _ => ChartType::RadarMarkers,
+        },
         "stockChart" => ChartType::Stock,
         "surfaceChart" | "surface3DChart" => ChartType::Surface,
         _ => return None,

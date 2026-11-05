@@ -26,6 +26,9 @@ pub enum ChartType {
     Scatter,
     Bubble,
     Radar,
+    /// A radar chart whose plot group reads `c:radarStyle val="marker"` (lines with markers):
+    /// drawn as [`ChartType::Radar`] with the automatic markers at every point.
+    RadarMarkers,
     FilledRadar,
     Stock,
     Surface,
@@ -93,6 +96,7 @@ impl ChartType {
             ChartType::Scatter => "Scatter",
             ChartType::Bubble => "Bubble",
             ChartType::Radar => "Radar",
+            ChartType::RadarMarkers => "Radar with Markers",
             ChartType::FilledRadar => "Filled Radar",
             ChartType::Stock => "Stock",
             ChartType::Surface => "Surface",

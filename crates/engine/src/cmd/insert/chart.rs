@@ -20,6 +20,7 @@ pub fn chart_type(name: &str) -> ChartType {
         "scatter" | "xy" => ChartType::Scatter,
         "bubble" => ChartType::Bubble,
         "radar" => ChartType::Radar,
+        "radarmarkers" | "radarwithmarkers" => ChartType::RadarMarkers,
         "filledradar" => ChartType::FilledRadar,
         "stackedcolumn" => ChartType::StackedColumn,
         "percentcolumn" => ChartType::PercentColumn,

@@ -382,7 +382,7 @@ fn group_of(k: ChartType) -> Group {
         ChartType::Doughnut | ChartType::Sunburst => Group::Doughnut,
         ChartType::Scatter => Group::Scatter,
         ChartType::Bubble => Group::Bubble,
-        ChartType::Radar | ChartType::FilledRadar => Group::Radar,
+        ChartType::Radar | ChartType::RadarMarkers | ChartType::FilledRadar => Group::Radar,
         _ => Group::Bar,
     }
 }
@@ -842,7 +842,11 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
         }
         Group::Line | Group::Area => w.val("c:grouping", grouping),
         Group::Scatter => w.val("c:scatterStyle", "lineMarker"),
-        Group::Radar => w.val("c:radarStyle", if kind == ChartType::FilledRadar { "filled" } else { "marker" }),
+        Group::Radar => w.val("c:radarStyle", match kind {
+            ChartType::Radar => "standard",
+            ChartType::FilledRadar => "filled",
+            _ => "marker",
+        }),
         _ => {}
     }
     // `c:stockChart` has no `c:varyColors`.
@@ -1082,6 +1086,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
                 | ChartType::Scatter
                 | ChartType::Bubble
                 | ChartType::Radar
+                | ChartType::RadarMarkers
                 | ChartType::FilledRadar
                 | ChartType::Stock
         ) {
