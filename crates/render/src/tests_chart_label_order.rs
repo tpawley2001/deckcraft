@@ -122,7 +122,7 @@ fn positive_category_label_pixels_and_bounds_stay_unchanged() {
     let reference = render(&c);
     let mut bounds = (u32::MAX, u32::MAX, 0, 0);
     let mut count = 0;
-    for y in 732..790 {
+    for y in 742..800 {
         for x in 320..1350 {
             assert_eq!(actual.pixel(x, y), reference.pixel(x, y), "label row at ({x}, {y})");
             if dark(actual.pixel(x, y)) {
@@ -132,8 +132,8 @@ fn positive_category_label_pixels_and_bounds_stay_unchanged() {
         }
     }
     assert!(count >= 100, "no category ink: {count}");
-    // Measured from the synthetic chart before the paint-order change.
-    assert_eq!(bounds, (372, 738, 1293, 763));
+    // Measured from the synthetic chart with the automatic layout's padding.
+    assert_eq!(bounds, (349, 748, 1313, 773));
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn box_chart_early_return_keeps_labels_over_boxes() {
     let (mut view, _) = crate::chartex::box_view(&c);
     view.series[0].fill = Some(Fill::None);
     let ink = render(&view);
-    for (x0, y0, x1, y1) in [(320, 300, 1350, 680), (248, 220, 288, 730)] {
+    for (x0, y0, x1, y1) in [(320, 300, 1350, 680), (208, 220, 248, 730)] {
         let mut count = 0;
         for y in y0..y1 {
             for x in x0..x1 {

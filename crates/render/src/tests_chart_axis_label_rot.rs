@@ -112,7 +112,7 @@ fn rotated_labels_shrink_the_automatic_plot() {
         let img = render_slide(&deck(rotation, false, None), 0, &RenderOpts { scale: 1.0, ..Default::default() });
         (80..450)
             .filter(|&y| {
-                let p = img.pixel(375, y);
+                let p = img.pixel(347, y);
                 u16::from(p[2]) > u16::from(p[0]) + 40
             })
             .max()

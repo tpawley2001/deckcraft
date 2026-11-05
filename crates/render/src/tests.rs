@@ -367,8 +367,8 @@ fn chart_axis_titles_are_drawn() {
     let bare = draw((None, None));
     let titled = draw((Some("Month".into()), Some("Revenue".into())));
     // A turned "Revenue" down the left edge, "Month" along the bottom.
-    let left = (38, 150, 62, 390);
-    let bottom = (380, 490, 580, 520);
+    let left = (8, 150, 34, 390);
+    let bottom = (380, 505, 580, 535);
     assert!(ink(&titled, left) > ink(&bare, left) + 30, "value axis title");
     assert!(ink(&titled, bottom) > ink(&bare, bottom) + 30, "category axis title");
 }
@@ -2734,7 +2734,7 @@ fn office_2016_charts_draw_their_own_layouts() {
     // Waterfall: the decrease floats (nothing under it near the axis), the total stands on it.
     let img = chart(ChartType::Waterfall, &[100.0, 40.0, -25.0, 115.0], vec![3]);
     let plot_bottom = (300..530).rev().find(|&y| ink(&img, 120, y)).unwrap_or(500);
-    let band = |i: f64| (80.0 + (900.0 - 80.0) * (i + 0.5) / 4.0) as u32;
+    let band = |i: f64| (52.0 + (950.0 - 52.0) * (i + 0.5) / 4.0) as u32;
     assert!(!ink(&img, band(2.0), plot_bottom - 20), "the decrease bar reaches the axis");
     assert!(ink(&img, band(3.0), plot_bottom - 20), "the total bar doesn't stand on the axis");
     assert!(ink(&img, band(1.0), 100), "the increase bar is missing");
