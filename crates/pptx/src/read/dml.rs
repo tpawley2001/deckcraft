@@ -683,8 +683,9 @@ pub fn rpr(imp: &mut Imp, part: &Part, r: &El) -> RunProps {
             "uFillTx" if underline_fill_unchosen(&p) => p.underline_fill_follows_text = Some(true),
             "uFill" if underline_fill_unchosen(&p) => match fill_of(imp, part, e) {
                 Some(Fill::Solid { color }) => p.underline_color = Some(color),
-                // A picture underline fill is not kept; it reads as no fill.
-                Some(Fill::Picture(_)) => p.underline_fill = Some(Fill::None),
+                // A picture underline fill is not kept, and `EG_TextUnderlineFill` has no group
+                // fill; both read as no fill.
+                Some(Fill::Picture(_) | Fill::Group) | None => p.underline_fill = Some(Fill::None),
                 other => p.underline_fill = other,
             },
             "latin" => {

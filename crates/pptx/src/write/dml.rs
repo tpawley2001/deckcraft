@@ -773,6 +773,8 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         .b("normalizeH", r.normalize_height)
         .o("bmk", r.bookmark.as_deref().filter(|b| !b.is_empty()));
     let has_fx = r.shadow.is_some() || r.inner_shadow.is_some() || r.glow.is_some() || r.reflection.is_some() || r.soft_edge.is_some();
+    // `EG_TextUnderlineFill` has no background fill; one writes nothing.
+    let underline_fill = r.underline_fill.as_ref().filter(|f| !matches!(f, Fill::Background));
     let has_kids = r.outline.is_some()
         || r.fill.is_some()
         || has_fx
@@ -781,7 +783,7 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         || r.underline_line.is_some()
         || r.underline_fill_follows_text == Some(true)
         || r.underline_color.is_some()
-        || r.underline_fill.is_some()
+        || underline_fill.is_some()
         || r.font.is_some()
         || r.font_ea.is_some()
         || r.font_cs.is_some()
@@ -835,7 +837,7 @@ pub fn rpr(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, r: &RunProps) {
         w.open0("a:uFill");
         solid(w, c);
         w.close("a:uFill");
-    } else if let Some(f) = &r.underline_fill {
+    } else if let Some(f) = underline_fill {
         w.open0("a:uFill");
         fill(w, x, o, f);
         w.close("a:uFill");
