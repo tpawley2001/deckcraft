@@ -27,14 +27,21 @@ fn bar_xml(dir: &str, cat_ax: &str) -> String {
 const NONE: &str = r#"<c:tickLblPos val="none"/>"#;
 const NEXT_TO: &str = r#"<c:tickLblPos val="nextTo"/>"#;
 
-/// Dark (label) pixels inside the chart frame (40, 40, 480 x 320 pt) at 2 px/pt.
+/// Dark (label) pixels inside the chart frame (40, 40, 480 x 320 pt) at 2 px/pt, leaving out axis
+/// lines: any row or column that is dark over more than a third of the frame is a line, not text.
 fn dark_ink(p: &Presentation) -> usize {
     let img = render_slide(p, 0, &RenderOpts { scale: 2.0, ..Default::default() });
+    let (x0, x1, y0, y1) = (80u32, 1040u32.min(img.width), 80u32, 720u32.min(img.height));
+    let dark = |x: u32, y: u32| {
+        let [r, g, b, _] = img.pixel(x, y);
+        r < 90 && g < 90 && b < 90
+    };
+    let line_rows: Vec<u32> = (y0..y1).filter(|&y| (x0..x1).filter(|&x| dark(x, y)).count() as u32 > (x1 - x0) / 3).collect();
+    let line_cols: Vec<u32> = (x0..x1).filter(|&x| (y0..y1).filter(|&y| dark(x, y)).count() as u32 > (y1 - y0) / 3).collect();
     let mut n = 0;
-    for y in 80..720u32.min(img.height) {
-        for x in 80..1040u32.min(img.width) {
-            let [r, g, b, _] = img.pixel(x, y);
-            if r < 90 && g < 90 && b < 90 {
+    for y in (y0..y1).filter(|y| !line_rows.contains(y)) {
+        for x in (x0..x1).filter(|x| !line_cols.contains(x)) {
+            if dark(x, y) {
                 n += 1;
             }
         }
