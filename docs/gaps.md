@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 Every known shortfall, one entry each, ranked by how much it stops someone who presents with
 PowerPoint from switching. This is the work list: pick from the top. Numbers are summarized in
@@ -296,8 +296,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   "Bevel and 3-D rotation" (partial: bevels, camera presets and rotations and face lighting render
   as approximations and `scene3d`/`sp3d` round-trip as raw XML; extrusions draw their sides under
   turned cameras, each lit for its own normal; the preset light rigs, rig directions and materials
-  shade bevels and sides approximately (fitted to PowerPoint for three-point/matte only); contours
-  draw as a band round the face outline (not round the extruded silhouette); Format Shape ▸
+  shade bevels and sides approximately (three-point/matte and chilly translucentPowder/dkEdge
+  front faces fitted to PowerPoint); contours draw as a band round the face outline (not round the extruded silhouette); Format Shape ▸
   Effects has 3-D Format and 3-D Rotation).
 - **Estimate:** 1–2 h (fitting the other rigs and materials to PowerPoint renders).
 
@@ -413,6 +413,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged |
 | 2026-11-03 | minor | D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged |
 | 2026-11-02 | minor | D0073: series and per-point pie explosion read, drawn and saved; offsets bounded to 0–400%. Scores unchanged |
