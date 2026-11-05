@@ -3,7 +3,7 @@ use deckcraft_model::{ColorBase, ColorRef};
 
 #[test]
 fn source_coordinates_resolve_like_the_previous_import_conversion() {
-    let scheme = ColorScheme::default();
+    let scheme = ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
     let mods = vec![ColorTransform::Shade(70_000), ColorTransform::Tint(20_000), ColorTransform::Alpha(80_000)];
     for (r, g, b) in [(12345, 45678, 78901), (0, 313, 314), (-25000, 150000, 50000), (i32::MIN, i32::MAX, 0)] {
         let previous_channel = |v: i32| {
