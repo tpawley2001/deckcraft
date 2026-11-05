@@ -8,6 +8,11 @@
 //! stop moved off an end, blend linearly in sRGB (measured from PowerPoint's own slide export).
 //! The renderer interpolates linearly in sRGB, so a two-colour gradient is expanded into short
 //! pieces whose colours follow PowerPoint's ramp.
+//!
+//! The ramp holds only for opaque stops. When either stop is translucent, PowerPoint blends
+//! straight (non-premultiplied) colour and alpha linearly in sRGB, then composites the result; such
+//! a gradient is cut into short pieces of that straight blend, so a renderer that interpolates
+//! premultiplied colour still matches.
 
 use deckcraft_color::Rgba;
 
@@ -49,14 +54,22 @@ pub fn mix(a: Rgba, b: Rgba, t: f64) -> Rgba {
     Rgba { r: ch(a.r, b.r), g: ch(a.g, b.g), b: ch(a.b, b.b), a: (a.a as f64 + (b.a as f64 - a.a as f64) * w).round().clamp(0.0, 255.0) as u8 }
 }
 
+/// The straight (non-premultiplied) linear sRGB blend at `t` between `a` and `b`, alpha included.
+fn lerp(a: Rgba, b: Rgba, t: f64) -> Rgba {
+    let ch = |x: u8, y: u8| (x as f64 + (y as f64 - x as f64) * t).round().clamp(0.0, 255.0) as u8;
+    Rgba { r: ch(a.r, b.r), g: ch(a.g, b.g), b: ch(a.b, b.b), a: ch(a.a, b.a) }
+}
+
 /// Sorted stops (position 0..1, colour) as a renderer interpolating linearly in sRGB should get
-/// them: a two-colour gradient (two stops, at 0 and 1) expanded to follow PowerPoint's ramp,
-/// anything else unchanged.
+/// them: a two-colour gradient (two stops, at 0 and 1) expanded to follow PowerPoint's ramp, or,
+/// with a translucent stop, its straight sRGB blend; anything else unchanged.
 pub fn expand(stops: &[(f64, Rgba)]) -> Vec<(f64, Rgba)> {
     let two_colour = matches!(stops, [(p, _), (q, _)] if *p <= 1e-6 && *q >= 1.0 - 1e-6);
     if !two_colour {
         return stops.to_vec();
     }
+    let opaque = stops.iter().all(|(_, c)| c.a == 255);
+    let mix: fn(Rgba, Rgba, f64) -> Rgba = if opaque { mix } else { lerp };
     let mut out = Vec::with_capacity(stops.len() * PIECES + 1);
     for (i, &(p, c)) in stops.iter().enumerate() {
         out.push((p, c));
@@ -117,6 +130,11 @@ mod tests {
         assert_eq!(e, vec![(0.0, r), (0.5, r), (0.5, g), (1.0, g)]);
         assert_eq!(expand(&[(0.2, r), (1.0, g)]), vec![(0.2, r), (1.0, g)]);
         assert_eq!(expand(&[(0.0, r), (0.5, g), (1.0, r)]).len(), 3);
+        // A translucent stop blends straight in sRGB, colour and alpha alike.
+        let t = Rgba { r: 0, g: 0, b: 255, a: 127 };
+        let e = expand(&[(0.0, r), (1.0, t)]);
+        assert_eq!(e.len(), PIECES + 1);
+        assert_eq!(e.get(PIECES / 2).map(|s| s.1), Some(Rgba { r: 128, g: 0, b: 128, a: 191 }));
         // Two equal colours add nothing.
         assert_eq!(expand(&[(0.0, r), (1.0, r)]), vec![(0.0, r), (1.0, r)]);
         let e = expand(&[(0.0, r), (1.0, g)]);

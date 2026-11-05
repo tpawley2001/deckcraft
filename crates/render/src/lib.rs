@@ -107,6 +107,9 @@ mod tests_effect_holes;
 mod tests_units;
 
 #[cfg(test)]
+mod tests_gradient_alpha_ramp;
+
+#[cfg(test)]
 mod mt_tests {
     use super::*;
 
