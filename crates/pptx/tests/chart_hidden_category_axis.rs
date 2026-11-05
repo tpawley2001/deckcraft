@@ -135,6 +135,7 @@ fn with_chart_part(xml: &str) -> Presentation {
     deckcraft_pptx::import(&out.finish().expect("finish").into_inner()).expect("import")
 }
 
+#[allow(dead_code)]
 fn chart_of(p: &Presentation) -> &Chart {
     p.slides[0]
         .shapes
