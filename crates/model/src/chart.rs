@@ -539,6 +539,9 @@ pub struct Chart {
     pub y_format: Option<String>,
     /// The value axis is deleted (`c:delete`): no labels, though gridlines may stay.
     pub y_hidden: bool,
+    /// The category axis' labels are hidden (`c:tickLblPos val="none"` or `c:delete`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub x_hidden: bool,
     /// The category axis runs backwards (`c:orientation val="maxMin"`): right to left, or on a
     /// horizontal bar chart top to bottom (the default puts the first category at the bottom).
     pub cat_reversed: bool,
@@ -837,6 +840,7 @@ impl Default for Chart {
             y_log_base: None,
             y_format: None,
             y_hidden: false,
+            x_hidden: false,
             cat_reversed: false,
             cat_date_axis: None,
             y_reversed: false,

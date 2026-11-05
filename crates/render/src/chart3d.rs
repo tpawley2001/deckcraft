@@ -667,7 +667,7 @@ fn draw_axis_labels(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affi
     let half = half.max(base);
     for i in 0..sc.ncat.min(1000) {
         let name = sc.cat_name(i);
-        if name.is_empty() {
+        if name.is_empty() || sc.c.x_hidden {
             continue;
         }
         let p = sc.page(sc.wp(sc.cat_at(i as f64 + 0.5), 0.0, 0.0));

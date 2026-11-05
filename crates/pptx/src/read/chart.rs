@@ -560,6 +560,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.val_crosses = crossing(v);
     }
     if let Some(a) = cat_ax {
+        c.x_hidden = (a.is("catAx") || a.is("dateAx")) && deleted(a);
         c.cat_reversed = reversed(a);
         c.cat_crosses = crossing(a);
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));

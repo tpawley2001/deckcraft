@@ -747,7 +747,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
         w.val("c:majorTickMark", "none");
         w.val("c:minorTickMark", "none");
-        w.val("c:tickLblPos", "nextTo");
+        w.val("c:tickLblPos", if c.x_hidden { "none" } else { "nextTo" });
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         axis_tx_pr(w, c, &c.cat_label_text);
         w.val("c:crossAx", AX_VAL);
