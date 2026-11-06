@@ -453,6 +453,9 @@ mod tests {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation" => Some("pptx"),
             "application/vnd.openxmlformats-officedocument.presentationml.template" => Some("potx"),
             "application/vnd.openxmlformats-officedocument.presentationml.slideshow" => Some("ppsx"),
+            "application/vnd.ms-powerpoint.presentation.macroEnabled.12" => Some("pptm"),
+            "application/vnd.ms-powerpoint.template.macroEnabled.12" => Some("potm"),
+            "application/vnd.ms-powerpoint.slideshow.macroEnabled.12" => Some("ppsm"),
             _ => None,
         };
         let mut linux: Vec<String> = desktop

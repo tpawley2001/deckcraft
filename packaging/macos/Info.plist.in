@@ -114,6 +114,54 @@
       <key>CFBundleTypeMIMETypes</key>
       <array><string>application/vnd.openxmlformats-officedocument.presentationml.slideshow</string></array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>PowerPoint Macro-Enabled Presentation</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.microsoft.powerpoint.pptm</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>pptm</string></array>
+      <key>CFBundleTypeMIMETypes</key>
+      <array><string>application/vnd.ms-powerpoint.presentation.macroEnabled.12</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>PowerPoint Macro-Enabled Template</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.microsoft.powerpoint.potm</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>potm</string></array>
+      <key>CFBundleTypeMIMETypes</key>
+      <array><string>application/vnd.ms-powerpoint.template.macroEnabled.12</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>PowerPoint Macro-Enabled Slide Show</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.microsoft.powerpoint.ppsm</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>ppsm</string></array>
+      <key>CFBundleTypeMIMETypes</key>
+      <array><string>application/vnd.ms-powerpoint.slideshow.macroEnabled.12</string></array>
+    </dict>
   </array>
 
   <!-- Broadside's own format: a zip of a JSON manifest plus media. -->
@@ -182,6 +230,36 @@
       <string>org.openxmlformats.presentationml.slideshow</string>
       <key>UTTypeDescription</key>
       <string>Open XML Slide Show</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+        <string>public.presentation</string>
+        <string>public.zip-archive</string>
+        <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.microsoft.powerpoint.pptm</string>
+      <key>UTTypeDescription</key>
+      <string>PowerPoint Macro-Enabled Presentation</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+        <string>public.presentation</string>
+        <string>public.zip-archive</string>
+        <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.microsoft.powerpoint.potm</string>
+      <key>UTTypeDescription</key>
+      <string>PowerPoint Macro-Enabled Template</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+        <string>public.presentation</string>
+        <string>public.zip-archive</string>
+        <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.microsoft.powerpoint.ppsm</string>
+      <key>UTTypeDescription</key>
+      <string>PowerPoint Macro-Enabled Slide Show</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.data</string>
