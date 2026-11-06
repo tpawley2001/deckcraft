@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use deckcraft_fonts::{FontDb, FontFace};
 use deckcraft_metafile::{HAlign, Item, PlacedItem, Text, Tile, VAlign};
-use kurbo::{Affine, BezPath, Rect, Shape as _};
+use kurbo::{Affine, BezPath, Circle, Rect, Shape as _};
 use skrifa::MetadataProvider as _;
 use vello_cpu::{Pixmap, RenderContext, Resources, peniko};
 
@@ -149,8 +149,39 @@ fn clipped(ctx: &mut RenderContext, region: Option<&BezPath>, draw: impl FnOnce(
 struct Glyph {
     face: Arc<FontFace>,
     gid: u32,
+    disc: Option<Circle>,
     x: f64,
     y: f64,
+}
+
+/// Only a substituted Webdings filled circle needs measured geometry instead of a glyph.
+fn webdings_disc(family: &str, original: char, drawn: char, em: f64, cell: f64) -> Option<Circle> {
+    if family.to_ascii_lowercase().starts_with("webdings") && matches!(original, 'n' | '\u{f06e}') && drawn == '\u{25cf}' {
+        Some(Circle::new((cell / 2.0, -0.30 * em), em / 2.0))
+    } else {
+        None
+    }
+}
+
+/// Apply LOGFONT width to glyphs while replacement discs keep their one-em cells.
+fn scale_text_width(shaped: &mut [(Glyph, usize)], width: f64, scale: f64, em: f64) -> f64 {
+    let mut disc_adjustment = 0.0;
+    for (g, _) in shaped {
+        g.x = g.x * scale + disc_adjustment;
+        if g.disc.is_some() {
+            disc_adjustment += em * (1.0 - scale);
+        }
+    }
+    width * scale + disc_adjustment
+}
+
+/// Fill replacement geometry with the same output-size limits as font outlines.
+fn draw_disc(ctx: &mut RenderContext, disc: Circle, at: Affine) {
+    let p = at * disc.to_path(0.1);
+    let sc = scale_of(at);
+    if sc.is_finite() && sc <= 1e5 && p.bounding_box().width() <= 1e6 && p.bounding_box().height() <= 1e6 {
+        ctx.fill_path(&p);
+    }
 }
 
 /// Draws a text item; `m` maps its text space to the output.
@@ -184,6 +215,17 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     // Characters as drawn: symbol fonts (Wingdings…) map like bullets; each character takes the
     // face that has it.
     let chars: Vec<char> = t.text.chars().map(|c| deckcraft_text::symbol_char(&face, family, c).unwrap_or(c)).collect();
+    let use_dx = !t.dx.is_empty() && t.dx.len() == chars.len();
+    let discs: Vec<Option<Circle>> = t
+        .text
+        .chars()
+        .zip(&chars)
+        .enumerate()
+        .map(|(i, (original, drawn))| {
+            let cell = if use_dx { t.dx.get(i).map_or(em, |d| f64::from(*d)) } else { em };
+            webdings_disc(family, original, *drawn, em, cell)
+        })
+        .collect();
     let faces: Vec<Arc<FontFace>> = chars
         .iter()
         .map(|c| {
@@ -197,8 +239,17 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     let mut i = 0;
     while i < chars.len() {
         let Some(f) = faces.get(i).cloned() else { break };
+        if let Some(disc) = discs.get(i).copied().flatten() {
+            shaped.push((Glyph { face: f, gid: 0, disc: Some(disc), x: pen, y: 0.0 }, i));
+            pen += em;
+            if let Some(p) = char_pen.get_mut(i + 1) {
+                *p = pen;
+            }
+            i += 1;
+            continue;
+        }
         let mut j = i + 1;
-        while faces.get(j).is_some_and(|g| g.id() == f.id()) {
+        while faces.get(j).is_some_and(|g| g.id() == f.id()) && discs.get(j).is_some_and(Option::is_none) {
             j += 1;
         }
         let run: String = chars.get(i..j).unwrap_or(&[]).iter().collect();
@@ -208,7 +259,7 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
         for g in deckcraft_fonts::shape(&f, &run, &[], |c| c) {
             let ci = i + byte_char.partition_point(|b| *b < g.cluster).min(j - i - 1);
             let s = em / ku;
-            shaped.push((Glyph { face: f.clone(), gid: g.gid, x: pen + f64::from(g.x_offset) * s, y: -f64::from(g.y_offset) * s }, ci));
+            shaped.push((Glyph { face: f.clone(), gid: g.gid, disc: None, x: pen + f64::from(g.x_offset) * s, y: -f64::from(g.y_offset) * s }, ci));
             pen += f64::from(g.x_advance) * s;
             if let Some(p) = char_pen.get_mut(ci + 1) {
                 *p = pen;
@@ -226,7 +277,6 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
         }
     }
     // The file's advances place each character; glyphs keep their offset within their character.
-    let use_dx = !t.dx.is_empty() && t.dx.len() == chars.len();
     let mut width = pen;
     let mut x_scale = 1.0;
     if use_dx {
@@ -246,10 +296,7 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
         let avg = avg_char_width(&face) * k;
         if avg > 0.0 {
             x_scale = (f64::from(font.width) / avg).clamp(0.05, 20.0);
-            width *= x_scale;
-            for (g, _) in &mut shaped {
-                g.x *= x_scale;
-            }
+            width = scale_text_width(&mut shaped, width, x_scale, em);
         }
     }
     let x0 = match t.h_align {
@@ -274,6 +321,10 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     let color = rgba(t.color);
     ctx.set_paint(color);
     for (g, _) in &shaped {
+        if let Some(disc) = g.disc {
+            draw_disc(ctx, disc, at * Affine::translate((g.x, g.y)));
+            continue;
+        }
         let path = db.outline(&g.face, g.gid);
         if path.elements().is_empty() {
             continue;
