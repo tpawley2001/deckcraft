@@ -1014,6 +1014,19 @@ mod tests {
     }
 
     #[test]
+    fn saturation_clips_rgb_and_keeps_negative_saturation_gray() {
+        let base = Rgba::rgba(192, 64, 64, 73);
+        for transform in [ColorTransform::Sat(200_000), ColorTransform::SatOff(200_000), ColorTransform::SatMod(400_000)] {
+            assert_eq!(apply(base, &[transform]), Rgba::rgba(255, 0, 0, 73), "{transform:?}");
+        }
+        for transform in [ColorTransform::Sat(-100_000), ColorTransform::SatOff(-100_000), ColorTransform::SatMod(-100_000)] {
+            assert_eq!(apply(base, &[transform]), Rgba::rgba(128, 128, 128, 73), "{transform:?}");
+        }
+        // The public HSL constructor still clamps saturation before converting.
+        assert_eq!(Rgba::from_hsl(0.0, 2.0, 0.4, 73), Rgba::rgba(204, 0, 0, 73));
+    }
+
+    #[test]
     fn saturation_preserves_achromatic_behaviour() {
         for value in [0, 128, 255] {
             let base = Rgba::rgba(value, value, value, 73);

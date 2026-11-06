@@ -301,5 +301,4 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | 2026-11-04 | trivial | D0124: layout `matchingName` and `showMasterPhAnim` survive PPTX and native saves, absence kept (`layout_matching.rs`). Theme application, playback and scores unchanged |
 | 2026-11-04 | minor | D0125: picture colour changes keep their target colour, transforms and `useA` (were saved as the source colour made transparent). Tests `crates/pptx/tests/picture_color_change.rs` |
 | 2026-11-05 | minor | D0136: a chart's date category axis (`c:dateAx`) keeps its time units (`baseTimeUnit`, `majorUnit`, `majorTimeUnit`, `minorUnit`, `minorTimeUnit`) and is saved as a `c:dateAx` in schema order (was rewritten as a `c:catAx`). Rendering unchanged. Tests `crates/pptx/tests/chart_date_axis.rs` |
-
 | 2026-11-06 | minor | D0143: RGB channel transforms and inversion use linear light, gray uses Rec.709 sRGB weights, and saturation above 100% clips RGB channels instead of saturation |
