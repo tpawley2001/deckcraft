@@ -6,7 +6,7 @@
 > **Last updated:** 2026-11-04 · **Change:** minor (D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged.)
 
 > **Last updated:** 2026-11-04 · **Change:** minor (D0123: authored field IDs and relationship-free field-local paragraph properties survive native and PPTX saves; missing or invalid IDs use deterministic fallback. XML tests only; rendering and scores unchanged)
-> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0118: Wingdings 0xA8 bullets map to U+25FB hollow squares. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-06 · **Change:** trivial (D0141: Wingdings 0xA8 and Wingdings 2 0xA4 bullets draw as PowerPoint-sized squares on the baseline. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (workflow-breaking regression fixed: Ctrl+C/X/V use the system clipboard again; #1414 to re-test on Windows; previous: trivial, run alternate language and reflection transforms survive saves; reused slide contents scale to the destination, picker thumbnails remain a gap; previous: trivial (locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged)) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last updated:** 2026-11-04 · **Change:** minor (D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged)
@@ -431,6 +431,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-06 | trivial | D0141: Wingdings 0xA8 and Wingdings 2 0xA4 bullets, when the font is not installed, draw as square frames standing on the baseline (0.718 em across with a 0.072 em stroke; 0.728 em across with a 0.192 em frame), as PowerPoint's PDF exports show. Scores unchanged |
 | 2026-11-05 | minor | D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged. |
 | 2026-11-05 | trivial | D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged. |
 | 2026-11-05 | trivial | D0134: hidden category axes (`tickLblPos none`, `delete`) draw no labels and keep `none` on save. Scores unchanged |

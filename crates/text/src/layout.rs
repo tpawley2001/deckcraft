@@ -2,6 +2,7 @@ use super::breaking::{BreakParams, RawLine, Tab, break_lines, line_metrics, meas
 use super::run::{Deco, DecoLine, GlyphRun};
 use super::shape::{SUB_SUPER, Upright, shape_para};
 use super::style::{Cell, Opts, ParaShaped, Style, spacing_pts};
+use super::symbol::VectorBullet;
 use super::{
     Align, Anchor, Arc, AutoFit, BodyProps, Bullet, Caps, Ctx, FontDb, FontFace, LineInfo, Rect, Rgba, Shape, Spacing, Strike, TextBody, TextDir,
     TextLayout, bidi, joins_following, joins_preceding, resolve,
@@ -638,8 +639,8 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
     let Some((s, bx, _)) = pl.bullet.as_ref() else { return };
     let Some((_, st)) = p.bullet.as_ref() else { return };
     let (_, g) = measure_str(&st.face, st.size, s);
-    if let Some(right) = p.bullet_triangle.filter(|_| !to_empty) {
-        out.decos.push(triangle_bullet(st, &g, shift_x + bx, line.baseline, right, line.para));
+    if let Some(shape) = p.bullet_shape.filter(|_| !to_empty) {
+        out.decos.push(shape_bullet(st, &g, shift_x + bx, line.baseline, shape, line.para));
         return;
     }
     let run = GlyphRun {
@@ -670,9 +671,10 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
 /// PowerPoint draws it (13.0 x 6.5 pt for a 16.3 pt bullet).
 const TRIANGLE_BULLET: (f64, f64) = (0.80, 0.40);
 
-/// A triangle bullet in place of the glyphs `g` of its look-alike at pen `x` on `baseline`: from
-/// the glyphs' ink's left edge, centred on its height (0.3 em above the baseline with no ink).
-fn triangle_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, right: bool, para: usize) -> Deco {
+/// A bullet drawn as a shape in place of the glyphs `g` of its look-alike at pen `x` on
+/// `baseline`, from the glyphs' ink's left edge: a triangle centred on the ink's height (0.3 em
+/// above the baseline with no ink), a square standing on the baseline.
+fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: VectorBullet, para: usize) -> Deco {
     let k = st.size / st.face.upem.max(1.0);
     let db = FontDb::global();
     let ink = g.iter().fold(None::<Rect>, |acc, (gid, gx)| {
@@ -684,11 +686,20 @@ fn triangle_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, right: b
         Some(acc.map_or(b, |a| a.union(b)))
     });
     let (left, mid) = ink.filter(|r| r.is_finite()).map_or((0.0, -0.3 * st.size), |r| (r.x0, (r.y0 + r.y1) / 2.0));
-    let (h, w) = (TRIANGLE_BULLET.0 * st.size, TRIANGLE_BULLET.1 * st.size);
     let x0 = x + left;
-    let y0 = baseline + mid - h / 2.0;
+    let (rect, line) = match shape {
+        VectorBullet::Triangle { right } => {
+            let (h, w) = (TRIANGLE_BULLET.0 * st.size, TRIANGLE_BULLET.1 * st.size);
+            let y0 = baseline + mid - h / 2.0;
+            (Rect::new(x0, y0, x0 + w, y0 + h), DecoLine::Triangle { right })
+        }
+        VectorBullet::Square { size, frame } => {
+            let s = size * st.size;
+            (Rect::new(x0, baseline - s, x0 + s, baseline), DecoLine::Frame { width: frame * st.size })
+        }
+    };
     let a = (f64::from(st.color.a) * st.alpha.clamp(0.0, 1.0)).round() as u8;
-    Deco { rect: Rect::new(x0, y0, x0 + w, y0 + h), color: Rgba { a, ..st.color }, behind: false, para, line: DecoLine::Triangle { right } }
+    Deco { rect, color: Rgba { a, ..st.color }, behind: false, para, line }
 }
 
 /// Position of one cell on its line: index in the line, in the paragraph, its box, and the glyph
@@ -850,7 +861,7 @@ fn merge_decos(v: Vec<Deco>) -> Vec<Deco> {
         // Lines drawn together (a double underline, a strikethrough) interleave: look a few back.
         if let Some(last) = out.iter_mut().rev().take(4).find(|last| {
             last.color == d.color
-                && !matches!(d.line, DecoLine::Triangle { .. })
+                && !matches!(d.line, DecoLine::Triangle { .. } | DecoLine::Frame { .. })
                 && last.behind == d.behind
                 && last.line == d.line
                 && (last.rect.y0 - d.rect.y0).abs() < 0.01

@@ -275,6 +275,36 @@ pub(crate) fn wingdings3_triangle(c: &str, font: Option<&str>) -> Option<bool> {
     }
 }
 
+/// A symbol-font bullet drawn as a shape rather than a look-alike glyph, when its font is not
+/// installed: no Unicode character matches PowerPoint's drawing closely enough.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum VectorBullet {
+    /// Wingdings 3's narrow arrowhead ([`wingdings3_triangle`]): `right` points right.
+    Triangle { right: bool },
+    /// An axis-aligned square frame, `size` em across with a `frame` em thick border, its
+    /// bottom edge on the baseline.
+    Square { size: f64, frame: f64 },
+}
+
+/// The shape bullet `c` in `font` is drawn as, if any: Wingdings 3's arrowheads, Wingdings 0xA8
+/// (a hollow square, 0.718 em across, 0.072 em stroke) and Wingdings 2 0xA4 (a square ring,
+/// 0.728 em across, 0.192 em frame), sizes as PowerPoint draws them.
+pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
+    if let Some(right) = wingdings3_triangle(c, font) {
+        return Some(VectorBullet::Triangle { right });
+    }
+    let f = font?.trim().to_ascii_lowercase();
+    let cp = c.chars().next()? as u32;
+    if !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    match (f.as_str(), cp & 0xff) {
+        ("wingdings", 0xa8) => Some(VectorBullet::Square { size: 0.718, frame: 0.072 }),
+        ("wingdings 2", 0xa4) => Some(VectorBullet::Square { size: 0.728, frame: 0.192 }),
+        _ => None,
+    }
+}
+
 /// The Unicode bullet for a symbol-font bullet character (Wingdings, Symbol), or the character.
 pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     let f = font.unwrap_or("").to_ascii_lowercase();
@@ -307,6 +337,7 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
             let m = match code {
                 0x97 | 0x98 => '●',
                 0x9e..=0xa1 => '■',
+                0xa4 => '\u{25A3}',
                 0xa2..=0xa5 => '◆',
                 0xea..=0xf3 => '★',
                 0xb7..=0xbf => '○',

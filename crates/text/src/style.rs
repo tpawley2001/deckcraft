@@ -104,10 +104,9 @@ pub(crate) struct ParaShaped {
     pub(crate) end_size: f64,
     pub(crate) end_face: Arc<FontFace>,
     pub(crate) bullet: Option<(String, Style)>,
-    /// The bullet is drawn as a narrow triangle (Wingdings 3's arrowhead with no Wingdings 3
-    /// installed) rather than its look-alike glyph, which still sets its width: `Some(true)`
-    /// points right.
-    pub(crate) bullet_triangle: Option<bool>,
+    /// The bullet is drawn as a shape (Wingdings 3's arrowhead, a Wingdings square, with the
+    /// font not installed) rather than its look-alike glyph, which still sets its width.
+    pub(crate) bullet_shape: Option<crate::symbol::VectorBullet>,
     #[allow(dead_code)]
     pub(crate) level: u8,
     /// Right-to-left paragraph (`a:pPr/@rtl`).
