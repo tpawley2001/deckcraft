@@ -24,6 +24,10 @@ use crate::xml::{A, W};
 pub(crate) const CT_PRES: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
 pub(crate) const CT_TEMPLATE: &str = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml";
 pub(crate) const CT_SHOW: &str = "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml";
+pub(crate) const CT_PRES_MACRO: &str = "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml";
+pub(crate) const CT_TEMPLATE_MACRO: &str = "application/vnd.ms-powerpoint.template.macroEnabled.main+xml";
+pub(crate) const CT_SHOW_MACRO: &str = "application/vnd.ms-powerpoint.slideshow.macroEnabled.main+xml";
+const CT_VBA_PROJECT: &str = "application/vnd.ms-office.vbaProject";
 const CT_SLIDE: &str = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 const CT_LAYOUT: &str = "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml";
 const CT_MASTER: &str = "application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml";
@@ -897,6 +901,13 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         let name = format!("printerSettings/printerSettings{}.bin", i + 1);
         pres.rels.add(crate::read::RT_PRINTER_SETTINGS, &name, false);
         x.pkg.xml_part(&format!("ppt/{name}"), CT_PRINTER_SETTINGS, bytes.clone());
+    }
+    if matches!(main_ct, CT_PRES_MACRO | CT_TEMPLATE_MACRO | CT_SHOW_MACRO)
+        && let Some(bytes) = &p.vba_project
+    {
+        pres.rels.add(crate::read::RT_VBA_PROJECT, "vbaProject.bin", false);
+        // A part override leaves the shared .bin default available for ActiveX controls.
+        x.pkg.xml_part("ppt/vbaProject.bin", CT_VBA_PROJECT, bytes.clone());
     }
     let pxml = presentation_xml(&mut x, &mut pres, &master_rids, notes_master_rid.as_deref(), handout_rid.as_deref(), &slide_rids);
     x.pkg.xml_part("ppt/presentation.xml", main_ct, pxml);
