@@ -41,6 +41,11 @@ fn deck(case: &Case) -> Presentation {
     c.text_size = Some(case.text);
     c.gridlines = true;
     let mut p = Presentation::default();
+    // PowerPoint measured these with Calibri body text; Calibri resolves to the metric-compatible
+    // bundled Carlito, so label and legend widths match.
+    for m in &mut p.masters {
+        Arc::make_mut(m).theme.fonts.minor.latin = "Calibri".to_string();
+    }
     Arc::make_mut(&mut p.slides[0]).shapes =
         vec![Shape { id: ShapeId(900), xfrm: Some(Xfrm::new(X0, Y0, case.w, case.h)), kind: ShapeKind::Chart(Box::new(c)), ..Default::default() }];
     p
@@ -98,7 +103,6 @@ fn check(name: &str, case: &Case) {
 }
 
 #[test]
-#[ignore = "PowerPoint's edges here follow Calibri label and legend widths; the test deck renders in Inter (no Calibri-metric font is bundled), which moves left/right by 2-13 pt"]
 fn legend_right_no_title_18pt_plot_matches_powerpoint() {
     check("A", &A);
 }
