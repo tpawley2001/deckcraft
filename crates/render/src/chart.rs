@@ -1105,7 +1105,13 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
 fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
     let other = matches!(
         c.kind,
-        ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::RegionMap | ChartType::Radar | ChartType::FilledRadar
+        ChartType::Funnel
+            | ChartType::Treemap
+            | ChartType::Sunburst
+            | ChartType::RegionMap
+            | ChartType::Radar
+            | ChartType::RadarMarkers
+            | ChartType::FilledRadar
     );
     if no_axes || other {
         (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
