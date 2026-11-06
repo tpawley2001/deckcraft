@@ -1,7 +1,7 @@
 use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, Style, face_chain, make_style};
-use super::symbol::{covers_symbol, is_symbol_font, map_symbol_bullet, symbol_font_char, symbol_map_char, wingdings3_triangle};
+use super::symbol::{covers_symbol, is_symbol_font, map_symbol_bullet, symbol_font_char, symbol_map_char, vector_bullet};
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
     UnicodeSegmentation, bidi, resolve, script,
@@ -31,7 +31,7 @@ pub(crate) fn shape_para(
             end_size: 18.0,
             end_face: face,
             bullet: None,
-            bullet_triangle: None,
+            bullet_shape: None,
             level: 0,
             rtl: false,
         };
@@ -66,7 +66,7 @@ pub(crate) fn shape_para(
     let end_style = make_style(ctx, &resolve::run(ctx, shape, para, &para.end_props), scale, opts.prompt_color);
     let (end_size, end_face) = (end_style.size, end_style.face.clone());
     // Bullet.
-    let mut bullet_triangle = None;
+    let mut bullet_shape = None;
     let bullet = match &props.bullet {
         Some(Bullet::Char { char }) => {
             let mut rp = lead.clone();
@@ -94,7 +94,7 @@ pub(crate) fn shape_para(
             let ch = match symbol_font_char(&st.face, char, props.bullet_font.as_deref()) {
                 Some(c) => c.to_string(),
                 None => {
-                    bullet_triangle = wingdings3_triangle(char, props.bullet_font.as_deref());
+                    bullet_shape = vector_bullet(char, props.bullet_font.as_deref());
                     map_symbol_bullet(char, props.bullet_font.as_deref())
                 }
             };
@@ -119,7 +119,7 @@ pub(crate) fn shape_para(
         }
         _ => None,
     };
-    ParaShaped { cells, styles, faces, props, lead_size, lead_face, end_size, end_face, bullet, bullet_triangle, level: para.level, rtl }
+    ParaShaped { cells, styles, faces, props, lead_size, lead_face, end_size, end_face, bullet, bullet_shape, level: para.level, rtl }
 }
 
 /// A bullet's size in points before the layout's `scale`: `buSzPts` as it is, or `buSzPct` of the

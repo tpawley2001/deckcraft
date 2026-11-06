@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-06 · **Change:** trivial (D0141: Wingdings 0xA8 and Wingdings 2 0xA4 bullets draw as PowerPoint-sized squares on the baseline. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-04 · **Change:** trivial (D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
@@ -226,7 +226,7 @@ Carried from the 2026-10-07 ROADMAP status and updated with what has landed sinc
   freeform/curve/scribble, merge shapes, ink, action buttons, WordArt; flipped shapes keep their
   text readable.
 - **Text:** in-place editing with caret, selection, keyboard and mouse; every Home-tab font and
-  paragraph control; bullets and numbering (Wingdings 0xA8 uses U+25FB hollow squares); levels; autofit; columns; vertical text; date fields in
+  paragraph control; bullets and numbering (Wingdings 0xA8 and Wingdings 2 0xA4 drawn as PowerPoint-sized squares); levels; autofit; columns; vertical text; date fields in
   their own format (Insert › Date and Time picks the format and language, or inserts the sample as
   fixed text); hyperlinks drawn in the theme's hyperlink colour and followed in the show.
   UAX #9 bidi and Arabic shaping with HarfRust, script font slots with per-cluster fallback,
@@ -290,6 +290,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-06 | trivial | D0141: Wingdings 0xA8 and Wingdings 2 0xA4 bullets, when the font is not installed, draw as square frames standing on the baseline (0.718 em across with a 0.072 em stroke; 0.728 em across with a 0.192 em frame), as PowerPoint's PDF exports show. Scores unchanged |
 | 2026-11-05 | trivial | Charts: a bubble chart's automatic axes widen so the bubbles fit, as PowerPoint scales them: each bubble reaches 0.2 × √(size ratio) × `c:bubbleScale`/100 of the axis' largest centre past its centre, the x axis may go below zero, the y axis keeps the zero rule and 5 % headroom; the bubble x axis allows one major interval per 3.5 label heights. Scatter charts and file-given limits unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |

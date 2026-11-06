@@ -109,6 +109,8 @@ pub enum DecoLine {
     /// A filled triangle across the box's height, its flat edge on one side and its apex at the
     /// other's middle (`right`: pointing right). Bullets drawn as shapes, not glyphs.
     Triangle { right: bool },
+    /// The box's outline, `width` thick, around an empty hole. Bullets drawn as shapes.
+    Frame { width: f64 },
 }
 
 /// Dash patterns of the dotted and dashed underlines, in units of the line's thickness. Measured
@@ -138,13 +140,22 @@ impl Dash {
 
 impl Deco {
     /// The filled boxes of a solid or dashed line (dashes start at the box's left end). A wavy
-    /// line gives a thin box along its middle, for drawing that can't stroke a path; a triangle
-    /// none ([`Deco::triangle`]).
+    /// line gives a thin box along its middle, for drawing that can't stroke a path; a frame its four
+    /// sides; a triangle none ([`Deco::triangle`]).
     pub fn pieces(&self) -> Vec<Rect> {
         let r = self.rect;
         match self.line {
             DecoLine::Solid => vec![r],
             DecoLine::Triangle { .. } => vec![],
+            DecoLine::Frame { width } => {
+                let t = width.clamp(0.0, r.width().min(r.height()) / 2.0);
+                vec![
+                    Rect::new(r.x0, r.y0, r.x1, r.y0 + t),
+                    Rect::new(r.x0, r.y1 - t, r.x1, r.y1),
+                    Rect::new(r.x0, r.y0 + t, r.x0 + t, r.y1 - t),
+                    Rect::new(r.x1 - t, r.y0 + t, r.x1, r.y1 - t),
+                ]
+            }
             DecoLine::Wave { stroke, .. } => {
                 let c = (r.y0 + r.y1) / 2.0;
                 vec![Rect::new(r.x0, c - stroke / 2.0, r.x1, c + stroke / 2.0)]

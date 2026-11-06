@@ -2021,3 +2021,33 @@ fn wingdings3_arrowhead_bullets_draw_as_a_triangle_that_keeps_the_bullet_width()
     let l = lay_bullet("Wingdings 3", "u");
     assert!(l.runs.iter().any(|r| r.chars == (0, 0)) && l.decos.is_empty());
 }
+
+#[test]
+fn wingdings_square_bullets_draw_as_frames_on_the_baseline() {
+    let lay_bullet = |font: &str, char: &str| {
+        let (p, mut sh) = setup("One", 600.0, 300.0);
+        let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+        para.props.bullet = Some(Bullet::Char { char: char.into() });
+        para.props.bullet_font = Some(font.into());
+        para.props.bullet_size = Some(0.6);
+        lay(&p, &sh, 600.0, 300.0)
+    };
+    for (font, char, size, frame) in
+        [("Wingdings", "\u{f0a8}", 0.718, 0.072), ("WINGDINGS", "\u{a8}", 0.718, 0.072), ("Wingdings 2", "\u{f0a4}", 0.728, 0.192)]
+    {
+        let l = lay_bullet(font, char);
+        assert!(l.runs.iter().all(|r| r.chars != (0, 0)), "{font} {char:?}: no glyph bullet");
+        let em = l.runs[0].size * 0.6;
+        let d = l.decos.iter().find(|d| matches!(d.line, DecoLine::Frame { .. })).expect("square bullet");
+        assert_eq!(d.line, DecoLine::Frame { width: frame * em });
+        assert!((d.rect.width() - size * em).abs() < 1e-9 && (d.rect.height() - size * em).abs() < 1e-9);
+        assert!((d.rect.y1 - l.lines[0].baseline).abs() < 1e-9);
+        assert_eq!(d.pieces().len(), 4);
+    }
+    // The same codes in the other Wingdings fonts are other shapes.
+    for (font, char) in [("Wingdings 2", "\u{f0a8}"), ("Wingdings 3", "\u{f0a8}"), ("Wingdings", "\u{f0a4}"), ("Wingdings 3", "\u{f0a4}")] {
+        let l = lay_bullet(font, char);
+        assert!(l.decos.iter().all(|d| !matches!(d.line, DecoLine::Frame { .. })), "{font} {char:?}");
+    }
+    assert_eq!(crate::map_symbol_bullet("\u{f0a4}", Some("Wingdings 2")), "\u{25A3}");
+}
