@@ -2051,3 +2051,20 @@ fn wingdings_square_bullets_draw_as_frames_on_the_baseline() {
     }
     assert_eq!(crate::map_symbol_bullet("\u{f0a4}", Some("Wingdings 2")), "\u{25A3}");
 }
+
+#[test]
+fn wingdings_filled_square_bullet_is_one_solid_box_on_the_baseline() {
+    for char in ["\u{f06e}", "n"] {
+        let (p, mut sh) = setup("One", 600.0, 300.0);
+        let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+        para.props.bullet = Some(Bullet::Char { char: char.into() });
+        para.props.bullet_font = Some("Wingdings".into());
+        para.props.bullet_size = Some(0.6);
+        let l = lay(&p, &sh, 600.0, 300.0);
+        let em = l.runs[0].size * 0.6;
+        let d = l.decos.iter().find(|d| matches!(d.line, DecoLine::Frame { .. })).expect("square bullet");
+        assert!((d.rect.width() - 0.573 * em).abs() < 1e-9 && (d.rect.height() - 0.573 * em).abs() < 1e-9);
+        assert!((d.rect.y1 - l.lines[0].baseline).abs() < 1e-9);
+        assert_eq!(d.pieces(), vec![d.rect], "{char:?}: filled, no hole");
+    }
+}
