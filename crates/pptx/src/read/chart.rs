@@ -560,6 +560,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.val_crosses = crossing(v);
     }
     if let Some(a) = cat_ax {
+        c.x_hidden = (a.is("catAx") || a.is("dateAx")) && deleted(a);
         c.cat_reversed = reversed(a);
         c.cat_crosses = crossing(a);
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
@@ -1196,6 +1197,21 @@ mod tests {
         )
         .unwrap();
         assert!(!c.gridlines && !c.minor_gridlines && c.y_hidden);
+    }
+
+    #[test]
+    fn hidden_category_axis_labels_are_read() {
+        let xml = |ax: &str, cat: &str| {
+            format!(
+                r#"<c:chartSpace xmlns:c="{NS_C}" xmlns:a="{NS_A}"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="1"/><c:axId val="2"/></c:barChart><c:{ax}><c:axId val="1"/>{cat}</c:{ax}><c:valAx><c:axId val="2"/></c:valAx></c:plotArea></c:chart></c:chartSpace>"#
+            )
+        };
+        let hidden = |ax: &str, cat: &str| read_chart_xml(xml(ax, cat).as_bytes()).is_some_and(|c| c.x_hidden);
+        assert!(!hidden("catAx", r#"<c:tickLblPos val="nextTo"/>"#));
+        assert!(hidden("catAx", r#"<c:tickLblPos val="none"/>"#));
+        assert!(hidden("catAx", r#"<c:delete val="1"/>"#));
+        assert!(hidden("dateAx", r#"<c:delete val="1"/>"#));
+        assert!(!hidden("dateAx", r#"<c:delete val="0"/>"#));
     }
 
     #[test]

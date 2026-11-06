@@ -539,6 +539,9 @@ pub struct Chart {
     pub y_format: Option<String>,
     /// The value axis is deleted (`c:delete`): no labels, though gridlines may stay.
     pub y_hidden: bool,
+    /// The category axis' labels are hidden (`c:tickLblPos val="none"` or `c:delete`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub x_hidden: bool,
     /// The category axis runs backwards (`c:orientation val="maxMin"`): right to left, or on a
     /// horizontal bar chart top to bottom (the default puts the first category at the bottom).
     pub cat_reversed: bool,
@@ -837,6 +840,7 @@ impl Default for Chart {
             y_log_base: None,
             y_format: None,
             y_hidden: false,
+            x_hidden: false,
             cat_reversed: false,
             cat_date_axis: None,
             y_reversed: false,
@@ -1564,6 +1568,15 @@ mod tests {
         c.series[0].number_format = Some(r#"#,##0\ "₽""#.into());
         assert_eq!(c.data_label(&c.series[0], 516_600_000.0), "516\u{a0}600\u{a0}000 ₽");
         assert_eq!(c.data_label(&c.series[1], 0.0), "- ₽");
+    }
+
+    #[test]
+    fn hidden_category_axis_survives_json() {
+        let mut c = Chart::sample(ChartType::Column);
+        assert!(serde_json::to_value(&c).ok().is_some_and(|v| v.get("xHidden").is_none()), "false is skipped");
+        c.x_hidden = true;
+        let back = serde_json::to_string(&c).ok().and_then(|s| serde_json::from_str::<Chart>(&s).ok());
+        assert!(back.is_some_and(|b| b.x_hidden));
     }
 
     #[test]

@@ -220,6 +220,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - A vertical value axis without a fixed unit allows PowerPoint's number of major intervals (one per
   1.3 label heights, at most 10): a tall chart of 1.8..5.0 draws 0..6 in steps of 1, not halves.
   Horizontal value axes keep the older, unmeasured rule.
+- A category axis hidden in the file (`c:tickLblPos val="none"` or `c:delete`) draws no labels and saves
+  `tickLblPos none`; the empty label band is not yet reclaimed for the plot (D0134).
 - Box and whisker charts include the lowest whisker or outlier in automatic axis scaling;
   negative bounds align with the major unit, while file-given bounds are kept (D0119).
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
@@ -425,6 +427,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-05 | trivial | D0134: hidden category axes (`tickLblPos none`, `delete`) draw no labels and keep `none` on save. Scores unchanged |
 | 2026-11-04 | minor | D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged. |
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |

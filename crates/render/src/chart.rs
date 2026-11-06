@@ -1491,6 +1491,10 @@ struct CategoryLabelDrawing<'a, 'ctx> {
 fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_, '_>) {
     let rctx = draw.rctx;
     let c = draw.chart;
+    // The file hides the category axis' labels.
+    if c.x_hidden {
+        return;
+    }
     let m = draw.transform;
     let area = draw.area;
     let plot = draw.plot;
