@@ -2,6 +2,7 @@
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0143: linear-light RGB channel transforms and inversion, Rec.709 gray and saturation above 100%; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
+> **Last updated:** 2026-11-06 · **Change:** minor (D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged.)
 
 > **Last updated:** 2026-11-05 · **Change:** minor (D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged.)
 > **Last updated:** 2026-11-05 · **Change:** trivial (D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged.)
@@ -109,6 +110,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 |---|---|---|---|
 | DrawingML colour transforms | yes | yes | RGB channel transforms and inversion use linear light; gray uses Rec.709 weights on sRGB; saturation may exceed 100% before RGB clipping (`ooxml_transform_spaces.rs`) |
 | DrawingML scRGB and HSL colours | typed integer coordinates | original colour kind and coordinates | Signed scRGB channels retained without clipping; resolution retains the previous RGB conversion and transform order. Synthetic XML tests (`colour_space_identity.rs`) do not establish rendering parity |
+| DrawingML luminance transforms | yes | yes | Consecutive `lumMod`/`lumOff` steps keep full HSL precision, clamping luminance after each step; 21 Lighter 80/60/40% theme samples match PowerPoint within one RGB level (`crates/color/tests/chained_lum_transforms.rs`) |
 | OPC package, content types, relationships | yes | yes | Content types found anywhere in the zip (#19); zip bombs capped; relationship cycles bounded |
 | Package thumbnail (`docProps/thumbnail.jpeg`) | ignored | yes | Saving (`file.save`/`file.saveAs`) renders the first non-hidden slide, longer side 256 px, JPEG; an imported thumbnail is never written back. None for an empty deck (`crates/pptx/tests/thumbnail.rs`, `crates/engine/src/thumbnail.rs`) |
 | Presentation, slide size, sections (p14), custom shows | yes | yes | |
@@ -184,6 +186,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
+| 2026-11-06 | minor | D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged. |
 | 2026-11-05 | minor | D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged. |
 | 2026-11-05 | trivial | D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged. |
 | 2026-11-04 | minor | D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged. |

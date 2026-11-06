@@ -442,7 +442,20 @@ pub fn apply(base: Rgba, transforms: &[ColorTransform]) -> Rgba {
     // Gamma steps hand their unrounded channels (0-1) to a following gamma step, so an
     // `invGamma` … `gamma` pair gives back the colour it started from.
     let mut exact: Option<[f64; 3]> = None;
+    // Adjacent luminance steps share HSL to avoid rounding RGB between theme tint steps.
+    let mut exact_hsl = None;
     for t in transforms {
+        match t {
+            ColorTransform::LumMod(v) | ColorTransform::LumOff(v) => {
+                let (h, s, l) = exact_hsl.unwrap_or_else(|| c.to_hsl());
+                let l = if matches!(t, ColorTransform::LumMod(_)) { l * pct(*v) } else { l + pct(*v) }.clamp(0.0, 1.0);
+                c = Rgba::from_hsl(h, s, l, c.a);
+                exact_hsl = Some((h, s, l));
+                exact = None;
+                continue;
+            }
+            _ => exact_hsl = None,
+        }
         let curve: Option<fn(f64) -> f64> = match t {
             ColorTransform::Gamma => Some(from_lin),
             ColorTransform::InvGamma => Some(decode),
