@@ -68,9 +68,15 @@
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\broadside.exe\SupportedTypes" Name=".pptx" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\broadside.exe\SupportedTypes" Name=".potx" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\broadside.exe\SupportedTypes" Name=".ppsx" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\broadside.exe\SupportedTypes" Name=".pptm" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\broadside.exe\SupportedTypes" Name=".potm" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\broadside.exe\SupportedTypes" Name=".ppsm" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\.pptx\OpenWithProgids" Name="Broadside.Presentation" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\.potx\OpenWithProgids" Name="Broadside.Presentation" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\.ppsx\OpenWithProgids" Name="Broadside.Presentation" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.pptm\OpenWithProgids" Name="Broadside.Presentation" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.potm\OpenWithProgids" Name="Broadside.Presentation" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ppsm\OpenWithProgids" Name="Broadside.Presentation" Value="" Type="string" />
 
         <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\broadside.exe" Value="[#DeckcraftExe]" Type="string" />
       <RegistryValue Root="HKMU" Key="Software\Broadside" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />

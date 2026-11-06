@@ -79,8 +79,7 @@ fn is_presentation_name(lower: &str) -> bool {
         || lower.ends_with(".pptx")
         || lower.ends_with(".potx")
         || lower.ends_with(".ppsx")
-        // Macro-enabled decks open to view and edit; their macros are not kept, and Save asks
-        // for a new (.pptx) name rather than overwrite them.
+        // Macro-enabled decks open and save back in their own format with their VBA project kept.
         || lower.ends_with(".pptm")
         || lower.ends_with(".potm")
         || lower.ends_with(".ppsm")
