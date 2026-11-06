@@ -984,7 +984,8 @@ mod tests {
         assert!(darker.luminance() < c.luminance());
         assert_eq!(apply(Rgba::WHITE, &[ColorTransform::Shade(0)]), Rgba::BLACK);
         assert_eq!(apply(Rgba::BLACK, &[ColorTransform::Tint(0)]), Rgba::WHITE);
-        assert_eq!(apply(c, &[ColorTransform::Inv]), Rgba::rgb(0xBF, 0x7F, 0x3F));
+        // inv works on linear channels, as PowerPoint draws it (ooxml_transform_spaces.rs)
+        assert_eq!(apply(c, &[ColorTransform::Inv]), Rgba::rgb(249, 229, 183));
         // hostile values never panic
         let _ = apply(c, &[ColorTransform::LumMod(i32::MAX), ColorTransform::HueOff(i32::MIN), ColorTransform::AlphaMod(i32::MIN)]);
     }

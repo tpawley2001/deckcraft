@@ -3,7 +3,7 @@
 //! accent4 0F9ED5, dk2 0E2841, lt2 E8E8E8). Expected values were read from PowerPoint's PDF;
 //! each channel may differ by one level (PDF sampling).
 
-use deckcraft_color::{apply, ColorTransform, Rgba};
+use deckcraft_color::{ColorTransform, Rgba, apply};
 
 type Row = (&'static str, u32, ColorTransform, u32);
 
