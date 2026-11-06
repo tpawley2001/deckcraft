@@ -489,11 +489,11 @@ fn apply_one(c: Rgba, t: ColorTransform) -> Rgba {
         }
         ColorTransform::SatMod(v) => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h, s * pct(v), l, c.a)
+            from_hsl_saturation(h, s * pct(v), l, c)
         }
         ColorTransform::SatOff(v) => {
             let (h, s, l) = c.to_hsl();
-            Rgba::from_hsl(h, s + pct(v), l, c.a)
+            from_hsl_saturation(h, s + pct(v), l, c)
         }
         ColorTransform::HueMod(v) => {
             let (h, s, l) = c.to_hsl();
@@ -510,14 +510,14 @@ fn apply_one(c: Rgba, t: ColorTransform) -> Rgba {
             let (h, s, l) = c.to_hsl();
             Rgba::from_hsl(h + 180.0, s, l, c.a)
         }
-        ColorTransform::Inv => Rgba { r: 255 - c.r, g: 255 - c.g, b: 255 - c.b, a: c.a },
+        ColorTransform::Inv => map_linear(c, |x| 1.0 - x),
         ColorTransform::Gray => {
-            let y = (0.299 * c.r as f64 + 0.587 * c.g as f64 + 0.114 * c.b as f64).round().clamp(0.0, 255.0) as u8;
+            let y = (0.2126 * c.r as f64 + 0.7152 * c.g as f64 + 0.0722 * c.b as f64).round().clamp(0.0, 255.0) as u8;
             Rgba { r: y, g: y, b: y, a: c.a }
         }
-        ColorTransform::RedMod(v) => Rgba { r: (c.r as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
-        ColorTransform::GreenMod(v) => Rgba { g: (c.g as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
-        ColorTransform::BlueMod(v) => Rgba { b: (c.b as f64 * pct(v)).round().clamp(0.0, 255.0) as u8, ..c },
+        ColorTransform::RedMod(v) => Rgba { r: channel(from_lin(to_lin(c.r) * pct(v)) * 255.0), ..c },
+        ColorTransform::GreenMod(v) => Rgba { g: channel(from_lin(to_lin(c.g) * pct(v)) * 255.0), ..c },
+        ColorTransform::BlueMod(v) => Rgba { b: channel(from_lin(to_lin(c.b) * pct(v)) * 255.0), ..c },
         ColorTransform::Gamma => {
             let f = |x: u8| channel(from_lin(x as f64 / 255.0) * 255.0);
             Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
@@ -526,25 +526,51 @@ fn apply_one(c: Rgba, t: ColorTransform) -> Rgba {
             let f = |x: u8| channel(to_lin(x) * 255.0);
             Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
         }
-        ColorTransform::Red(v) => Rgba { r: channel(pct(v) * 255.0), ..c },
-        ColorTransform::Green(v) => Rgba { g: channel(pct(v) * 255.0), ..c },
-        ColorTransform::Blue(v) => Rgba { b: channel(pct(v) * 255.0), ..c },
-        ColorTransform::RedOff(v) => Rgba { r: channel(c.r as f64 + pct(v) * 255.0), ..c },
-        ColorTransform::GreenOff(v) => Rgba { g: channel(c.g as f64 + pct(v) * 255.0), ..c },
-        ColorTransform::BlueOff(v) => Rgba { b: channel(c.b as f64 + pct(v) * 255.0), ..c },
+        ColorTransform::Red(v) => Rgba { r: channel(from_lin(pct(v)) * 255.0), ..c },
+        ColorTransform::Green(v) => Rgba { g: channel(from_lin(pct(v)) * 255.0), ..c },
+        ColorTransform::Blue(v) => Rgba { b: channel(from_lin(pct(v)) * 255.0), ..c },
+        ColorTransform::RedOff(v) => Rgba { r: channel(from_lin(to_lin(c.r) + pct(v)) * 255.0), ..c },
+        ColorTransform::GreenOff(v) => Rgba { g: channel(from_lin(to_lin(c.g) + pct(v)) * 255.0), ..c },
+        ColorTransform::BlueOff(v) => Rgba { b: channel(from_lin(to_lin(c.b) + pct(v)) * 255.0), ..c },
         ColorTransform::Hue(v) => {
             let (_, s, l) = c.to_hsl();
             Rgba::from_hsl(v as f64 / 60_000.0, s, l, c.a)
         }
         ColorTransform::Sat(v) => {
             let (h, _, l) = c.to_hsl();
-            Rgba::from_hsl(h, pct(v), l, c.a)
+            from_hsl_saturation(h, pct(v), l, c)
         }
         ColorTransform::Lum(v) => {
             let (h, s, _) = c.to_hsl();
             Rgba::from_hsl(h, s, pct(v), c.a)
         }
     }
+}
+
+// DrawingML saturation may exceed 100%; clip the resulting RGB channels instead.
+// Keep the existing achromatic-colour behaviour outside this correction.
+fn from_hsl_saturation(h: f64, s: f64, l: f64, c: Rgba) -> Rgba {
+    if s <= 1.0 || (c.r == c.g && c.g == c.b) {
+        return Rgba::from_hsl(h, s, l, c.a);
+    }
+    let chroma = (1.0 - (2.0 * l - 1.0).abs()) * s.max(0.0);
+    let sector = h / 60.0;
+    let x = chroma * (1.0 - (sector % 2.0 - 1.0).abs());
+    let m = l - chroma / 2.0;
+    let (r, g, b) = if sector < 1.0 {
+        (chroma, x, 0.0)
+    } else if sector < 2.0 {
+        (x, chroma, 0.0)
+    } else if sector < 3.0 {
+        (0.0, chroma, x)
+    } else if sector < 4.0 {
+        (0.0, x, chroma)
+    } else if sector < 5.0 {
+        (x, 0.0, chroma)
+    } else {
+        (chroma, 0.0, x)
+    };
+    Rgba::from_f64(r + m, g + m, b + m, c.a as f64 / 255.0)
 }
 
 fn channel(x: f64) -> u8 {
@@ -889,10 +915,10 @@ mod tests {
         let c = Rgba::rgb(0x33, 0x66, 0x99);
         assert_eq!(apply(c, &[ColorTransform::Red(100_000)]), Rgba::rgb(255, 0x66, 0x99));
         assert_eq!(apply(c, &[ColorTransform::Green(0)]), Rgba::rgb(0x33, 0, 0x99));
-        assert_eq!(apply(c, &[ColorTransform::Blue(50_000)]), Rgba::rgb(0x33, 0x66, 128));
-        assert_eq!(apply(c, &[ColorTransform::RedOff(20_000)]), Rgba::rgb(0x66, 0x66, 0x99));
+        assert_eq!(apply(c, &[ColorTransform::Blue(50_000)]), Rgba::rgb(0x33, 0x66, 0xBC));
+        assert_eq!(apply(c, &[ColorTransform::RedOff(20_000)]), Rgba::rgb(0x85, 0x66, 0x99));
         assert_eq!(apply(c, &[ColorTransform::GreenOff(-100_000)]), Rgba::rgb(0x33, 0, 0x99));
-        assert_eq!(apply(c, &[ColorTransform::BlueOff(-20_000)]), Rgba::rgb(0x33, 0x66, 0x66));
+        assert_eq!(apply(c, &[ColorTransform::BlueOff(-20_000)]), Rgba::rgb(0x33, 0x66, 0x61));
         assert_eq!(apply(c, &[ColorTransform::Hue(0)]), Rgba::rgb(0x99, 0x33, 0x33));
         assert_eq!(apply(c, &[ColorTransform::Sat(0)]), Rgba::rgb(0x66, 0x66, 0x66));
         assert_eq!(apply(c, &[ColorTransform::Lum(60_000)]), Rgba::rgb(0x66, 0x99, 0xCC));
@@ -961,6 +987,40 @@ mod tests {
         assert_eq!(apply(c, &[ColorTransform::Inv]), Rgba::rgb(0xBF, 0x7F, 0x3F));
         // hostile values never panic
         let _ = apply(c, &[ColorTransform::LumMod(i32::MAX), ColorTransform::HueOff(i32::MIN), ColorTransform::AlphaMod(i32::MIN)]);
+    }
+
+    #[test]
+    fn corrected_transforms_preserve_alpha() {
+        let base = Rgba::rgba(0x15, 0x60, 0x82, 73);
+        for transform in [
+            ColorTransform::Red(50_000),
+            ColorTransform::Green(50_000),
+            ColorTransform::Blue(50_000),
+            ColorTransform::RedOff(25_000),
+            ColorTransform::GreenOff(25_000),
+            ColorTransform::BlueOff(25_000),
+            ColorTransform::RedMod(150_000),
+            ColorTransform::GreenMod(150_000),
+            ColorTransform::BlueMod(150_000),
+            ColorTransform::Inv,
+            ColorTransform::Gray,
+            ColorTransform::Sat(200_000),
+            ColorTransform::SatOff(100_000),
+            ColorTransform::SatMod(200_000),
+        ] {
+            assert_eq!(apply(base, &[transform]).a, base.a, "{transform:?}");
+        }
+    }
+
+    #[test]
+    fn saturation_preserves_achromatic_behaviour() {
+        for value in [0, 128, 255] {
+            let base = Rgba::rgba(value, value, value, 73);
+            let (h, s, l) = base.to_hsl();
+            assert_eq!(apply(base, &[ColorTransform::Sat(200_000)]), Rgba::from_hsl(h, 2.0, l, base.a));
+            assert_eq!(apply(base, &[ColorTransform::SatOff(200_000)]), Rgba::from_hsl(h, s + 2.0, l, base.a));
+            assert_eq!(apply(base, &[ColorTransform::SatMod(200_000)]), base);
+        }
     }
 
     #[test]

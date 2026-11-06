@@ -1,5 +1,7 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-06 · **Change:** minor (D0143: linear-light RGB channel transforms and inversion, Rec.709 gray and saturation above 100%; scores unchanged.)
+
 > **Last updated:** 2026-11-05 · **Change:** minor (D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged.)
 > **Last updated:** 2026-11-05 · **Change:** trivial (D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged.)
 
@@ -104,6 +106,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Part / feature | Read | Write | Notes |
 |---|---|---|---|
+| DrawingML colour transforms | yes | yes | RGB channel transforms and inversion use linear light; gray uses Rec.709 weights on sRGB; saturation may exceed 100% before RGB clipping (`ooxml_transform_spaces.rs`) |
 | DrawingML scRGB and HSL colours | typed integer coordinates | original colour kind and coordinates | Signed scRGB channels retained without clipping; resolution retains the previous RGB conversion and transform order. Synthetic XML tests (`colour_space_identity.rs`) do not establish rendering parity |
 | OPC package, content types, relationships | yes | yes | Content types found anywhere in the zip (#19); zip bombs capped; relationship cycles bounded |
 | Package thumbnail (`docProps/thumbnail.jpeg`) | ignored | yes | Saving (`file.save`/`file.saveAs`) renders the first non-hidden slide, longer side 256 px, JPEG; an imported thumbnail is never written back. None for an empty deck (`crates/pptx/tests/thumbnail.rs`, `crates/engine/src/thumbnail.rs`) |
@@ -298,3 +301,5 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | 2026-11-04 | trivial | D0124: layout `matchingName` and `showMasterPhAnim` survive PPTX and native saves, absence kept (`layout_matching.rs`). Theme application, playback and scores unchanged |
 | 2026-11-04 | minor | D0125: picture colour changes keep their target colour, transforms and `useA` (were saved as the source colour made transparent). Tests `crates/pptx/tests/picture_color_change.rs` |
 | 2026-11-05 | minor | D0136: a chart's date category axis (`c:dateAx`) keeps its time units (`baseTimeUnit`, `majorUnit`, `majorTimeUnit`, `minorUnit`, `minorTimeUnit`) and is saved as a `c:dateAx` in schema order (was rewritten as a `c:catAx`). Rendering unchanged. Tests `crates/pptx/tests/chart_date_axis.rs` |
+
+| 2026-11-06 | minor | D0143: RGB channel transforms and inversion use linear light, gray uses Rec.709 sRGB weights, and saturation above 100% clips RGB channels instead of saturation |
