@@ -235,7 +235,14 @@
         <string>public.data</string>
         <string>public.presentation</string>
         <string>public.zip-archive</string>
-        <dict>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>ppsx</string></array>
+      </dict>
+    </dict>
+    <dict>
       <key>UTTypeIdentifier</key>
       <string>com.microsoft.powerpoint.pptm</string>
       <key>UTTypeDescription</key>
@@ -245,7 +252,14 @@
         <string>public.data</string>
         <string>public.presentation</string>
         <string>public.zip-archive</string>
-        <dict>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>pptm</string></array>
+      </dict>
+    </dict>
+    <dict>
       <key>UTTypeIdentifier</key>
       <string>com.microsoft.powerpoint.potm</string>
       <key>UTTypeDescription</key>
@@ -255,7 +269,14 @@
         <string>public.data</string>
         <string>public.presentation</string>
         <string>public.zip-archive</string>
-        <dict>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>potm</string></array>
+      </dict>
+    </dict>
+    <dict>
       <key>UTTypeIdentifier</key>
       <string>com.microsoft.powerpoint.ppsm</string>
       <key>UTTypeDescription</key>
@@ -269,7 +290,7 @@
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
-        <array><string>ppsx</string></array>
+        <array><string>ppsm</string></array>
       </dict>
     </dict>
   </array>
