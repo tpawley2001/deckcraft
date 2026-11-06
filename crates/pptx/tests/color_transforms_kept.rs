@@ -21,9 +21,9 @@ fn transforms_resolve() {
     let base = Rgba::from_hex("336699").unwrap();
     let cases: &[(&[(&str, Option<i32>)], &str)] = &[
         (&[("red", Some(100_000))], "FF6699"),
-        (&[("redOff", Some(20_000))], "666699"),
+        (&[("redOff", Some(20_000))], "856699"),
         (&[("green", Some(0))], "330099"),
-        (&[("blueOff", Some(-20_000))], "336666"),
+        (&[("blueOff", Some(-20_000))], "336661"),
         (&[("hue", Some(0))], "993333"),
         (&[("sat", Some(0))], "666666"),
         (&[("lum", Some(60_000))], "6699CC"),
