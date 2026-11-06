@@ -344,10 +344,10 @@ fn report_damage(s: &mut Session, damaged: &Damage) -> Result<()> {
     Ok(())
 }
 
-/// Encode the presentation in `format` (`deckcraft`, `pptx`, `potx`, `ppsx`, `outline`, `pdf`, `gif`).
+/// Encode the presentation in `format` (`deckcraft`, `pptx`, `potx`, `ppsx`, `pptm`, `potm`, `ppsm`, `outline`, `pdf`, `gif`).
 pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
     match format {
-        f @ ("pptx" | "potx" | "ppsx") => {
+        f @ ("pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm") => {
             deckcraft_pptx::export_with_thumbnail(doc, f, crate::thumbnail::jpeg(doc)).map_err(|e| EngineError::Other(e.to_string()))
         }
         "outline" | "txt" => Ok(deckcraft_format::slides_to_outline(doc).into_bytes()),
@@ -439,7 +439,8 @@ pub fn pdf_bytes(doc: &Presentation, p: &Value) -> Result<Vec<u8>> {
 }
 
 /// The output extensions [`format_for_path`] maps to a writer of that format.
-pub const WRITABLE_EXTENSIONS: &[&str] = &["deckcraft", "pptx", "potx", "ppsx", "pdf", "png", "jpg", "jpeg", "gif", "txt", "md", "rtf"];
+pub const WRITABLE_EXTENSIONS: &[&str] =
+    &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm", "pdf", "png", "jpg", "jpeg", "gif", "txt", "md", "rtf"];
 
 /// The format a file named `path` is written in, or `None` when its extension names no format
 /// DeckCraft writes (`.odp`, `.svg`, no extension …): [`format_for_path`] would save
@@ -462,6 +463,12 @@ pub fn format_for_path(path: &str) -> &'static str {
         "potx"
     } else if l.ends_with(".ppsx") {
         "ppsx"
+    } else if l.ends_with(".pptm") {
+        "pptm"
+    } else if l.ends_with(".potm") {
+        "potm"
+    } else if l.ends_with(".ppsm") {
+        "ppsm"
     } else if l.ends_with(".png") {
         "png"
     } else if l.ends_with(".jpg") || l.ends_with(".jpeg") {
@@ -501,9 +508,9 @@ fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
 }
 
 /// The format `file.save` writes to `path` when the caller names none: `None` when the path's
-/// extension names a file we can't write as a presentation (`.pptm`, `.ppsm`, `.potm`, `.ppt`,
-/// `.odp`…). Writing our own format under such a name replaced the original, macros and all, with
-/// a file its own app can't open.
+/// extension names a file we can't write as a presentation (`.ppt`, `.odp`…). Macro-enabled
+/// `.pptm`, `.potm` and `.ppsm` files use their own writers. Writing our own format under an
+/// unsupported name would replace the original with a file its own app can't open.
 fn save_format_for_path(path: &str) -> Option<&'static str> {
     let format = format_for_path(path);
     let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
@@ -688,7 +695,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
                 "secondsPerSlide": f64::from(out.delay_cs) / 100.0,
             }))
         }
-        "pptx" | "potx" | "ppsx" | "deckcraft" | "outline" | "txt" | "rtf" => {
+        "pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm" | "deckcraft" | "outline" | "txt" | "rtf" => {
             let bytes = save_bytes(&st.doc, &format)?;
             write_file(&path, &bytes)?;
             Ok(json!({"path": path, "bytes": bytes.len()}))
@@ -870,17 +877,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Saving a presentation opened from a macro-enabled file (`.pptm`) used to write our own
-    /// format under that name: the PowerPoint file, macros and all, was replaced by a file
-    /// PowerPoint can't open. Save now asks for a new name instead, and an explicit path in a
-    /// format we can't write is refused.
+    /// Saving a presentation opened from a format we cannot write asks for a new name,
+    /// and an explicit path in that format is refused to preserve the original file.
     #[test]
     fn save_never_writes_our_format_over_a_file_we_cannot_write() {
         use serde_json::json;
         let dir = scratch("pptm");
         let mut s = crate::Session::new();
         crate::sample::open_sample(&mut s).unwrap();
-        for ext in ["pptm", "ppsm", "potm", "odp", "ppt"] {
+        for ext in ["odp", "ppt"] {
             let path = dir.join(format!("deck.{ext}"));
             std::fs::write(&path, b"ORIGINAL").unwrap();
             s.doc_mut().unwrap().path = Some(path.to_str().unwrap().to_string());

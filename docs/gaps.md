@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
+
 > **Last updated:** 2026-11-05 · **Change:** minor (D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged.)
 > **Last updated:** 2026-11-05 · **Change:** trivial (D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged.)
 
@@ -141,14 +143,14 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** SVG icons show only their raster fallback, and SVG files can't be inserted.
 - **Estimate:** 4–8 h (an SVG renderer through `resvg`-style crates).
 
-### Macro-enabled saves remain unavailable in the engine and UI
-- **Evidence:** the PPTX library imports the related VBA project as opaque bytes and exports
-  `.pptm`/`.potm`/`.ppsm` with their own main content types, VBA part override and relationship
-  (`crates/pptx/tests/macro_enabled_kept.rs`). Plain formats omit VBA. Save still asks for a
-  macro-free copy in the engine and UI.
-- **Impact:** library callers can preserve VBA; interactive saves still require a macro-free copy.
-- **Estimate:** follow-up to enable engine/UI macro-enabled saves; VBA sub-parts and signatures
-  are not preserved, and VBA is never parsed or run.
+### Macro-enabled formats missing from the Save As file-type list
+- **Evidence:** engine Save/Save As and export write `.pptm`/`.potm`/`.ppsm` with their
+  macro-enabled content types and unchanged opaque VBA project
+  (`crates/engine/tests/macro_enabled_save.rs`). Plain formats omit VBA.
+- **Impact:** opened macro-enabled decks save in place; the Save As file-type list still needs
+  entries for these formats.
+- **Estimate:** follow-up for the UI file-type list; VBA sub-parts and signatures are not
+  preserved, and VBA is never parsed or run.
 
 ### No legacy `.ppt`/`.pot`/`.pps` import
 - **Evidence:** PowerPoint for Mac still opens and saves the 97–2003 binary formats
@@ -431,6 +433,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | trivial | D0141: Wingdings 0xA8 and Wingdings 2 0xA4 bullets, when the font is not installed, draw as square frames standing on the baseline (0.718 em across with a 0.072 em stroke; 0.728 em across with a 0.192 em frame), as PowerPoint's PDF exports show. Scores unchanged |
 | 2026-11-05 | minor | D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged. |
 | 2026-11-05 | trivial | D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged. |
