@@ -177,6 +177,11 @@ fn streams(token: u32) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
 
 /// [`streams`] with the given `Slide` container as its one slide.
 fn streams_with_slide(token: u32, slide_record: Vec<u8>) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_with(token, slide_record, &[])
+}
+
+/// [`streams_with_slide`] with extra records appended to the `Document` container.
+fn streams_with(token: u32, slide_record: Vec<u8>, doc_extra: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
@@ -219,7 +224,10 @@ fn streams_with_slide(token: u32, slide_record: Vec<u8>) -> (Vec<u8>, Vec<u8>, V
             container(rt::SLIDE_LIST_WITH_TEXT, 1, &[persist(2)]),
             container(rt::SLIDE_LIST_WITH_TEXT, 0, &[persist(3)]),
             container(rt::SLIDE_LIST_WITH_TEXT, 2, &[persist(4)]),
-        ],
+        ]
+        .into_iter()
+        .chain(doc_extra.iter().cloned())
+        .collect::<Vec<_>>(),
     );
     let mut stream = vec![];
     let mut offsets = vec![];
@@ -396,5 +404,7 @@ mod tests_anim;
 #[path = "tests_transition.rs"]
 mod transition;
 
+#[path = "tests_header_footer.rs"]
+mod tests_header_footer;
 #[path = "tests_table.rs"]
 mod tests_table;

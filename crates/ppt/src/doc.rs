@@ -41,6 +41,8 @@ pub mod rt {
     pub const TEXT_BYTES: u16 = 0x0FA8;
     pub const FONT_ENTITY: u16 = 0x0FB7;
     pub const SLIDE_NUMBER_MC: u16 = 0x0FD8;
+    pub const HEADERS_FOOTERS: u16 = 0x0FD9;
+    pub const HEADERS_FOOTERS_ATOM: u16 = 0x0FDA;
     pub const SLIDE_LIST_WITH_TEXT: u16 = 0x0FF0;
     pub const USER_EDIT: u16 = 0x0FF5;
     pub const CURRENT_USER: u16 = 0x0FF6;
@@ -240,6 +242,62 @@ pub fn slide_atom(container: &Rec) -> SlideAtom {
         follow_master_scheme: flags & 0x2 != 0,
         follow_master_background: flags & 0x4 != 0,
     }
+}
+
+/// The `HeadersFootersAtom` flags ([MS-PPT] §2.4.15.3).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeadersFootersAtom {
+    /// The raw flags word: bit 0 `fHasDate`, 1 `fHasTodayDate`, 2 `fHasUserDate`, 3
+    /// `fHasSlideNumber`, 4 `fHasHeader`, 5 `fHasFooter`. The `formatId` before it is not read.
+    pub flags: u16,
+}
+
+impl HeadersFootersAtom {
+    fn has(&self, bit: u16) -> bool {
+        self.flags & (1 << bit) != 0
+    }
+    pub fn has_date(&self) -> bool {
+        self.has(0)
+    }
+    pub fn has_user_date(&self) -> bool {
+        self.has(2)
+    }
+    pub fn has_slide_number(&self) -> bool {
+        self.has(3)
+    }
+    pub fn has_header(&self) -> bool {
+        self.has(4)
+    }
+    pub fn has_footer(&self) -> bool {
+        self.has(5)
+    }
+}
+
+/// The header and footer settings of a `SlideHeadersFootersContainer` or
+/// `NotesHeadersFootersContainer` ([MS-PPT] §2.4.15).
+#[derive(Clone, Debug, Default)]
+pub struct HeadersFooters {
+    pub atom: HeadersFootersAtom,
+    /// `UserDateAtom`: the fixed date text.
+    pub user_date: String,
+    /// `FooterAtom`: the footer text.
+    pub footer: String,
+}
+
+/// A `CString` record's text: UTF-16LE up to the first NUL, at most 255 units.
+fn cstring(r: &Rec) -> String {
+    let units: Vec<u16> = r.data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).take(255).collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// The header and footer settings in a `HeadersFootersContainer` of `instance` (3 for slides, 4
+/// for notes and handouts) under the document container.
+pub fn headers_footers(doc: &Doc, instance: u16) -> Option<HeadersFooters> {
+    let c = doc.document.children_of(rt::HEADERS_FOOTERS).find(|r| r.instance == instance)?;
+    let a = c.child(rt::HEADERS_FOOTERS_ATOM)?;
+    let flags = a.u16(2).unwrap_or(0);
+    let text = |instance: u16| c.children_of(rt::CSTRING).find(|r| r.instance == instance).map(|r| cstring(&r)).unwrap_or_default();
+    Some(HeadersFooters { atom: HeadersFootersAtom { flags }, user_date: text(0), footer: text(2) })
 }
 
 /// Font names by index (`FontCollectionContainer` in the environment).
