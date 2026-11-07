@@ -387,5 +387,12 @@ fn the_app_opens_a_ppt_and_save_asks_for_a_new_name() {
     assert!(err.contains("Locked.ppt is password-protected"), "{err}");
 }
 
+#[path = "tests_actions.rs"]
+mod tests_actions;
+
+/// .ppt slide transitions ([MS-PPT] 2.6.6).
+#[path = "tests_transition.rs"]
+mod transition;
+
 #[path = "tests_table.rs"]
 mod tests_table;
