@@ -329,7 +329,8 @@ fn multi_level_cache(w: &mut W, f: &str, c: &Chart) {
     w.close("c:multiLvlStrRef");
 }
 
-fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>]) {
+/// A number cache; `formats` are points' own number formats (`c:pt/@formatCode`) by index.
+fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>], formats: &[(usize, String)]) {
     w.open0("c:numRef");
     w.elt("c:f", f);
     w.open0("c:numCache");
@@ -337,7 +338,11 @@ fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>]) {
     w.val("c:ptCount", vals.len());
     for (i, v) in vals.iter().enumerate() {
         if let Some(v) = v.filter(|v| v.is_finite()) {
-            w.open("c:pt", A::new().a("idx", i));
+            let mut a = A::new().a("idx", i);
+            if let Some((_, code)) = formats.iter().find(|(p, code)| *p == i && !code.is_empty()) {
+                a = a.a("formatCode", code);
+            }
+            w.open("c:pt", a);
             w.elt("c:v", &fmt_num(v));
             w.close("c:pt");
         }
@@ -526,15 +531,15 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
     if matches!(g, Group::Scatter | Group::Bubble) {
         let xs: Vec<Option<f64>> = if s.x_values.is_empty() { (1..=s.values.len()).map(|v| Some(v as f64)).collect() } else { s.x_values.clone() };
         w.open0("c:xVal");
-        num_cache(w, &format!("Sheet1!$A$2:$A${last}"), &xs);
+        num_cache(w, &format!("Sheet1!$A$2:$A${last}"), &xs, &[]);
         w.close("c:xVal");
         w.open0("c:yVal");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values);
+        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values, &s.point_formats);
         w.close("c:yVal");
         if g == Group::Bubble {
             let sizes: Vec<Option<f64>> = if s.sizes.is_empty() { s.values.iter().map(|_| Some(1.0)).collect() } else { s.sizes.clone() };
             w.open0("c:bubbleSize");
-            num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 2)), &sizes);
+            num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 2)), &sizes, &[]);
             w.close("c:bubbleSize");
             w.val("c:bubble3D", 0);
         } else {
@@ -545,7 +550,7 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
         cat_cache(w, &format!("Sheet1!$A$2:$A${last}"), c);
         w.close("c:cat");
         w.open0("c:val");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values);
+        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values, &s.point_formats);
         w.close("c:val");
         if g == Group::Line {
             w.val("c:smooth", if s.smooth { 1 } else { 0 });

@@ -282,6 +282,13 @@ pub struct Series {
     /// source data's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_format: Option<String>,
+    /// `number_format` is the labels' own (`c:dLbls/c:numFmt`, not source linked) rather than the
+    /// source data's: it then wins over the points' own formats.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub label_format_explicit: bool,
+    /// Cached points' own number formats (`c:pt/@formatCode`, ECMA-376 Part 1 §21.2.2.150): point index, code.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_formats: Vec<(usize, String)>,
     /// Trendlines (`c:trendline`), in file order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub trendlines: Vec<Trendline>,
@@ -1139,6 +1146,16 @@ impl Chart {
         crate::numfmt::format(code.map_or("General", String::as_str), v, self.lang.as_deref())
     }
 
+    /// The data label of point `idx` of series `s`, in that point's own number format when it has one.
+    pub fn point_data_label(&self, s: &Series, idx: usize, v: f64) -> String {
+        if !s.label_format_explicit
+            && let Some((_, code)) = s.point_formats.iter().find(|(i, code)| *i == idx && !code.is_empty())
+        {
+            return crate::numfmt::format(code, v, self.lang.as_deref());
+        }
+        self.data_label(s, v)
+    }
+
     /// Does series `s` show its data labels? The series' own `c:dLbls/c:showVal` wins — an
     /// explicit `false` hides them even when the chart-wide setting is on (#868).
     pub fn series_data_labels(&self, s: &Series) -> bool {
@@ -1756,6 +1773,8 @@ impl Chart {
             values: bins.iter().map(|b| Some(b.count as f64)).collect(),
             kind: pareto.then_some(ChartType::Column),
             number_format: None,
+            label_format_explicit: false,
+            point_formats: vec![],
             ..base
         });
         if pareto {
