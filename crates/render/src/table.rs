@@ -279,10 +279,20 @@ pub fn cell_body_with_def(rctx: &Ctx, def: Option<&TableStyleDef>, t: &Table, r:
     let lk = look_with_def(rctx, def, t, r, c);
     let mut body = cell.text.clone();
     let [ml, mr, mt, mb] = cell.margins.unwrap_or([7.2, 7.2, 3.6, 3.6]);
-    body.body.inset_l = Some(ml);
-    body.body.inset_r = Some(mr);
-    body.body.inset_t = Some(mt);
-    body.body.inset_b = Some(mb);
+    // The text engine lays rotated text out in a turned box and applies `inset_*` to that box's
+    // sides. PowerPoint keeps a cell's margins on its physical sides (marT at the top whatever the
+    // text direction), so hand the engine the margins counter-rotated.
+    let [l, r, t_, b] = match cell.vertical {
+        // Turned a quarter clockwise: the line start is the top, the first line's side the right.
+        Some(TextDir::Vertical | TextDir::EaVertical | TextDir::MongolianVertical) => [mt, mb, mr, ml],
+        // Turned a quarter anticlockwise: the line start is the bottom, the first line's side the left.
+        Some(TextDir::Vertical270) => [mb, mt, ml, mr],
+        _ => [ml, mr, mt, mb],
+    };
+    body.body.inset_l = Some(l);
+    body.body.inset_r = Some(r);
+    body.body.inset_t = Some(t_);
+    body.body.inset_b = Some(b);
     body.body.anchor = Some(cell.anchor.unwrap_or(Anchor::Top));
     if cell.vertical.is_some() {
         body.body.vert = cell.vertical;
@@ -304,7 +314,8 @@ pub fn cell_body_with_def(rctx: &Ctx, def: Option<&TableStyleDef>, t: &Table, r:
 
 /// Heights the rows are drawn at. A stored row height (`a:tr/@h`) is a minimum: the row grows so the
 /// text of each of its cells fits, as in PowerPoint. Files from pandoc or python-pptx store 0.
-/// Cells spanning several rows and vertical text keep the stored height.
+/// Vertical text keeps the stored height; a cell spanning rows grows the last of them if its text
+/// needs more than they have.
 pub fn row_heights(rctx: &Ctx, t: &Table, fields: &dyn Fields) -> Vec<f64> {
     row_heights_with_def(rctx, resolve_style(rctx, t), t, fields)
 }
@@ -329,6 +340,28 @@ fn row_heights_with_def(rctx: &Ctx, style_def: Option<&TableStyleDef>, t: &Table
             }
         }
         out.push(h);
+    }
+    // A horizontal-text cell spanning rows makes them tall enough for its text, as PowerPoint does:
+    // the shortfall goes to the last spanned row.
+    for (ri, row) in t.rows.iter().enumerate() {
+        for (ci, cell) in row.cells.iter().enumerate().take(t.cols.len()) {
+            if cell.is_covered() || cell.row_span <= 1 || !matches!(cell.vertical, None | Some(TextDir::Horizontal)) {
+                continue;
+            }
+            let r1 = ri.saturating_add(cell.row_span as usize).min(out.len());
+            let have: f64 = out.get(ri..r1).map(|s| s.iter().sum()).unwrap_or(0.0);
+            let c1 = ci.saturating_add(cell.grid_span.max(1) as usize).min(t.cols.len());
+            let (Some(x0), Some(x1)) = (xs.get(ci), xs.get(c1)) else { continue };
+            let body = cell_body_with_def(rctx, style_def, t, ri, ci, cell);
+            let tmp = Shape::table_cell(body.clone());
+            let need = deckcraft_text::fit_height(rctx, &tmp, &body, Rect::new(*x0, 0.0, *x1, have.max(1.0)), fields);
+            if need.is_finite()
+                && need.min(20_000.0) > have
+                && let Some(last) = r1.checked_sub(1).and_then(|i| out.get_mut(i))
+            {
+                *last += need.min(20_000.0) - have;
+            }
+        }
     }
     out
 }
