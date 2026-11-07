@@ -17,6 +17,7 @@ mod draw;
 mod geom;
 mod record;
 mod text;
+mod transition;
 
 use deckcraft_model::Presentation;
 

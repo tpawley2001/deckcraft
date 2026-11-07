@@ -384,3 +384,7 @@ fn the_app_opens_a_ppt_and_save_asks_for_a_new_name() {
 
 #[path = "tests_actions.rs"]
 mod tests_actions;
+
+/// .ppt slide transitions ([MS-PPT] 2.6.6).
+#[path = "tests_transition.rs"]
+mod transition;
