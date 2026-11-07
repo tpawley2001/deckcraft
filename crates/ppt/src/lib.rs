@@ -17,6 +17,7 @@ mod convert;
 mod doc;
 mod draw;
 mod geom;
+mod names;
 mod record;
 mod show;
 mod sound;
