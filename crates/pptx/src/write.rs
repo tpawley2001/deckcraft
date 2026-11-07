@@ -291,7 +291,26 @@ impl<'a> Exp<'a> {
         self.n_chartex += 1;
         let name = format!("ppt/charts/chartEx{}.xml", self.n_chartex);
         self.pkg.xml_part(&name, CT_CHARTEX, xml);
-        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved, Default::default());
+        // A rebuilt part's title weight came from the style part: write it back under a fresh name
+        // and relate it, so the title reads back the same. The relationship goes through
+        // `write_kept`, which writes the part's rels once (a second `rels` call would replace them
+        // and orphan the theme override).
+        let mut extra = RelsOut::default();
+        if !preserved && let Some((orig, style)) = chart::chartex_style_part(c) {
+            self.n_kept += 1;
+            let style_name = chart::kept_name(&orig, self.n_kept);
+            let ct = c
+                .kept
+                .parts
+                .iter()
+                .find(|p| crate::opc::norm(&p.name) == crate::opc::norm(&orig))
+                .map(|p| p.content_type.as_str())
+                .filter(|ct| !ct.is_empty())
+                .unwrap_or("application/vnd.ms-office.chartstyle+xml");
+            self.pkg.xml_part(&style_name, ct, style);
+            extra.add("http://schemas.microsoft.com/office/2011/relationships/chartStyle", &opc::relative(&name, &style_name), false);
+        }
+        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved, extra);
         if !preserved && !c.kept.parts.is_empty() {
             log::warn!("pptx: chart data changed; the embedded workbook was not written back");
         }

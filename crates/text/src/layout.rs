@@ -1,5 +1,5 @@
 use super::breaking::{BreakParams, RawLine, Tab, break_lines, line_metrics, measure_str, tab_advance, tab_segment, tabs_of};
-use super::run::{Deco, DecoLine, GlyphRun};
+use super::run::{Deco, DecoLine, GlyphRun, RunEffects};
 use super::shape::{SUB_SUPER, Upright, shape_para};
 use super::style::{Cell, Opts, ParaShaped, Style, spacing_pts};
 use super::symbol::VectorBullet;
@@ -99,6 +99,9 @@ impl BoxGeom {
         let (mut ins_t, mut ins_b) = (bp.inset_t.unwrap_or(3.6), bp.inset_b.unwrap_or(3.6));
         let w = r.width().max(0.0);
         let total_x = ins_l + ins_r;
+        // A text rect with no width left between its insets (a thick frame's rect collapses to
+        // its centre line) sets each paragraph on one line, as `wrap="none"` does.
+        let no_room = r.width() - total_x <= 0.0;
         if ins_l >= 0.0 && ins_r >= 0.0 && total_x > w && total_x > 0.0 {
             let s = w / total_x;
             ins_l *= s;
@@ -114,7 +117,10 @@ impl BoxGeom {
         let inner = Rect::new(r.x0 + ins_l, r.y0 + ins_t, (r.x1 - ins_r).max(r.x0 + ins_l), (r.y1 - ins_b).max(r.y0 + ins_t));
         // Text that follows a WordArt arch or circle is set on one line per paragraph.
         let follow = bp.warp.as_deref().is_some_and(deckcraft_geom::warp::is_follow);
-        let wrap = bp.wrap.unwrap_or(true) && !follow && !matches!(bp.autofit, Some(AutoFit::Shape) if shape.text_box && !bp.wrap.unwrap_or(true));
+        let wrap = bp.wrap.unwrap_or(true)
+            && !follow
+            && !no_room
+            && !matches!(bp.autofit, Some(AutoFit::Shape) if shape.text_box && !bp.wrap.unwrap_or(true));
         let ncols = bp.columns.unwrap_or(1).clamp(1, 16) as usize;
         let col_gap = bp.col_spacing.unwrap_or(0.0).max(0.0);
         let col_w = ((inner.width() - col_gap * (ncols as f64 - 1.0)) / ncols as f64).max(1.0);
@@ -657,7 +663,8 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
         link: false,
         alpha: st.alpha,
         gradient: None,
-        effects: None,
+        // The bullet casts the shadow of the run it follows (PowerPoint draws it under the bullet too).
+        effects: st.effects.filter(|fx| fx.shadow.is_some()).map(|fx| RunEffects { shadow: fx.shadow, glow: None, reflection: None }),
         upright: false,
     };
     if to_empty {
@@ -673,7 +680,7 @@ const TRIANGLE_BULLET: (f64, f64) = (0.80, 0.40);
 
 /// A bullet drawn as a shape in place of the glyphs `g` of its look-alike at pen `x` on
 /// `baseline`, from the glyphs' ink's left edge: a triangle centred on the ink's height (0.3 em
-/// above the baseline with no ink), a square standing on the baseline.
+/// above the baseline with no ink), a square standing on the baseline, a disc at its own height.
 fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: VectorBullet, para: usize) -> Deco {
     let k = st.size / st.face.upem.max(1.0);
     let db = FontDb::global();
@@ -697,9 +704,13 @@ fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: Vect
             let s = size * st.size;
             (Rect::new(x0, baseline - s, x0 + s, baseline), DecoLine::Frame { width: frame * st.size })
         }
+        VectorBullet::Disc { size, centre } => {
+            let (s, cy) = (size * st.size, baseline - centre * st.size);
+            (Rect::new(x0, cy - s / 2.0, x0 + s, cy + s / 2.0), DecoLine::Disc)
+        }
     };
     let a = (f64::from(st.color.a) * st.alpha.clamp(0.0, 1.0)).round() as u8;
-    Deco { rect, color: Rgba { a, ..st.color }, behind: false, para, line }
+    Deco { rect, color: Rgba { a, ..st.color }, behind: false, para, line, shadow: st.effects.and_then(|fx| fx.shadow) }
 }
 
 /// Position of one cell on its line: index in the line, in the paragraph, its box, and the glyph
@@ -818,7 +829,14 @@ fn push_tatweel(r: &mut GlyphRun, face: Option<&Arc<FontFace>>, cell: &Cell, fil
 fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInfo, pos: &CellPos) {
     let (cx, cx1) = (pos.cx, pos.cx1);
     if let Some(hl) = st.highlight {
-        out.decos.push(Deco { rect: Rect::new(cx, line.top, cx1, line.bottom), color: hl, behind: true, para: line.para, line: DecoLine::Solid });
+        out.decos.push(Deco {
+            rect: Rect::new(cx, line.top, cx1, line.bottom),
+            color: hl,
+            behind: true,
+            para: line.para,
+            line: DecoLine::Solid,
+            shadow: None,
+        });
     }
     if cell.ch.is_whitespace() && st.underline.is_none() {
         return;
@@ -834,6 +852,7 @@ fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInf
                 behind: false,
                 para: line.para,
                 line: kind,
+                shadow: None,
             });
         }
     }
@@ -842,7 +861,14 @@ fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInf
         let k = st.size / st.face.upem.max(1.0);
         let t = (st.face.strikeout.1 * k).max(0.5);
         let sy = line.baseline - st.face.strikeout.0 * k;
-        out.decos.push(Deco { rect: Rect::new(cx, sy, cx1, sy + t), color: st.color, behind: false, para: line.para, line: DecoLine::Solid });
+        out.decos.push(Deco {
+            rect: Rect::new(cx, sy, cx1, sy + t),
+            color: st.color,
+            behind: false,
+            para: line.para,
+            line: DecoLine::Solid,
+            shadow: None,
+        });
         if sk == Strike::Double {
             out.decos.push(Deco {
                 rect: Rect::new(cx, sy - t * 2.0, cx1, sy - t),
@@ -850,6 +876,7 @@ fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInf
                 behind: false,
                 para: line.para,
                 line: DecoLine::Solid,
+                shadow: None,
             });
         }
     }
@@ -861,7 +888,7 @@ fn merge_decos(v: Vec<Deco>) -> Vec<Deco> {
         // Lines drawn together (a double underline, a strikethrough) interleave: look a few back.
         if let Some(last) = out.iter_mut().rev().take(4).find(|last| {
             last.color == d.color
-                && !matches!(d.line, DecoLine::Triangle { .. } | DecoLine::Frame { .. })
+                && !matches!(d.line, DecoLine::Triangle { .. } | DecoLine::Frame { .. } | DecoLine::Disc)
                 && last.behind == d.behind
                 && last.line == d.line
                 && (last.rect.y0 - d.rect.y0).abs() < 0.01

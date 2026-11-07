@@ -161,7 +161,7 @@ pub(crate) fn draw(ctx: &mut RenderContext, l: &TextLayout, tr: Rect, m: Affine,
         let Some(li) = lines_of.line_of(d.para, y) else { return };
         ctx.set_transform(m * Affine::translate(ps.offset));
         ctx.set_paint(color(d.color, ps.opacity));
-        if let Some(tri) = crate::text_draw::triangle_path(d) {
+        if let Some(tri) = crate::text_draw::shape_path(d) {
             ctx.fill_path(&warp_path(&tri, tol, seg, &|p| mapper.map(li, p)));
         }
         for r in d.pieces() {

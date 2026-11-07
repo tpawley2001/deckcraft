@@ -318,9 +318,28 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (y, m, d)
 }
 
+/// The days since 1970-01-01 of a (year, month, day), proleptic Gregorian: the inverse of `civil`.
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let m = i64::from(m);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(d) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The whole serial in the 1900 date system of a (year, month, day): the inverse of
+/// [`serial_date`] for real calendar dates (day 1 is 1900-01-01; from 1900-03-01 on, serials
+/// count the fictitious 1900-02-29).
+pub fn date_serial(y: i64, m: u32, d: u32) -> i64 {
+    let n = days_from_civil(y, m, d) + 25_569;
+    if n <= 60 { n - 1 } else { n }
+}
+
 /// The (year, month, day) of a whole serial in the 1900 date system, which counts the
 /// fictitious 1900-02-29 as day 60 (and day 0 as 1900-01-00).
-fn serial_date(n: i64) -> (i64, u32, u32) {
+pub fn serial_date(n: i64) -> (i64, u32, u32) {
     match n {
         0 => (1900, 1, 0),
         60 => (1900, 2, 29),
@@ -606,6 +625,18 @@ mod tests {
         assert_eq!(format("##0.0E+0", 12_345.0, None), "12.3E+3");
         assert_eq!(format("##0.0E+0", 0.012, None), "12.0E-3");
         assert_eq!(format("##0.0E+0", 999.96, None), "1.0E+3");
+    }
+
+    #[test]
+    fn date_serial_inverts_serial_date() {
+        assert_eq!(date_serial(1900, 1, 1), 1);
+        assert_eq!(date_serial(1900, 2, 28), 59);
+        assert_eq!(date_serial(1900, 3, 1), 61);
+        assert_eq!(date_serial(1969, 1, 1), 25_204);
+        for n in [1, 59, 61, 25_204, 45_000, 2_958_465] {
+            let (y, m, d) = serial_date(n);
+            assert_eq!(date_serial(y, m, d), n);
+        }
     }
 
     #[test]

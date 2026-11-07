@@ -282,6 +282,13 @@ pub struct Series {
     /// source data's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_format: Option<String>,
+    /// `number_format` is the labels' own (`c:dLbls/c:numFmt`, not source linked) rather than the
+    /// source data's: it then wins over the points' own formats.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub label_format_explicit: bool,
+    /// Cached points' own number formats (`c:pt/@formatCode`, ECMA-376 Part 1 §21.2.2.150): point index, code.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_formats: Vec<(usize, String)>,
     /// Trendlines (`c:trendline`), in file order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub trendlines: Vec<Trendline>,
@@ -481,7 +488,8 @@ pub struct Chart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart_text_size: Option<f64>,
     /// Whether the title is bold (`b` on its first run, else on its paragraph defaults); `None`:
-    /// the file says nothing and the title is drawn bold.
+    /// the file says nothing and the title is drawn bold (an Office 2016 chart's title is regular
+    /// then, so its reader always sets this).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_bold: Option<bool>,
     pub data_labels: bool,
@@ -548,6 +556,10 @@ pub struct Chart {
     /// The category axis is a date axis (`c:dateAx`, ECMA-376 Part 1 §21.2.2.39) with these time units.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cat_date_axis: Option<DateAxis>,
+    /// The category axis labels' distance from the axis (`c:lblOffset`, ECMA-376 Part 1 §21.2.2.94),
+    /// a percentage of the default distance, 0..=1000; `None` is the default, 100.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cat_label_offset: Option<u32>,
     /// The value axis runs backwards (`c:orientation val="maxMin"`): its maximum at the top, or
     /// on a horizontal bar chart at the left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -843,6 +855,7 @@ impl Default for Chart {
             x_hidden: false,
             cat_reversed: false,
             cat_date_axis: None,
+            cat_label_offset: None,
             y_reversed: false,
             cat_crosses: AxisCrossing::AutoZero,
             val_crosses: AxisCrossing::AutoZero,
@@ -1091,7 +1104,13 @@ impl Chart {
         let (lo, hi) = self.plotted_extent(secondary)?;
         let (fmin, fmax, major) = if secondary { (self.y2_min, self.y2_max, self.y2_major) } else { (self.y_min, self.y_max, self.y_major) };
         let full_percent = !secondary && self.kind.percent();
-        Some(axis_scale(lo, hi, fmin, fmax, major, max_intervals, !full_percent))
+        // PowerPoint's 3-D columns and bars end at the data maximum rounded to the major unit.
+        let three_d_bar = !secondary
+            && self.view3d.is_some()
+            && matches!(self.kind, ChartType::Column | ChartType::StackedColumn | ChartType::Bar | ChartType::StackedBar);
+        let scale = axis_scale(lo, hi, fmin, fmax, major, max_intervals, !full_percent);
+        // Keep the major-unit choice: removing the padding must not introduce extra half-unit ticks.
+        Some(if three_d_bar { axis_scale(lo, hi, fmin, fmax, Some(scale.2), max_intervals, false) } else { scale })
     }
 
     /// A logarithmic value axis' scale in exponents — (min, max, unit), so its labels are
@@ -1126,6 +1145,16 @@ impl Chart {
         let axis = if self.on_secondary(s) { &self.y2_format } else { &self.y_format };
         let code = s.number_format.as_ref().or(axis.as_ref());
         crate::numfmt::format(code.map_or("General", String::as_str), v, self.lang.as_deref())
+    }
+
+    /// The data label of point `idx` of series `s`, in that point's own number format when it has one.
+    pub fn point_data_label(&self, s: &Series, idx: usize, v: f64) -> String {
+        if !s.label_format_explicit
+            && let Some((_, code)) = s.point_formats.iter().find(|(i, code)| *i == idx && !code.is_empty())
+        {
+            return crate::numfmt::format(code, v, self.lang.as_deref());
+        }
+        self.data_label(s, v)
     }
 
     /// Does series `s` show its data labels? The series' own `c:dLbls/c:showVal` wins — an
@@ -1745,6 +1774,8 @@ impl Chart {
             values: bins.iter().map(|b| Some(b.count as f64)).collect(),
             kind: pareto.then_some(ChartType::Column),
             number_format: None,
+            label_format_explicit: false,
+            point_formats: vec![],
             ..base
         });
         if pareto {

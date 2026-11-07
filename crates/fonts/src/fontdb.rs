@@ -39,9 +39,10 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         "cambria" | "cambria math" => &["Caladea", "Liberation Serif", "Times New Roman", "Merriweather"],
         "arial" | "helvetica" | "helvetica neue" | "arial nova" => &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"],
         "times new roman" | "times" => &["Liberation Serif", "Times New Roman", "Times", "Merriweather"],
-        "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" | "tahoma" | "verdana" => {
+        "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" | "verdana" => {
             &["Inter", "Helvetica Neue", "Arial", "Liberation Sans"]
         }
+        "tahoma" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
         "georgia" | "garamond" | "book antiqua" | "palatino" | "palatino linotype" | "constantia" => &["Merriweather", "Liberation Serif", "Georgia"],
         "century gothic" | "avenir" | "avenir next" | "futura" | "gill sans" | "gill sans mt" | "trebuchet ms" | "corbel" | "candara" => {
             &["Montserrat", "Poppins", "Avenir Next", "Inter"]
@@ -153,6 +154,12 @@ fn office_twin(family: &str) -> Option<&'static str> {
             }
         }
     })
+}
+
+/// Tahoma is a Windows core font that PowerPoint always has. When it is missing, Liberation Sans
+/// is the closest bundled width stand-in; the narrower Calibri fallback wraps text too late.
+fn document_stand_in(family: &str) -> Option<&'static str> {
+    family.eq_ignore_ascii_case("tahoma").then_some("Liberation Sans")
 }
 
 /// Office's downloadable (cloud) families: PowerPoint fetches them when a document uses them, so
@@ -1202,7 +1209,8 @@ impl FontDb {
     /// The face a document's text in `family` is drawn with, as PowerPoint draws it: the family
     /// when it is installed or bundled, or a metric-compatible stand-in (Carlito for Calibri,
     /// Liberation Sans for Arial…), or the family PowerPoint maps it to (Liberation Sans as Arial,
-    /// see `office_twin`); any other missing family is drawn in Calibri (or Carlito).
+    /// see `office_twin`), or a measured stand-in (Liberation Sans for Tahoma); any other missing
+    /// family is drawn in Calibri (or Carlito).
     /// Monospaced families keep a monospaced substitute instead of falling back to Calibri.
     /// DeckCraft's own default family keeps [`FontDb::face`]'s fallbacks.
     pub fn document_face(&self, family: &str, style: &str) -> Arc<FontFace> {
@@ -1211,6 +1219,9 @@ impl FontDb {
         }
         if let Some(twin) = office_twin(family) {
             return self.face(twin, style);
+        }
+        if let Some(stand_in) = document_stand_in(family) {
+            return self.face(stand_in, style);
         }
         if is_monospace_family(family) {
             return self.face(family, style);
