@@ -1456,10 +1456,23 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
         );
     }
     cust_data(&mut w, x, o, &p.tags);
+    if let Some(k) = &p.kinsoku {
+        w.empty("p:kinsoku", A::new().o("lang", k.lang.as_deref()).a("invalStChars", &k.inval_st_chars).a("invalEndChars", &k.inval_end_chars));
+    }
     // New presentations always have one; a file that had none (LibreOffice writes none) keeps
     // having none, so its text keeps the size and kerning it opened with.
     if !p.default_text_style.is_empty() {
         dml::list_style(&mut w, x, o, "p:defaultTextStyle", &p.default_text_style);
+    }
+    if let Some(v) = &p.modify_verifier {
+        let mut a = A::new();
+        for (k, val) in &v.attrs {
+            // Only CT_ModifyVerifier's own attributes, with the static name the builder needs.
+            if let Some(name) = deckcraft_model::MODIFY_VERIFIER_ATTRS.iter().find(|n| **n == k.as_str()) {
+                a = a.a(name, val);
+            }
+        }
+        w.empty("p:modifyVerifier", a);
     }
     let sections = section_slides(p);
     let raw = p.raw_ext.as_deref().filter(|r| !r.trim().is_empty());
@@ -1509,7 +1522,7 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
     );
     match s.show_type.as_str() {
         "browsed" => w.empty("p:browse", A::new().b("showScrollbar", s.browse_scrollbar)),
-        "kiosk" => w.empty("p:kiosk", A::new()),
+        "kiosk" => w.empty("p:kiosk", A::new().o("restart", s.kiosk_restart_ms)),
         _ => w.empty0("p:present"),
     }
     let custom = s.custom_show.as_ref().and_then(|n| p.custom_shows.iter().position(|c| c.name == *n));

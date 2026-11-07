@@ -1266,6 +1266,10 @@ pub struct ShowSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browse_scrollbar: Option<bool>,
     pub show_media_controls: bool,
+    /// `p:kiosk/@restart`: idle milliseconds before a kiosk show restarts; `None` when absent
+    /// (the schema default, 300000). Only meaningful when `show_type` is `kiosk`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kiosk_restart_ms: Option<u32>,
 }
 
 impl Default for ShowSettings {
@@ -1283,6 +1287,7 @@ impl Default for ShowSettings {
             laser_color_ref: None,
             browse_scrollbar: None,
             show_media_controls: true,
+            kiosk_restart_ms: None,
         }
     }
 }
@@ -1389,6 +1394,12 @@ pub struct Presentation {
     /// Album settings retained independently of slide contents.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub photo_album: Option<PhotoAlbum>,
+    /// East Asian line-break rules (`p:kinsoku`, ECMA-376 Part 1 §19.2.1.17), kept for round trip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kinsoku: Option<Kinsoku>,
+    /// "Password to modify" (`p:modifyVerifier`, ECMA-376 Part 1 §19.2.1.19), kept for round trip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modify_verifier: Option<ModifyVerifier>,
     pub show: ShowSettings,
     pub header_footer: HeaderFooter,
     pub props: Properties,
@@ -1437,6 +1448,45 @@ pub struct Presentation {
     /// Options on `p:presentation` (ECMA-376 Part 1 §19.2.1.26) as read.
     #[serde(skip_serializing_if = "PresentationOptions::is_empty")]
     pub options: PresentationOptions,
+}
+
+/// `p:kinsoku`: characters a line may not start or end with (East Asian line breaking).
+/// Kept for round trip only; not used in line breaking.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Kinsoku {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    pub inval_st_chars: String,
+    pub inval_end_chars: String,
+}
+
+/// The attributes defined on `CT_ModifyVerifier` (ECMA-376 Part 1 §19.2.1.19), in schema order.
+pub const MODIFY_VERIFIER_ATTRS: [&str; 16] = [
+    "algorithmName",
+    "hashValue",
+    "saltValue",
+    "spinValue",
+    "cryptProviderType",
+    "cryptAlgorithmClass",
+    "cryptAlgorithmType",
+    "cryptAlgorithmSid",
+    "spinCount",
+    "saltData",
+    "hashData",
+    "cryptProvider",
+    "algIdExt",
+    "algIdExtSource",
+    "cryptProviderTypeExt",
+    "cryptProviderTypeExtSource",
+];
+
+/// `p:modifyVerifier`: the "password to modify" hash. Attributes are opaque (name, value) pairs in
+/// the order read, limited to [`MODIFY_VERIFIER_ATTRS`]; nothing is decoded, checked or enforced.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ModifyVerifier {
+    pub attrs: Vec<(String, String)>,
 }
 
 /// Photo album attributes (ECMA-376 Part 1 §19.2.1.24). Missing attributes stay absent;
