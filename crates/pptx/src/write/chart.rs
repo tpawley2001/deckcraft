@@ -1275,6 +1275,43 @@ fn cx_text(w: &mut W, t: &str) {
     w.close("cx:tx");
 }
 
+/// One `cx:data` of a rebuilt Office 2016 chart: the categories (and outer levels) and the
+/// series' values.
+fn cx_data(w: &mut W, c: &Chart, s: &Series, i: usize) {
+    w.open("cx:data", A::new().a("id", i));
+    if !c.categories.is_empty() {
+        w.open("cx:strDim", A::new().a("type", "cat"));
+        cx_level(w, &c.categories, None);
+        for lv in &c.category_levels {
+            cx_level(w, lv, None);
+        }
+        w.close("cx:strDim");
+    }
+    let ty = match c.kind {
+        ChartType::Treemap | ChartType::Sunburst => "size",
+        ChartType::RegionMap => "colorVal",
+        _ => "val",
+    };
+    w.open("cx:numDim", A::new().a("type", ty));
+    let vals: Vec<String> = s.values.iter().map(|v| v.map(fmt_num).unwrap_or_default()).collect();
+    cx_level(w, &vals, Some(s.number_format.as_deref().unwrap_or("General")));
+    w.close("cx:numDim");
+    w.close("cx:data");
+}
+
+/// A `cx:title`'s text properties: its weight (`cx:txPr` paragraph defaults).
+fn cx_title_weight(w: &mut W, bold: bool) {
+    w.open0("cx:txPr");
+    w.empty0("a:bodyPr");
+    w.empty0("a:lstStyle");
+    w.open0("a:p");
+    w.open0("a:pPr");
+    w.empty("a:defRPr", run_attrs(A::new(), None, Some(bold)));
+    w.close("a:pPr");
+    w.close("a:p");
+    w.close("cx:txPr");
+}
+
 /// A `cx:lvl` of points.
 fn cx_level(w: &mut W, pts: &[String], format: Option<&str>) {
     let mut a = A::new().a("ptCount", pts.len());
@@ -1310,25 +1347,7 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
     w.open("cx:chartSpace", A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:cx", NS_CX));
     w.open0("cx:chartData");
     for (i, s) in c.series.iter().enumerate() {
-        w.open("cx:data", A::new().a("id", i));
-        if !c.categories.is_empty() {
-            w.open("cx:strDim", A::new().a("type", "cat"));
-            cx_level(&mut w, &c.categories, None);
-            for lv in &c.category_levels {
-                cx_level(&mut w, lv, None);
-            }
-            w.close("cx:strDim");
-        }
-        let ty = match c.kind {
-            ChartType::Treemap | ChartType::Sunburst => "size",
-            ChartType::RegionMap => "colorVal",
-            _ => "val",
-        };
-        w.open("cx:numDim", A::new().a("type", ty));
-        let vals: Vec<String> = s.values.iter().map(|v| v.map(fmt_num).unwrap_or_default()).collect();
-        cx_level(&mut w, &vals, Some(s.number_format.as_deref().unwrap_or("General")));
-        w.close("cx:numDim");
-        w.close("cx:data");
+        cx_data(&mut w, c, s, i);
     }
     w.close("cx:chartData");
     w.open0("cx:chart");
@@ -1337,15 +1356,7 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
         cx_text(&mut w, t);
         // The title's weight, so a regular title stays regular when the part is rebuilt.
         if let Some(bold) = c.title_bold {
-            w.open0("cx:txPr");
-            w.empty0("a:bodyPr");
-            w.empty0("a:lstStyle");
-            w.open0("a:p");
-            w.open0("a:pPr");
-            w.empty("a:defRPr", run_attrs(A::new(), None, Some(bold)));
-            w.close("a:pPr");
-            w.close("a:p");
-            w.close("cx:txPr");
+            cx_title_weight(&mut w, bold);
         }
         w.close("cx:title");
     }
