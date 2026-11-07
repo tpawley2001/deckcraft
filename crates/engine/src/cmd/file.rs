@@ -169,7 +169,7 @@ fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
     if deckcraft_ppt::sniff(bytes) {
         let mut p = deckcraft_ppt::import(bytes).map_err(|e| match e {
             deckcraft_ppt::PptError::Encrypted => {
-                EngineError::Other(format!("{name} is password-protected. DeckCraft can't open password-protected presentations yet."))
+                EngineError::Other(format!("{name} is password-protected. Broadside can't open password-protected presentations yet."))
             }
             other => EngineError::Other(format!("{name}: {other}")),
         })?;
