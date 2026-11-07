@@ -366,10 +366,9 @@ fn chart_axis_titles_are_drawn() {
     };
     let bare = draw((None, None));
     let titled = draw((Some("Month".into()), Some("Revenue".into())));
-    // A turned "Revenue" down the left edge, "Month" along the bottom (below the automatic plot area,
-    // whose bottom sits ~15 pt lower with PowerPoint's measured layout).
+    // A turned "Revenue" down the left edge, "Month" along the bottom.
     let left = (38, 150, 62, 390);
-    let bottom = (380, 490, 580, 540);
+    let bottom = (380, 490, 580, 520);
     assert!(ink(&titled, left) > ink(&bare, left) + 30, "value axis title");
     assert!(ink(&titled, bottom) > ink(&bare, bottom) + 30, "category axis title");
 }

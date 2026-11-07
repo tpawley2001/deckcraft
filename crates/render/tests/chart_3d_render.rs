@@ -90,9 +90,8 @@ fn a_2d_column_chart_renders_as_before() {
     let img = render(chart(&[(1.0, RED)], None));
     // The chart draws no text, so the hash doesn't depend on fonts. Taken on the commit before
     // 3-D charts were drawn; retaken when axis lines were snapped to device pixels (the category
-    // axis line moved from two half-covered rows to one crisp row; no other pixel changed); and
-    // when the automatic layout took PowerPoint's padding (the plot grew, the bar with it).
-    assert_eq!(fnv(&img.pixels), 0xAAAF_1678_A8EE_EA91, "2-D column chart pixels changed");
+    // axis line moved from two half-covered rows to one crisp row; no other pixel changed).
+    assert_eq!(fnv(&img.pixels), 0x73B3_F69F_937C_B0C1, "2-D column chart pixels changed");
     let ((x0, y0, x1, y1), n) = extent(&img, RED).expect("the bar");
     assert_eq!(n as u32, (x1 - x0 + 1) * (y1 - y0 + 1), "a flat 2-D bar is one rectangle");
 }
