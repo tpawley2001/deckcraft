@@ -654,6 +654,12 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             chart.theme_override = super::chart::read_theme_override(imp, &rel.target);
             if uri.ends_with("/chartex") {
                 chart.style_text_sizes = super::chart::style_text_sizes(imp, &rel.target);
+                // The style part's title weight applies where the title sets none of its own.
+                if chart.title_bold == Some(false)
+                    && let Some(b) = super::chart::style_title_bold(imp, &rel.target)
+                {
+                    chart.title_bold = Some(b);
+                }
             } else {
                 super::chart::area_pictures(imp, &rel.target, bytes, &mut chart);
             }

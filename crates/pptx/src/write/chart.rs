@@ -1335,6 +1335,18 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
     if let Some(t) = &c.title {
         w.open("cx:title", A::new().a("pos", "t").a("align", "ctr").a("overlay", "0"));
         cx_text(&mut w, t);
+        // The title's weight, so a regular title stays regular when the part is rebuilt.
+        if let Some(bold) = c.title_bold {
+            w.open0("cx:txPr");
+            w.empty0("a:bodyPr");
+            w.empty0("a:lstStyle");
+            w.open0("a:p");
+            w.open0("a:pPr");
+            w.empty("a:defRPr", run_attrs(A::new(), None, Some(bold)));
+            w.close("a:pPr");
+            w.close("a:p");
+            w.close("cx:txPr");
+        }
         w.close("cx:title");
     }
     w.open0("cx:plotArea");

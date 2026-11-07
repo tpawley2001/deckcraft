@@ -106,6 +106,20 @@ pub fn read_style_text_sizes(bytes: &[u8]) -> StyleTextSizes {
     }
 }
 
+/// The title weight a chart style part (`cs:chartStyle`) gives the title (`cs:title/cs:defRPr@b`).
+/// `None` when the part says nothing.
+pub fn read_style_title_bold(bytes: &[u8]) -> Option<bool> {
+    let doc = crate::xml::parse(bytes).ok()?;
+    if !doc.root.is("chartStyle") {
+        return None;
+    }
+    match doc.root.child("title")?.child("defRPr")?.attr("b")? {
+        "1" | "true" => Some(true),
+        "0" | "false" => Some(false),
+        _ => None,
+    }
+}
+
 /// Parse a `chartEx` part. `None` for anything else, and for layouts DeckCraft has no type for.
 pub fn read_chartex_xml(bytes: &[u8]) -> Option<Chart> {
     let doc = crate::xml::parse(bytes).ok()?;
@@ -210,7 +224,9 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
         [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or_else(|| text_size(root.child("txPr")));
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
     c.chart_text_size = text_size(root.child("txPr"));
-    c.title_bold = super::chart::title_bold(ch.child("title"));
+    // The title's own weight, else the style part's (read from the style part, see `shapes`), else
+    // regular: PowerPoint draws an Office 2016 chart's title in regular weight.
+    c.title_bold = super::chart::title_bold(ch.child("title")).or(Some(false));
     c.data_labels = c.series.iter().any(|s| s.data_labels == Some(true));
     c.vary_colors = matches!(c.kind, ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::Waterfall);
     // Waterfall, histogram and box charts have a value axis with gridlines by default.
