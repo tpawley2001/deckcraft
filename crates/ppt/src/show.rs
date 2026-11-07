@@ -37,12 +37,7 @@ pub fn custom_shows(document: &Rec, slides: &HashMap<u32, SlideId>) -> Vec<Custo
             continue;
         }
         let ids = show.child(rt::NAMED_SHOW_SLIDES).map_or_else(Vec::new, |a| {
-            a.data
-                .chunks_exact(4)
-                .take(MAX_SHOW_SLIDES)
-                .filter_map(|c| <[u8; 4]>::try_from(c).ok())
-                .filter_map(|b| slides.get(&u32::from_le_bytes(b)).copied())
-                .collect()
+            a.data.as_chunks::<4>().0.iter().take(MAX_SHOW_SLIDES).filter_map(|b| slides.get(&u32::from_le_bytes(*b)).copied()).collect()
         });
         out.push(CustomShow { name, slides: ids });
     }
