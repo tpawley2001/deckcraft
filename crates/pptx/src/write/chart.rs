@@ -1354,7 +1354,7 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
         }
         w.empty("cx:dataId", A::new().a("val", i));
         match c.kind {
-            ChartType::Waterfall if !c.subtotals.is_empty() || c.waterfall_connectors => {
+            ChartType::Waterfall => {
                 w.open0("cx:layoutPr");
                 if !c.subtotals.is_empty() {
                     w.open0("cx:subtotals");
