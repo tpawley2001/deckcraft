@@ -281,14 +281,15 @@ pub(crate) fn wingdings3_triangle(c: &str, font: Option<&str>) -> Option<bool> {
 pub(crate) enum VectorBullet {
     /// Wingdings 3's narrow arrowhead ([`wingdings3_triangle`]): `right` points right.
     Triangle { right: bool },
-    /// An axis-aligned square frame, `size` em across with a `frame` em thick border, its
-    /// bottom edge on the baseline.
+    /// An axis-aligned square frame, `size` em across with a `frame` em thick border (filled
+    /// when `frame` is at least half of `size`), its bottom edge on the baseline.
     Square { size: f64, frame: f64 },
 }
 
 /// The shape bullet `c` in `font` is drawn as, if any: Wingdings 3's arrowheads, Wingdings 0xA8
-/// (a hollow square, 0.718 em across, 0.072 em stroke) and Wingdings 2 0xA4 (a square ring,
-/// 0.728 em across, 0.192 em frame), sizes as PowerPoint draws them.
+/// (a hollow square, 0.718 em across, 0.072 em stroke), Wingdings 0x6E (a filled square, 0.573 em
+/// across) and Wingdings 2 0xA4 (a square ring, 0.728 em across, 0.192 em frame), sizes as
+/// PowerPoint draws them.
 pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
     if let Some(right) = wingdings3_triangle(c, font) {
         return Some(VectorBullet::Triangle { right });
@@ -300,6 +301,7 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
     }
     match (f.as_str(), cp & 0xff) {
         ("wingdings", 0xa8) => Some(VectorBullet::Square { size: 0.718, frame: 0.072 }),
+        ("wingdings", 0x6e) => Some(VectorBullet::Square { size: 0.573, frame: 0.573 }),
         ("wingdings 2", 0xa4) => Some(VectorBullet::Square { size: 0.728, frame: 0.192 }),
         _ => None,
     }
