@@ -35,6 +35,9 @@ pub mod rt {
     pub const TEXT_BYTES: u16 = 0x0FA8;
     pub const FONT_ENTITY: u16 = 0x0FB7;
     pub const SLIDE_NUMBER_MC: u16 = 0x0FD8;
+    pub const HEADERS_FOOTERS: u16 = 0x0FD9;
+    pub const HEADERS_FOOTERS_ATOM: u16 = 0x0FDA;
+    pub const CSTRING: u16 = 0x0FBA;
     pub const SLIDE_LIST_WITH_TEXT: u16 = 0x0FF0;
     pub const USER_EDIT: u16 = 0x0FF5;
     pub const CURRENT_USER: u16 = 0x0FF6;
@@ -234,6 +237,61 @@ pub fn slide_atom(container: &Rec) -> SlideAtom {
         follow_master_scheme: flags & 0x2 != 0,
         follow_master_background: flags & 0x4 != 0,
     }
+}
+
+/// The `HeadersFootersAtom` flags ([MS-PPT] §2.4.15.3).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeadersFootersAtom {
+    /// `formatId`: the automatic date format (0..=13).
+    pub format_id: i16,
+    pub has_date: bool,
+    pub has_today_date: bool,
+    pub has_user_date: bool,
+    pub has_slide_number: bool,
+    pub has_header: bool,
+    pub has_footer: bool,
+}
+
+/// The header and footer settings of a `SlideHeadersFootersContainer` or
+/// `NotesHeadersFootersContainer` ([MS-PPT] §2.4.15).
+#[derive(Clone, Debug, Default)]
+pub struct HeadersFooters {
+    pub atom: HeadersFootersAtom,
+    /// `UserDateAtom`: the fixed date text.
+    pub user_date: String,
+    /// `HeaderAtom`: the header text (notes and handouts).
+    pub header: String,
+    /// `FooterAtom`: the footer text.
+    pub footer: String,
+}
+
+/// A `CString` record's text: UTF-16LE up to the first NUL, at most 255 units.
+fn cstring(r: &Rec) -> String {
+    let units: Vec<u16> = r.data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).take(255).collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// The header and footer settings in a `HeadersFootersContainer` of `instance` (3 for slides, 4
+/// for notes and handouts) under the document container.
+pub fn headers_footers(doc: &Doc, instance: u16) -> Option<HeadersFooters> {
+    let c = doc.document.children_of(rt::HEADERS_FOOTERS).find(|r| r.instance == instance)?;
+    let a = c.child(rt::HEADERS_FOOTERS_ATOM)?;
+    let flags = a.u16(2).unwrap_or(0);
+    let text = |instance: u16| c.children_of(rt::CSTRING).find(|r| r.instance == instance).map(|r| cstring(&r)).unwrap_or_default();
+    Some(HeadersFooters {
+        atom: HeadersFootersAtom {
+            format_id: a.i16(0).unwrap_or(0),
+            has_date: flags & 0x1 != 0,
+            has_today_date: flags & 0x2 != 0,
+            has_user_date: flags & 0x4 != 0,
+            has_slide_number: flags & 0x8 != 0,
+            has_header: flags & 0x10 != 0,
+            has_footer: flags & 0x20 != 0,
+        },
+        user_date: text(0),
+        header: text(1),
+        footer: text(2),
+    })
 }
 
 /// Font names by index (`FontCollectionContainer` in the environment).

@@ -12,8 +12,8 @@ use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::style::{Dash, LineCap, LineEnd, LineJoin, PictureFill, PictureMode, Shadow};
 use deckcraft_model::text::{Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, TabStop};
 use deckcraft_model::{
-    Background, ColorRef, Effects, Fill, Layout, LayoutId, LayoutType, Line, MediaId, Paragraph, PhType, Placeholder, Presentation, Run, RunProps,
-    Shape, ShapeId, ShapeKind, Size, Slide, SlideId, TextBody, Theme, Xfrm, defaults,
+    Background, ColorRef, Effects, Fill, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Line, MediaId, Paragraph, PhType,
+    Placeholder, Presentation, Run, RunProps, Shape, ShapeId, ShapeKind, Size, Slide, SlideId, TextBody, Theme, Xfrm, defaults,
 };
 
 use crate::doc::{self, Doc, Listed, rt};
@@ -89,6 +89,18 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         master_props: HashMap::new(),
     };
     let environment = d.document.child(rt::ENVIRONMENT);
+    let header_footer = doc::headers_footers(d, 3);
+    if let Some(hf) = &header_footer {
+        cx.p.header_footer = HeaderFooter {
+            date: hf.atom.has_date,
+            slide_number: hf.atom.has_slide_number,
+            footer: hf.atom.has_footer,
+            header: hf.atom.has_header,
+            footer_text: hf.footer.clone(),
+            date_text: if hf.atom.has_user_date { hf.user_date.clone() } else { String::new() },
+            ..Default::default()
+        };
+    }
 
     // Main masters first, then title masters as layouts of theirs.
     let mut masters: HashMap<u32, MasterInfo> = HashMap::new();
@@ -104,6 +116,17 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
     }
     for m in d.masters.iter().filter(|m| m.rec.kind == rt::SLIDE) {
         cx.title_master(m, &mut masters);
+    }
+    if let Some(hf) = &header_footer {
+        let flags = HeaderFooterFlags {
+            date: Some(hf.atom.has_date),
+            slide_number: Some(hf.atom.has_slide_number),
+            footer: Some(hf.atom.has_footer),
+            header: None,
+        };
+        for m in &mut cx.p.masters {
+            Arc::make_mut(m).header_footer = Some(flags);
+        }
     }
 
     for s in &d.slides {
