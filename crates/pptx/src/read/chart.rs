@@ -576,6 +576,9 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
         c.cat_axis_line = simple_line(a.child("spPr"));
         c.no_multi_level_labels = a.child("noMultiLvlLbl").and_then(|v| v.bool("val")) == Some(true);
+        if a.is("catAx") || a.is("dateAx") {
+            c.cat_label_offset = a.child_val("lblOffset").and_then(|v| v.trim().parse::<u32>().ok()).map(|v| v.min(1000));
+        }
         if a.is("dateAx") {
             let unit = |k: &str| a.child_val(k).and_then(|v| TimeUnit::from_ooxml(v.trim()));
             let step = |k: &str| num(a, k).filter(|v| *v > 0.0);

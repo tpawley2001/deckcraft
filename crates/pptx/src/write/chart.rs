@@ -759,7 +759,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         } else {
             w.val("c:auto", 1);
             w.val("c:lblAlgn", "ctr");
-            w.val("c:lblOffset", 100);
+            w.val("c:lblOffset", c.cat_label_offset.unwrap_or(100));
             w.val("c:noMultiLvlLbl", u8::from(c.no_multi_level_labels));
         }
         w.close(tag);

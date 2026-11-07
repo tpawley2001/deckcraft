@@ -805,10 +805,10 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // forecast keep the old band.
     let (back, fwd) = forecast_pad(c);
     let nspan = ncat as f64 + back + fwd;
-    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
+    let plot = cat_label_offset_plot(c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), base, horiz, labels_top);
     let names = category_names(c);
     let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan, base, horiz);
-    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, !horiz && !labels_top);
+    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, (!horiz && !labels_top).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)));
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if labels_moved { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
     if let Some(f) = &c.plot_fill {
@@ -991,6 +991,31 @@ fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool,
     }
 }
 
+/// How much further the category labels sit from their axis than by default: the file's
+/// `c:lblOffset` (a percentage of the default distance) scales a default gap of 0.3 em, as
+/// measured on PowerPoint (labels 17.5 pt further away at 420 than at 100 with 18 pt text).
+/// Negative (closer) below 100.
+fn cat_label_shift(c: &Chart, base: f64) -> f64 {
+    let pct = c.cat_label_offset.map_or(100.0, |v| f64::from(v.min(1000)));
+    base * 0.3 * (pct / 100.0 - 1.0)
+}
+
+/// The plot area with room for category labels pushed further from the axis by `c:lblOffset`.
+fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labels_top: bool) -> Rect {
+    let extra = cat_label_shift(c, base).max(0.0);
+    if c.x_hidden || extra <= 0.0 {
+        return plot;
+    }
+    if horiz {
+        plot.x0 = (plot.x0 + extra).min(plot.x1 - 1.0);
+    } else if labels_top {
+        plot.y0 = (plot.y0 + extra).min(plot.y1 - 1.0);
+    } else {
+        plot.y1 = (plot.y1 - extra).max(plot.y0 + 1.0);
+    }
+    plot
+}
+
 /// The category labels' names; with no category data PowerPoint numbers the points from 1.
 fn category_names(c: &Chart) -> Vec<String> {
     if c.index_categories && c.categories.is_empty() {
@@ -1023,7 +1048,8 @@ fn category_label_text<'a>(
     }
 }
 
-/// Reserve the projected category-label height in the automatic plot.
+/// Reserve the projected category-label height in the automatic plot; `reserve_bottom` is the
+/// labels' gap from the axis when they hang below it.
 fn axis_label_plot(
     rctx: &Ctx,
     names: &[String],
@@ -1031,9 +1057,9 @@ fn axis_label_plot(
     mut plot: Rect,
     area: Rect,
     base: f64,
-    reserve_bottom: bool,
+    reserve_bottom: Option<f64>,
 ) -> Rect {
-    if reserve_bottom && label_angle(axis) != 0.0 {
+    if let Some(gap) = reserve_bottom.filter(|_| label_angle(axis) != 0.0) {
         let angle = label_angle(axis).to_radians().abs();
         let height = names
             .iter()
@@ -1042,7 +1068,7 @@ fn axis_label_plot(
                 width * angle.sin() + height * angle.cos()
             })
             .fold(0.0, f64::max);
-        plot.y1 = (area.y1 - height - 3.0).min(plot.y1).max(plot.y0 + 1.0);
+        plot.y1 = (area.y1 - height - gap).min(plot.y1).max(plot.y0 + 1.0);
     }
     plot
 }
@@ -1525,12 +1551,15 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
         crate::chart_levels::draw(ctx, lv, &d);
         return;
     }
+    // The labels' distance from the axis line (`c:lblOffset` moves it).
+    let shift = cat_label_shift(c, base);
+    let gap = (3.0 + shift).max(0.0);
     // A label box `lines` high next to the axis line.
     let next_to = |x0: f64, x1: f64, lines: f64| {
         if draw.above {
-            (Rect::new(x0, draw.axis_y - base * lines, x1, draw.axis_y - 3.0), Anchor::Bottom)
+            (Rect::new(x0, draw.axis_y - gap - base * lines + 3.0, x1, draw.axis_y - gap), Anchor::Bottom)
         } else {
-            (Rect::new(x0, draw.axis_y + 3.0, x1, draw.axis_y + base * lines), Anchor::Top)
+            (Rect::new(x0, draw.axis_y + gap, x1, draw.axis_y + gap + base * lines - 3.0), Anchor::Top)
         }
     };
     if let Some(sc) = xscale {
@@ -1562,7 +1591,7 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
                 rctx,
                 m,
                 name,
-                Rect::new(area.x0, mid - base, plot.x0 - base * 0.4, mid + base),
+                Rect::new(area.x0, mid - base, plot.x0 - (base * 0.4 + shift).max(0.0), mid + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
                 axis,
             );
@@ -1570,7 +1599,7 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
             let (width, height) = axis_label_extent(rctx, name, base, axis);
             let angle = label_angle(axis);
             let x0 = if angle < 0.0 { mid - width } else { mid };
-            let y = if draw.above { draw.axis_y - 3.0 - width * angle.to_radians().sin().abs() - height } else { draw.axis_y + 3.0 };
+            let y = if draw.above { draw.axis_y - gap - width * angle.to_radians().sin().abs() - height } else { draw.axis_y + gap };
             label_with_axis(
                 ctx,
                 rctx,

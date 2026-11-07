@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-06 · **Change:** minor (D0149: category axis label distance `c:lblOffset` kept on save and drawn; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0143: linear-light RGB channel transforms and inversion, Rec.709 gray and saturation above 100%; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged.)
@@ -307,3 +308,4 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | 2026-11-04 | minor | D0125: picture colour changes keep their target colour, transforms and `useA` (were saved as the source colour made transparent). Tests `crates/pptx/tests/picture_color_change.rs` |
 | 2026-11-05 | minor | D0136: a chart's date category axis (`c:dateAx`) keeps its time units (`baseTimeUnit`, `majorUnit`, `majorTimeUnit`, `minorUnit`, `minorTimeUnit`) and is saved as a `c:dateAx` in schema order (was rewritten as a `c:catAx`). Rendering unchanged. Tests `crates/pptx/tests/chart_date_axis.rs` |
 | 2026-11-06 | minor | D0143: RGB channel transforms and inversion use linear light, gray uses Rec.709 sRGB weights, and saturation above 100% clips RGB channels instead of saturation |
+| 2026-11-06 | minor | D0149: a category axis' label distance (`c:catAx/c:lblOffset`, 0-1000 %) is kept when an edited chart is saved (was written as 100) and moves the labels 0.3 em per 100 % from the default, the plot shrinking to fit, as measured on PowerPoint. Tests `crates/engine/tests/chart_cat_label_offset.rs`, `crates/pptx/tests/chart_cat_label_offset.rs` |

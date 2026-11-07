@@ -548,6 +548,10 @@ pub struct Chart {
     /// The category axis is a date axis (`c:dateAx`, ECMA-376 Part 1 §21.2.2.39) with these time units.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cat_date_axis: Option<DateAxis>,
+    /// The category axis labels' distance from the axis (`c:lblOffset`, ECMA-376 Part 1 §21.2.2.94),
+    /// a percentage of the default distance, 0..=1000; `None` is the default, 100.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cat_label_offset: Option<u32>,
     /// The value axis runs backwards (`c:orientation val="maxMin"`): its maximum at the top, or
     /// on a horizontal bar chart at the left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -843,6 +847,7 @@ impl Default for Chart {
             x_hidden: false,
             cat_reversed: false,
             cat_date_axis: None,
+            cat_label_offset: None,
             y_reversed: false,
             cat_crosses: AxisCrossing::AutoZero,
             val_crosses: AxisCrossing::AutoZero,
