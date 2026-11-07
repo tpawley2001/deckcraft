@@ -404,7 +404,7 @@ mod tests_anim;
 #[path = "tests_transition.rs"]
 mod transition;
 
-#[path = "tests_table.rs"]
-mod tests_table;
 #[path = "tests_header_footer.rs"]
 mod tests_header_footer;
+#[path = "tests_table.rs"]
+mod tests_table;
