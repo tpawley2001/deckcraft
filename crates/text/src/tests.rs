@@ -2068,3 +2068,31 @@ fn wingdings_filled_square_bullet_is_one_solid_box_on_the_baseline() {
         assert_eq!(d.pieces(), vec![d.rect], "{char:?}: filled, no hole");
     }
 }
+
+#[test]
+fn wingdings_6c_bullet_draws_as_a_disc_above_the_baseline() {
+    for char in ["\u{f06c}", "l"] {
+        let (p, mut sh) = setup("One", 600.0, 300.0);
+        let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+        para.props.bullet = Some(Bullet::Char { char: char.into() });
+        para.props.bullet_font = Some("Wingdings".into());
+        para.props.bullet_size = Some(0.8);
+        let l = lay(&p, &sh, 600.0, 300.0);
+        assert!(l.runs.iter().all(|r| r.chars != (0, 0)), "{char:?}: no glyph bullet");
+        let em = l.runs[0].size * 0.8;
+        let d = l.decos.iter().find(|d| d.line == DecoLine::Disc).expect("disc bullet");
+        assert!((d.rect.width() - 0.566 * em).abs() < 1e-9 && (d.rect.height() - 0.566 * em).abs() < 1e-9);
+        assert!((l.lines[0].baseline - d.rect.center().y - 0.375 * em).abs() < 1e-9);
+        assert!(d.pieces().is_empty());
+        let (c, r) = d.disc().unwrap();
+        assert_eq!(c, d.rect.center());
+        assert!((r - 0.283 * em).abs() < 1e-9);
+    }
+    // Other fonts keep their glyph.
+    let (p, mut sh) = setup("One", 600.0, 300.0);
+    let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+    para.props.bullet = Some(Bullet::Char { char: "\u{f06c}".into() });
+    para.props.bullet_font = Some("Wingdings 2".into());
+    let l = lay(&p, &sh, 600.0, 300.0);
+    assert!(l.decos.iter().all(|d| d.line != DecoLine::Disc));
+}
