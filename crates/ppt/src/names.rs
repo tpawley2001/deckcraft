@@ -12,7 +12,7 @@ const MAX_UNITS: usize = 1024;
 /// The name a slide or main master container gives itself, if any.
 pub(crate) fn slide_name(container: &Rec) -> Option<String> {
     let atom = container.children().find(|r| r.kind == CSTRING && r.instance == NAME_INSTANCE)?;
-    let units: Vec<u16> = atom.data.chunks_exact(2).take(MAX_UNITS).filter_map(|c| <[u8; 2]>::try_from(c).ok()).map(u16::from_le_bytes).collect();
+    let units: Vec<u16> = atom.data.as_chunks::<2>().0.iter().take(MAX_UNITS).map(|c| u16::from_le_bytes(*c)).collect();
     let name = String::from_utf16_lossy(&units);
     let name = name.trim_end_matches('\0');
     if name.trim().is_empty() { None } else { Some(name.to_string()) }
