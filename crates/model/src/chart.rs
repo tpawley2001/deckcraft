@@ -1096,7 +1096,13 @@ impl Chart {
         let (lo, hi) = self.plotted_extent(secondary)?;
         let (fmin, fmax, major) = if secondary { (self.y2_min, self.y2_max, self.y2_major) } else { (self.y_min, self.y_max, self.y_major) };
         let full_percent = !secondary && self.kind.percent();
-        Some(axis_scale(lo, hi, fmin, fmax, major, max_intervals, !full_percent))
+        // PowerPoint's 3-D columns and bars end at the data maximum rounded to the major unit.
+        let three_d_bar = !secondary
+            && self.view3d.is_some()
+            && matches!(self.kind, ChartType::Column | ChartType::StackedColumn | ChartType::Bar | ChartType::StackedBar);
+        let scale = axis_scale(lo, hi, fmin, fmax, major, max_intervals, !full_percent);
+        // Keep the major-unit choice: removing the padding must not introduce extra half-unit ticks.
+        Some(if three_d_bar { axis_scale(lo, hi, fmin, fmax, Some(scale.2), max_intervals, false) } else { scale })
     }
 
     /// A logarithmic value axis' scale in exponents — (min, max, unit), so its labels are
