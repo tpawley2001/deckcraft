@@ -232,6 +232,9 @@ fn actions_survive_a_pptx_round_trip() {
     assert_eq!(action(names[1]), Some(Action::NextSlide));
 }
 
+/// Custom shows and Set Up Slide Show settings ([MS-PPT] 2.6.1, 2.6.2).
+#[path = "tests_show.rs"]
+mod show;
 /// Embedded sounds on transitions and actions ([MS-PPT] 2.4.16).
 #[path = "tests_sound.rs"]
 mod sound;
