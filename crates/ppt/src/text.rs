@@ -329,6 +329,21 @@ pub struct TextBlock {
     pub fields: Vec<(u32, FieldKind)>,
     /// An `OutlineTextRefAtom`: the text is the n-th outline block of the slide list entry.
     pub outline_ref: Option<u32>,
+    /// Actions on text ranges, in file order.
+    pub links: Vec<TextLink>,
+}
+
+/// An action on a range of the text: an `InteractiveInfo` container anchored by the
+/// `TextInteractiveInfoAtom` after it ([MS-PPT] 2.9.56-2.9.59).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextLink {
+    /// Character range `[begin, end)`, inside the text.
+    pub begin: usize,
+    pub end: usize,
+    /// Mouse over (instance 1) rather than mouse click (instance 0).
+    pub hover: bool,
+    /// The body of the `InteractiveInfo` container.
+    pub info: Vec<u8>,
 }
 
 /// Read a text block from a run of records starting at its `TextHeaderAtom` (inside a client text
@@ -337,6 +352,9 @@ pub fn read_block<'a>(records: impl Iterator<Item = Rec<'a>>) -> Option<TextBloc
     let mut b = TextBlock::default();
     let mut started = false;
     let mut style: Option<Rec> = None;
+    // The latest `InteractiveInfo` container per instance (click, hover), and the ranges anchoring them.
+    let mut info: [Option<Rec>; 2] = [None, None];
+    let mut ranges: Vec<(i32, i32, bool, Vec<u8>)> = vec![];
     for r in records {
         match r.kind {
             rt::TEXT_HEADER if started => break,
@@ -352,11 +370,30 @@ pub fn read_block<'a>(records: impl Iterator<Item = Rec<'a>>) -> Option<TextBloc
             rt::OUTLINE_TEXT_REF => b.outline_ref = r.u32(0),
             rt::SLIDE_NUMBER_MC => b.fields.extend(r.u32(0).map(|p| (p, FieldKind::SlideNumber))),
             rt::DATETIME_MC | rt::GENERIC_DATE_MC => b.fields.extend(r.u32(0).map(|p| (p, FieldKind::DateTime))),
+            rt::INTERACTIVE_INFO => {
+                if let Some(slot) = info.get_mut(usize::from(r.instance)) {
+                    *slot = Some(r);
+                }
+            }
+            rt::TEXT_INTERACTIVE_INFO_ATOM => {
+                let container = info.get_mut(usize::from(r.instance)).and_then(Option::take);
+                if let (Some(c), Some(begin), Some(end)) = (container, r.i32(0), r.i32(4)) {
+                    ranges.push((begin, end, r.instance == 1, c.data.to_vec()));
+                }
+            }
             _ => {}
         }
     }
     if !started {
         return None;
+    }
+    let len = b.chars.len();
+    for (begin, end, hover, info) in ranges {
+        let (Ok(begin), Ok(end)) = (usize::try_from(begin), usize::try_from(end)) else { continue };
+        let end = end.min(len);
+        if begin < end {
+            b.links.push(TextLink { begin, end, hover, info });
+        }
     }
     if let Some(st) = style {
         read_style_runs(&st, b.chars.len() as u32 + 1, &mut b);

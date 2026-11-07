@@ -28,6 +28,8 @@ pub mod rt {
     pub const CSTRING: u16 = 0x0FBA;
     pub const INTERACTIVE_INFO: u16 = 0x0FF2;
     pub const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;
+    /// `TextInteractiveInfoAtom`: the text range an `InteractiveInfo` container applies to.
+    pub const TEXT_INTERACTIVE_INFO_ATOM: u16 = 0x0FDF;
     pub const COLOR_SCHEME: u16 = 0x07F0;
     pub const FONT_COLLECTION: u16 = 0x07D5;
     pub const OUTLINE_TEXT_REF: u16 = 0x0F9E;
