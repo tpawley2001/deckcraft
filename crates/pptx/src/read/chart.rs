@@ -479,17 +479,27 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
             ser.point_fills.push((i as usize, f));
         }
     }
-    if let Some(cat) = s.child("cat").or_else(|| s.child("xVal")) {
-        let cats = strings(cat, budget);
-        if matches!(kind, ChartType::Scatter | ChartType::Bubble) {
-            ser.x_values = cats.iter().map(|v| v.trim().parse::<f64>().ok()).collect();
-        }
-        if categories.is_empty() {
-            *categories = cats;
-        }
+    let xy = matches!(kind, ChartType::Scatter | ChartType::Bubble);
+    let x_cells = s.child("xVal").filter(|_| xy || s.child("cat").is_none()).map(|x| strings(x, budget));
+    let mut sequential_x = xy && x_cells.as_ref().is_none_or(Vec::is_empty);
+    if xy && let Some(cells) = &x_cells {
+        ser.x_values = cells.iter().map(|v| v.trim().parse::<f64>().ok().filter(|x| x.is_finite())).collect();
+        sequential_x |= cells.iter().zip(&ser.x_values).any(|(cell, x)| !cell.trim().is_empty() && x.is_none());
+    }
+    let cats = s.child("cat").map(|cat| strings(cat, budget)).or(x_cells);
+    if categories.is_empty()
+        && let Some(cats) = cats
+    {
+        *categories = cats;
     }
     if let Some(v) = s.child("val").or_else(|| s.child("yVal")) {
         ser.values = numbers(v, budget);
+    }
+    if sequential_x {
+        // Text X cells use point positions on a value axis, never category labels. Both counts
+        // already passed the cache limits; prefer the Y count so every plotted point has an X.
+        let n = if ser.values.is_empty() { ser.x_values.len() } else { ser.values.len() };
+        ser.x_values = (1..=n).map(|i| Some(i as f64)).collect();
     }
     ser.error_bars = read_error_bars(s, kind, budget);
     if let Some(b) = s.child("bubbleSize") {
@@ -899,6 +909,51 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xy_x_literals_use_finite_numbers_or_series_positions() {
+        for kind in [ChartType::Scatter, ChartType::Bubble] {
+            for literal in ["strLit", "numLit"] {
+                for (cell, expected) in [
+                    ("text", vec![Some(1.0), Some(2.0)]),
+                    ("NaN", vec![Some(1.0), Some(2.0)]),
+                    ("inf", vec![Some(1.0), Some(2.0)]),
+                    ("-inf", vec![Some(1.0), Some(2.0)]),
+                    ("1e999", vec![Some(1.0), Some(2.0)]),
+                    ("", vec![Some(3.0), None, None]),
+                    ("  ", vec![Some(3.0), None, None]),
+                    (" 4.5 ", vec![Some(3.0), Some(4.5), None]),
+                ] {
+                    let xml = format!(
+                        r#"<ser><xVal><{literal}><ptCount val="3"/><pt idx="0"><v>3</v></pt><pt idx="1"><v>{cell}</v></pt></{literal}></xVal><yVal><numLit><ptCount val="2"/><pt idx="0"><v>8.2</v></pt><pt idx="1"><v>3.2</v></pt></numLit></yVal></ser>"#
+                    );
+                    let doc = crate::xml::parse(xml.as_bytes()).unwrap();
+                    let mut categories = vec![];
+                    let mut budget = MAX_CHART_POINTS;
+                    let ser = read_series(&doc.root, &doc.root, (kind, false, None), &mut categories, &mut budget);
+                    assert_eq!(ser.x_values, expected, "{kind:?} {literal} {cell:?}");
+                    assert_eq!(categories, vec!["3", cell, ""]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn text_x_without_y_uses_x_count_and_fallback_is_per_series() {
+        let doc = crate::xml::parse(
+            br#"<scatterChart><ser><xVal><strLit><ptCount val="3"/><pt idx="0"><v>text</v></pt></strLit></xVal></ser><ser><xVal><numLit><ptCount val="1"/><pt idx="0"><v>42</v></pt></numLit></xVal></ser></scatterChart>"#,
+        ).unwrap();
+        let mut categories = vec![];
+        let mut budget = MAX_CHART_POINTS;
+        let series: Vec<_> = doc
+            .root
+            .children_named("ser")
+            .map(|s| read_series(s, &doc.root, (ChartType::Scatter, false, None), &mut categories, &mut budget))
+            .collect();
+        assert_eq!(series[0].x_values, vec![Some(1.0), Some(2.0), Some(3.0)]);
+        assert_eq!(series[1].x_values, vec![Some(42.0)]);
+        assert_eq!(categories, vec!["text", "", ""]);
+    }
 
     #[test]
     fn point_marker_and_fill_share_one_ordered_dpt() {

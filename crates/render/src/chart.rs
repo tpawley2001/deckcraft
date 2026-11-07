@@ -418,13 +418,14 @@ fn fmt_num(v: f64) -> String {
 }
 
 /// A scatter or bubble chart's value x axis (min, max, major unit): one scale over every series'
-/// x values, from zero when they're all positive. `None` for other charts and when there are no x values.
+/// x values, from zero when they're all positive, with headroom above the data.
+/// `None` for other charts and when there are no x values.
 fn value_x_scale(c: &Chart, max_intervals: usize) -> Option<(f64, f64, f64)> {
     if c.series.is_empty() || !c.series.iter().all(|s| matches!(c.series_kind(s), ChartType::Scatter | ChartType::Bubble)) {
         return None;
     }
     let (lo, hi) = extent(c.series.iter().flat_map(|s| s.x_values.iter().flatten().copied()))?;
-    Some(axis_scale(lo.min(0.0), hi, None, None, None, max_intervals, false))
+    Some(axis_scale(lo.min(0.0), hi, None, None, None, max_intervals, true))
 }
 
 /// A scatter or bubble chart's (x axis, y axis) scales as (min, max, major unit) for a plot area of
@@ -2617,6 +2618,16 @@ mod tests {
         c.series[0].x_values = vec![Some(0.5), Some(7.2), None];
         assert_eq!(value_x_scale(&c, 8), Some((0.0, 8.0, 1.0)));
         assert_eq!(value_x_scale(&Chart::sample(ChartType::Column), 8), None);
+    }
+
+    #[test]
+    fn scatter_sequential_x_has_numeric_axis_headroom() {
+        let mut c = Chart::sample(ChartType::Scatter);
+        c.series.truncate(1);
+        c.series[0].x_values = (1..=4).map(|i| Some(i as f64)).collect();
+        c.series[0].values = vec![Some(8.2), Some(3.2), Some(1.4), Some(1.2)];
+        let (x, _) = xy_axis_scales(&c, Rect::new(0.0, 0.0, 300.0, 200.0), 18.0).expect("scatter scales");
+        assert_eq!(x, (0.0, 5.0, 1.0));
     }
 
     #[test]
