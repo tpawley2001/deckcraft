@@ -179,11 +179,9 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
         }
         // PowerPoint draws a waterfall's connector lines unless the file turns them off: only
         // `connectorLines="0"` (or "false") does.
-        if let Some(v) = s.child("layoutPr").and_then(|l| l.child("visibility")) {
-            if let Some(on) = v.bool("connectorLines") {
-                c.waterfall_connectors = on;
-                visibility_seen = true;
-            }
+        if let Some(on) = s.child("layoutPr").and_then(|l| l.child("visibility")).and_then(|v| v.bool("connectorLines")) {
+            c.waterfall_connectors = on;
+            visibility_seen = true;
         }
         if let Some(st) = s.child("layoutPr").and_then(|l| l.child("subtotals")) {
             c.subtotals = st.children_named("idx").filter_map(|i| i.u32("val")).map(|i| i as usize).take(MAX_POINTS).collect();
