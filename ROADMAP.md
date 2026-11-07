@@ -10,6 +10,7 @@
 > **Last updated:** 2026-11-05 · **Change:** trivial (D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged.)
 
 > **Last updated:** 2026-11-04 · **Change:** minor (D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged.)
+> **Last updated:** 2026-11-06 · **Change:** minor (D0154: charts with a date axis (`c:dateAx`) and date-serial categories place points by date on a time scale (day, month or year slots) with labels every automatic or file-given major unit; scores unchanged.)
 
 > **Last updated:** 2026-11-04 · **Change:** minor (D0119: box and whisker charts below zero use automatic bounds at whole major units (-78..128 gives -100..150 by 50); file-given bounds and positive-data axes are preserved. Scores unchanged)
 
@@ -204,6 +205,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 |---|---|
 | 2026-11-06 | D0151: a bullet (glyph or drawn-shape) casts the outer shadow of its paragraph's first run, drawn as that run's text shadow. Scores unchanged. |
 | 2026-11-06 | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
+| 2026-11-06 | D0154: charts with a date axis (`c:dateAx`) and date-serial categories place points by date on a time scale (day, month or year slots) with labels every automatic or file-given major unit; scores unchanged. |
 | 2026-11-06 | D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged. |
 | 2026-11-06 | D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged. |
 | 2026-11-05 | D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged. |
@@ -444,6 +446,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
+| 2026-11-06 | minor | D0154: charts with a date axis (`c:dateAx`) and date-serial categories place points by date on a time scale (day, month or year slots) with labels every automatic or file-given major unit; scores unchanged. |
 | 2026-11-06 | minor | D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged. |
 | 2026-11-05 | minor | D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged. |
 | 2026-11-05 | trivial | D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged. |
