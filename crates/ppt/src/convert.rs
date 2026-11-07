@@ -68,6 +68,11 @@ struct Ctx<'a> {
     defaults: Props<'a>,
     /// Master shapes by shape id, for slide shapes that inherit from one (`hspMaster`).
     master_props: HashMap<u32, Props<'a>>,
+    /// The document's hyperlinks (`ExObjListContainer`), for shape actions.
+    links: crate::action::Links,
+    /// Slide ids, chosen before any drawing is converted, by `SlidePersistAtom` slide id (actions
+    /// that jump to a slide name it that way).
+    slide_ids: HashMap<u32, SlideId>,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -87,7 +92,18 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         media: HashMap::new(),
         defaults: draw::default_props(dgg),
         master_props: HashMap::new(),
+        links: crate::action::links(&d.document),
+        slide_ids: HashMap::new(),
     };
+    let listed: Vec<&Listed<'a>> = d.slides.iter().filter(|s| s.rec.kind == rt::SLIDE).collect();
+    let mut ids = Vec::with_capacity(listed.len());
+    for s in &listed {
+        let id = cx.alloc().map(SlideId);
+        if let Some(id) = id {
+            cx.slide_ids.entry(s.slide_id).or_insert(id);
+        }
+        ids.push(id);
+    }
     let environment = d.document.child(rt::ENVIRONMENT);
 
     // Main masters first, then title masters as layouts of theirs.
@@ -106,12 +122,23 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         cx.title_master(m, &mut masters);
     }
 
-    for s in &d.slides {
-        if s.rec.kind != rt::SLIDE {
-            continue;
-        }
-        if let Some(slide) = cx.slide(d, s, &masters) {
+    for (s, id) in listed.into_iter().zip(ids) {
+        if let Some(slide) = id.and_then(|id| cx.slide(d, s, id, &masters)) {
             cx.p.slides.push(Arc::new(slide));
+        }
+    }
+    // A jump to a slide that could not be read goes nowhere.
+    if cx.p.slides.len() != cx.slide_ids.len() {
+        let kept: std::collections::HashSet<SlideId> = cx.p.slides.iter().map(|s| s.id).collect();
+        for slide in &mut cx.p.slides {
+            drop_dangling_jumps(&mut Arc::make_mut(slide).shapes, &kept, 0);
+        }
+        for master in &mut cx.p.masters {
+            let master = Arc::make_mut(master);
+            drop_dangling_jumps(&mut master.shapes, &kept, 0);
+            for layout in &mut master.layouts {
+                drop_dangling_jumps(&mut layout.shapes, &kept, 0);
+            }
         }
     }
     cx.p
@@ -250,7 +277,7 @@ impl<'a> Ctx<'a> {
         ls
     }
 
-    fn slide(&mut self, d: &Doc<'a>, s: &Listed<'a>, masters: &HashMap<u32, MasterInfo>) -> Option<Slide> {
+    fn slide(&mut self, d: &Doc<'a>, s: &Listed<'a>, id: SlideId, masters: &HashMap<u32, MasterInfo>) -> Option<Slide> {
         let atom = doc::slide_atom(&s.rec);
         let info = masters.get(&atom.master_id).or_else(|| masters.values().min_by_key(|m| m.index)).cloned();
         let (index, master_scheme, styles, title_layout) = match &info {
@@ -263,7 +290,6 @@ impl<'a> Ctx<'a> {
             let m = self.p.masters.get(index)?;
             m.layouts.iter().find(|l| l.kind == kind).or_else(|| m.layouts.first()).map(|l| l.id)
         })?;
-        let id = SlideId(self.alloc()?);
         let drawing = draw::drawing(&s.rec);
         let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
@@ -333,6 +359,8 @@ impl<'a> Ctx<'a> {
             xfrm: Some(xfrm(&anchor, map, rot, raw.flip_h, raw.flip_v)),
             descr: props.string(prop::DESCRIPTION).unwrap_or_default(),
             hidden: props.flag(prop::GROUP_BOOLS, 1).unwrap_or(false),
+            click: raw.click.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids)),
+            hover: raw.hover.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids)),
             ..Default::default()
         };
         if raw.is_group {
@@ -747,6 +775,26 @@ impl<'a> Ctx<'a> {
                     .collect()
             }),
             ..Default::default()
+        }
+    }
+}
+
+/// Clear click and hover jumps to slides not in `kept`, through groups.
+fn drop_dangling_jumps(shapes: &mut [Shape], kept: &std::collections::HashSet<SlideId>, depth: usize) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    for sh in shapes {
+        for link in [&mut sh.click, &mut sh.hover] {
+            if let Some(h) = link
+                && let deckcraft_model::text::Action::Slide { slide } = h.action
+                && !kept.contains(&slide)
+            {
+                *link = None;
+            }
+        }
+        if let ShapeKind::Group { children, .. } = &mut sh.kind {
+            drop_dangling_jumps(children, kept, depth + 1);
         }
     }
 }
