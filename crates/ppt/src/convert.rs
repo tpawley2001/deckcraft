@@ -79,6 +79,8 @@ struct Ctx<'a> {
     /// Slide ids, chosen before any drawing is converted, by `SlidePersistAtom` slide id (actions
     /// that jump to a slide name it that way).
     slide_ids: HashMap<u32, SlideId>,
+    /// The document's embedded sounds by `soundId`, for transitions and shape actions.
+    sounds: HashMap<u32, MediaId>,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -101,7 +103,13 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         builds: vec![],
         links: crate::action::links(&d.document),
         slide_ids: HashMap::new(),
+        sounds: HashMap::new(),
     };
+    for s in crate::sound::sounds(&d.document) {
+        if let Some(id) = cx.p.add_media(&s.name, s.content_type, s.data) {
+            cx.sounds.entry(s.id).or_insert(id);
+        }
+    }
     let listed: Vec<&Listed<'a>> = d.slides.iter().filter(|s| s.rec.kind == rt::SLIDE).collect();
     let mut ids = Vec::with_capacity(listed.len());
     for s in &listed {
@@ -199,7 +207,7 @@ impl<'a> Ctx<'a> {
         self.remember_master_props(&drawing.shapes, 0);
         let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
-        master.transition = m.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).as_ref().and_then(transition::read);
+        master.transition = m.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).as_ref().and_then(|i| transition::read(i, &self.sounds));
         for raw in &drawing.shapes {
             if let Some(ph) = raw.placeholder.filter(|p| p.kind != 0) {
                 // The master's placeholders set where new slides' placeholders go.
@@ -329,7 +337,7 @@ impl<'a> Ctx<'a> {
         let animations = crate::anim::animations(std::mem::take(&mut self.builds), &shapes);
         let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
         let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
-        let transition = show_info.as_ref().and_then(transition::read);
+        let transition = show_info.as_ref().and_then(|i| transition::read(i, &self.sounds));
         let notes = d
             .notes
             .iter()
@@ -406,8 +414,8 @@ impl<'a> Ctx<'a> {
             xfrm: Some(xfrm(&anchor, map, rot, raw.flip_h, raw.flip_v)),
             descr: props.string(prop::DESCRIPTION).unwrap_or_default(),
             hidden: props.flag(prop::GROUP_BOOLS, 1).unwrap_or(false),
-            click: raw.click.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids)),
-            hover: raw.hover.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids)),
+            click: raw.click.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids, &self.sounds)),
+            hover: raw.hover.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids, &self.sounds)),
             ..Default::default()
         };
         if let Some(b) = raw.anim {

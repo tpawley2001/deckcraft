@@ -1,8 +1,12 @@
 //! Slide transitions from `SlideShowSlideInfoAtom` ([MS-PPT] 2.6.6).
 //!
 //! The atom holds the advance timing (on click, after a time), the effect (`effectType` with an
-//! `effectDirection`) and its speed. Effects map to the transition ids the .pptx reader uses.
+//! `effectDirection`) and its speed. Effects map to the transition ids the .pptx reader uses. The
+//! atom also names the sound the transition plays (`soundIdRef`, with `fSound` and `fLoopSound`).
 
+use std::collections::HashMap;
+
+use deckcraft_model::MediaId;
 use deckcraft_model::anim::Transition;
 
 use crate::record::Rec;
@@ -10,6 +14,8 @@ use crate::record::Rec;
 const MANUAL_ADVANCE: u16 = 1 << 0;
 const STOP_SOUND: u16 = 1 << 8;
 const AUTO_ADVANCE: u16 = 1 << 10;
+const SOUND: u16 = 1 << 4;
+const LOOP_SOUND: u16 = 1 << 6;
 /// Upper bound for an automatic advance: just under a day.
 const MAX_ADVANCE_MS: i32 = 86_399_000;
 
@@ -55,9 +61,10 @@ fn effect(effect_type: u8, direction: u8) -> (&'static str, &'static str) {
     row.get(at).or_else(|| row.first()).copied().unwrap_or(("none", ""))
 }
 
-/// The transition a `SlideShowSlideInfoAtom` describes, or `None` when it neither animates nor
-/// changes how the slide advances (the same as no transition).
-pub fn read(info: &Rec<'_>) -> Option<Transition> {
+/// The transition a `SlideShowSlideInfoAtom` describes, or `None` when it neither animates, plays a
+/// sound nor changes how the slide advances (the same as no transition). `sounds` maps a
+/// `soundIdRef` to the media item it became.
+pub fn read(info: &Rec<'_>, sounds: &HashMap<u32, MediaId>) -> Option<Transition> {
     let slide_time = info.i32(0).unwrap_or(0);
     let direction = info.u8(8).unwrap_or(0);
     let effect_type = info.u8(9).unwrap_or(0);
@@ -67,7 +74,8 @@ pub fn read(info: &Rec<'_>) -> Option<Transition> {
     let advance_on_click = flags & MANUAL_ADVANCE != 0;
     let advance_after_ms = (flags & AUTO_ADVANCE != 0).then(|| slide_time.clamp(0, MAX_ADVANCE_MS).unsigned_abs());
     let stop_sound = flags & STOP_SOUND != 0;
-    if kind == "none" && advance_on_click && advance_after_ms.is_none() && !stop_sound {
+    let sound = if flags & SOUND != 0 { info.u32(4).and_then(|id| sounds.get(&id).copied()) } else { None };
+    if kind == "none" && advance_on_click && advance_after_ms.is_none() && !stop_sound && sound.is_none() {
         return None;
     }
     let duration_ms = match speed {
@@ -82,6 +90,8 @@ pub fn read(info: &Rec<'_>) -> Option<Transition> {
         advance_on_click,
         advance_after_ms,
         stop_sound,
+        sound,
+        sound_loop: sound.is_some() && flags & LOOP_SOUND != 0,
         ..Transition::default()
     })
 }

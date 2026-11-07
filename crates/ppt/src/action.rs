@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use deckcraft_model::SlideId;
 use deckcraft_model::text::{Action, Hyperlink};
+use deckcraft_model::{MediaId, SlideId};
 
 use crate::doc::rt;
 use crate::record::Rec;
@@ -39,20 +39,23 @@ pub fn links(document: &Rec) -> Links {
 }
 
 /// A `CString` record body: UTF-16LE, any odd trailing byte ignored.
-fn cstring(r: &Rec) -> String {
+pub(crate) fn cstring(r: &Rec) -> String {
     let units: Vec<u16> = (0..r.data.len() / 2).filter_map(|i| crate::cfb::u16_at(r.data, i * 2)).collect();
     String::from_utf16_lossy(&units).trim_end_matches('\0').to_string()
 }
 
 /// The shape action an `InteractiveInfo` container (0x0FF2) describes, or `None` when it has no
-/// usable action. `slides` maps a `SlidePersistAtom` slide id to the slide it became.
-pub fn hyperlink(container: &Rec, links: &Links, slides: &HashMap<u32, SlideId>) -> Option<Hyperlink> {
+/// usable action and no sound. `slides` maps a `SlidePersistAtom` slide id to the slide it became;
+/// `sounds` maps an `InteractiveInfoAtom.soundIdRef` to the media item it became.
+pub fn hyperlink(container: &Rec, links: &Links, slides: &HashMap<u32, SlideId>, sounds: &HashMap<u32, MediaId>) -> Option<Hyperlink> {
     let info = container.child(rt::INTERACTIVE_INFO_ATOM)?;
     if info.data.len() < 13 {
         return None;
     }
     let macro_name = || container.children_of(rt::CSTRING).find(|s| s.instance == 2).map(|s| cstring(&s)).unwrap_or_default();
     let flags = info.u8(11)?;
+    let sound = info.u32(0).filter(|&id| id != 0).and_then(|id| sounds.get(&id).copied());
+    let stop_sound = flags & 0x2 != 0;
     let action = match info.u8(8)? {
         1 => Action::Macro { name: macro_name() },
         2 => Action::Program { path: macro_name() },
@@ -90,14 +93,16 @@ pub fn hyperlink(container: &Rec, links: &Links, slides: &HashMap<u32, SlideId>)
         }
         6 => Action::PlayMedia,
         7 => Action::CustomShow { name: macro_name(), returns: flags & 0x4 != 0 },
+        // No action: the sound (or stopping the previous one) is the whole effect.
+        0 if sound.is_some() || stop_sound => Action::NoAction,
         _ => return None,
     };
     Some(Hyperlink {
         action,
         tooltip: String::new(),
         highlight_click: flags & 0x1 != 0,
-        sound: None,
-        stop_sound: flags & 0x2 != 0,
+        sound,
+        stop_sound,
         zoom_return: None,
         history: None,
         target_frame: None,
