@@ -21,6 +21,7 @@ use crate::draw::{self, Props, RawShape, prop};
 use crate::geom;
 use crate::record::{MAX_DEPTH, Rec};
 use crate::text::{self, Cf, FieldKind, Pf, StyleSheet, TextBlock, TextColor, ty};
+use crate::transition;
 
 /// Master units (576 per inch) per point.
 const MU: f64 = 8.0;
@@ -142,6 +143,7 @@ impl<'a> Ctx<'a> {
         self.remember_master_props(&drawing.shapes, 0);
         let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
+        master.transition = m.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).as_ref().and_then(transition::read);
         for raw in &drawing.shapes {
             if let Some(ph) = raw.placeholder.filter(|p| p.kind != 0) {
                 // The master's placeholders set where new slides' placeholders go.
@@ -268,14 +270,26 @@ impl<'a> Ctx<'a> {
         let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         let shapes = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
-        let hidden = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
+        let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
+        let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
+        let transition = show_info.as_ref().and_then(transition::read);
         let notes = d
             .notes
             .iter()
             .find(|n| n.rec.kind == rt::NOTES && n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u32(0)) == Some(s.slide_id))
             .map(|n| self.notes(n, &styles, scheme))
             .unwrap_or_default();
-        Some(Slide { id, layout, shapes, background, hidden, show_master_shapes: atom.follow_master_objects, notes, ..Default::default() })
+        Some(Slide {
+            id,
+            layout,
+            shapes,
+            background,
+            hidden,
+            show_master_shapes: atom.follow_master_objects,
+            notes,
+            transition,
+            ..Default::default()
+        })
     }
 
     /// The text of a notes page's notes placeholder.

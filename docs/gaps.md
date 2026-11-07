@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0162: legacy `.ppt` import reads slide transitions, their speed and click/timed advance; the entry no longer lists transitions. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** trivial (D0155: waterfall connector lines are drawn unless the file sets `connectorLines="0"`, in `tx1` lumMod 15% lumOff 85% (D9D9D9) at 0.75 pt. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0153: legacy `.ppt`/`.pot`/`.pps` import landed (upstream #1137); its entry now lists what it leaves out; checklist row M → P.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged.)
@@ -161,12 +162,12 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 
 ### Legacy `.ppt` import is partial
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
-  pictures, notes) but leaves out transitions, animations, hyperlinks and actions, sounds and
-  video; tables arrive as grouped shapes, OLE objects and charts as their preview pictures, WordArt
+  pictures, notes, slide transitions with their speed and advance timing) but leaves out
+  animations, hyperlinks and actions, sounds (including transition sounds) and video; tables arrive as grouped shapes, OLE objects and charts as their preview pictures, WordArt
   as plain text; PICT pictures don't show. Only checked against decks built in tests and one
   outside lecture deck.
 - **Impact:** old decks open and read correctly but lose their motion and links.
-- **Estimate:** 10–18 h (transitions and build effects, interactive info, tables, a corpus).
+- **Estimate:** 10–18 h (build effects, interactive info, tables, a corpus).
 
 ### No OpenDocument `.odp`
 - **Evidence:** PowerPoint opens and saves `.odp`.
@@ -445,6 +446,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-07 | minor | D0162: `.ppt` slide transitions, speeds and advance timing are read (`SlideShowSlideInfoAtom`); transitions dropped from the entry. |
 | 2026-11-06 | trivial | D0155: waterfall connector lines are drawn unless the file sets `cx:visibility@connectorLines="0"`, in `tx1` lumMod 15% lumOff 85% (D9D9D9) at 0.75 pt, and the flag is written back. Scores unchanged. |
 | 2026-11-06 | minor | D0153: legacy `.ppt`/`.pot`/`.pps` import landed (upstream #1137); the entry now lists what it leaves out; checklist row M → P. |
 | 2026-11-07 | minor | D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged. |
