@@ -790,6 +790,9 @@ fn read_slides(
             slide.notes_csld_ext = notes.csld_ext;
             slide.notes_show_master_shapes = notes.show_master_shapes;
             slide.notes_show_master_placeholder_animations = notes.show_master_placeholder_animations;
+            slide.notes_color_map = notes.color_map;
+            slide.notes_background = notes.background;
+            slide.notes_name = notes.name;
         }
         read_slide_comments(pkg, pres_part, &part, &mut slide, &mut owned_parts);
         file_slide_ids.insert(*file_id, *id);
@@ -810,8 +813,14 @@ fn slide_notes(imp: &mut Imp, part: &Part, owned: &mut HashSet<String>) -> Optio
     let nd = load(pkg, &n.target)?;
     let np = Part::new(pkg, &n.target, &nd);
     let (shapes, image_xfrm, body_xfrm) = read_notes_shapes(imp, &np, &nd.root);
-    let csld_ext = nd.root.child("cSld").and_then(|c| kept_csld_ext(&np, c, false));
+    let csld = nd.root.child("cSld");
+    let csld_ext = csld.and_then(|c| kept_csld_ext(&np, c, false));
+    let background = csld.and_then(|c| background(imp, &np, c));
+    let name = csld.and_then(|c| c.attr("name")).filter(|n| !n.is_empty()).map(String::from);
     Some(NotesPage {
+        color_map: color_map_override(&nd.root),
+        background,
+        name,
         text: read_notes(imp, &np, &nd.root),
         shapes,
         image_xfrm,
@@ -1548,6 +1557,11 @@ struct NotesPage {
     /// The notes root's own `showMasterSp` / `showMasterPhAnim` (§19.3.1.28), as written.
     show_master_shapes: Option<bool>,
     show_master_placeholder_animations: Option<bool>,
+    /// The page's own `clrMapOvr/overrideClrMapping` (§19.3.1.7), `cSld/bg` (§19.3.1.1) and
+    /// `cSld/@name` (§19.3.1.16); None when absent (or the name is empty).
+    color_map: Option<Vec<(String, String)>>,
+    background: Option<Background>,
+    name: Option<String>,
 }
 
 /// The notes page's own shapes (ECMA-376 Part 1 §19.3.1.26): header, footer and date placeholders

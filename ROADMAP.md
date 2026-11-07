@@ -202,6 +202,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-07 | D0161: notes pages keep their own colour map (`overrideClrMapping`), background (`p:bg`) and `cSld` name through PPTX and native saves; absent ones stay absent. Notes drawing and scores unchanged. |
 | 2026-11-06 | D0151: a bullet (glyph or drawn-shape) casts the outer shadow of its paragraph's first run, drawn as that run's text shadow. Scores unchanged. |
 | 2026-11-06 | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged. |

@@ -1079,10 +1079,9 @@ fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
     };
     let mut list = vec![img, body];
     list.extend(extra.iter().cloned());
-    csld(&mut w, x, o, "", None, &list, &[], false, s.notes_csld_ext.as_deref());
-    w.open0("p:clrMapOvr");
-    w.empty0("a:masterClrMapping");
-    w.close("p:clrMapOvr");
+    let name = s.notes_name.as_deref().unwrap_or("");
+    csld(&mut w, x, o, name, s.notes_background.as_ref(), &list, &[], false, s.notes_csld_ext.as_deref());
+    clr_map_ovr(&mut w, s.notes_color_map.as_deref());
     w.close("p:notes");
     w.finish()
 }
