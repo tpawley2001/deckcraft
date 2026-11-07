@@ -2067,6 +2067,14 @@ fn cast_bar_shadows(
 }
 
 /// A waterfall bar's colour: totals, decreases and increases each take their own series colour.
+/// A waterfall's connector line colour: `tx1` at lumMod 15 % / lumOff 85 %, which is D9D9D9 on
+/// the default theme.
+fn waterfall_connector_color(rctx: &Ctx) -> Rgba {
+    use deckcraft_color::ColorTransform;
+    let col = ColorRef::scheme(SchemeSlot::Tx1).with(ColorTransform::LumMod(15000)).with(ColorTransform::LumOff(85000));
+    rctx.color(&col, None)
+}
+
 fn waterfall_paint(rctx: &Ctx, c: &Chart, i: usize, a: f64, b: f64) -> Paint {
     let slot = if c.subtotals.contains(&i) {
         2
@@ -2177,11 +2185,13 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
                 ctx.stroke_path(&r.abs().to_path(0.1));
             }
             if waterfall && c.waterfall_connectors && i + 1 < ncat && !horiz {
+                // PowerPoint's connector: `tx1` at lumMod 15 % / lumOff 85 % (D9D9D9 on the
+                // default theme, the default gridline colour), 0.75 pt, across the gap.
                 let y = to_v(b);
                 let mut j = BezPath::new();
                 j.move_to((r.x1, y));
                 j.line_to((r.x1 + (band - bar), y));
-                ctx.set_paint(color(Rgba::rgb(0xA6, 0xA6, 0xA6), 1.0));
+                ctx.set_paint(color(waterfall_connector_color(rctx), 1.0));
                 ctx.set_stroke(kurbo::Stroke::new(0.75));
                 ctx.stroke_path(&j);
             }

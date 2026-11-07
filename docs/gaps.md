@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-06 · **Change:** trivial (D0155: waterfall connector lines are drawn unless the file sets `connectorLines="0"`, in `tx1` lumMod 15% lumOff 85% (D9D9D9) at 0.75 pt. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged.)
 
