@@ -270,6 +270,12 @@ fn imports_a_presentation() {
     assert_eq!((r.size, r.bold, r.font.as_deref()), (Some(44.0), Some(true), Some("Arial")));
     assert_eq!(r.fill, Some(Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0x11, 0x22, 0x33)))));
     assert_eq!(s.title(), "Hello\nWorld");
+}
+
+#[test]
+fn imports_pictures_and_groups() {
+    let p = crate::import(&file()).unwrap();
+    let s = &p.slides[0];
 
     // The picture.
     let ShapeKind::Picture { fill } = &s.shapes[1].kind else { panic!("not a picture: {:?}", s.shapes[1].kind) };
@@ -288,6 +294,12 @@ fn imports_a_presentation() {
     assert_eq!(children[0].geom.preset_name(), Some("ellipse"));
     assert_eq!(children[0].fill, Some(Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0, 0xFF, 0)))));
     assert_eq!(children[0].line.as_ref().and_then(|l| l.width), Some(2.0));
+}
+
+#[test]
+fn imports_text_boxes_and_the_master() {
+    let p = crate::import(&file()).unwrap();
+    let s = &p.slides[0];
 
     // The text box: runs split at the format change, the star a slide number field.
     let tb = s.shapes[3].text.as_ref().unwrap();
@@ -302,7 +314,7 @@ fn imports_a_presentation() {
 
     // The master: its background, colours and decoration.
     let m = &p.masters[0];
-    assert_eq!(m.background, Some(Background::Fill { fill: Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0xFF, 0, 0))) }));
+    assert_eq!(m.background, Some(Background::fill(Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0xFF, 0, 0))))));
     assert_eq!(m.theme.colors.get(deckcraft_model::SchemeSlot::Accent1), Rgba::rgb(0, 0xCC, 0));
     assert!(m.shapes.iter().any(|sh| sh.ph.is_none() && sh.fill == Some(Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0, 0xCC, 0))))));
     assert_eq!(m.title_style.level(0).and_then(|l| l.run.size), Some(44.0));
