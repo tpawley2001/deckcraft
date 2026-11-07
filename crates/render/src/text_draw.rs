@@ -269,7 +269,7 @@ pub(crate) fn glyph_place(run: &deckcraft_text::GlyphRun, gid: u32, x: f64, y: f
 /// Fill an underline, strikethrough or highlight with the current paint and transform: its box,
 /// its dashes, or its zigzag stroked.
 pub(crate) fn fill_deco(ctx: &mut RenderContext, d: &deckcraft_text::Deco) {
-    if let Some(path) = triangle_path(d) {
+    if let Some(path) = shape_path(d) {
         ctx.fill_path(&path);
         return;
     }
@@ -291,8 +291,11 @@ pub(crate) fn fill_deco(ctx: &mut RenderContext, d: &deckcraft_text::Deco) {
     }
 }
 
-/// The outline of a triangle decoration (a bullet drawn as a shape); None for lines.
-pub(crate) fn triangle_path(d: &deckcraft_text::Deco) -> Option<BezPath> {
+/// The outline of a triangle or disc decoration (a bullet drawn as a shape); None for lines.
+pub(crate) fn shape_path(d: &deckcraft_text::Deco) -> Option<BezPath> {
+    if let Some((c, r)) = d.disc() {
+        return Some(kurbo::Shape::to_path(&kurbo::Circle::new(c, r), 0.01));
+    }
     let [a, b, c] = d.triangle()?;
     let mut path = BezPath::new();
     path.move_to(a);
