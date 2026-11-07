@@ -2,6 +2,7 @@
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged.)
+> **Last updated:** 2026-11-06 · **Change:** minor (D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged.)
 
 > **Last updated:** 2026-11-05 · **Change:** minor (D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged.)
 > **Last updated:** 2026-11-05 · **Change:** trivial (D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged.)
@@ -211,6 +212,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Estimate:** 2–4 h. **Beta blocker.**
 
 ### Charts: data grid, elements and the newer chart types
+- 3-D column and bar primary value axes omit 5% headroom, rounding the data maximum to the
+  major unit; 2-D charts and secondary axes retain their existing scaling (D0148).
 - Series and per-point pie explosion now draws and survives saves, including doughnuts. Imported
   pie3D and of-pie series retain explosion but still use the flat pie renderer; separate 3-D pie
   geometry and of-pie layouts remain open. Existing chart scores are unchanged.
@@ -438,6 +441,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-06 | trivial | D0145: text in a preset whose text rectangle has no width between its insets (a thick `frame`) is set on one line per paragraph, centred on the rect, as PowerPoint draws it, instead of one letter per line. Scores unchanged |
 | 2026-11-06 | trivial | D0146: Wingdings 0x6E bullets, when the font is not installed, draw as filled squares 0.573 em across standing on the baseline, as PowerPoint's PDF exports show, not the larger fallback-font square. Scores unchanged |
 | 2026-11-06 | minor | D0147: scatter and bubble series with absent or non-numeric X cells use positions 1..n on a value axis; scatter X axes leave headroom (1..4 gives 0..5 by 1). Numeric strings and empty numeric cells are preserved; scores unchanged |
+| 2026-11-06 | minor | D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged. |
 | 2026-11-06 | trivial | D0141: Wingdings 0xA8 and Wingdings 2 0xA4 bullets, when the font is not installed, draw as square frames standing on the baseline (0.718 em across with a 0.072 em stroke; 0.728 em across with a 0.192 em frame), as PowerPoint's PDF exports show. Scores unchanged |
 | 2026-11-06 | minor | D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged. |
 | 2026-11-05 | minor | D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged. |
