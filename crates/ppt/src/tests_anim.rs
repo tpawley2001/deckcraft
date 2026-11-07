@@ -130,3 +130,69 @@ fn a_paragraph_build_animates_by_paragraph() {
     assert!(a.iter().all(|x| x.effect == "dissolve"));
     assert!(a.iter().any(|x| x.text_build == TextBuild::ByParagraph || x.paragraph.is_some()), "{a:?}");
 }
+
+/// Shapes without an explicit order (orderID < 0) play after the ordered ones, in drawing order.
+#[test]
+fn unordered_builds_follow_in_drawing_order() {
+    let p = import(&[
+        shape(2090, "A", Some(one(0x06, 0, -1))),
+        shape(2091, "B", Some(one(0x06, 0, 5))),
+        shape(2092, "C", Some(one(0x06, 0, -2))),
+        shape(2093, "D", Some(one(0x06, 0, 2))),
+    ]);
+    let s = &p.slides[0];
+    let order: Vec<_> = s.animations.iter().map(|a| a.shape).collect();
+    assert_eq!(order, [s.shapes[3].id, s.shapes[1].id, s.shapes[0].id, s.shapes[2].id]);
+}
+
+/// animAfterEffect: 2 hides on the next click, 3 hides after the animation, 1 (dim) is not kept.
+#[test]
+fn after_effects_hide_the_shape() {
+    let with_after = |spid: u32, after: u8| {
+        let mut a = vec![0u8; 28];
+        a[16] = 1;
+        a[20] = 1;
+        a[21] = 0x06;
+        a[23] = after;
+        let data = container(rt::CLIENT_DATA, 0, &[container(ANIMATION_INFO, 0, &[atom(ANIMATION_INFO_ATOM, 0, &a)])]);
+        container(rt::SP_CONTAINER, 0, &[fsp(1, spid, 0xA00), anchor(100, 100, 400, 400), data])
+    };
+    let p = import(&[with_after(2100, 2), with_after(2101, 3), with_after(2102, 1), with_after(2103, 0)]);
+    let after: Vec<_> = p.slides[0].animations.iter().map(|a| a.after.as_deref()).collect();
+    assert_eq!(after, [Some("hideOnNextClick"), Some("hide"), None, None]);
+}
+
+/// A short or hostile atom is ignored; extreme values never panic and a negative delay is 0.
+#[test]
+fn short_and_hostile_atoms_are_ignored() {
+    let raw = |spid: u32, a: &[u8]| {
+        let data = container(rt::CLIENT_DATA, 0, &[container(ANIMATION_INFO, 0, &[atom(ANIMATION_INFO_ATOM, 0, a)])]);
+        container(rt::SP_CONTAINER, 0, &[fsp(1, spid, 0xA00), anchor(100, 100, 400, 400), data])
+    };
+    let mut hostile = vec![0xFFu8; 28];
+    hostile[4] = 0x04;
+    hostile[5] = 0;
+    let p = import(&[raw(2110, &[1, 2, 3]), raw(2111, &[0xFF; 27]), raw(2112, &[]), raw(2113, &hostile)]);
+    let a = &p.slides[0].animations;
+    assert_eq!(a.len(), 1, "{a:?}");
+    assert_eq!(a[0].shape, p.slides[0].shapes[3].id);
+    assert_eq!((a[0].effect.as_str(), a[0].start, a[0].delay_ms), ("appear", AnimStart::AfterPrevious, 0));
+}
+
+/// A build on a shape inside a group animates that shape.
+#[test]
+fn a_grouped_shape_keeps_its_build() {
+    let group = container(
+        rt::SPGR_CONTAINER,
+        0,
+        &[
+            container(rt::SP_CONTAINER, 0, &[atom(rt::FSPGR, 1, &[0; 16]), fsp(0, 2120, 0x201), anchor(100, 100, 400, 400)]),
+            shape(2121, "Inner", Some(one(0x0C, 3, 1))),
+        ],
+    );
+    let p = import(&[group]);
+    let s = &p.slides[0];
+    let inner = s.shapes[0].children()[0].id;
+    assert_eq!(s.animations.len(), 1);
+    assert_eq!((s.animations[0].shape, s.animations[0].effect.as_str(), s.animations[0].option.as_str()), (inner, "fly", "b"));
+}

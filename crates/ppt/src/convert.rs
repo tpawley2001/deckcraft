@@ -68,6 +68,8 @@ struct Ctx<'a> {
     defaults: Props<'a>,
     /// Master shapes by shape id, for slide shapes that inherit from one (`hspMaster`).
     master_props: HashMap<u32, Props<'a>>,
+    /// The builds of the shapes converted since the slide began, with their new ids.
+    builds: Vec<(crate::anim::Build, ShapeId)>,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -87,6 +89,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         media: HashMap::new(),
         defaults: draw::default_props(dgg),
         master_props: HashMap::new(),
+        builds: vec![],
     };
     let environment = d.document.child(rt::ENVIRONMENT);
 
@@ -267,7 +270,9 @@ impl<'a> Ctx<'a> {
         let drawing = draw::drawing(&s.rec);
         let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
-        let shapes = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        self.builds.clear();
+        let shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        let animations = crate::anim::animations(std::mem::take(&mut self.builds), &shapes);
         let hidden = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
         let notes = d
             .notes
@@ -275,7 +280,17 @@ impl<'a> Ctx<'a> {
             .find(|n| n.rec.kind == rt::NOTES && n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u32(0)) == Some(s.slide_id))
             .map(|n| self.notes(n, &styles, scheme))
             .unwrap_or_default();
-        Some(Slide { id, layout, shapes, background, hidden, show_master_shapes: atom.follow_master_objects, notes, ..Default::default() })
+        Some(Slide {
+            id,
+            layout,
+            shapes,
+            background,
+            hidden,
+            show_master_shapes: atom.follow_master_objects,
+            notes,
+            animations,
+            ..Default::default()
+        })
     }
 
     /// The text of a notes page's notes placeholder.
@@ -335,6 +350,9 @@ impl<'a> Ctx<'a> {
             hidden: props.flag(prop::GROUP_BOOLS, 1).unwrap_or(false),
             ..Default::default()
         };
+        if let Some(b) = raw.anim {
+            self.builds.push((b, s.id));
+        }
         if raw.is_group {
             // Children are placed in slide points; the group's child space is its own box.
             let at = s.xfrm.unwrap_or_default();

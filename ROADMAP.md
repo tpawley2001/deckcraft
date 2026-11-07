@@ -204,6 +204,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-07 | D0165: `.ppt` shapes keep their build animations (effect, direction, on click / after previous with delay, order, by paragraph, hide after) from `AnimationInfoAtom`, so the show plays them and a `.pptx` save writes them |
 | 2026-11-06 | D0153: PowerPoint 97–2003 `.ppt`/`.pot`/`.pps` files open, import only (upstream #1137 by OliWoly): `crates/ppt` reads the compound file, presentation records and OfficeArt drawings; saving asks for a new name |
 | 2026-11-06 | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |
 | 2026-11-06 | D0151: a bullet (glyph or drawn-shape) casts the outer shadow of its paragraph's first run, drawn as that run's text shadow. Scores unchanged. |
