@@ -2066,7 +2066,6 @@ fn cast_bar_shadows(
     cast_shadows(ctx, rctx, sh, m, &items);
 }
 
-/// A waterfall bar's colour: totals, decreases and increases each take their own series colour.
 /// A waterfall's connector line colour: `tx1` at lumMod 15 % / lumOff 85 %, which is D9D9D9 on
 /// the default theme.
 fn waterfall_connector_color(rctx: &Ctx) -> Rgba {
@@ -2075,6 +2074,7 @@ fn waterfall_connector_color(rctx: &Ctx) -> Rgba {
     rctx.color(&col, None)
 }
 
+/// A waterfall bar's colour: totals, decreases and increases each take their own series colour.
 fn waterfall_paint(rctx: &Ctx, c: &Chart, i: usize, a: f64, b: f64) -> Paint {
     let slot = if c.subtotals.contains(&i) {
         2
