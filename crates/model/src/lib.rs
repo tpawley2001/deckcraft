@@ -947,6 +947,16 @@ pub struct Slide {
     /// the slide's own `show_master_placeholder_animations`; None leaves it unwritten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_show_master_placeholder_animations: Option<bool>,
+    /// The notes page's own colour map (`p:notes/p:clrMapOvr/a:overrideClrMapping`, ECMA-376 Part 1
+    /// §19.3.1.7); None follows the notes master.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_color_map: Option<Vec<(String, String)>>,
+    /// The notes page's own background (`p:notes/p:cSld/p:bg`, §19.3.1.1); None follows the notes master.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_background: Option<Background>,
+    /// The notes page's `p:cSld/@name` (§19.3.1.16); None when absent or empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_name: Option<String>,
 }
 
 impl Default for Slide {
@@ -975,6 +985,9 @@ impl Default for Slide {
             notes_csld_ext: None,
             notes_show_master_shapes: None,
             notes_show_master_placeholder_animations: None,
+            notes_color_map: None,
+            notes_background: None,
+            notes_name: None,
         }
     }
 }

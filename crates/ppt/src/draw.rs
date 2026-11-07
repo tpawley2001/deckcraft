@@ -59,6 +59,8 @@ pub mod prop {
     pub const HSP_MASTER: u16 = 0x0301;
     pub const NAME: u16 = 0x0380;
     pub const DESCRIPTION: u16 = 0x0381;
+    pub const TABLE_PROPERTIES: u16 = 0x039F;
+    pub const TABLE_ROW_PROPERTIES: u16 = 0x03A0;
     pub const GROUP_BOOLS: u16 = 0x03BF;
 }
 
@@ -191,6 +193,9 @@ pub struct RawShape<'a> {
     pub text: Option<Rec<'a>>,
     /// The shape's build animation (`AnimationInfoContainer` in its client data).
     pub anim: Option<crate::anim::Build>,
+    /// The mouse-click and mouse-over `InteractiveInfo` containers of the client data.
+    pub click: Option<Rec<'a>>,
+    pub hover: Option<Rec<'a>>,
 }
 
 /// The top-level shapes and the background shape of a `DrawingContainer`.
@@ -257,6 +262,8 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
         placeholder: None,
         text: None,
         anim: None,
+        click: None,
+        hover: None,
     };
     // Tables in specificity order: primary, then secondary and tertiary.
     let mut tables: Vec<Rec> = vec![];
@@ -304,6 +311,13 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
                     s.placeholder = Some(Placeholder { position: p.u32(0).unwrap_or(0), kind: p.u8(4).unwrap_or(0) });
                 }
                 s.anim = crate::anim::build(&r);
+                for info in r.children_of(rt::INTERACTIVE_INFO) {
+                    match info.instance {
+                        0 => s.click = s.click.or(Some(info)),
+                        1 => s.hover = s.hover.or(Some(info)),
+                        _ => {}
+                    }
+                }
             }
             rt::CLIENT_TEXTBOX => s.text = Some(r),
             _ => {}

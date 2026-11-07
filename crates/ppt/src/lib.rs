@@ -8,6 +8,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod action;
 mod anim;
 mod blip;
 mod cfb;
@@ -17,6 +18,7 @@ mod draw;
 mod geom;
 mod record;
 mod text;
+mod transition;
 
 use deckcraft_model::Presentation;
 
