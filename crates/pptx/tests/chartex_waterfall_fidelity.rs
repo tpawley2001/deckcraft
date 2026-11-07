@@ -109,11 +109,18 @@ fn absent_gap_width_keeps_the_default() {
     assert!((c.gap_width - Chart::default().gap_width).abs() < 1e-9, "{}", c.gap_width);
 }
 
+/// PowerPoint (Microsoft 365) draws connector lines on waterfalls whose `cx:layoutPr` has no
+/// `cx:visibility` (two corpus decks, measured from its PDF export); only `connectorLines="0"`
+/// turns them off.
 #[test]
-fn connector_lines_are_read_and_default_off() {
+fn connector_lines_are_read_and_default_on() {
     let on = read(&waterfall_cx(true, r#"<cx:visibility connectorLines="1"/>"#, r#"<cx:catScaling gapWidth="0.5"/>"#), false);
     assert!(on.waterfall_connectors);
-    let off = read(&waterfall_cx(true, "", r#"<cx:catScaling gapWidth="0.5"/>"#), false);
+    let absent = read(&waterfall_cx(true, "", r#"<cx:catScaling gapWidth="0.5"/>"#), false);
+    assert!(absent.waterfall_connectors, "no cx:visibility: PowerPoint draws connectors");
+    let no_attr = read(&waterfall_cx(true, r#"<cx:visibility/>"#, r#"<cx:catScaling gapWidth="0.5"/>"#), false);
+    assert!(no_attr.waterfall_connectors, "cx:visibility without connectorLines: connectors drawn");
+    let off = read(&waterfall_cx(true, r#"<cx:visibility connectorLines="0"/>"#, r#"<cx:catScaling gapWidth="0.5"/>"#), false);
     assert!(!off.waterfall_connectors);
 }
 
@@ -150,7 +157,23 @@ fn connector_lines_and_gap_survive_save_and_reopen() {
             }
         }
     }
-    assert!(!chart(&deckcraft_pptx::import(&deckcraft_pptx::export(&plain_edit).expect("export")).expect("reopen")).waterfall_connectors);
+    assert!(chart(&deckcraft_pptx::import(&deckcraft_pptx::export(&plain_edit).expect("export")).expect("reopen")).waterfall_connectors);
+
+    // Turned off in the file: an edited save keeps them off.
+    let off = deckcraft_pptx::import(&deck(&waterfall_cx(true, r#"<cx:visibility connectorLines="0"/>"#, r#"<cx:catScaling gapWidth="0.5"/>"#), false))
+        .expect("import");
+    assert!(!chart(&off).waterfall_connectors);
+    let mut off_edit = off.clone();
+    for sl in &mut off_edit.slides {
+        for sh in &mut Arc::make_mut(sl).shapes {
+            if let ShapeKind::Chart(ch) = &mut sh.kind {
+                ch.series[0].values[1] = Some(45.0);
+            }
+        }
+    }
+    let reopened = chart(&deckcraft_pptx::import(&deckcraft_pptx::export(&off_edit).expect("export")).expect("reopen"));
+    assert_eq!(reopened.series[0].values[1], Some(45.0));
+    assert!(!reopened.waterfall_connectors, "connectorLines=\"0\" survives an edited save");
 }
 
 #[test]
