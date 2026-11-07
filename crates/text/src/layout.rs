@@ -99,6 +99,9 @@ impl BoxGeom {
         let (mut ins_t, mut ins_b) = (bp.inset_t.unwrap_or(3.6), bp.inset_b.unwrap_or(3.6));
         let w = r.width().max(0.0);
         let total_x = ins_l + ins_r;
+        // A text rect with no width left between its insets (a thick frame's rect collapses to
+        // its centre line) sets each paragraph on one line, as `wrap="none"` does.
+        let no_room = r.width() - total_x <= 0.0;
         if ins_l >= 0.0 && ins_r >= 0.0 && total_x > w && total_x > 0.0 {
             let s = w / total_x;
             ins_l *= s;
@@ -114,7 +117,10 @@ impl BoxGeom {
         let inner = Rect::new(r.x0 + ins_l, r.y0 + ins_t, (r.x1 - ins_r).max(r.x0 + ins_l), (r.y1 - ins_b).max(r.y0 + ins_t));
         // Text that follows a WordArt arch or circle is set on one line per paragraph.
         let follow = bp.warp.as_deref().is_some_and(deckcraft_geom::warp::is_follow);
-        let wrap = bp.wrap.unwrap_or(true) && !follow && !matches!(bp.autofit, Some(AutoFit::Shape) if shape.text_box && !bp.wrap.unwrap_or(true));
+        let wrap = bp.wrap.unwrap_or(true)
+            && !follow
+            && !no_room
+            && !matches!(bp.autofit, Some(AutoFit::Shape) if shape.text_box && !bp.wrap.unwrap_or(true));
         let ncols = bp.columns.unwrap_or(1).clamp(1, 16) as usize;
         let col_gap = bp.col_spacing.unwrap_or(0.0).max(0.0);
         let col_w = ((inner.width() - col_gap * (ncols as f64 - 1.0)) / ncols as f64).max(1.0);
