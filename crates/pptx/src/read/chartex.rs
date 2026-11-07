@@ -146,6 +146,7 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
     let ch = root.child("chart")?;
     let region = ch.child("plotArea")?.child("plotAreaRegion")?;
     let mut c = Chart { categories: vec![], series: vec![], title: None, legend: None, gridlines: false, ..Default::default() };
+    let mut visibility_seen = false;
     c.title = ch.child("title").map(|t| rich_text(t).filter(|s| !s.is_empty()).unwrap_or_else(|| "Chart Title".into()));
     c.legend = ch.child("legend").map(|l| l.attr("pos").unwrap_or("t").to_string());
     let mut kind = None;
@@ -192,8 +193,11 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
             c.bin_count = b.child("binCount").and_then(|n| n.u32("val")).filter(|n| *n > 0);
             c.bin_size = b.child("binSize").and_then(|n| n.attr("val")).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && *v > 0.0);
         }
-        if let Some(v) = s.child("layoutPr").and_then(|l| l.child("visibility")) {
-            c.waterfall_connectors = v.bool("connectorLines") == Some(true);
+        // PowerPoint draws a waterfall's connector lines unless the file turns them off: only
+        // `connectorLines="0"` (or "false") does.
+        if let Some(on) = s.child("layoutPr").and_then(|l| l.child("visibility")).and_then(|v| v.bool("connectorLines")) {
+            c.waterfall_connectors = on;
+            visibility_seen = true;
         }
         if let Some(st) = s.child("layoutPr").and_then(|l| l.child("subtotals")) {
             c.subtotals = st.children_named("idx").filter_map(|i| i.u32("val")).map(|i| i as usize).take(MAX_POINTS).collect();
@@ -208,6 +212,11 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
         });
     }
     c.kind = kind?;
+    // A waterfall draws its connector lines unless the file turns them off; other chart kinds
+    // keep the model default.
+    if c.kind == ChartType::Waterfall && !visibility_seen {
+        c.waterfall_connectors = true;
+    }
     let plot = ch.child("plotArea");
     let axes: Vec<&El> = plot.map(|p| p.children_named("axis").take(16).collect()).unwrap_or_default();
     let cat_ax = axes.iter().copied().find(|a| a.child("catScaling").is_some());

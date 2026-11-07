@@ -1418,11 +1418,8 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
         }
         w.empty("cx:dataId", A::new().a("val", i));
         match c.kind {
-            ChartType::Waterfall if !c.subtotals.is_empty() || c.waterfall_connectors => {
+            ChartType::Waterfall => {
                 w.open0("cx:layoutPr");
-                if c.waterfall_connectors {
-                    w.empty("cx:visibility", A::new().a("connectorLines", "1"));
-                }
                 if !c.subtotals.is_empty() {
                     w.open0("cx:subtotals");
                     for t in &c.subtotals {
@@ -1430,6 +1427,8 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
                     }
                     w.close("cx:subtotals");
                 }
+                // `cx:visibility` follows `cx:subtotals` in the schema.
+                w.empty("cx:visibility", A::new().a("connectorLines", if c.waterfall_connectors { "1" } else { "0" }));
                 w.close("cx:layoutPr");
             }
             ChartType::Histogram | ChartType::Pareto => {
