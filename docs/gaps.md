@@ -255,10 +255,11 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   `tickLblPos none`; the empty label band is not yet reclaimed for the plot (D0134).
 - Box and whisker charts include the lowest whisker or outlier in automatic axis scaling;
   negative bounds align with the major unit, while file-given bounds are kept (D0119).
-- 2-D axis charts (automatic layout, no `c:manualLayout`) place the plot as PowerPoint does: 6.5 pt
+- 2-D column, bar, line and area charts (automatic layout, no `c:manualLayout`) place the plot as PowerPoint does: 6.5 pt
   outer padding (10.5 pt right), a value-label gutter of the widest label plus 0.93 x the text size,
   half a label above the top gridline, a 1.84 x text-size category band and a 0.82 x gap to the
-  legend (fitted to two PowerPoint PDF exports). Horizontal bar charts keep their older gutters.
+  legend (fitted to two PowerPoint PDF exports). Horizontal bar charts keep their older gutters;
+  scatter, bubble, stock and surface charts keep the older 4 % inset until measured.
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
@@ -489,7 +490,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-05 | trivial | D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged. |
 | 2026-11-05 | trivial | D0134: hidden category axes (`tickLblPos none`, `delete`) draw no labels and keep `none` on save. Scores unchanged |
 | 2026-11-04 | minor | D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged. |
-| 2026-11-04 | minor | 2-D axis charts with automatic layout get PowerPoint's plot area: small fixed outer padding, a value-label gutter of label width + 0.93 x text size, title, legend and category bands sized from their text. Scores unchanged |
+| 2026-11-04 | minor | 2-D column, bar, line and area charts with automatic layout get PowerPoint's plot area: small fixed outer padding, a value-label gutter of label width + 0.93 x text size, title, legend and category bands sized from their text. Scores unchanged |
 | 2026-11-04 | trivial | D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged |
 | 2026-11-04 | trivial | D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged |
 | 2026-11-04 | minor | D0123: authored field IDs and relationship-free field-local paragraph properties survive native and PPTX saves; missing or invalid IDs use deterministic fallback. XML tests only; rendering and scores unchanged |

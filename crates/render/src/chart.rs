@@ -790,21 +790,25 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let second = if horiz { None } else { c.axis_scale(true, max_intervals) };
     let ticks = axis_ticks;
     // Label gutters as wide as the widest value label as drawn, and the gap PowerPoint leaves
-    // between the labels and the plot.
+    // between the labels and the plot (automatic layout); otherwise from an estimate of the text.
     let primary_ticks: Vec<f64> = ticks((min, max, step)).map(|k| log.map_or(k, |(b, _)| b.powf(k))).collect();
     let label_w = |sec: bool, sc: (f64, f64, f64)| {
         let vals: Vec<f64> = if sec { ticks(sc).collect() } else { primary_ticks.clone() };
+        if !auto {
+            return vals.iter().map(|v| c.axis_label(sec, *v).chars().count()).max().unwrap_or(1) as f64 * base * 0.55 + base * 0.6;
+        }
         let widest = vals.iter().map(|v| axis_label_extent(rctx, &c.axis_label(sec, *v), base, &c.val_label_text).0).fold(0.0, f64::max);
         widest + base * VALUE_LABEL_GAP
     };
+    let min_gutter = if auto { base } else { base * 1.5 };
     let gutter = if horiz {
         base * 4.5
     } else if c.y_hidden {
         base * 0.5
     } else {
-        clamp_soft(label_w(false, (min, max, step)), base, area.width() * 0.3)
+        clamp_soft(label_w(false, (min, max, step)), min_gutter, area.width() * 0.3)
     };
-    let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base, area.width() * 0.3)).unwrap_or(0.0);
+    let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), min_gutter, area.width() * 0.3)).unwrap_or(0.0);
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
@@ -817,6 +821,12 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let (date_ticks, label_units) = date_axis_labels(rctx, c, dates.as_ref(), (plot, horiz, nspan, base), &mut names);
     let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan * label_units, base, horiz);
     let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, (!horiz && !labels_top).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)));
+    let (back, fwd) = forecast_pad(c);
+    let nspan = ncat as f64 + back + fwd;
+    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top, auto);
+    let names = category_names(c);
+    let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan, base, horiz);
+    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, !horiz && !labels_top);
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
     if let Some(f) = &c.plot_fill {
@@ -851,6 +861,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         horiz,
         base,
         text_color: text_col,
+        label_gap: base * if auto { VALUE_LABEL_GAP } else { 0.4 },
         grid_line,
         minor_line,
         min,
@@ -1061,10 +1072,10 @@ struct CategoryCrossing {
 
 /// The plot area inside `area`, leaving room for the value labels (`gutters` left and right) and
 /// for the category labels below it, or above it when they sit at the top. A vertical value
-/// axis' top label is centred on the top of the plot, so half its height stays inside `area`.
-fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool, labels_top: bool) -> Rect {
-    let half_label = base * VALUE_LABEL_HALF_HEIGHT;
-    let band = base * CATEGORY_LABEL_BAND;
+/// axis' top label is centred on the top of the plot, so half its height stays inside `area`
+/// (`auto`: PowerPoint's automatic layout; otherwise the older fixed band).
+fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool, labels_top: bool, auto: bool) -> Rect {
+    let (half_label, band) = if auto { (base * VALUE_LABEL_HALF_HEIGHT, base * CATEGORY_LABEL_BAND) } else { (0.0, base * 1.8) };
     if horiz {
         Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - base * 1.6)
     } else if labels_top {
@@ -1102,18 +1113,30 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
 /// with axes is placed as PowerPoint's automatic layout places it, with a small fixed padding inside
 /// the frame (the plot area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); pie and 3-D charts
 /// (`no_axes`), radar and `chartex` charts keep a 4 % inset.
+/// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
+/// column, bar, line or area chart (or a combo of them) is placed as PowerPoint's automatic layout
+/// places it, with a small fixed padding inside the frame (the plot area's `c:layout` is empty,
+/// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, scatter, bubble,
+/// radar, stock, surface, `chartex`), whose automatic layout has not been measured, keep a 4 % inset.
 fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
-    let other = matches!(
+    let measured = matches!(
         c.kind,
-        ChartType::Funnel
-            | ChartType::Treemap
-            | ChartType::Sunburst
-            | ChartType::RegionMap
-            | ChartType::Radar
-            | ChartType::RadarMarkers
-            | ChartType::FilledRadar
+        ChartType::Column
+            | ChartType::StackedColumn
+            | ChartType::PercentColumn
+            | ChartType::Bar
+            | ChartType::StackedBar
+            | ChartType::PercentBar
+            | ChartType::Line
+            | ChartType::LineMarkers
+            | ChartType::StackedLine
+            | ChartType::PercentLine
+            | ChartType::Area
+            | ChartType::StackedArea
+            | ChartType::PercentArea
+            | ChartType::Combo
     );
-    if no_axes || other {
+    if no_axes || !measured {
         (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
     } else {
         (Rect::new(AUTO_PAD_LEFT, AUTO_PAD_TOP, (w - AUTO_PAD_RIGHT).max(AUTO_PAD_LEFT), (h - AUTO_PAD_BOTTOM).max(AUTO_PAD_TOP)), true)
@@ -1515,6 +1538,8 @@ struct GridlineDrawing<'a, 'ctx> {
     horiz: bool,
     base: f64,
     text_color: Rgba,
+    /// The gap between the value labels and the plot, in points.
+    label_gap: f64,
     /// Major and minor gridlines' colour and width; `None`: not drawn.
     grid_line: Option<(Rgba, f64)>,
     minor_line: Option<(Rgba, f64)>,
@@ -1608,7 +1633,7 @@ fn draw_value_labels(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 rctx,
                 m,
                 &text,
-                Rect::new(area.x0.min(plot.x0), pos - base, plot.x0 - base * VALUE_LABEL_GAP, pos + base),
+                Rect::new(area.x0.min(plot.x0), pos - base, plot.x0 - draw.label_gap, pos + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
                 &c.val_label_text,
             );
@@ -1623,7 +1648,7 @@ fn draw_value_labels(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 rctx,
                 m,
                 &c.axis_label(true, v),
-                Rect::new(plot.x1 + base * VALUE_LABEL_GAP, pos - base, area.x1.max(plot.x1), pos + base),
+                Rect::new(plot.x1 + draw.label_gap, pos - base, area.x1.max(plot.x1), pos + base),
                 LabelStyle { size: base, align: Align::Left, anchor: Anchor::Middle, col: text_col, bold: false },
                 &c.val_label_text,
             );
