@@ -894,6 +894,9 @@ mod open_kind_tests {
             assert_eq!(open_command(name), Some("file.openBytes"), "{name}");
             assert_eq!(infer_command(name, b"PK"), Some("file.openBytes"), "{name}");
         }
-        assert_eq!(open_command("deck.ppt"), None, "legacy binary decks still can't be read");
+        // PowerPoint 97-2003 decks open too (#239).
+        for name in ["deck.ppt", "Deck.POT", "show.pps"] {
+            assert_eq!(open_command(name), Some("file.openBytes"), "{name}");
+        }
     }
 }

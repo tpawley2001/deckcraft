@@ -224,7 +224,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("deckcraft-opening-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(file).to_string_lossy().to_string();
-        s.execute("file.saveAs", &serde_json::json!({"path": path})).unwrap();
+        // Only Open XML and native files are written; a 97-2003 name gets Open XML bytes,
+        // which the reader takes by their content.
+        let written = if path.to_ascii_lowercase().ends_with(".pps") { format!("{path}x") } else { path.clone() };
+        s.execute("file.saveAs", &serde_json::json!({"path": written})).unwrap();
+        if written != path {
+            std::fs::rename(&written, &path).unwrap();
+        }
         path
     }
 
