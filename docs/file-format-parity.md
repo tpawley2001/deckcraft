@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0170: `.ppt` decks keep their custom shows and Set Up Slide Show options (show type, kiosk restart, loop, timings, range or custom show), read from `NamedShowsContainer` and `SlideShowDocInfoAtom` ([MS-PPT] 2.6.1–2.6.2). Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0171: `.ppt` embedded sounds (`SoundCollectionContainer`, [MS-PPT] 2.4.16) become media, and slide transitions and shape actions keep their sound and loop from `SlideShowSlideInfoAtom.soundIdRef` / `InteractiveInfoAtom.soundIdRef`. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0169: `.ppt` text hyperlinks: linked words keep their click and hover actions, from the `InteractiveInfo` containers and `TextInteractiveInfoAtom` ranges ([MS-PPT] 2.9.56-2.9.59) in the text box. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0167: `.ppt` slide comments open as review comments (author, initials, text, date, position), read from `Comment10Container` in the slide's `___PPT10` programmable tag. Scores unchanged.)
@@ -203,6 +204,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-07 | minor | D0170: `.ppt` custom shows (`NamedShowsContainer`, [MS-PPT] 2.6.2) and Set Up Slide Show options (`SlideShowDocInfoAtom`, 2.6.1: show type, kiosk restart, loop, without animation / narration, use timings, slide range or custom show) are read, so they play and save to `.pptx`; pen colour not read. Tests `crates/ppt/src/tests_show.rs`. Scores unchanged. |
 | 2026-11-07 | minor | D0171: `.ppt` embedded sounds (`SoundCollectionContainer`, [MS-PPT] 2.4.16) become media once, and slide transitions and shape actions keep their sound and loop from `SlideShowSlideInfoAtom.soundIdRef` / `InteractiveInfoAtom.soundIdRef`. Tests `crates/ppt/src/tests_sound.rs`. Scores unchanged. |
 | 2026-11-07 | minor | D0169: `.ppt` text hyperlinks: linked words keep their click and hover actions, from the `InteractiveInfo` containers and `TextInteractiveInfoAtom` ranges ([MS-PPT] 2.9.56-2.9.59) in the text box. Scores unchanged. Tests `crates/ppt/src/tests_text_links.rs` |
 | 2026-11-07 | minor | D0165: `.ppt` shapes keep their build animations (`AnimationInfoAtom`, [MS-PPT]): effect and direction mapped to the matching entrance effect, on click or after previous with its delay, build order, by-paragraph builds, hide after. Tests `crates/ppt/src/tests_anim.rs`. Scores unchanged |
