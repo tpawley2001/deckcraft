@@ -94,6 +94,8 @@ pub struct Deco {
     pub para: usize,
     /// How the line fills `rect`.
     pub line: DecoLine,
+    /// The shadow cast under it: a bullet drawn as a shape takes its paragraph's first run's.
+    pub shadow: Option<TextShadow>,
 }
 
 /// How an underline fills its box.
