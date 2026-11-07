@@ -160,9 +160,8 @@ fn connector_lines_and_gap_survive_save_and_reopen() {
     assert!(chart(&deckcraft_pptx::import(&deckcraft_pptx::export(&plain_edit).expect("export")).expect("reopen")).waterfall_connectors);
 
     // Turned off in the file: an edited save keeps them off.
-    let off =
-        deckcraft_pptx::import(&deck(&waterfall_cx(true, r#"<cx:visibility connectorLines="0"/>"#, r#"<cx:catScaling gapWidth="0.5"/>"#), false))
-            .expect("import");
+    let off = deckcraft_pptx::import(&deck(&waterfall_cx(true, r#"<cx:visibility connectorLines="0"/>"#, r#"<cx:catScaling gapWidth="0.5"/>"#), false))
+        .expect("import");
     assert!(!chart(&off).waterfall_connectors);
     let mut off_edit = off.clone();
     for sl in &mut off_edit.slides {

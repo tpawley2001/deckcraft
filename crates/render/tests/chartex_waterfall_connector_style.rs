@@ -19,12 +19,7 @@ fn render() -> Image {
     let values = [100.0, 20.0, 50.0, -40.0, 130.0, -60.0, 70.0, 140.0];
     let c = Chart {
         kind: ChartType::Waterfall,
-        series: vec![Series {
-            name: "Amount".into(),
-            values: values.iter().map(|v| Some(*v)).collect(),
-            data_labels: Some(false),
-            ..Default::default()
-        }],
+        series: vec![Series { name: "Amount".into(), values: values.iter().map(|v| Some(*v)).collect(), data_labels: Some(false), ..Default::default() }],
         subtotals: vec![0, 4, 7],
         gap_width: 0.5,
         waterfall_connectors: true,
@@ -106,7 +101,9 @@ fn connector_is_powerpoint_light_grey_and_three_quarter_point() {
 #[test]
 fn connector_spans_the_gap_only() {
     let (img, gx0, gx1, top) = gap();
-    let row = (top.saturating_sub(6)..top + 6).min_by_key(|y| img.pixel((gx0 + gx1) / 2, *y)[0]).expect("row");
+    let row = (top.saturating_sub(6)..top + 6)
+        .min_by_key(|y| img.pixel((gx0 + gx1) / 2, *y)[0])
+        .expect("row");
     // Inside the gap the line is continuous.
     for x in gx0 + 2..gx1 - 2 {
         assert!(img.pixel(x, row)[0] < 240, "connector continuous at x {x} (gap {gx0}..{gx1})");
