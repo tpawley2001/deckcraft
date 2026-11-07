@@ -144,6 +144,14 @@ pub fn draw_layout_states(ctx: &mut RenderContext, l: &deckcraft_text::TextLayou
                 text_effect(ctx, run, pass, m * Affine::translate(ps.offset), ps.opacity, &place);
             }
         }
+        if pass == TextEffect::Shadow {
+            for d in l.decos.iter().filter(|d| d.shadow.is_some()) {
+                let ps = para(d.para);
+                if ps.visible && ps.opacity > 0.001 {
+                    deco_shadow(ctx, d, m * Affine::translate(ps.offset), ps.opacity);
+                }
+            }
+        }
     }
     // Reflections over those, still under the text.
     for run in l.runs.iter().filter(|r| r.effects.is_some_and(|fx| fx.reflection.is_some())) {
@@ -417,7 +425,10 @@ fn text_effect(
     let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
     let px = scale_of(m);
     let (c, sigma, offset, grow) = match (which, fx.shadow, fx.glow) {
-        (TextEffect::Shadow, Some(s), _) => (s.color, s.blur * 0.5 * px, Vec2::new(s.dx, s.dy), 0.0),
+        (TextEffect::Shadow, Some(s), _) => {
+            let (c, sigma, offset) = shadow_params(&s, px);
+            (c, sigma, offset, 0.0)
+        }
         // Measured on PowerPoint's export: a text glow of radius r is solid to about a third of r
         // past the glyph's edge and fades out by about two thirds of r.
         (TextEffect::Glow, _, Some((gc, r))) => (gc, r * 0.15 * px, Vec2::ZERO, r * 0.68),
@@ -445,6 +456,29 @@ fn text_effect(
             ctx.stroke_path(&path);
         }
     }
+    ctx.pop_layer();
+}
+
+/// A text shadow's colour, blur sigma (device pixels) and offset (points), at `px` pixels a point.
+fn shadow_params(s: &deckcraft_text::TextShadow, px: f64) -> (Rgba, f64, Vec2) {
+    (s.color, s.blur * 0.5 * px, Vec2::new(s.dx, s.dy))
+}
+
+/// Draw the shadow of decoration `d` (a bullet drawn as a shape), if it casts one, as a run's text
+/// shadow is drawn: its shape offset in slide space and blurred, placed by `m`.
+fn deco_shadow(ctx: &mut RenderContext, d: &deckcraft_text::Deco, m: Affine, opacity: f64) {
+    let Some(s) = d.shadow else { return };
+    let px = scale_of(m);
+    let (c, sigma, offset) = shadow_params(&s, px);
+    let alpha = (c.a as f64 / 255.0) * opacity;
+    if alpha <= 0.0 {
+        return;
+    }
+    ctx.set_transform(Affine::IDENTITY);
+    ctx.push_layer(None, None, Some(alpha as f32), None, Some(blur(sigma)));
+    ctx.set_paint(color(c.with_alpha(255), 1.0));
+    ctx.set_transform(pre_translate(m, offset * px));
+    fill_deco(ctx, d);
     ctx.pop_layer();
 }
 
