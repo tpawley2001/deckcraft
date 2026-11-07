@@ -919,8 +919,18 @@ pub(super) fn text_size(e: Option<&El>) -> Option<f64> {
 
 /// The default text sizes of the chart's style part (its `chartStyle` relationship), if any.
 pub(crate) fn style_text_sizes(imp: &mut super::Imp, chart_part: &str) -> deckcraft_model::chart::StyleTextSizes {
-    let rel = imp.pkg.rels(chart_part).items.into_iter().find(|r| !r.external && r.ty.ends_with("/chartStyle"));
-    rel.and_then(|r| imp.pkg.xml_bytes(&r.target)).map(super::chartex::read_style_text_sizes).unwrap_or_default()
+    style_part(imp, chart_part).map(super::chartex::read_style_text_sizes).unwrap_or_default()
+}
+
+/// The title weight the chart's style part sets (`cs:title/cs:defRPr@b`), if any.
+pub(crate) fn style_title_bold(imp: &mut super::Imp, chart_part: &str) -> Option<bool> {
+    style_part(imp, chart_part).and_then(super::chartex::read_style_title_bold)
+}
+
+/// The bytes of the chart's style part (its `chartStyle` relationship), if any.
+fn style_part<'a>(imp: &'a mut super::Imp, chart_part: &str) -> Option<&'a [u8]> {
+    let rel = imp.pkg.rels(chart_part).items.into_iter().find(|r| !r.external && r.ty.ends_with("/chartStyle"))?;
+    imp.pkg.xml_bytes(&rel.target)
 }
 
 /// Follow the chart-local theme relationship without treating it as slide theme state.

@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged.)
+
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged.)
@@ -439,6 +441,8 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-07 | minor | D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged. |
+| 2026-11-06 | minor | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |
 | 2026-11-06 | minor | D0158: clustered horizontal bar charts place each category's series bottom-up (Series 1 nearest the axis origin) and list them in reverse in a side legend, as PowerPoint does. Scores unchanged. |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | trivial | D0145: text in a preset whose text rectangle has no width between its insets (a thick `frame`) is set on one line per paragraph, centred on the rect, as PowerPoint draws it, instead of one letter per line. Scores unchanged |

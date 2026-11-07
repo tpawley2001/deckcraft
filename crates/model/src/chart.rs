@@ -488,7 +488,8 @@ pub struct Chart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart_text_size: Option<f64>,
     /// Whether the title is bold (`b` on its first run, else on its paragraph defaults); `None`:
-    /// the file says nothing and the title is drawn bold.
+    /// the file says nothing and the title is drawn bold (an Office 2016 chart's title is regular
+    /// then, so its reader always sets this).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_bold: Option<bool>,
     pub data_labels: bool,
