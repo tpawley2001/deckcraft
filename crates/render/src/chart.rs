@@ -418,13 +418,14 @@ fn fmt_num(v: f64) -> String {
 }
 
 /// A scatter or bubble chart's value x axis (min, max, major unit): one scale over every series'
-/// x values, from zero when they're all positive. `None` for other charts and when there are no x values.
+/// x values, from zero when they're all positive, with headroom above the data.
+/// `None` for other charts and when there are no x values.
 fn value_x_scale(c: &Chart, max_intervals: usize) -> Option<(f64, f64, f64)> {
     if c.series.is_empty() || !c.series.iter().all(|s| matches!(c.series_kind(s), ChartType::Scatter | ChartType::Bubble)) {
         return None;
     }
     let (lo, hi) = extent(c.series.iter().flat_map(|s| s.x_values.iter().flatten().copied()))?;
-    Some(axis_scale(lo.min(0.0), hi, None, None, None, max_intervals, false))
+    Some(axis_scale(lo.min(0.0), hi, None, None, None, max_intervals, true))
 }
 
 /// A scatter or bubble chart's (x axis, y axis) scales as (min, max, major unit) for a plot area of
@@ -802,14 +803,16 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
     // forecast keep the old band.
-    let (back, fwd) = forecast_pad(c);
-    let nspan = ncat as f64 + back + fwd;
-    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top);
-    let names = category_names(c);
-    let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan, base, horiz);
-    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, !horiz && !labels_top);
+    // A date axis is a time scale: one slot per base unit from the first date to the last.
+    let (dates, (back, fwd), nspan) = category_span(c, boxes.is_none(), ncat);
+    let no_levels = labels_moved || dates.is_some();
+    let plot = cat_label_offset_plot(c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), base, horiz, labels_top);
+    let mut names = category_names(c);
+    let (date_ticks, label_units) = date_axis_labels(rctx, c, dates.as_ref(), (plot, horiz, nspan, base), &mut names);
+    let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan * label_units, base, horiz);
+    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, (!horiz && !labels_top).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)));
     // A multi-level category axis: its bands take the room the labels had.
-    let (plot, levels) = if labels_moved { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
+    let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -859,7 +862,9 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // horizontal bar chart, unless the axis is reversed. The forecast's empty slots stay on
     // their own side of the data.
     let backwards = horiz != c.cat_reversed;
-    let slot = |i: usize| if backwards { ncat.saturating_sub(i + 1) as f64 + fwd } else { i as f64 + back };
+    let slots = CategorySlots { dates: dates.as_ref(), date_ticks: &date_ticks, ncat, pad: (back, fwd), nspan, backwards };
+    let slot = |i: usize| slots.slot(i);
+    let label_slot = |k: usize| slots.label_slot(k);
     // Scatter and bubble charts have a value x axis: one scale over every series' x values, with its
     // own tick labels in place of category names.
     let xscale = if horiz { None } else { xy_axis_scales(c, xy_plot(plot.width(), axis_len), base).map(|(x, _)| x) };
@@ -875,7 +880,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         plot,
         horiz,
         band,
-        slot: &slot,
+        label_band: band * label_units,
+        slot: &label_slot,
         xscale,
         base,
         text_color: text_col,
@@ -967,6 +973,75 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     draw_category_labels(ctx, &category_drawing);
 }
 
+/// The category axis' date layout (when it is a time scale), its forecast padding and the number
+/// of bands it holds: one per base unit on a date axis, else one per category plus the forecast's.
+fn category_span(c: &Chart, date_ok: bool, ncat: usize) -> (Option<crate::chart_date::DateAxisLayout>, (f64, f64), f64) {
+    match crate::chart_date::DateAxisLayout::of(c).filter(|_| date_ok) {
+        Some(d) => {
+            let n = d.units as f64;
+            (Some(d), (0.0, 0.0), n)
+        }
+        None => {
+            let (back, fwd) = forecast_pad(c);
+            (None, (back, fwd), ncat as f64 + back + fwd)
+        }
+    }
+}
+
+/// On a date axis the labels are the major ticks, a time step apart, not one per category:
+/// replaces `names` with the tick labels and gives the ticks' base-unit offsets and spacing.
+/// Without a date axis the names stay, one per category band.
+fn date_axis_labels(
+    rctx: &Ctx,
+    c: &Chart,
+    dates: Option<&crate::chart_date::DateAxisLayout>,
+    (plot, horiz, nspan, base): (Rect, bool, f64, f64),
+    names: &mut Vec<String>,
+) -> (Vec<f64>, f64) {
+    let Some(d) = dates else { return (vec![], 1.0) };
+    let unit_pt = if horiz { plot.height() } else { plot.width() } / nspan;
+    let widest = names.iter().map(|n| axis_label_extent(rctx, n, base, &c.cat_label_text).0).fold(0.0, f64::max);
+    let ticks = d.ticks(c, d.major(c, unit_pt, widest));
+    let spacing = ticks.get(1).zip(ticks.first()).map_or(d.units as f64, |(b, a)| b.pos - a.pos).max(1.0);
+    *names = ticks.iter().map(|t| t.label.clone()).collect();
+    (ticks.iter().map(|t| t.pos).collect(), spacing)
+}
+
+/// Where categories and their labels sit along the category axis, in bands from its start.
+struct CategorySlots<'a> {
+    dates: Option<&'a crate::chart_date::DateAxisLayout>,
+    date_ticks: &'a [f64],
+    ncat: usize,
+    /// Forecast slots before and after the data.
+    pad: (f64, f64),
+    nspan: f64,
+    backwards: bool,
+}
+
+impl CategorySlots<'_> {
+    fn unit(&self, p: f64) -> f64 {
+        if self.backwards { self.nspan - 1.0 - p } else { p }
+    }
+
+    /// Category `i`'s band: its date's on a date axis, else its index (the forecast's empty
+    /// slots stay on their own side of the data).
+    fn slot(&self, i: usize) -> f64 {
+        match self.dates {
+            Some(d) => self.unit(d.pos(i)),
+            None if self.backwards => self.ncat.saturating_sub(i + 1) as f64 + self.pad.1,
+            None => i as f64 + self.pad.0,
+        }
+    }
+
+    /// Label `k`'s band: a date axis' labels sit on its major ticks.
+    fn label_slot(&self, k: usize) -> f64 {
+        match self.dates {
+            Some(_) => self.unit(self.date_ticks.get(k).copied().unwrap_or(0.0)),
+            None => self.slot(k),
+        }
+    }
+}
+
 struct CategoryCrossing {
     /// Where the category (or X) axis meets the value axis, in axis units (exponents of the base
     /// on a logarithmic axis).
@@ -988,6 +1063,31 @@ fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool,
     } else {
         Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
     }
+}
+
+/// How much further the category labels sit from their axis than by default: the file's
+/// `c:lblOffset` (a percentage of the default distance) scales a default gap of 0.3 em, as
+/// measured on PowerPoint (labels 17.5 pt further away at 420 than at 100 with 18 pt text).
+/// Negative (closer) below 100.
+fn cat_label_shift(c: &Chart, base: f64) -> f64 {
+    let pct = c.cat_label_offset.map_or(100.0, |v| f64::from(v.min(1000)));
+    base * 0.3 * (pct / 100.0 - 1.0)
+}
+
+/// The plot area with room for category labels pushed further from the axis by `c:lblOffset`.
+fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labels_top: bool) -> Rect {
+    let extra = cat_label_shift(c, base).max(0.0);
+    if c.x_hidden || extra <= 0.0 {
+        return plot;
+    }
+    if horiz {
+        plot.x0 = (plot.x0 + extra).min(plot.x1 - 1.0);
+    } else if labels_top {
+        plot.y0 = (plot.y0 + extra).min(plot.y1 - 1.0);
+    } else {
+        plot.y1 = (plot.y1 - extra).max(plot.y0 + 1.0);
+    }
+    plot
 }
 
 /// The category labels' names; with no category data PowerPoint numbers the points from 1.
@@ -1022,7 +1122,8 @@ fn category_label_text<'a>(
     }
 }
 
-/// Reserve the projected category-label height in the automatic plot.
+/// Reserve the projected category-label height in the automatic plot; `reserve_bottom` is the
+/// labels' gap from the axis when they hang below it.
 fn axis_label_plot(
     rctx: &Ctx,
     names: &[String],
@@ -1030,9 +1131,9 @@ fn axis_label_plot(
     mut plot: Rect,
     area: Rect,
     base: f64,
-    reserve_bottom: bool,
+    reserve_bottom: Option<f64>,
 ) -> Rect {
-    if reserve_bottom && label_angle(axis) != 0.0 {
+    if let Some(gap) = reserve_bottom.filter(|_| label_angle(axis) != 0.0) {
         let angle = label_angle(axis).to_radians().abs();
         let height = names
             .iter()
@@ -1041,7 +1142,7 @@ fn axis_label_plot(
                 width * angle.sin() + height * angle.cos()
             })
             .fold(0.0, f64::max);
-        plot.y1 = (area.y1 - height - 3.0).min(plot.y1).max(plot.y0 + 1.0);
+        plot.y1 = (area.y1 - height - gap).min(plot.y1).max(plot.y0 + 1.0);
     }
     plot
 }
@@ -1222,7 +1323,8 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
 fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
     let mut items = legend_items_in_order(rctx, c, pie, waterfall);
     // A stacked area chart's vertical legend lists its series top-down, as they are stacked.
-    if matches!(c.kind, ChartType::StackedArea | ChartType::PercentArea) && matches!(c.legend.as_deref(), Some("l" | "r" | "tr")) {
+    // So does a clustered horizontal bar chart's, in the order its bars run up each category.
+    if matches!(c.kind, ChartType::StackedArea | ChartType::PercentArea | ChartType::Bar) && matches!(c.legend.as_deref(), Some("l" | "r" | "tr")) {
         items.reverse();
     }
     items
@@ -1474,6 +1576,8 @@ struct CategoryLabelDrawing<'a, 'ctx> {
     plot: Rect,
     horiz: bool,
     band: f64,
+    /// Room each label has along the axis: its band, or a date axis' major-tick spacing.
+    label_band: f64,
     slot: &'a dyn Fn(usize) -> f64,
     xscale: Option<(f64, f64, f64)>,
     base: f64,
@@ -1524,12 +1628,15 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
         crate::chart_levels::draw(ctx, lv, &d);
         return;
     }
+    // The labels' distance from the axis line (`c:lblOffset` moves it).
+    let shift = cat_label_shift(c, base);
+    let gap = (3.0 + shift).max(0.0);
     // A label box `lines` high next to the axis line.
     let next_to = |x0: f64, x1: f64, lines: f64| {
         if draw.above {
-            (Rect::new(x0, draw.axis_y - base * lines, x1, draw.axis_y - 3.0), Anchor::Bottom)
+            (Rect::new(x0, draw.axis_y - gap - base * lines + 3.0, x1, draw.axis_y - gap), Anchor::Bottom)
         } else {
-            (Rect::new(x0, draw.axis_y + 3.0, x1, draw.axis_y + base * lines), Anchor::Top)
+            (Rect::new(x0, draw.axis_y + gap, x1, draw.axis_y + gap + base * lines - 3.0), Anchor::Top)
         }
     };
     if let Some(sc) = xscale {
@@ -1552,7 +1659,8 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
     let names = draw.names;
     let axis = draw.label_text;
     let rotated = label_angle(axis) != 0.0;
-    let wraps = !rotated && !horiz && axis.rotation.is_some() && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > band);
+    let label_band = draw.label_band;
+    let wraps = !rotated && !horiz && axis.rotation.is_some() && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > label_band);
     for (i, name) in names.iter().enumerate().filter(|_| xscale.is_none()) {
         let mid = if horiz { plot.y0 + band * (slot(i) + 0.5) } else { plot.x0 + band * (slot(i) + 0.5) };
         if horiz {
@@ -1561,7 +1669,7 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
                 rctx,
                 m,
                 name,
-                Rect::new(area.x0, mid - base, plot.x0 - base * 0.4, mid + base),
+                Rect::new(area.x0, mid - base, plot.x0 - (base * 0.4 + shift).max(0.0), mid + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
                 axis,
             );
@@ -1569,7 +1677,7 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
             let (width, height) = axis_label_extent(rctx, name, base, axis);
             let angle = label_angle(axis);
             let x0 = if angle < 0.0 { mid - width } else { mid };
-            let y = if draw.above { draw.axis_y - 3.0 - width * angle.to_radians().sin().abs() - height } else { draw.axis_y + 3.0 };
+            let y = if draw.above { draw.axis_y - gap - width * angle.to_radians().sin().abs() - height } else { draw.axis_y + gap };
             label_with_axis(
                 ctx,
                 rctx,
@@ -1587,7 +1695,7 @@ fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_,
             );
         } else {
             let text = if wraps { split_label(name) } else { name.clone() };
-            let (r, anchor) = next_to(mid - band / 2.0, mid + band / 2.0, if wraps { 2.8 } else { 1.6 });
+            let (r, anchor) = next_to(mid - label_band / 2.0, mid + label_band / 2.0, if wraps { 2.8 } else { 1.6 });
             label_with_axis(ctx, rctx, m, &text, r, LabelStyle { size: base, align: Align::Center, anchor, col: text_col, bold: false }, axis);
         }
     }
@@ -2124,6 +2232,9 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
         let bar = band / (n - (n - 1.0) * ov + gap);
         let step = bar * (1.0 - ov);
         let group = bar + step * (n - 1.0);
+        // A clustered horizontal bar chart places its series like its categories: the first nearest
+        // the axis origin, so bottom-up unless the category axis is reversed.
+        let upward = horiz && bk == ChartType::Bar && !waterfall && !c.cat_reversed;
         // Error bars need each series' mean and spread: worked out once, not per point.
         let stats: Vec<deckcraft_model::chart::SeriesStats> = bars.iter().map(|(_, s)| deckcraft_model::chart::SeriesStats::of(&s.values)).collect();
         let mut labels: Vec<(String, Rect, Align, Anchor)> = vec![];
@@ -2145,7 +2256,15 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
             for (bi, (_, s)) in bars.iter().enumerate() {
                 let sec = c.on_secondary(s);
                 let v = s.values.get(i).copied().flatten().unwrap_or(0.0) / total;
-                let start = band * slot(i) + (band - group) / 2.0 + if stacked { 0.0 } else { step * bi as f64 };
+                let start = band * slot(i)
+                    + (band - group) / 2.0
+                    + if stacked {
+                        0.0
+                    } else if upward {
+                        step * bars.len().saturating_sub(bi + 1) as f64
+                    } else {
+                        step * bi as f64
+                    };
                 let (a, b) = if waterfall {
                     waterfall_bars.get(i).copied().unwrap_or_default()
                 } else if stacked {
@@ -2239,7 +2358,7 @@ pub(crate) fn bar_data_label(c: &Chart, bk: ChartType, s: &deckcraft_model::char
         let code = s.number_format.as_deref().unwrap_or("General");
         return Some(deckcraft_model::numfmt::format(code, value, c.lang.as_deref()));
     }
-    Some(c.data_label(s, value))
+    Some(c.point_data_label(s, i, value))
 }
 
 #[cfg(test)]
@@ -2327,7 +2446,7 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
                 ctx,
                 rctx,
                 m,
-                &c.data_label(s, *v),
+                &c.point_data_label(s, i, *v),
                 Rect::new(lp.x - 30.0, lp.y - 10.0, lp.x + 30.0, lp.y + 10.0),
                 LabelStyle {
                     size: base,
@@ -2627,6 +2746,16 @@ mod tests {
         c.series[0].x_values = vec![Some(0.5), Some(7.2), None];
         assert_eq!(value_x_scale(&c, 8), Some((0.0, 8.0, 1.0)));
         assert_eq!(value_x_scale(&Chart::sample(ChartType::Column), 8), None);
+    }
+
+    #[test]
+    fn scatter_sequential_x_has_numeric_axis_headroom() {
+        let mut c = Chart::sample(ChartType::Scatter);
+        c.series.truncate(1);
+        c.series[0].x_values = (1..=4).map(|i| Some(i as f64)).collect();
+        c.series[0].values = vec![Some(8.2), Some(3.2), Some(1.4), Some(1.2)];
+        let (x, _) = xy_axis_scales(&c, Rect::new(0.0, 0.0, 300.0, 200.0), 18.0).expect("scatter scales");
+        assert_eq!(x, (0.0, 5.0, 1.0));
     }
 
     #[test]

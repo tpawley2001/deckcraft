@@ -329,7 +329,8 @@ fn multi_level_cache(w: &mut W, f: &str, c: &Chart) {
     w.close("c:multiLvlStrRef");
 }
 
-fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>]) {
+/// A number cache; `formats` are points' own number formats (`c:pt/@formatCode`) by index.
+fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>], formats: &[(usize, String)]) {
     w.open0("c:numRef");
     w.elt("c:f", f);
     w.open0("c:numCache");
@@ -337,7 +338,11 @@ fn num_cache(w: &mut W, f: &str, vals: &[Option<f64>]) {
     w.val("c:ptCount", vals.len());
     for (i, v) in vals.iter().enumerate() {
         if let Some(v) = v.filter(|v| v.is_finite()) {
-            w.open("c:pt", A::new().a("idx", i));
+            let mut a = A::new().a("idx", i);
+            if let Some((_, code)) = formats.iter().find(|(p, code)| *p == i && !code.is_empty()) {
+                a = a.a("formatCode", code);
+            }
+            w.open("c:pt", a);
             w.elt("c:v", &fmt_num(v));
             w.close("c:pt");
         }
@@ -526,15 +531,15 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
     if matches!(g, Group::Scatter | Group::Bubble) {
         let xs: Vec<Option<f64>> = if s.x_values.is_empty() { (1..=s.values.len()).map(|v| Some(v as f64)).collect() } else { s.x_values.clone() };
         w.open0("c:xVal");
-        num_cache(w, &format!("Sheet1!$A$2:$A${last}"), &xs);
+        num_cache(w, &format!("Sheet1!$A$2:$A${last}"), &xs, &[]);
         w.close("c:xVal");
         w.open0("c:yVal");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values);
+        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values, &s.point_formats);
         w.close("c:yVal");
         if g == Group::Bubble {
             let sizes: Vec<Option<f64>> = if s.sizes.is_empty() { s.values.iter().map(|_| Some(1.0)).collect() } else { s.sizes.clone() };
             w.open0("c:bubbleSize");
-            num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 2)), &sizes);
+            num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 2)), &sizes, &[]);
             w.close("c:bubbleSize");
             w.val("c:bubble3D", 0);
         } else {
@@ -545,7 +550,7 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
         cat_cache(w, &format!("Sheet1!$A$2:$A${last}"), c);
         w.close("c:cat");
         w.open0("c:val");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values);
+        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values, &s.point_formats);
         w.close("c:val");
         if g == Group::Line {
             w.val("c:smooth", if s.smooth { 1 } else { 0 });
@@ -759,7 +764,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         } else {
             w.val("c:auto", 1);
             w.val("c:lblAlgn", "ctr");
-            w.val("c:lblOffset", 100);
+            w.val("c:lblOffset", c.cat_label_offset.unwrap_or(100));
             w.val("c:noMultiLvlLbl", u8::from(c.no_multi_level_labels));
         }
         w.close(tag);
@@ -963,6 +968,7 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
     back.theme_override = c.theme_override.clone();
     // Read from the style part, not this one.
     back.style_text_sizes = c.style_text_sizes;
+    back.title_bold = c.title_bold;
     if &back != c {
         return None;
     }
@@ -972,6 +978,40 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
     let mut w = W::new();
     w.raw(&keep.to_xml());
     Some(w.finish())
+}
+
+/// A rebuilt Office 2016 chart's style part, when the chart's title weight came from the style
+/// part: the kept style part with `cs:title/cs:defRPr@b` set to the title's weight, so the title
+/// reads back the same, and the original part name. `None` when the chart has no style part or
+/// the title sets its own weight.
+pub fn chartex_style_part(c: &Chart) -> Option<(String, Vec<u8>)> {
+    let rel = c.kept.rels.iter().find(|r| !r.external && r.rel_type.ends_with("/chartStyle"))?;
+    let part = c.kept.parts.iter().find(|p| crate::opc::norm(&p.name) == crate::opc::norm(&rel.part))?;
+    let doc = crate::xml::parse(&part.bytes).ok()?;
+    if !doc.root.is("chartStyle") {
+        return None;
+    }
+    let mut root = doc.root;
+    let bold = if c.title_bold? { "1" } else { "0" };
+    let title = root.elements_mut().find(|e| e.is("title"))?;
+    let prefix = title.prefix().to_string();
+    let def_name = format!("{prefix}{}defRPr", if prefix.is_empty() { "" } else { ":" });
+    // `defRPr` follows the style's references (`lnRef`, `fillRef`, `effectRef`, `fontRef`).
+    let at = title.elements().position(|e| e.is("defRPr"));
+    let at = match at {
+        Some(i) => i,
+        None => {
+            let at = title.elements().position(|e| e.is("fontRef")).map_or(title.children.len(), |i| i + 1);
+            title.children.insert(at, crate::xml::Node::El(crate::xml::El { name: def_name.clone(), attrs: vec![], children: vec![] }));
+            at
+        }
+    };
+    if let Some(crate::xml::Node::El(def)) = title.children.get_mut(at) {
+        def.set_attr("b", bold);
+    }
+    let mut w = W::new();
+    w.raw(&root.to_xml());
+    Some((part.name.clone(), w.finish()))
 }
 
 /// The chart part XML, and whether it is the original part (so its relationships still apply).
@@ -1162,7 +1202,7 @@ fn drop_unkept_refs(root: &mut crate::xml::El, c: &Chart) {
 /// A fresh name for a kept part: `ppt/<folder>/keptN.<ext>`. The writer generates no `kept…`
 /// names and `n` is unique within the package, so a kept part never lands on (or duplicates) a
 /// part the writer makes, whatever the source file called it.
-fn kept_name(original: &str, n: u32) -> String {
+pub(crate) fn kept_name(original: &str, n: u32) -> String {
     let norm = crate::opc::norm(original);
     let area = norm.split('/').nth(1).unwrap_or("embeddings");
     let area = if matches!(area, "embeddings" | "charts" | "drawings" | "media") { area } else { "embeddings" };
@@ -1270,6 +1310,43 @@ fn cx_text(w: &mut W, t: &str) {
     w.close("cx:tx");
 }
 
+/// One `cx:data` of a rebuilt Office 2016 chart: the categories (and outer levels) and the
+/// series' values.
+fn cx_data(w: &mut W, c: &Chart, s: &Series, i: usize) {
+    w.open("cx:data", A::new().a("id", i));
+    if !c.categories.is_empty() {
+        w.open("cx:strDim", A::new().a("type", "cat"));
+        cx_level(w, &c.categories, None);
+        for lv in &c.category_levels {
+            cx_level(w, lv, None);
+        }
+        w.close("cx:strDim");
+    }
+    let ty = match c.kind {
+        ChartType::Treemap | ChartType::Sunburst => "size",
+        ChartType::RegionMap => "colorVal",
+        _ => "val",
+    };
+    w.open("cx:numDim", A::new().a("type", ty));
+    let vals: Vec<String> = s.values.iter().map(|v| v.map(fmt_num).unwrap_or_default()).collect();
+    cx_level(w, &vals, Some(s.number_format.as_deref().unwrap_or("General")));
+    w.close("cx:numDim");
+    w.close("cx:data");
+}
+
+/// A `cx:title`'s text properties: its weight (`cx:txPr` paragraph defaults).
+fn cx_title_weight(w: &mut W, bold: bool) {
+    w.open0("cx:txPr");
+    w.empty0("a:bodyPr");
+    w.empty0("a:lstStyle");
+    w.open0("a:p");
+    w.open0("a:pPr");
+    w.empty("a:defRPr", run_attrs(A::new(), None, Some(bold)));
+    w.close("a:pPr");
+    w.close("a:p");
+    w.close("cx:txPr");
+}
+
 /// A `cx:lvl` of points.
 fn cx_level(w: &mut W, pts: &[String], format: Option<&str>) {
     let mut a = A::new().a("ptCount", pts.len());
@@ -1305,31 +1382,18 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
     w.open("cx:chartSpace", A::new().a("xmlns:a", NS_A).a("xmlns:r", NS_R).a("xmlns:cx", NS_CX));
     w.open0("cx:chartData");
     for (i, s) in c.series.iter().enumerate() {
-        w.open("cx:data", A::new().a("id", i));
-        if !c.categories.is_empty() {
-            w.open("cx:strDim", A::new().a("type", "cat"));
-            cx_level(&mut w, &c.categories, None);
-            for lv in &c.category_levels {
-                cx_level(&mut w, lv, None);
-            }
-            w.close("cx:strDim");
-        }
-        let ty = match c.kind {
-            ChartType::Treemap | ChartType::Sunburst => "size",
-            ChartType::RegionMap => "colorVal",
-            _ => "val",
-        };
-        w.open("cx:numDim", A::new().a("type", ty));
-        let vals: Vec<String> = s.values.iter().map(|v| v.map(fmt_num).unwrap_or_default()).collect();
-        cx_level(&mut w, &vals, Some(s.number_format.as_deref().unwrap_or("General")));
-        w.close("cx:numDim");
-        w.close("cx:data");
+        cx_data(&mut w, c, s, i);
     }
     w.close("cx:chartData");
     w.open0("cx:chart");
     if let Some(t) = &c.title {
         w.open("cx:title", A::new().a("pos", "t").a("align", "ctr").a("overlay", "0"));
         cx_text(&mut w, t);
+        // The title's weight, so a bold title stays bold when the part is rebuilt. Regular is the
+        // default (the style part's `cs:title/cs:defRPr` has no `b`), so it is not written.
+        if c.title_bold == Some(true) {
+            cx_title_weight(&mut w, true);
+        }
         w.close("cx:title");
     }
     w.open0("cx:plotArea");
@@ -1667,5 +1731,44 @@ mod explosion_tests {
             assert_eq!(s.point_explosion, [(0, 0), (1, 30)]);
             assert_eq!(s.point_fills.len(), 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod chartex_title_tests {
+    use super::*;
+
+    /// A rebuilt Office 2016 chart writes the title's weight only when it is bold (regular is the
+    /// default), and keeps a style-part weight in the style part.
+    #[test]
+    fn chartex_title_weight_is_written() {
+        let mut c = Chart::sample(ChartType::Waterfall);
+        c.title = Some("Flow".into());
+        c.title_bold = Some(true);
+        let xml = String::from_utf8(super::build_chartex(&c)).unwrap_or_default();
+        assert!(xml.contains(r#"<a:defRPr b="1"/>"#), "{xml}");
+        c.title_bold = Some(false);
+        let xml = String::from_utf8(super::build_chartex(&c)).unwrap_or_default();
+        assert!(!xml.contains("cx:txPr"), "{xml}");
+        // The style part's title weight is set to the title's, so the rebuilt part reads it back.
+        let style = r#"<cs:chartStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle"><cs:title><cs:lnRef idx="0"/><cs:defRPr sz="1862"/></cs:title></cs:chartStyle>"#;
+        c.kept.rels.push(deckcraft_model::chart::ChartRel {
+            id: "rId2".into(),
+            rel_type: "http://schemas.microsoft.com/office/2011/relationships/chartStyle".into(),
+            target: "style1.xml".into(),
+            part: "ppt/charts/style1.xml".into(),
+            external: false,
+        });
+        c.kept.parts.push(deckcraft_model::chart::ChartPart {
+            name: "ppt/charts/style1.xml".into(),
+            content_type: "application/vnd.ms-office.chartstyle+xml".into(),
+            bytes: style.as_bytes().to_vec(),
+            native_entry: None,
+        });
+        let out = String::from_utf8(super::chartex_style_part(&c).map(|(_, x)| x).unwrap_or_default()).unwrap_or_default();
+        assert!(out.contains(r#"<cs:defRPr sz="1862" b="0"/>"#), "{out}");
+        c.title_bold = Some(true);
+        let out = String::from_utf8(super::chartex_style_part(&c).map(|(_, x)| x).unwrap_or_default()).unwrap_or_default();
+        assert!(out.contains(r#"<cs:defRPr sz="1862" b="1"/>"#), "{out}");
     }
 }

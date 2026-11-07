@@ -94,6 +94,8 @@ pub struct Deco {
     pub para: usize,
     /// How the line fills `rect`.
     pub line: DecoLine,
+    /// The shadow cast under it: a bullet drawn as a shape takes its paragraph's first run's.
+    pub shadow: Option<TextShadow>,
 }
 
 /// How an underline fills its box.
@@ -109,8 +111,11 @@ pub enum DecoLine {
     /// A filled triangle across the box's height, its flat edge on one side and its apex at the
     /// other's middle (`right`: pointing right). Bullets drawn as shapes, not glyphs.
     Triangle { right: bool },
-    /// The box's outline, `width` thick, around an empty hole. Bullets drawn as shapes.
+    /// The box's outline, `width` thick, around an empty hole; at least half the box's smaller
+    /// side thick, the whole box filled. Bullets drawn as shapes.
     Frame { width: f64 },
+    /// A filled circle inscribed in the box. Bullets drawn as shapes.
+    Disc,
 }
 
 /// Dash patterns of the dotted and dashed underlines, in units of the line's thickness. Measured
@@ -141,14 +146,20 @@ impl Dash {
 impl Deco {
     /// The filled boxes of a solid or dashed line (dashes start at the box's left end). A wavy
     /// line gives a thin box along its middle, for drawing that can't stroke a path; a frame its four
-    /// sides; a triangle none ([`Deco::triangle`]).
+    /// sides (the whole box when the frame leaves no hole); a triangle or disc none ([`Deco::triangle`],
+    /// [`Deco::disc`]).
     pub fn pieces(&self) -> Vec<Rect> {
         let r = self.rect;
         match self.line {
             DecoLine::Solid => vec![r],
-            DecoLine::Triangle { .. } => vec![],
+            DecoLine::Triangle { .. } | DecoLine::Disc => vec![],
             DecoLine::Frame { width } => {
-                let t = width.clamp(0.0, r.width().min(r.height()) / 2.0);
+                let half = r.width().min(r.height()) / 2.0;
+                if width >= half {
+                    // No hole left: one box, so no seam is drawn across the middle.
+                    return vec![r];
+                }
+                let t = width.max(0.0);
                 vec![
                     Rect::new(r.x0, r.y0, r.x1, r.y0 + t),
                     Rect::new(r.x0, r.y1 - t, r.x1, r.y1),
@@ -186,6 +197,15 @@ impl Deco {
         let mid = (r.y0 + r.y1) / 2.0;
         let (back, apex) = if right { (r.x0, r.x1) } else { (r.x1, r.x0) };
         Some([Point::new(back, r.y0), Point::new(apex, mid), Point::new(back, r.y1)])
+    }
+
+    /// The centre and radius of a disc decoration; None for lines.
+    pub fn disc(&self) -> Option<(Point, f64)> {
+        if self.line != DecoLine::Disc {
+            return None;
+        }
+        let r = self.rect;
+        Some((r.center(), (r.width().min(r.height()) / 2.0).max(0.0)))
     }
 
     /// The zigzag of a wavy underline, left to right from the box's top, and its stroke width;

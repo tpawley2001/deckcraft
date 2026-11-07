@@ -224,22 +224,30 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("deckcraft-opening-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(file).to_string_lossy().to_string();
-        s.execute("file.saveAs", &serde_json::json!({"path": path})).unwrap();
+        // Only Open XML and native files are written; a 97-2003 name gets Open XML bytes,
+        // which the reader takes by their content.
+        let written = if path.to_ascii_lowercase().ends_with(".pps") { format!("{path}x") } else { path.clone() };
+        s.execute("file.saveAs", &serde_json::json!({"path": written})).unwrap();
+        if written != path {
+            std::fs::rename(&written, &path).unwrap();
+        }
         path
     }
 
     /// #862: a PowerPoint Show handed over by the system (command line, double-click) starts its
-    /// slide show at once, full screen and from the first slide.
+    /// slide show at once, full screen and from the first slide; so does a 97-2003 `.pps`.
     #[test]
     fn a_ppsx_from_the_system_starts_the_show() {
-        let path = saved_as("Talk.PPSX", 3);
-        let mut app = SlideApp::new(Session::new(), crate::Services::default());
-        assert!(app.open_from_system(std::slice::from_ref(&path)).is_empty());
-        assert_eq!(app.session.documents().len(), 1);
-        let show = app.show.as_ref().expect("the slide show started");
-        assert_eq!(show.state.slide, 0);
-        assert!(!show.reading, "full screen, not Reading View");
-        std::fs::remove_file(&path).ok();
+        for name in ["Talk.PPSX", "Old talk.pps"] {
+            let path = saved_as(name, 3);
+            let mut app = SlideApp::new(Session::new(), crate::Services::default());
+            assert!(app.open_from_system(std::slice::from_ref(&path)).is_empty());
+            assert_eq!(app.session.documents().len(), 1);
+            let show = app.show.as_ref().expect("the slide show started");
+            assert_eq!(show.state.slide, 0);
+            assert!(!show.reading, "full screen, not Reading View");
+            std::fs::remove_file(&path).ok();
+        }
     }
 
     /// #862: a `.pptx` from the system opens for editing, and so does a `.ppsx` followed by a
