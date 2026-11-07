@@ -126,6 +126,9 @@ pub fn read_chartex_xml(bytes: &[u8]) -> Option<Chart> {
     let mut root = doc.root;
     super::resolve_mc(&mut root, 0);
     let mut c = chartex_from(&root)?;
+    // The title's own weight, else the style part's (read from the style part, see `shapes`), else
+    // regular: PowerPoint draws an Office 2016 chart's title in regular weight.
+    c.title_bold = c.title_bold.or(Some(false));
     c.raw = Some(String::from_utf8_lossy(bytes).into_owned());
     Some(c)
 }
@@ -224,9 +227,9 @@ pub(crate) fn chartex_from(root: &El) -> Option<Chart> {
         [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or_else(|| text_size(root.child("txPr")));
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
     c.chart_text_size = text_size(root.child("txPr"));
-    // The title's own weight, else the style part's (read from the style part, see `shapes`), else
-    // regular: PowerPoint draws an Office 2016 chart's title in regular weight.
-    c.title_bold = super::chart::title_bold(ch.child("title")).or(Some(false));
+    // The title's own weight only: the style part's and the regular default are applied by
+    // `read_chartex_xml`, so a kept part still compares equal to what it reads back as.
+    c.title_bold = super::chart::title_bold(ch.child("title"));
     c.data_labels = c.series.iter().any(|s| s.data_labels == Some(true));
     c.vary_colors = matches!(c.kind, ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::Waterfall);
     // Waterfall, histogram and box charts have a value axis with gridlines by default.

@@ -968,6 +968,7 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
     back.theme_override = c.theme_override.clone();
     // Read from the style part, not this one.
     back.style_text_sizes = c.style_text_sizes;
+    back.title_bold = c.title_bold;
     if &back != c {
         return None;
     }
@@ -977,6 +978,41 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
     let mut w = W::new();
     w.raw(&keep.to_xml());
     Some(w.finish())
+}
+
+/// A rebuilt Office 2016 chart's style part, when the chart's title weight came from the style
+/// part: the kept style part with `cs:title/cs:defRPr@b` set to the title's weight, so the title
+/// reads back the same, and the original part name. `None` when the chart has no style part or
+/// the title sets its own weight.
+pub fn chartex_style_part(c: &Chart) -> Option<(String, Vec<u8>)> {
+    let rel = c.kept.rels.iter().find(|r| !r.external && r.rel_type.ends_with("/chartStyle"))?;
+    let part = c.kept.parts.iter().find(|p| crate::opc::norm(&p.name) == crate::opc::norm(&rel.part))?;
+    let doc = crate::xml::parse(&part.bytes).ok()?;
+    if !doc.root.is("chartStyle") {
+        return None;
+    }
+    let mut root = doc.root;
+    let bold = if c.title_bold? { "1" } else { "0" };
+    let title = root.elements_mut().find(|e| e.is("title"))?;
+    let prefix = title.prefix().to_string();
+    let at = title.elements().position(|e| e.is("defRPr"));
+    let at = match at {
+        Some(i) => i,
+        None => {
+            title.children.push(crate::xml::Node::El(crate::xml::El {
+                name: format!("{prefix}{}defRPr", if prefix.is_empty() { "" } else { ":" }),
+                attrs: vec![],
+                children: vec![],
+            }));
+            title.children.len() - 1
+        }
+    };
+    if let Some(crate::xml::Node::El(def)) = title.children.get_mut(at) {
+        def.set_attr("b", bold);
+    }
+    let mut w = W::new();
+    w.raw(&root.to_xml());
+    Some((part.name.clone(), w.finish()))
 }
 
 /// The chart part XML, and whether it is the original part (so its relationships still apply).
@@ -1167,7 +1203,7 @@ fn drop_unkept_refs(root: &mut crate::xml::El, c: &Chart) {
 /// A fresh name for a kept part: `ppt/<folder>/keptN.<ext>`. The writer generates no `kept…`
 /// names and `n` is unique within the package, so a kept part never lands on (or duplicates) a
 /// part the writer makes, whatever the source file called it.
-fn kept_name(original: &str, n: u32) -> String {
+pub(crate) fn kept_name(original: &str, n: u32) -> String {
     let norm = crate::opc::norm(original);
     let area = norm.split('/').nth(1).unwrap_or("embeddings");
     let area = if matches!(area, "embeddings" | "charts" | "drawings" | "media") { area } else { "embeddings" };
@@ -1354,9 +1390,10 @@ pub fn build_chartex(c: &Chart) -> Vec<u8> {
     if let Some(t) = &c.title {
         w.open("cx:title", A::new().a("pos", "t").a("align", "ctr").a("overlay", "0"));
         cx_text(&mut w, t);
-        // The title's weight, so a regular title stays regular when the part is rebuilt.
-        if let Some(bold) = c.title_bold {
-            cx_title_weight(&mut w, bold);
+        // The title's weight, so a bold title stays bold when the part is rebuilt. Regular is the
+        // default (the style part's `cs:title/cs:defRPr` has no `b`), so it is not written.
+        if c.title_bold == Some(true) {
+            cx_title_weight(&mut w, true);
         }
         w.close("cx:title");
     }
@@ -1696,5 +1733,44 @@ mod explosion_tests {
             assert_eq!(s.point_explosion, [(0, 0), (1, 30)]);
             assert_eq!(s.point_fills.len(), 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod chartex_title_tests {
+    use super::*;
+
+    /// A rebuilt Office 2016 chart writes the title's weight only when it is bold (regular is the
+    /// default), and keeps a style-part weight in the style part.
+    #[test]
+    fn chartex_title_weight_is_written() {
+        let mut c = Chart::sample(ChartType::Waterfall);
+        c.title = Some("Flow".into());
+        c.title_bold = Some(true);
+        let xml = String::from_utf8(super::build_chartex(&c)).unwrap_or_default();
+        assert!(xml.contains(r#"<a:defRPr b="1"/>"#), "{xml}");
+        c.title_bold = Some(false);
+        let xml = String::from_utf8(super::build_chartex(&c)).unwrap_or_default();
+        assert!(!xml.contains("cx:txPr"), "{xml}");
+        // The style part's title weight is set to the title's, so the rebuilt part reads it back.
+        let style = r#"<cs:chartStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle"><cs:title><cs:lnRef idx="0"/><cs:defRPr sz="1862"/></cs:title></cs:chartStyle>"#;
+        c.kept.rels.push(deckcraft_model::chart::ChartRel {
+            id: "rId2".into(),
+            rel_type: "http://schemas.microsoft.com/office/2011/relationships/chartStyle".into(),
+            target: "style1.xml".into(),
+            part: "ppt/charts/style1.xml".into(),
+            external: false,
+        });
+        c.kept.parts.push(deckcraft_model::chart::ChartPart {
+            name: "ppt/charts/style1.xml".into(),
+            content_type: "application/vnd.ms-office.chartstyle+xml".into(),
+            bytes: style.as_bytes().to_vec(),
+            native_entry: None,
+        });
+        let out = String::from_utf8(super::chartex_style_part(&c).map(|(_, x)| x).unwrap_or_default()).unwrap_or_default();
+        assert!(out.contains(r#"<cs:defRPr sz="1862" b="0"/>"#), "{out}");
+        c.title_bold = Some(true);
+        let out = String::from_utf8(super::chartex_style_part(&c).map(|(_, x)| x).unwrap_or_default()).unwrap_or_default();
+        assert!(out.contains(r#"<cs:defRPr sz="1862" b="1"/>"#), "{out}");
     }
 }
