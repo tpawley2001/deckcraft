@@ -213,7 +213,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 
 ### Charts: data grid, elements and the newer chart types
 - 3-D column and bar primary value axes omit 5% headroom, rounding the data maximum to the
-  major unit; 2-D charts and secondary axes retain their existing scaling (D0148).
+  major unit while keeping its existing automatic choice; 2-D charts and secondary axes
+  retain their existing scaling (D0148).
 - Series and per-point pie explosion now draws and survives saves, including doughnuts. Imported
   pie3D and of-pie series retain explosion but still use the flat pie renderer; separate 3-D pie
   geometry and of-pie layouts remain open. Existing chart scores are unchanged.

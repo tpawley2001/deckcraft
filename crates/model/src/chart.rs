@@ -1100,7 +1100,9 @@ impl Chart {
         let three_d_bar = !secondary
             && self.view3d.is_some()
             && matches!(self.kind, ChartType::Column | ChartType::StackedColumn | ChartType::Bar | ChartType::StackedBar);
-        Some(axis_scale(lo, hi, fmin, fmax, major, max_intervals, !full_percent && !three_d_bar))
+        let scale = axis_scale(lo, hi, fmin, fmax, major, max_intervals, !full_percent);
+        // Keep the major-unit choice: removing the padding must not introduce extra half-unit ticks.
+        Some(if three_d_bar { axis_scale(lo, hi, fmin, fmax, Some(scale.2), max_intervals, false) } else { scale })
     }
 
     /// A logarithmic value axis' scale in exponents — (min, max, unit), so its labels are

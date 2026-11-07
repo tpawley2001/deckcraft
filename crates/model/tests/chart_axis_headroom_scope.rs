@@ -15,7 +15,7 @@ fn stacked_columns_and_bars_omit_headroom() {
     for kind in [ChartType::StackedColumn, ChartType::StackedBar] {
         let mut c = chart(kind);
         c.series.push(Series { values: vec![Some(1.0), Some(5.0)], ..Default::default() });
-        assert_eq!(c.axis_scale(false, 10), Some((0.0, 10.0, 1.0)));
+        assert_eq!(c.axis_scale(false, 10), Some((0.0, 10.0, 2.0)));
         c.view3d = None;
         assert_eq!(c.axis_scale(false, 10), Some((0.0, 12.0, 2.0)));
     }
@@ -46,4 +46,14 @@ fn file_bounds_and_major_unit_override_automatic_scale() {
     c.y_max = Some(8.0);
     c.y_major = Some(2.5);
     assert_eq!(c.axis_scale(false, 10), Some((-2.0, 8.0, 2.5)));
+}
+
+#[test]
+fn removing_headroom_preserves_the_major_unit_on_tall_charts() {
+    for kind in [ChartType::Column, ChartType::Bar] {
+        let mut c = chart(kind);
+        assert_eq!(c.axis_scale(false, 10), Some((0.0, 5.0, 1.0)));
+        c.view3d = None;
+        assert_eq!(c.axis_scale(false, 10), Some((0.0, 6.0, 1.0)));
+    }
 }
