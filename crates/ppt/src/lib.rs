@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod action;
+mod anim;
 mod blip;
 mod cfb;
 mod convert;

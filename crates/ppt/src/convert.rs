@@ -72,6 +72,8 @@ struct Ctx<'a> {
     defaults: Props<'a>,
     /// Master shapes by shape id, for slide shapes that inherit from one (`hspMaster`).
     master_props: HashMap<u32, Props<'a>>,
+    /// The builds of the shapes converted since the slide began, with their new ids.
+    builds: Vec<(crate::anim::Build, ShapeId)>,
     /// The document's hyperlinks (`ExObjListContainer`), for shape actions.
     links: crate::action::Links,
     /// Slide ids, chosen before any drawing is converted, by `SlidePersistAtom` slide id (actions
@@ -96,6 +98,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         media: HashMap::new(),
         defaults: draw::default_props(dgg),
         master_props: HashMap::new(),
+        builds: vec![],
         links: crate::action::links(&d.document),
         slide_ids: HashMap::new(),
     };
@@ -298,7 +301,9 @@ impl<'a> Ctx<'a> {
         let drawing = draw::drawing(&s.rec);
         let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
-        let shapes = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        self.builds.clear();
+        let shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        let animations = crate::anim::animations(std::mem::take(&mut self.builds), &shapes);
         let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
         let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
         let transition = show_info.as_ref().and_then(transition::read);
@@ -316,6 +321,7 @@ impl<'a> Ctx<'a> {
             hidden,
             show_master_shapes: atom.follow_master_objects,
             notes,
+            animations,
             transition,
             ..Default::default()
         })
@@ -380,6 +386,9 @@ impl<'a> Ctx<'a> {
             hover: raw.hover.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids)),
             ..Default::default()
         };
+        if let Some(b) = raw.anim {
+            self.builds.push((b, s.id));
+        }
         if raw.is_group {
             // Children are placed in slide points; the group's child space is its own box.
             let at = s.xfrm.unwrap_or_default();
