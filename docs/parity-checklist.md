@@ -1,5 +1,7 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-06 · **Change:** minor (D0153: Legacy .ppt (binary) import M → P, `crates/ppt` from upstream #1137.)
+
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged.)
@@ -41,12 +43,12 @@ The summary between `<!-- SUMMARY -->
 |---|---|---|---|---|---|
 | P0 | 72 | 61 | 11 | 0 | 92% |
 | P1 | 65 | 45 | 16 | 4 | 82% |
-| P2 | 54 | 18 | 24 | 12 | 56% |
+| P2 | 54 | 18 | 25 | 11 | 56% |
 
 | Area | Parity |
 |---|---|
 | Application shell | 81% |
-| Files | 76% |
+| Files | 78% |
 | Slides | 92% |
 | Views | 98% |
 | Masters & themes | 92% |
@@ -90,7 +92,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Open PowerPoint .pptx | P0 | D |
 | Files | Save as PowerPoint .pptx | P0 | D |
 | Files | Open/save .potx/.ppsx/.pptm variants (.potx/.ppsx open and save; .pptm/.ppsm/.potm engine saves retain VBA and write their content types; Save As file-type list pending) | P2 | P |
-| Files | Legacy .ppt (binary) import | P2 | M |
+| Files | Legacy .ppt (binary) import (`crates/ppt`; no transitions, animations, links or tables) | P2 | P |
 | Files | Save as template | P1 | D |
 | Files | Autosave and crash recovery | P0 | D |
 | Files | Document properties | P2 | D |
@@ -273,6 +275,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-06 | minor | D0153: Legacy .ppt (binary) import M → P (`crates/ppt`, upstream #1137). |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | minor | D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged. |
 | 2026-11-06 | trivial | D0150: Wingdings 0x6C (round) bullets, when the font is not installed, draw as a filled disc 0.566 em of the bullet size across, its centre 0.375 em above the baseline, as PowerPoint's PDF exports show, instead of a smaller look-alike glyph. Scores unchanged |

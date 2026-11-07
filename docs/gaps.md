@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-06 · **Change:** minor (D0153: legacy `.ppt`/`.pot`/`.pps` import landed (upstream #1137); its entry now lists what it leaves out; checklist row M → P.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged.)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
@@ -157,12 +158,14 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Estimate:** follow-up for the UI file-type list; VBA sub-parts and signatures are not
   preserved, and VBA is never parsed or run.
 
-### No legacy `.ppt`/`.pot`/`.pps` import
-- **Evidence:** PowerPoint for Mac still opens and saves the 97–2003 binary formats
-  (`CFBundleDocumentTypes`); DeckCraft doesn't read them.
-- **Impact:** archives of older decks don't open.
-- **Estimate:** 20–35 h (import only, from the public [MS-PPT] spec). Owner decision whether it's
-  worth it.
+### Legacy `.ppt` import is partial
+- **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
+  pictures, notes) but leaves out transitions, animations, hyperlinks and actions, sounds and
+  video; tables arrive as grouped shapes, OLE objects and charts as their preview pictures, WordArt
+  as plain text; PICT pictures don't show. Only checked against decks built in tests and one
+  outside lecture deck.
+- **Impact:** old decks open and read correctly but lose their motion and links.
+- **Estimate:** 10–18 h (transitions and build effects, interactive info, tables, a corpus).
 
 ### No OpenDocument `.odp`
 - **Evidence:** PowerPoint opens and saves `.odp`.
@@ -441,6 +444,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-06 | minor | D0153: legacy `.ppt`/`.pot`/`.pps` import landed (upstream #1137); the entry now lists what it leaves out; checklist row M → P. |
 | 2026-11-07 | minor | D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged. |
 | 2026-11-06 | minor | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |
 | 2026-11-06 | minor | D0158: clustered horizontal bar charts place each category's series bottom-up (Series 1 nearest the axis origin) and list them in reverse in a side legend, as PowerPoint does. Scores unchanged. |
