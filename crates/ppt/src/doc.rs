@@ -22,6 +22,12 @@ pub mod rt {
     pub const SLIDE_SHOW_SLIDE_INFO: u16 = 0x03F9;
     pub const DRAWING_GROUP: u16 = 0x040B;
     pub const DRAWING: u16 = 0x040C;
+    pub const EX_OBJ_LIST: u16 = 0x0409;
+    pub const EX_HYPERLINK_ATOM: u16 = 0x0FD3;
+    pub const EX_HYPERLINK: u16 = 0x0FD7;
+    pub const CSTRING: u16 = 0x0FBA;
+    pub const INTERACTIVE_INFO: u16 = 0x0FF2;
+    pub const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;
     pub const COLOR_SCHEME: u16 = 0x07F0;
     pub const FONT_COLLECTION: u16 = 0x07D5;
     pub const OUTLINE_TEXT_REF: u16 = 0x0F9E;
@@ -37,7 +43,6 @@ pub mod rt {
     pub const SLIDE_NUMBER_MC: u16 = 0x0FD8;
     pub const HEADERS_FOOTERS: u16 = 0x0FD9;
     pub const HEADERS_FOOTERS_ATOM: u16 = 0x0FDA;
-    pub const CSTRING: u16 = 0x0FBA;
     pub const SLIDE_LIST_WITH_TEXT: u16 = 0x0FF0;
     pub const USER_EDIT: u16 = 0x0FF5;
     pub const CURRENT_USER: u16 = 0x0FF6;

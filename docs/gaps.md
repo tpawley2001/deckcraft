@@ -1,8 +1,12 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0165: `.ppt` build animations are read; the legacy `.ppt` entry lists what stays out. Scores unchanged.)
+> **Last updated:** 2026-11-07 · **Change:** minor (D0163: `.ppt` shapes keep their click and hover actions (hyperlinks, slide jumps, programs, macros, custom shows, media) from [MS-PPT] InteractiveInfo and ExObjList records; the legacy `.ppt` entry drops them. Scores unchanged.)
+> **Last updated:** 2026-11-07 · **Change:** minor (D0162: legacy `.ppt` import reads slide transitions, their speed and click/timed advance; the entry no longer lists transitions. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** trivial (D0155: waterfall connector lines are drawn unless the file sets `connectorLines="0"`, in `tx1` lumMod 15% lumOff 85% (D9D9D9) at 0.75 pt. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0166: legacy `.ppt` header and footer settings are read; the automatic date format and per-slide overrides are not. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0153: legacy `.ppt`/`.pot`/`.pps` import landed (upstream #1137); its entry now lists what it leaves out; checklist row M → P.)
+> **Last updated:** 2026-11-07 · **Change:** minor (D0164: `.ppt` tables open as tables; dropped from the legacy `.ppt` entry.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged.)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
@@ -162,15 +166,16 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 
 ### Legacy `.ppt` import is partial
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
-  pictures, notes) but leaves out transitions, animations, hyperlinks and actions, sounds and
-  video; tables arrive as grouped shapes, OLE objects and charts as their preview pictures, WordArt
-  as plain text; PICT pictures don't show. The document's header and footer settings (date, slide
-  number, footer text, fixed date) are read, but the automatic date format (`formatId`) is not
-  mapped to `datetimeN`, and a per-slide `PerSlideHeadersFootersContainer` override is ignored.
-  Only checked against decks built in tests and one
-  outside lecture deck.
-- **Impact:** old decks open and read correctly but lose their motion and links.
-- **Estimate:** 10–18 h (transitions and build effects, interactive info, tables, a corpus).
+  pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
+  build animations from each shape's `AnimationInfoAtom`) but leaves out PowerPoint 2002+ extended timing
+  (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds, dim
+  colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
+  sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
+  pictures don't show. The document's header and footer settings are read, but the automatic date
+  format (`formatId`) is not mapped to `datetimeN`, and a per-slide `PerSlideHeadersFootersContainer`
+  override is ignored. Only checked against decks built in tests and one outside lecture deck.
+- **Impact:** old decks open and read correctly but lose some motion and their text links.
+- **Estimate:** 6–12 h (extended timing, text hyperlinks, sounds, a corpus).
 
 ### No OpenDocument `.odp`
 - **Evidence:** PowerPoint opens and saves `.odp`.
@@ -450,8 +455,12 @@ Detail in [localization-parity.md](localization-parity.md).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-07 | minor | D0166: legacy `.ppt` header and footer settings are read from the document's `SlideHeadersFootersContainer`; the automatic date format and per-slide overrides are not. Scores unchanged. |
+| 2026-11-07 | minor | D0165: `.ppt` shapes keep their build animations (effect, direction, on click / after previous with delay, order, by paragraph, hide after); the legacy `.ppt` entry now lists extended timing, build sounds, dim colours and chart element builds as left out. Scores unchanged. |
+| 2026-11-07 | minor | D0163: `.ppt` shapes keep their click and hover actions (hyperlinks, slide jumps, programs, macros, custom shows, media) from [MS-PPT] InteractiveInfo and ExObjList records; the legacy `.ppt` entry drops them. Scores unchanged. |
+| 2026-11-07 | minor | D0162: `.ppt` slide transitions, speeds and advance timing are read (`SlideShowSlideInfoAtom`); transitions dropped from the entry. |
 | 2026-11-06 | trivial | D0155: waterfall connector lines are drawn unless the file sets `cx:visibility@connectorLines="0"`, in `tx1` lumMod 15% lumOff 85% (D9D9D9) at 0.75 pt, and the flag is written back. Scores unchanged. |
 | 2026-11-06 | minor | D0153: legacy `.ppt`/`.pot`/`.pps` import landed (upstream #1137); the entry now lists what it leaves out; checklist row M → P. |
+| 2026-11-07 | minor | D0164: `.ppt` tables open as tables (rows, columns, merges, fills, borders); removed from the legacy `.ppt` entry, estimate 10–18 h → 9–16 h. |
 | 2026-11-07 | minor | D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together; a title that sets `b="0"` stays regular over a bold style part. Scores unchanged. |
 | 2026-11-06 | minor | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |
 | 2026-11-06 | minor | D0158: clustered horizontal bar charts place each category's series bottom-up (Series 1 nearest the axis origin) and list them in reverse in a side legend, as PowerPoint does. Scores unchanged. |

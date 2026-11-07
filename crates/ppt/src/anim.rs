@@ -1,0 +1,150 @@
+//! Build (entrance) animations of `.ppt` shapes: the `AnimationInfoAtom` ([MS-PPT] 2.13.4) inside
+//! a shape's `AnimationInfoContainer`, mapped onto the flat effect list of
+//! [`deckcraft_model::anim::Animation`].
+//!
+//! PowerPoint 2002 and later also store an extended timing tree (`PP10SlideBinaryTagExtension`);
+//! that tree, sounds and chart element builds are not read.
+
+use deckcraft_model::anim::{AnimClass, AnimStart, Animation, BuildRole, ParagraphBuild, TextBuild, animation_info, paragraph_build_roles};
+use deckcraft_model::{Shape, ShapeId, find_shape};
+
+use crate::record::Rec;
+
+/// `RT_AnimationInfo`.
+pub const ANIMATION_INFO: u16 = 0x1014;
+/// `RT_AnimationInfoAtom`.
+pub const ANIMATION_INFO_ATOM: u16 = 0x0FF1;
+/// Most animations read for one slide.
+pub const MAX_ANIMATIONS: usize = 1_000;
+
+/// The fields of an `AnimationInfoAtom` the import uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Build {
+    pub automatic: bool,
+    pub delay_ms: i32,
+    pub order: i16,
+    /// `animBuildType`.
+    pub build: u8,
+    pub effect: u8,
+    pub direction: u8,
+    /// `animAfterEffect`.
+    pub after: u8,
+}
+
+/// The build in a shape's client data container, if it holds a complete `AnimationInfoAtom`.
+pub fn build(client_data: &Rec) -> Option<Build> {
+    let a = client_data.child(ANIMATION_INFO)?.child(ANIMATION_INFO_ATOM)?;
+    if a.data.len() < 28 {
+        return None;
+    }
+    let flags = a.u16(4)?;
+    Some(Build {
+        automatic: (flags >> 2) & 0x3 == 1,
+        delay_ms: a.i32(12)?,
+        order: a.i16(16)?,
+        build: a.u8(20)?,
+        effect: a.u8(21)?,
+        direction: a.u8(22)?,
+        after: a.u8(23)?,
+    })
+}
+
+/// (animEffect, animEffectDirection or `None` for any, effect id, option).
+const EFFECTS: &[(u8, Option<u8>, &str, &str)] = &[
+    (0x00, None, "appear", ""),
+    (0x02, Some(0), "blinds", "vert"),
+    (0x02, Some(1), "blinds", "horz"),
+    (0x03, Some(0), "checkerboard", "across"),
+    (0x03, Some(1), "checkerboard", "down"),
+    (0x05, None, "dissolve", ""),
+    (0x06, None, "fade", ""),
+    (0x08, Some(0), "randomBars", "horz"),
+    (0x08, Some(1), "randomBars", "vert"),
+    (0x09, Some(4), "strips", "lu"),
+    (0x09, Some(5), "strips", "ru"),
+    (0x09, Some(6), "strips", "ld"),
+    (0x09, Some(7), "strips", "rd"),
+    (0x0A, Some(0), "wipe", "r"),
+    (0x0A, Some(1), "wipe", "b"),
+    (0x0A, Some(2), "wipe", "l"),
+    (0x0A, Some(3), "wipe", "t"),
+    (0x0B, Some(0), "box", "out"),
+    (0x0B, Some(1), "box", "in"),
+    (0x0C, Some(0), "fly", "l"),
+    (0x0C, Some(1), "fly", "t"),
+    (0x0C, Some(2), "fly", "r"),
+    (0x0C, Some(3), "fly", "b"),
+    (0x0C, Some(4), "fly", "lt"),
+    (0x0C, Some(5), "fly", "rt"),
+    (0x0C, Some(6), "fly", "lb"),
+    (0x0C, Some(7), "fly", "rb"),
+    (0x0C, Some(8), "peek", "l"),
+    (0x0C, Some(9), "peek", "b"),
+    (0x0C, Some(10), "peek", "r"),
+    (0x0C, Some(11), "peek", "t"),
+    (0x0D, Some(0), "split", "horzOut"),
+    (0x0D, Some(1), "split", "horzIn"),
+    (0x0D, Some(2), "split", "vertOut"),
+    (0x0D, Some(3), "split", "vertIn"),
+    (0x11, None, "diamond", "out"),
+    (0x1A, Some(1), "wheel", "1"),
+    (0x1A, Some(2), "wheel", "2"),
+    (0x1A, Some(3), "wheel", "3"),
+    (0x1A, Some(4), "wheel", "4"),
+    (0x1A, Some(8), "wheel", "8"),
+    (0x1B, None, "circle", "out"),
+];
+
+/// The model effect and option for an `animEffect` and direction; Appear for the rest.
+pub fn effect(effect: u8, direction: u8) -> (&'static str, &'static str) {
+    EFFECTS.iter().find(|(e, d, ..)| *e == effect && d.is_none_or(|d| d == direction)).map_or(("appear", ""), |&(_, _, id, option)| (id, option))
+}
+
+/// The slide's animations from the builds of its shapes (in drawing order, with the ids the
+/// shapes got), ordered by `orderID`; shapes without an explicit order play after, in drawing order.
+pub fn animations(mut builds: Vec<(Build, ShapeId)>, shapes: &[Shape]) -> Vec<Animation> {
+    builds.retain(|(b, _)| b.build != 0);
+    builds.truncate(MAX_ANIMATIONS);
+    builds.sort_by_key(|(b, _)| if b.order < 0 { (true, 0) } else { (false, b.order) });
+    builds.into_iter().map(|(b, shape)| animation(&b, shape, shapes)).collect()
+}
+
+fn animation(b: &Build, shape: ShapeId, shapes: &[Shape]) -> Animation {
+    let (id, option) = effect(b.effect, b.direction);
+    let info = animation_info(id, AnimClass::Entrance);
+    let mut a = Animation {
+        shape,
+        class: AnimClass::Entrance,
+        effect: id.to_string(),
+        option: option.to_string(),
+        duration_ms: info.map_or(500, |i| i.4),
+        preset_id: info.map(|i| i.3),
+        after: match b.after {
+            2 => Some("hideOnNextClick".to_string()),
+            3 => Some("hide".to_string()),
+            _ => None,
+        },
+        ..Default::default()
+    };
+    if b.automatic {
+        a.start = AnimStart::AfterPrevious;
+        a.delay_ms = u32::try_from(b.delay_ms).unwrap_or(0);
+    } else {
+        a.start = AnimStart::OnClick;
+        a.delay_ms = 0;
+    }
+    // 2..=6: by paragraph down to outline level 1..5, when the shape has a paragraph to build.
+    if (2..=6).contains(&b.build)
+        && let Some(text) = find_shape(shapes, shape).and_then(|s| s.text.as_ref())
+        && paragraph_build_roles(text).contains(&BuildRole::Top)
+    {
+        a.text_build = TextBuild::ByParagraph;
+        a.paragraph_build = Some(ParagraphBuild {
+            group: "0".to_string(),
+            build: Some("p".to_string()),
+            build_level: Some(u32::from(b.build) - 1),
+            ..Default::default()
+        });
+    }
+    a
+}

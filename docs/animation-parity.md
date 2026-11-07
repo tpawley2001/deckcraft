@@ -1,5 +1,6 @@
 # Transitions and animations: parity with PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0165: PowerPoint 97–2003 `.ppt` build animations import. Scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
 
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-30 · **Change:** trivial (animation Effect Options translate stored codes into readable labels; previous: minor, going back in the show reverses the left slide's transition, #1531; previous: minor, Animation Pane ▸ Play From plays from the selected effect; previous: community PR wave 2026-10-14: interactive-deck triggers, canvas preview, the Animation Pane timeline, repeat and bounce end round-trip; duplicated rows and headers folded; previous: major, transitions measured frame by frame against PowerPoint for Windows' video export) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -86,6 +87,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Motion path editing (edit points, reverse, lock) | yes | partly (no edit points) |
 | Multiple animations on one object | yes | yes |
 | Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`); an unedited effect writes back its own behaviours, so presets without a native model keep playing as authored instead of as a Fade (`anim_kept_behaviours.rs`, `anim_kept_edits.rs`). Paragraph builds read as one by-paragraph effect still regenerate. Chart and SmartArt builds (as one object, by series/category/element, by level) keep their `p:bldGraphic` and one shared `grpId` (`graphic_build_kept.rs`); they still play as one object in the show |
+| Build animations in PowerPoint 97–2003 `.ppt` files | yes | yes: each shape's `AnimationInfoAtom` becomes an entrance effect (direction, on click / after previous with delay, build order, by paragraph, hide after); the 2002+ extended timing tree, build sounds and dim colours are not read (D0165) |
 
 ## Estimates
 
@@ -102,6 +104,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-07 | minor | D0165: `.ppt` build animations (`AnimationInfoAtom`) import as entrance effects with their direction, start, delay, order, by-paragraph build and hide-after; the 2002+ extended timing tree is not read. Scores unchanged |
 | 2026-11-03 | minor | D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged |
 | 2026-10-30 | trivial | Animation Effect Options show readable, effect-aware labels for all gallery option codes; stored values and command parameters stay unchanged |
 | 2026-11-01 | minor | Text animated by word or by letter plays word by word / letter by letter in the slide show and preview, each unit the effect's full duration, the delay apart; the shape body plays with the first unit. Scores unchanged |
