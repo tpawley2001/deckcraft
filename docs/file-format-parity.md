@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0159: chart data labels use a cached point's own number format (`c:pt/@formatCode`) unless the labels set their own; the code is read and written back. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0149: category axis label distance `c:lblOffset` kept on save and drawn; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged.)
 
@@ -190,6 +191,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-07 | minor | D0159: chart data labels use a cached point's own number format (`c:pt/@formatCode`) unless the labels set their own; the code is read and written back. Scores unchanged. |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | minor | D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged. |
 | 2026-11-06 | minor | D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged. |

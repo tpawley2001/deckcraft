@@ -2348,7 +2348,7 @@ pub(crate) fn bar_data_label(c: &Chart, bk: ChartType, s: &deckcraft_model::char
         let code = s.number_format.as_deref().unwrap_or("General");
         return Some(deckcraft_model::numfmt::format(code, value, c.lang.as_deref()));
     }
-    Some(c.data_label(s, value))
+    Some(c.point_data_label(s, i, value))
 }
 
 #[cfg(test)]
@@ -2436,7 +2436,7 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
                 ctx,
                 rctx,
                 m,
-                &c.data_label(s, *v),
+                &c.point_data_label(s, i, *v),
                 Rect::new(lp.x - 30.0, lp.y - 10.0, lp.x + 30.0, lp.y + 10.0),
                 LabelStyle {
                     size: base,
