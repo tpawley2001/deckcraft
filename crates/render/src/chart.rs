@@ -730,11 +730,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let title_size = c.title_size.or(style.title).unwrap_or_else(|| c.chart_text_size.map_or(18.0, |s| s * 1.2));
     let title_bold = c.title_bold.unwrap_or(true);
     let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
-    let combo = c.kind == ChartType::Combo;
-    // Bars are drawn first and lines over them; a combo chart has both.
-    let bar_kind = c.series.iter().map(|s| c.series_kind(s)).find(|k| k.is_bar_like());
-    let horiz = if combo { bar_kind.is_some_and(ChartType::horizontal) } else { c.kind.horizontal() };
-    let chart3d = !combo && c.view3d.is_some() && (c.kind.is_bar_like() || crate::chart3d::is_area(c.kind)) && boxes.is_none();
+    let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
     let (mut area, auto) = start_area(c, pie || chart3d, w, h);
     if let Some(t) = &c.title {
         label(
@@ -792,23 +788,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // Label gutters as wide as the widest value label as drawn, and the gap PowerPoint leaves
     // between the labels and the plot (automatic layout); otherwise from an estimate of the text.
     let primary_ticks: Vec<f64> = ticks((min, max, step)).map(|k| log.map_or(k, |(b, _)| b.powf(k))).collect();
-    let label_w = |sec: bool, sc: (f64, f64, f64)| {
-        let vals: Vec<f64> = if sec { ticks(sc).collect() } else { primary_ticks.clone() };
-        if !auto {
-            return vals.iter().map(|v| c.axis_label(sec, *v).chars().count()).max().unwrap_or(1) as f64 * base * 0.55 + base * 0.6;
-        }
-        let widest = vals.iter().map(|v| axis_label_extent(rctx, &c.axis_label(sec, *v), base, &c.val_label_text).0).fold(0.0, f64::max);
-        widest + base * VALUE_LABEL_GAP
-    };
-    let min_gutter = if auto { base } else { base * 1.5 };
-    let gutter = if horiz {
-        base * 4.5
-    } else if c.y_hidden {
-        base * 0.5
-    } else {
-        clamp_soft(label_w(false, (min, max, step)), min_gutter, area.width() * 0.3)
-    };
-    let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), min_gutter, area.width() * 0.3)).unwrap_or(0.0);
+    let (gutter, gutter_r) = value_gutters(rctx, c, &primary_ticks, second, GutterLayout { area, base, horiz, auto });
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
@@ -1068,6 +1048,67 @@ struct CategoryCrossing {
     labels_moved: bool,
     /// ... and above it when the axis is at the top of the plot.
     labels_top: bool,
+}
+
+/// Where a 2-D chart's value axes sit: the plot area's bounds, text size and orientation, and
+/// whether it is PowerPoint's automatic layout.
+#[derive(Clone, Copy)]
+struct GutterLayout {
+    area: Rect,
+    base: f64,
+    horiz: bool,
+    auto: bool,
+}
+
+/// The value label gutters left and right of the plot (`primary` ticks; `second`: a combo chart's
+/// secondary scale).
+fn value_gutters(rctx: &Ctx, c: &Chart, primary: &[f64], second: Option<(f64, f64, f64)>, l: GutterLayout) -> (f64, f64) {
+    let GutterLayout { area, base, horiz, auto } = l;
+    let min_gutter = if auto { base } else { base * 1.5 };
+    let gutter = if horiz {
+        base * 4.5
+    } else if c.y_hidden {
+        base * 0.5
+    } else {
+        clamp_soft(value_label_width(rctx, c, false, primary, base, auto), min_gutter, area.width() * 0.3)
+    };
+    let gutter_r = second
+        .filter(|_| !c.y2_hidden)
+        .map(|sc| {
+            let vals: Vec<f64> = axis_ticks(sc).collect();
+            clamp_soft(value_label_width(rctx, c, true, &vals, base, auto), min_gutter, area.width() * 0.3)
+        })
+        .unwrap_or(0.0);
+    (gutter, gutter_r)
+}
+
+/// The room a value axis' labels `vals` take beside the plot: the widest label as drawn plus the
+/// gap PowerPoint leaves before the plot (`auto`: automatic layout); otherwise an estimate from the
+/// longest label's character count.
+fn value_label_width(rctx: &Ctx, c: &Chart, sec: bool, vals: &[f64], base: f64, auto: bool) -> f64 {
+    if !auto {
+        return vals.iter().map(|v| c.axis_label(sec, *v).chars().count()).max().unwrap_or(1) as f64 * base * 0.55 + base * 0.6;
+    }
+    let widest = vals.iter().map(|v| axis_label_extent(rctx, &c.axis_label(sec, *v), base, &c.val_label_text).0).fold(0.0, f64::max);
+    widest + base * VALUE_LABEL_GAP
+}
+
+/// How a chart's series are drawn: the bar kind drawn first (lines go over it), whether its bars run
+/// horizontally, and whether it is drawn in 3-D.
+struct ChartKinds {
+    bar_kind: Option<ChartType>,
+    horiz: bool,
+    chart3d: bool,
+}
+
+/// `boxed`: a box and whisker chart, whose boxes are drawn over a 2-D plot.
+fn chart_kinds(c: &Chart, boxed: bool) -> ChartKinds {
+    let combo = c.kind == ChartType::Combo;
+    // Bars are drawn first and lines over them; a combo chart has both.
+    let bar_kind = c.series.iter().map(|s| c.series_kind(s)).find(|k| k.is_bar_like());
+    let horiz = if combo { bar_kind.is_some_and(ChartType::horizontal) } else { c.kind.horizontal() };
+    let chart3d = !combo && c.view3d.is_some() && (c.kind.is_bar_like() || crate::chart3d::is_area(c.kind)) && !boxed;
+    ChartKinds { bar_kind, horiz, chart3d }
 }
 
 /// The plot area inside `area`, leaving room for the value labels (`gutters` left and right) and
