@@ -83,7 +83,8 @@ fn system_time(atom: &Rec) -> String {
     let field = |i: usize| atom.u16(4 + i * 2).unwrap_or(0);
     let (year, month, day) = (field(0), field(1), field(3));
     let (hour, minute, second, millis) = (field(4), field(5), field(6), field(7));
-    if year == 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    let zero = (0..8).all(|i| field(i) == 0);
+    if zero || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return String::new();
     }
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}")

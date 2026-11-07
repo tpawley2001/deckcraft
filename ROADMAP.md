@@ -204,6 +204,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-07 | D0167: `.ppt` slide comments open as review comments (author, initials, text, date, position), read from `Comment10Container` in the slide's `___PPT10` programmable tag ([MS-PPT] PP10SlideBinaryTagExtension), and save to `.pptx`. |
 | 2026-11-07 | D0165: `.ppt` shapes keep their build animations (effect, direction, on click / after previous with delay, order, by paragraph, hide after) from `AnimationInfoAtom`, so the show plays them and a `.pptx` save writes them |
 | 2026-11-07 | D0164: tables in `.ppt` files open as tables (rows, columns, merged cells, cell text, fills, margins, border lines) instead of groups of rectangles and lines |
 | 2026-11-07 | D0163: `.ppt` shapes keep their click and hover actions (hyperlinks, slide jumps, programs, macros, custom shows, media) from [MS-PPT] InteractiveInfo and ExObjList records |
