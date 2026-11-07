@@ -1249,7 +1249,8 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
 fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
     let mut items = legend_items_in_order(rctx, c, pie, waterfall);
     // A stacked area chart's vertical legend lists its series top-down, as they are stacked.
-    if matches!(c.kind, ChartType::StackedArea | ChartType::PercentArea) && matches!(c.legend.as_deref(), Some("l" | "r" | "tr")) {
+    // So does a clustered horizontal bar chart's, in the order its bars run up each category.
+    if matches!(c.kind, ChartType::StackedArea | ChartType::PercentArea | ChartType::Bar) && matches!(c.legend.as_deref(), Some("l" | "r" | "tr")) {
         items.reverse();
     }
     items
@@ -2146,6 +2147,9 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
         let bar = band / (n - (n - 1.0) * ov + gap);
         let step = bar * (1.0 - ov);
         let group = bar + step * (n - 1.0);
+        // A clustered horizontal bar chart places its series like its categories: the first nearest
+        // the axis origin, so bottom-up unless the category axis is reversed.
+        let upward = horiz && bk == ChartType::Bar && !waterfall && !c.cat_reversed;
         // Error bars need each series' mean and spread: worked out once, not per point.
         let stats: Vec<deckcraft_model::chart::SeriesStats> = bars.iter().map(|(_, s)| deckcraft_model::chart::SeriesStats::of(&s.values)).collect();
         let mut labels: Vec<(String, Rect, Align, Anchor)> = vec![];
@@ -2167,7 +2171,15 @@ fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f6
             for (bi, (_, s)) in bars.iter().enumerate() {
                 let sec = c.on_secondary(s);
                 let v = s.values.get(i).copied().flatten().unwrap_or(0.0) / total;
-                let start = band * slot(i) + (band - group) / 2.0 + if stacked { 0.0 } else { step * bi as f64 };
+                let start = band * slot(i)
+                    + (band - group) / 2.0
+                    + if stacked {
+                        0.0
+                    } else if upward {
+                        step * bars.len().saturating_sub(bi + 1) as f64
+                    } else {
+                        step * bi as f64
+                    };
                 let (a, b) = if waterfall {
                     waterfall_bars.get(i).copied().unwrap_or_default()
                 } else if stacked {
