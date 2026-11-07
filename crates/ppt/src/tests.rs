@@ -381,3 +381,6 @@ fn the_app_opens_a_ppt_and_save_asks_for_a_new_name() {
     let err = deckcraft_engine::cmd::file::open_presentation("Locked.ppt", &file_with(0xF3D1_C4DF)).unwrap_err().to_string();
     assert!(err.contains("Locked.ppt is password-protected"), "{err}");
 }
+
+#[path = "tests_actions.rs"]
+mod tests_actions;
