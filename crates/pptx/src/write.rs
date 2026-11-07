@@ -291,7 +291,26 @@ impl<'a> Exp<'a> {
         self.n_chartex += 1;
         let name = format!("ppt/charts/chartEx{}.xml", self.n_chartex);
         self.pkg.xml_part(&name, CT_CHARTEX, xml);
-        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved, Default::default());
+        // A rebuilt part's title weight came from the style part: write it back under a fresh name
+        // and relate it, so the title reads back the same. The relationship goes through
+        // `write_kept`, which writes the part's rels once (a second `rels` call would replace them
+        // and orphan the theme override).
+        let mut extra = RelsOut::default();
+        if !preserved && let Some((orig, style)) = chart::chartex_style_part(c) {
+            self.n_kept += 1;
+            let style_name = chart::kept_name(&orig, self.n_kept);
+            let ct = c
+                .kept
+                .parts
+                .iter()
+                .find(|p| crate::opc::norm(&p.name) == crate::opc::norm(&orig))
+                .map(|p| p.content_type.as_str())
+                .filter(|ct| !ct.is_empty())
+                .unwrap_or("application/vnd.ms-office.chartstyle+xml");
+            self.pkg.xml_part(&style_name, ct, style);
+            extra.add("http://schemas.microsoft.com/office/2011/relationships/chartStyle", &opc::relative(&name, &style_name), false);
+        }
+        chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved, extra);
         if !preserved && !c.kept.parts.is_empty() {
             log::warn!("pptx: chart data changed; the embedded workbook was not written back");
         }
@@ -1436,10 +1455,23 @@ fn presentation_xml(x: &mut Exp, o: &mut Out, masters: &[(u64, String)], notes: 
         );
     }
     cust_data(&mut w, x, o, &p.tags);
+    if let Some(k) = &p.kinsoku {
+        w.empty("p:kinsoku", A::new().o("lang", k.lang.as_deref()).a("invalStChars", &k.inval_st_chars).a("invalEndChars", &k.inval_end_chars));
+    }
     // New presentations always have one; a file that had none (LibreOffice writes none) keeps
     // having none, so its text keeps the size and kerning it opened with.
     if !p.default_text_style.is_empty() {
         dml::list_style(&mut w, x, o, "p:defaultTextStyle", &p.default_text_style);
+    }
+    if let Some(v) = &p.modify_verifier {
+        let mut a = A::new();
+        for (k, val) in &v.attrs {
+            // Only CT_ModifyVerifier's own attributes, with the static name the builder needs.
+            if let Some(name) = deckcraft_model::MODIFY_VERIFIER_ATTRS.iter().find(|n| **n == k.as_str()) {
+                a = a.a(name, val);
+            }
+        }
+        w.empty("p:modifyVerifier", a);
     }
     let sections = section_slides(p);
     let raw = p.raw_ext.as_deref().filter(|r| !r.trim().is_empty());
@@ -1489,7 +1521,7 @@ fn pres_props_xml(p: &Presentation) -> Vec<u8> {
     );
     match s.show_type.as_str() {
         "browsed" => w.empty("p:browse", A::new().b("showScrollbar", s.browse_scrollbar)),
-        "kiosk" => w.empty("p:kiosk", A::new()),
+        "kiosk" => w.empty("p:kiosk", A::new().o("restart", s.kiosk_restart_ms)),
         _ => w.empty0("p:present"),
     }
     let custom = s.custom_show.as_ref().and_then(|n| p.custom_shows.iter().position(|c| c.name == *n));

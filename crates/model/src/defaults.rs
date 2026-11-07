@@ -520,6 +520,8 @@ pub fn blank_presentation(size: Size, theme: Theme, title_slide: bool) -> Presen
         sections: vec![],
         custom_shows: vec![],
         photo_album: None,
+        kinsoku: None,
+        modify_verifier: None,
         show: Default::default(),
         header_footer: HeaderFooter::default(),
         props: Default::default(),

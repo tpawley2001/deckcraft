@@ -697,6 +697,21 @@ fn read_presentation_settings(imp: &mut Imp, p: &mut Presentation, pres_part: &P
         bw: album.bool("bw"),
         show_captions: album.bool("showCaptions"),
     });
+    p.kinsoku = pres_el.child("kinsoku").and_then(|k| {
+        Some(deckcraft_model::Kinsoku {
+            lang: k.attr("lang").map(String::from),
+            inval_st_chars: k.attr("invalStChars")?.to_string(),
+            inval_end_chars: k.attr("invalEndChars")?.to_string(),
+        })
+    });
+    p.modify_verifier = pres_el.child("modifyVerifier").map(|v| deckcraft_model::ModifyVerifier {
+        attrs: v
+            .attrs
+            .iter()
+            .filter(|(k, _)| deckcraft_model::MODIFY_VERIFIER_ATTRS.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    });
     if let Some(sz) = pres_el.child("notesSz") {
         let w = sz.i64("cx").map(emu_to_pt).unwrap_or(540.0);
         let h = sz.i64("cy").map(emu_to_pt).unwrap_or(720.0);
@@ -1659,8 +1674,9 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
     if let Some(b) = sp.child("browse") {
         s.show_type = "browsed".into();
         s.browse_scrollbar = b.bool("showScrollbar");
-    } else if sp.child("kiosk").is_some() {
+    } else if let Some(k) = sp.child("kiosk") {
         s.show_type = "kiosk".into();
+        s.kiosk_restart_ms = k.attr("restart").and_then(|v| v.trim().parse::<u32>().ok());
     }
     if let Some(r) = sp.child("sldRg") {
         s.range = Some((r.u32("st").unwrap_or(1).max(1), r.u32("end").unwrap_or(1).max(1)));

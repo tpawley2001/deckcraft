@@ -382,13 +382,38 @@ fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
     group_labels
 }
 
-/// Data labels' number format: the series' labels', the group's, else the source data's.
-fn label_number_format(s: &El, g: &El) -> Option<String> {
+/// Data labels' number format: the series' labels', the group's, else the source data's; and
+/// whether it is the labels' own (not linked to the source).
+fn label_number_format(s: &El, g: &El) -> (Option<String>, bool) {
     let label_fmt = |d: Option<&El>| {
-        d.and_then(|d| d.child("numFmt")).filter(|n| n.attr("sourceLinked") != Some("1")).and_then(|n| n.attr("formatCode")).map(str::to_string)
+        d.and_then(|d| d.child("numFmt"))
+            .filter(|n| n.attr("sourceLinked") != Some("1"))
+            .and_then(|n| n.attr("formatCode"))
+            .filter(|f| !f.is_empty())
+            .map(str::to_string)
     };
+    if let Some(f) = label_fmt(s.child("dLbls")).or_else(|| label_fmt(g.child("dLbls"))) {
+        return (Some(f), true);
+    }
     let source = s.child("val").or_else(|| s.child("yVal")).and_then(|v| v.find("numCache")).and_then(|c| c.child("formatCode")).map(|f| f.text());
-    label_fmt(s.child("dLbls")).or_else(|| label_fmt(g.child("dLbls"))).or(source).filter(|f| !f.is_empty())
+    (source.filter(|f| !f.is_empty()), false)
+}
+
+/// The value cache's points' own number formats (`c:pt/@formatCode`, ECMA-376 Part 1
+/// §21.2.2.150), by point index, for the first `n` points.
+fn point_formats(s: &El, n: usize) -> Vec<(usize, String)> {
+    let Some(cache) = s.child("val").or_else(|| s.child("yVal")).and_then(|v| v.find("numCache")) else {
+        return vec![];
+    };
+    cache
+        .children_named("pt")
+        .take(MAX_CACHE_POINTS)
+        .filter_map(|pt| {
+            let i = pt.u32("idx")? as usize;
+            let code = pt.attr("formatCode").filter(|f| !f.trim().is_empty())?;
+            (i < n).then(|| (i, code.to_string()))
+        })
+        .collect()
 }
 
 /// Error bars on the values: a scatter chart's y bars, any other chart's only ones.
@@ -465,7 +490,7 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
             ser.trendlines.push(t);
         }
     }
-    ser.number_format = label_number_format(s, g);
+    (ser.number_format, ser.label_format_explicit) = label_number_format(s, g);
     for dp in s.children_named("dPt") {
         if let (Some(i), Some(m)) = (dp.child("idx").and_then(|i| i.u32("val")), dp.child("marker")) {
             ser.point_markers.push((i as usize, read_marker(m)));
@@ -495,6 +520,7 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
     if let Some(v) = s.child("val").or_else(|| s.child("yVal")) {
         ser.values = numbers(v, budget);
     }
+    ser.point_formats = point_formats(s, ser.values.len());
     if sequential_x {
         // Text X cells use point positions on a value axis, never category labels. Both counts
         // already passed the cache limits; prefer the Y count so every plotted point has an X.
@@ -893,8 +919,18 @@ pub(super) fn text_size(e: Option<&El>) -> Option<f64> {
 
 /// The default text sizes of the chart's style part (its `chartStyle` relationship), if any.
 pub(crate) fn style_text_sizes(imp: &mut super::Imp, chart_part: &str) -> deckcraft_model::chart::StyleTextSizes {
-    let rel = imp.pkg.rels(chart_part).items.into_iter().find(|r| !r.external && r.ty.ends_with("/chartStyle"));
-    rel.and_then(|r| imp.pkg.xml_bytes(&r.target)).map(super::chartex::read_style_text_sizes).unwrap_or_default()
+    style_part(imp, chart_part).map(super::chartex::read_style_text_sizes).unwrap_or_default()
+}
+
+/// The title weight the chart's style part sets (`cs:title/cs:defRPr@b`), if any.
+pub(crate) fn style_title_bold(imp: &mut super::Imp, chart_part: &str) -> Option<bool> {
+    style_part(imp, chart_part).and_then(super::chartex::read_style_title_bold)
+}
+
+/// The bytes of the chart's style part (its `chartStyle` relationship), if any.
+fn style_part<'a>(imp: &'a mut super::Imp, chart_part: &str) -> Option<&'a [u8]> {
+    let rel = imp.pkg.rels(chart_part).items.into_iter().find(|r| !r.external && r.ty.ends_with("/chartStyle"))?;
+    imp.pkg.xml_bytes(&rel.target)
 }
 
 /// Follow the chart-local theme relationship without treating it as slide theme state.

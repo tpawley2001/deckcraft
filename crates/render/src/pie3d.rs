@@ -145,14 +145,14 @@ pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ar
     if !c.series_data_labels(s) {
         return;
     }
-    for (&v, &(a0, sweep, sc)) in vals.iter().zip(&slices) {
+    for (i, (&v, &(a0, sweep, sc))) in vals.iter().zip(&slices).enumerate() {
         let mid = a0 + sweep / 2.0;
         let lp = Point::new(sc.x + r * 0.65 * mid.cos(), sc.y + ry * 0.65 * mid.sin());
         label(
             ctx,
             rctx,
             m,
-            &c.data_label(s, v),
+            &c.point_data_label(s, i, v),
             Rect::new(lp.x - 30.0, lp.y - 10.0, lp.x + 30.0, lp.y + 10.0),
             LabelStyle {
                 size: base,

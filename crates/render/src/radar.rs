@@ -134,7 +134,7 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
         if c.series_data_labels(s) {
             for (i, q) in pts.iter().enumerate() {
                 if let Some(v) = s.values.get(i).copied().flatten() {
-                    let t = c.data_label(s, v);
+                    let t = c.point_data_label(s, i, v);
                     label(
                         ctx,
                         rctx,

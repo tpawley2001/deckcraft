@@ -654,6 +654,11 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             chart.theme_override = super::chart::read_theme_override(imp, &rel.target);
             if uri.ends_with("/chartex") {
                 chart.style_text_sizes = super::chart::style_text_sizes(imp, &rel.target);
+                // The title's own weight, else the style part's, else regular: PowerPoint draws an
+                // Office 2016 chart's title in regular weight.
+                if chart.title_bold.is_none() {
+                    chart.title_bold = super::chart::style_title_bold(imp, &rel.target).or(Some(false));
+                }
             } else {
                 super::chart::area_pictures(imp, &rel.target, bytes, &mut chart);
             }
