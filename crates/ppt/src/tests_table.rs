@@ -179,3 +179,87 @@ fn table_border_lines_become_cell_borders() {
 fn the_rtl_flag_is_kept() {
     assert_eq!(the_table(&import(1 | 4)).rtl, Some(true));
 }
+
+/// A deck whose slide holds one group with these group properties (complex data after them)
+/// and these children.
+fn import_group(entries: &[(u16, u32)], complex: &[u8], kids: Vec<Vec<u8>>) -> deckcraft_model::Presentation {
+    let head = container(
+        rt::SP_CONTAINER,
+        0,
+        &[atom(rt::FSPGR, 1, &le32(&[800, 800, 4000, 2400])), fsp(0, 2060, 0x201), fopt_complex(entries, complex), anchor(800, 800, 4000, 2400)],
+    );
+    let group = container(rt::SPGR_CONTAINER, 0, &[vec![head], kids].concat());
+    let slide = container(rt::SLIDE, 0, &[slide_atom(1, MASTER_ID, 0x7), drawing(None, &[group])]);
+    let (cu, doc, pics) = streams_with_slide(0xE391_C05F, slide);
+    let bytes = crate::cfb::build(&[("Current User", &cu), ("PowerPoint Document", &doc), ("Pictures", &pics)]);
+    crate::import(&bytes).unwrap()
+}
+
+fn is_group(p: &deckcraft_model::Presentation) -> bool {
+    matches!(p.slides[0].shapes[0].kind, ShapeKind::Group { .. })
+}
+
+fn two_cells() -> Vec<Vec<u8>> {
+    vec![cell(2061, [800, 800, 1600, 2400], "A", None), cell(2062, [1600, 800, 4000, 2400], "B", None)]
+}
+
+#[test]
+fn a_two_cell_table_without_row_heights_imports() {
+    let p = import_group(&[(TABLE_PROPERTIES, 1)], &[], two_cells());
+    let t = the_table(&p);
+    assert_eq!((t.n_rows(), t.n_cols()), (1, 2));
+    assert!(close(t.rows[0].height, 200.0));
+}
+
+/// A rotated table group is not a grid on the slide: it stays a group.
+#[test]
+fn a_rotated_table_group_stays_a_group() {
+    assert!(is_group(&import_group(&[(prop::ROTATION, 30 << 16), (TABLE_PROPERTIES, 1)], &[], two_cells())));
+}
+
+#[test]
+fn overlapping_cells_stay_a_group() {
+    let kids = vec![cell(2061, [800, 800, 2000, 2400], "A", None), cell(2062, [1600, 800, 4000, 2400], "B", None)];
+    assert!(is_group(&import_group(&[(TABLE_PROPERTIES, 1)], &[], kids)));
+}
+
+#[test]
+fn a_nested_group_or_picture_child_stays_a_group() {
+    let inner = container(
+        rt::SPGR_CONTAINER,
+        0,
+        &[container(rt::SP_CONTAINER, 0, &[fsp(0, 2070, 0x201), child_anchor(800, 800, 1600, 2400)]), cell(2071, [800, 800, 1600, 2400], "A", None)],
+    );
+    let mut kids = two_cells();
+    kids.push(inner);
+    assert!(is_group(&import_group(&[(TABLE_PROPERTIES, 1)], &[], kids)));
+
+    let picture = container(rt::SP_CONTAINER, 0, &[fsp(75, 2072, 0xA02), fopt_complex(&[(prop::PIB, 1)], &[]), child_anchor(800, 800, 1600, 2400)]);
+    let mut kids = two_cells();
+    kids.push(picture);
+    assert!(is_group(&import_group(&[(TABLE_PROPERTIES, 1)], &[], kids)));
+}
+
+/// Hostile row heights: an `IMsoArray` claiming 65535 elements with two present, or a short
+/// header, is ignored and the grid heights stand.
+#[test]
+fn a_short_or_lying_row_height_array_is_ignored() {
+    let mut lying = vec![];
+    for x in [0xFFFFu16, 0xFFFF, 4] {
+        lying.extend_from_slice(&x.to_le_bytes());
+    }
+    lying.extend_from_slice(&le32(&[0x7FFF_FFFF, 0x7FFF_FFFF]));
+    for data in [lying, vec![1, 0]] {
+        let p = import_group(&[(TABLE_PROPERTIES, 1), (TABLE_ROW_PROPERTIES | COMPLEX, data.len() as u32)], &data, two_cells());
+        let t = the_table(&p);
+        assert!(close(t.rows[0].height, 200.0), "{:?}", t.rows[0].height);
+    }
+}
+
+/// A minimum row height larger than the grid row wins.
+#[test]
+fn a_larger_minimum_row_height_wins() {
+    let mins = mso_array_i32(&[2400]);
+    let p = import_group(&[(TABLE_PROPERTIES, 1), (TABLE_ROW_PROPERTIES | COMPLEX, mins.len() as u32)], &mins, two_cells());
+    assert!(close(the_table(&p).rows[0].height, 300.0));
+}

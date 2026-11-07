@@ -59,6 +59,8 @@ pub mod prop {
     pub const HSP_MASTER: u16 = 0x0301;
     pub const NAME: u16 = 0x0380;
     pub const DESCRIPTION: u16 = 0x0381;
+    pub const TABLE_PROPERTIES: u16 = 0x039F;
+    pub const TABLE_ROW_PROPERTIES: u16 = 0x03A0;
     pub const GROUP_BOOLS: u16 = 0x03BF;
 }
 
