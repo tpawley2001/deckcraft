@@ -434,6 +434,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-06 | minor | D0158: clustered horizontal bar charts place each category's series bottom-up (Series 1 nearest the axis origin) and list them in reverse in a side legend, as PowerPoint does. Scores unchanged. |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | trivial | D0145: text in a preset whose text rectangle has no width between its insets (a thick `frame`) is set on one line per paragraph, centred on the rect, as PowerPoint draws it, instead of one letter per line. Scores unchanged |
 | 2026-11-06 | trivial | D0146: Wingdings 0x6E bullets, when the font is not installed, draw as filled squares 0.573 em across standing on the baseline, as PowerPoint's PDF exports show, not the larger fallback-font square. Scores unchanged |
