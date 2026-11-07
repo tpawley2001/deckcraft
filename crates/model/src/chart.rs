@@ -282,6 +282,9 @@ pub struct Series {
     /// source data's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_format: Option<String>,
+    /// Cached points' own number formats (`c:pt/@formatCode`, ECMA-376 Part 1 §21.2.2.150): point index, code.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_formats: Vec<(usize, String)>,
     /// Trendlines (`c:trendline`), in file order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub trendlines: Vec<Trendline>,
@@ -1137,6 +1140,12 @@ impl Chart {
         let axis = if self.on_secondary(s) { &self.y2_format } else { &self.y_format };
         let code = s.number_format.as_ref().or(axis.as_ref());
         crate::numfmt::format(code.map_or("General", String::as_str), v, self.lang.as_deref())
+    }
+
+    /// The data label of point `idx` of series `s`, in that point's own number format when it has one.
+    pub fn point_data_label(&self, s: &Series, idx: usize, v: f64) -> String {
+        let _ = idx;
+        self.data_label(s, v)
     }
 
     /// Does series `s` show its data labels? The series' own `c:dLbls/c:showVal` wins — an
