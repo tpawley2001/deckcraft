@@ -92,12 +92,12 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
     let header_footer = doc::headers_footers(d, 3);
     if let Some(hf) = &header_footer {
         cx.p.header_footer = HeaderFooter {
-            date: hf.atom.has_date,
-            slide_number: hf.atom.has_slide_number,
-            footer: hf.atom.has_footer,
-            header: hf.atom.has_header,
+            date: hf.atom.has_date(),
+            slide_number: hf.atom.has_slide_number(),
+            footer: hf.atom.has_footer(),
+            header: hf.atom.has_header(),
             footer_text: hf.footer.clone(),
-            date_text: if hf.atom.has_user_date { hf.user_date.clone() } else { String::new() },
+            date_text: if hf.atom.has_user_date() { hf.user_date.clone() } else { String::new() },
             ..Default::default()
         };
     }
@@ -119,9 +119,9 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
     }
     if let Some(hf) = &header_footer {
         let flags = HeaderFooterFlags {
-            date: Some(hf.atom.has_date),
-            slide_number: Some(hf.atom.has_slide_number),
-            footer: Some(hf.atom.has_footer),
+            date: Some(hf.atom.has_date()),
+            slide_number: Some(hf.atom.has_slide_number()),
+            footer: Some(hf.atom.has_footer()),
             header: None,
         };
         for m in &mut cx.p.masters {

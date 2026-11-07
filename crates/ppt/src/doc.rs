@@ -242,14 +242,30 @@ pub fn slide_atom(container: &Rec) -> SlideAtom {
 /// The `HeadersFootersAtom` flags ([MS-PPT] §2.4.15.3).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HeadersFootersAtom {
-    /// `formatId`: the automatic date format (0..=13).
-    pub format_id: i16,
-    pub has_date: bool,
-    pub has_today_date: bool,
-    pub has_user_date: bool,
-    pub has_slide_number: bool,
-    pub has_header: bool,
-    pub has_footer: bool,
+    /// The raw flags word: bit 0 `fHasDate`, 1 `fHasTodayDate`, 2 `fHasUserDate`, 3
+    /// `fHasSlideNumber`, 4 `fHasHeader`, 5 `fHasFooter`. The `formatId` before it is not read.
+    pub flags: u16,
+}
+
+impl HeadersFootersAtom {
+    fn has(&self, bit: u16) -> bool {
+        self.flags & (1 << bit) != 0
+    }
+    pub fn has_date(&self) -> bool {
+        self.has(0)
+    }
+    pub fn has_user_date(&self) -> bool {
+        self.has(2)
+    }
+    pub fn has_slide_number(&self) -> bool {
+        self.has(3)
+    }
+    pub fn has_header(&self) -> bool {
+        self.has(4)
+    }
+    pub fn has_footer(&self) -> bool {
+        self.has(5)
+    }
 }
 
 /// The header and footer settings of a `SlideHeadersFootersContainer` or
@@ -259,8 +275,6 @@ pub struct HeadersFooters {
     pub atom: HeadersFootersAtom,
     /// `UserDateAtom`: the fixed date text.
     pub user_date: String,
-    /// `HeaderAtom`: the header text (notes and handouts).
-    pub header: String,
     /// `FooterAtom`: the footer text.
     pub footer: String,
 }
@@ -278,20 +292,7 @@ pub fn headers_footers(doc: &Doc, instance: u16) -> Option<HeadersFooters> {
     let a = c.child(rt::HEADERS_FOOTERS_ATOM)?;
     let flags = a.u16(2).unwrap_or(0);
     let text = |instance: u16| c.children_of(rt::CSTRING).find(|r| r.instance == instance).map(|r| cstring(&r)).unwrap_or_default();
-    Some(HeadersFooters {
-        atom: HeadersFootersAtom {
-            format_id: a.i16(0).unwrap_or(0),
-            has_date: flags & 0x1 != 0,
-            has_today_date: flags & 0x2 != 0,
-            has_user_date: flags & 0x4 != 0,
-            has_slide_number: flags & 0x8 != 0,
-            has_header: flags & 0x10 != 0,
-            has_footer: flags & 0x20 != 0,
-        },
-        user_date: text(0),
-        header: text(1),
-        footer: text(2),
-    })
+    Some(HeadersFooters { atom: HeadersFootersAtom { flags }, user_date: text(0), footer: text(2) })
 }
 
 /// Font names by index (`FontCollectionContainer` in the environment).
