@@ -23,6 +23,9 @@ use crate::record::{MAX_DEPTH, Rec};
 use crate::text::{self, Cf, FieldKind, Pf, StyleSheet, TextBlock, TextColor, ty};
 use crate::transition;
 
+#[path = "table.rs"]
+mod table;
+
 /// Master units (576 per inch) per point.
 const MU: f64 = 8.0;
 /// EMUs per point.
@@ -381,6 +384,12 @@ impl<'a> Ctx<'a> {
             // Children are placed in slide points; the group's child space is its own box.
             let at = s.xfrm.unwrap_or_default();
             let inner = Map::into_group(&at, &raw.group_rect.unwrap_or(anchor));
+            if table::is_table(raw)
+                && let Some(t) = self.table(raw, scope, inner, rot)
+            {
+                s.kind = ShapeKind::Table(t);
+                return Some(s);
+            }
             let children = raw.children.iter().filter_map(|c| self.shape(c, scope, depth + 1, inner)).collect();
             let child = Xfrm::new(at.x, at.y, at.w, at.h);
             s.kind = ShapeKind::Group { children, child };

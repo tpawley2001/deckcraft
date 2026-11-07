@@ -172,6 +172,11 @@ fn png() -> Vec<u8> {
 
 /// The streams of a one-slide presentation, with `edit` choosing the current user's header token.
 fn streams(token: u32) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_with_slide(token, slide())
+}
+
+/// [`streams`] with the given `Slide` container as its one slide.
+fn streams_with_slide(token: u32, slide_record: Vec<u8>) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
@@ -218,7 +223,7 @@ fn streams(token: u32) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     );
     let mut stream = vec![];
     let mut offsets = vec![];
-    for part in [document, master(), slide(), notes()] {
+    for part in [document, master(), slide_record, notes()] {
         offsets.push(stream.len() as u32);
         stream.extend_from_slice(&part);
     }
@@ -388,3 +393,6 @@ mod tests_actions;
 /// .ppt slide transitions ([MS-PPT] 2.6.6).
 #[path = "tests_transition.rs"]
 mod transition;
+
+#[path = "tests_table.rs"]
+mod tests_table;
