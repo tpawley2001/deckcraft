@@ -60,10 +60,7 @@ fn text_without_links_has_none() {
 fn a_click_link_covers_its_range_only() {
     // Hyperlink id 1 = http://example.com/, hyperlink type 8 (URL).
     let p = import(&[info(0, 4, 0, 0, 8, 1, None), range(0, 6, 10)], None);
-    assert_eq!(
-        spans(&p),
-        vec![("Visit ".into(), None, None), ("site".into(), url("http://example.com/"), None), (" now".into(), None, None)]
-    );
+    assert_eq!(spans(&p), vec![("Visit ".into(), None, None), ("site".into(), url("http://example.com/"), None), (" now".into(), None, None)]);
 }
 
 #[test]
