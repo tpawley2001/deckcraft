@@ -192,6 +192,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-07 | minor | D0159: chart data labels use a cached point's own number format (`c:pt/@formatCode`) unless the labels set their own; the code is read and written back. Scores unchanged. |
+| 2026-11-07 | minor | D0152: a rebuilt `chartEx` part keeps its theme override and its style part's title weight together (one rels write); a title that sets `b="0"` keeps regular over a bold style part (`chartex_title_weight_kept.rs`) |
 | 2026-11-06 | minor | D0152: an Office 2016 chart's title (`cx:title`) with no weight of its own takes the style part's `cs:title/cs:defRPr@b`, else regular, as PowerPoint draws it; a rebuilt `chartEx` part writes the title's weight. Classic chart titles stay bold by default (`chartex_title_weight.rs`) |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | minor | D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged. |

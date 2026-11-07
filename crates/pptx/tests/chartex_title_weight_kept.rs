@@ -156,3 +156,102 @@ fn a_classic_chart_title_is_still_bold_by_default() {
     slide.shapes.push(deckcraft_model::Shape { kind: ShapeKind::Chart(Box::new(c)), ..Default::default() });
     assert_eq!(chart(&reopen(&p)).title_bold, None);
 }
+
+const THEME_OVERRIDE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/themeOverride";
+const THEME_OVERRIDE_CT: &str = "application/vnd.openxmlformats-officedocument.themeOverride+xml";
+const THEME_OVERRIDE: &str = r#"<a:themeOverride xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:clrScheme name="Source"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:accent1><a:srgbClr val="00B050"/></a:accent1></a:clrScheme></a:themeOverride>"#;
+
+/// `deck` with a theme override part related from the chartEx part.
+fn with_theme_override(bytes: Vec<u8>) -> Vec<u8> {
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).expect("zip");
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default();
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).expect("entry");
+        let name = f.name().to_string();
+        let mut data = vec![];
+        f.read_to_end(&mut data).expect("read");
+        if name == "ppt/charts/_rels/chartEx1.xml.rels" {
+            data = String::from_utf8(data)
+                .expect("utf8")
+                .replace(
+                    "</Relationships>",
+                    &format!(r#"<Relationship Id="rIdTo1" Type="{THEME_OVERRIDE_REL}" Target="../theme/themeOverride1.xml"/></Relationships>"#),
+                )
+                .into_bytes();
+        } else if name == "[Content_Types].xml" {
+            data = String::from_utf8(data)
+                .expect("utf8")
+                .replace("</Types>", &format!(r#"<Override PartName="/ppt/theme/themeOverride1.xml" ContentType="{THEME_OVERRIDE_CT}"/></Types>"#))
+                .into_bytes();
+        }
+        out.start_file(name, opts).expect("start");
+        out.write_all(&data).expect("write");
+    }
+    out.start_file("ppt/theme/themeOverride1.xml", opts).expect("start");
+    out.write_all(THEME_OVERRIDE.as_bytes()).expect("write");
+    out.finish().expect("finish").into_inner()
+}
+
+/// The parts of `bytes` as (name, data).
+fn entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).expect("zip");
+    (0..z.len())
+        .map(|i| {
+            let mut e = z.by_index(i).expect("entry");
+            let mut d = vec![];
+            e.read_to_end(&mut d).expect("read");
+            (e.name().to_string(), d)
+        })
+        .collect()
+}
+
+#[test]
+fn a_rebuilt_chart_keeps_its_theme_override_and_its_title_weight() {
+    let doc = deckcraft_pptx::import(&with_theme_override(deck(&waterfall_cx(TEXT_TITLE), Some(STYLE)))).expect("import");
+    let c = chart(&doc);
+    assert_eq!(c.title_bold, Some(false));
+    assert!(c.theme_override.is_some(), "the theme override is read");
+    let out = deckcraft_pptx::export(&edited(&doc)).expect("export");
+    let list = entries(&out);
+    let text = |n: &str| list.iter().find(|(m, _)| m == n).map(|(_, d)| String::from_utf8_lossy(d).into_owned());
+    // The rebuilt chart part relates both its style part and its theme override, and both exist.
+    let mut found = false;
+    for (n, d) in list.iter().filter(|(n, _)| n.starts_with("ppt/charts/_rels/") && n.ends_with(".rels")) {
+        let s = String::from_utf8_lossy(d);
+        if !s.contains("/chartStyle") {
+            continue;
+        }
+        let target = |ty: &str| {
+            s.split("<Relationship ").find(|r| r.contains(ty)).and_then(|r| r.split("Target=\"").nth(1)).and_then(|t| t.split('"').next()).map(|t| {
+                match t.strip_prefix("../") {
+                    Some(rest) => format!("ppt/{rest}"),
+                    None => format!("ppt/charts/{t}"),
+                }
+            })
+        };
+        let style = target("/chartStyle").expect("a style relationship");
+        let theme = target(THEME_OVERRIDE_REL).expect("the theme override relationship");
+        assert!(text(&style).is_some_and(|x| x.contains(r#"<cs:defRPr sz="1862" b="0"/>"#)), "style part {style}: {:?}", text(&style));
+        assert!(text(&theme).is_some_and(|x| x.contains("00B050")), "theme override {theme} missing");
+        assert!(text("[Content_Types].xml").is_some_and(|x| x.contains(&format!("/{theme}"))), "content type for {theme}");
+        assert!(n.starts_with("ppt/charts/_rels/"), "{n}");
+        found = true;
+    }
+    assert!(found, "no rebuilt chart keeps its style part");
+    let back = deckcraft_pptx::import(&out).expect("reopen");
+    let c = chart(&back);
+    assert_eq!(c.title_bold, Some(false));
+    assert!(c.theme_override.is_some(), "the theme override survives");
+    assert_eq!(c.series[0].values[1], Some(45.0));
+}
+
+#[test]
+fn a_title_that_sets_regular_wins_over_a_bold_style_part() {
+    let style = STYLE.replace(r#"<cs:defRPr sz="1862"/></cs:title>"#, r#"<cs:defRPr sz="1862" b="1"/></cs:title>"#);
+    let regular = TEXT_TITLE.replace("</cx:tx>", r#"</cx:tx><cx:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="0"/></a:pPr></a:p></cx:txPr>"#);
+    let doc = read(&waterfall_cx(&regular), Some(&style));
+    assert_eq!(chart(&doc).title_bold, Some(false));
+    assert_eq!(chart(&reopen(&doc)).title_bold, Some(false));
+    assert_eq!(chart(&reopen(&edited(&doc))).title_bold, Some(false));
+}

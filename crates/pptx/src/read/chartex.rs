@@ -126,9 +126,8 @@ pub fn read_chartex_xml(bytes: &[u8]) -> Option<Chart> {
     let mut root = doc.root;
     super::resolve_mc(&mut root, 0);
     let mut c = chartex_from(&root)?;
-    // The title's own weight, else the style part's (read from the style part, see `shapes`), else
-    // regular: PowerPoint draws an Office 2016 chart's title in regular weight.
-    c.title_bold = c.title_bold.or(Some(false));
+    // `title_bold` stays `None` when the title sets no weight of its own: the style part's weight
+    // applies then, and regular is the default (see `shapes`).
     c.raw = Some(String::from_utf8_lossy(bytes).into_owned());
     Some(c)
 }

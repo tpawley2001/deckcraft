@@ -995,16 +995,15 @@ pub fn chartex_style_part(c: &Chart) -> Option<(String, Vec<u8>)> {
     let bold = if c.title_bold? { "1" } else { "0" };
     let title = root.elements_mut().find(|e| e.is("title"))?;
     let prefix = title.prefix().to_string();
+    let def_name = format!("{prefix}{}defRPr", if prefix.is_empty() { "" } else { ":" });
+    // `defRPr` follows the style's references (`lnRef`, `fillRef`, `effectRef`, `fontRef`).
     let at = title.elements().position(|e| e.is("defRPr"));
     let at = match at {
         Some(i) => i,
         None => {
-            title.children.push(crate::xml::Node::El(crate::xml::El {
-                name: format!("{prefix}{}defRPr", if prefix.is_empty() { "" } else { ":" }),
-                attrs: vec![],
-                children: vec![],
-            }));
-            title.children.len() - 1
+            let at = title.elements().position(|e| e.is("fontRef")).map_or(title.children.len(), |i| i + 1);
+            title.children.insert(at, crate::xml::Node::El(crate::xml::El { name: def_name.clone(), attrs: vec![], children: vec![] }));
+            at
         }
     };
     if let Some(crate::xml::Node::El(def)) = title.children.get_mut(at) {
