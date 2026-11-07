@@ -263,3 +263,7 @@ fn a_larger_minimum_row_height_wins() {
     let p = import_group(&[(TABLE_PROPERTIES, 1), (TABLE_ROW_PROPERTIES | COMPLEX, mins.len() as u32)], &mins, two_cells());
     assert!(close(the_table(&p).rows[0].height, 300.0));
 }
+
+/// WordArt geometry text ([MS-ODRAW] 2.3.22).
+#[path = "tests_wordart.rs"]
+mod wordart;
