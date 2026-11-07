@@ -259,8 +259,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   outer padding (10.5 pt right), a value-label gutter of the widest label plus 0.93 x the text size,
   half a label above the top gridline, a 1.84 x text-size category band and a 0.82 x gap to the
   legend (fitted to two PowerPoint PDF exports). Horizontal bar charts keep their older gutters;
-  scatter, bubble, stock and surface charts, and charts with no text size of their own, keep the
-  older 4 % inset until measured.
+  scatter, bubble, stock and surface charts keep the older 4 % inset until measured.
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
