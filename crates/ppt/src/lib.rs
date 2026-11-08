@@ -20,6 +20,7 @@ mod geom;
 mod names;
 mod ole;
 mod pict;
+mod pp10;
 mod record;
 mod show;
 mod sound;

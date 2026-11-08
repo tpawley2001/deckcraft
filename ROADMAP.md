@@ -205,6 +205,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-08 | D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree (with / after previous, delays, durations, order, paragraph targets, triggers), replacing the down-level builds when present |
 | 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
 | 2026-11-08 | D0173: `.ppt` WordArt keeps its words, font, size and styles, with its arch, wave or other shape as the matching preset text warp |
 | 2026-11-07 | D0170: `.ppt` decks keep their custom shows and Set Up Slide Show options (show type, kiosk restart, loop, timings, slide range or custom show) from [MS-PPT] `NamedShowsContainer` and `SlideShowDocInfoAtom` |

@@ -1,0 +1,260 @@
+//! Custom animation from the PowerPoint 2002+ timing tree: the `ExtTimeNodeContainer`
+//! ([MS-PPT] 2.8.15) in a slide's `___PPT10` programmable binary tag, read into
+//! [`deckcraft_model::anim::Animation`] for entrance, emphasis and exit effects.
+//!
+//! Motion paths, media commands, action verbs, sounds and emphasis amounts are not read.
+
+use deckcraft_model::anim::{AnimClass, AnimStart, Animation, animation_info, effect_for_preset, fallback_effect, option_from_subtype};
+use deckcraft_model::{Shape, ShapeId, find_shape};
+
+use crate::record::{MAX_DEPTH, Rec, Records};
+
+/// `RT_ProgTags`.
+const PROG_TAGS: u16 = 0x1388;
+/// `RT_ProgBinaryTag`.
+const PROG_BINARY_TAG: u16 = 0x138A;
+/// `RT_BinaryTagDataBlob`.
+const BINARY_TAG_DATA_BLOB: u16 = 0x138B;
+/// `RT_CString` (the tag name).
+const CSTRING: u16 = 0x0FBA;
+/// `RT_TimeExtTimeNodeContainer`.
+const EXT_TIME_NODE: u16 = 0xF144;
+/// `RT_TimeNode`.
+const TIME_NODE: u16 = 0xF127;
+/// `RT_TimePropertyList`.
+const PROPERTY_LIST: u16 = 0xF13D;
+/// `RT_TimeVariant`.
+const VARIANT: u16 = 0xF142;
+/// `RT_TimeConditionContainer`.
+const CONDITION_CONTAINER: u16 = 0xF125;
+/// `RT_TimeCondition`.
+const CONDITION: u16 = 0xF128;
+/// `RT_TimeClientVisualElement`.
+const VISUAL_ELEMENT: u16 = 0xF13C;
+/// `RT_VisualShapeAtom`.
+const VISUAL_SHAPE: u16 = 0x2AFB;
+
+/// Time property ids (`TimePropertyID4TimeNode`).
+const EFFECT_ID: u16 = 0x09;
+const EFFECT_DIR: u16 = 0x0A;
+const EFFECT_TYPE: u16 = 0x0B;
+const AFTER_EFFECT: u16 = 0x0D;
+const EFFECT_NODE_TYPE: u16 = 0x14;
+
+/// `TimeConditionContainer` instance of a begin condition.
+const BEGIN: u16 = 2;
+/// `TimeNodeAtom` type of a behaviour node.
+const BEHAVIOUR: u32 = 3;
+/// `triggerEvent` of a mouse click.
+const ON_CLICK: u32 = 5;
+
+/// The properties of a time node the import uses.
+#[derive(Default)]
+struct Props {
+    node_type: Option<i32>,
+    class: Option<i32>,
+    preset: Option<i32>,
+    dir: Option<i32>,
+    after_effect: bool,
+}
+
+fn props(node: &Rec) -> Props {
+    let mut p = Props::default();
+    let Some(list) = node.child(PROPERTY_LIST) else { return p };
+    for v in list.children_of(VARIANT) {
+        let int = || if v.data.len() >= 5 && v.u8(0) == Some(1) { v.i32(1) } else { None };
+        match v.instance {
+            EFFECT_NODE_TYPE => p.node_type = int(),
+            EFFECT_TYPE => p.class = int(),
+            EFFECT_ID => p.preset = int(),
+            EFFECT_DIR => p.dir = int(),
+            AFTER_EFFECT => p.after_effect = v.data.len() >= 2 && v.u8(0) == Some(0) && v.u8(1).is_some_and(|b| b != 0),
+            _ => {}
+        }
+    }
+    p
+}
+
+/// The timing tree of a slide container, if its `___PPT10` tag holds one.
+fn tree<'a>(slide: &Rec<'a>) -> Option<Rec<'a>> {
+    slide.children_of(PROG_TAGS).flat_map(|t| t.children().filter(|r| r.kind == PROG_BINARY_TAG)).find_map(|tag| {
+        let name = tag.child(CSTRING)?;
+        let units: Vec<u16> = name.data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).take(16).collect();
+        if String::from_utf16_lossy(&units) != "___PPT10" {
+            return None;
+        }
+        let blob = tag.child(BINARY_TAG_DATA_BLOB)?;
+        Records::new(blob.data).find(|r| r.kind == EXT_TIME_NODE)
+    })
+}
+
+/// The slide's animations from its timing tree; empty when there is none (or it holds nothing
+/// this import reads). `spids` maps OfficeArt shape ids to the converted shapes.
+pub fn animations(slide: &Rec, spids: &[(u32, ShapeId)], shapes: &[Shape]) -> Vec<Animation> {
+    let mut out = Vec::new();
+    if let Some(root) = tree(slide) {
+        let cx = Cx { spids, shapes };
+        cx.walk(&root, 0, None, &mut out);
+    }
+    out
+}
+
+struct Cx<'s> {
+    spids: &'s [(u32, ShapeId)],
+    shapes: &'s [Shape],
+}
+
+/// `(sequence found, trigger)` of the sequence a node is in.
+type Seq = Option<Option<ShapeId>>;
+
+impl Cx<'_> {
+    fn shape(&self, spid: u32) -> Option<ShapeId> {
+        self.spids.iter().find(|(s, _)| *s == spid).map(|(_, id)| *id)
+    }
+
+    fn walk(&self, node: &Rec, depth: usize, seq: Seq, out: &mut Vec<Animation>) {
+        if depth > MAX_DEPTH || out.len() >= crate::anim::MAX_ANIMATIONS {
+            return;
+        }
+        let p = props(node);
+        let seq = match p.node_type {
+            Some(1..=3) => {
+                if let Some(trigger) = seq
+                    && let Some(a) = self.effect(node, &p, trigger)
+                {
+                    out.push(a);
+                }
+                return;
+            }
+            Some(4) => Some(None),
+            Some(5) => Some(begin_conditions(node).find(|c| c.child(CONDITION).and_then(|a| a.u32(4)) == Some(ON_CLICK)).and_then(|c| {
+                let spid = visual_shape(&c.child(VISUAL_ELEMENT)?)?.u32(8)?;
+                self.shape(spid)
+            })),
+            _ => seq,
+        };
+        for child in node.children_of(EXT_TIME_NODE) {
+            self.walk(&child, depth + 1, seq, out);
+        }
+    }
+
+    fn effect(&self, node: &Rec, p: &Props, trigger: Option<ShapeId>) -> Option<Animation> {
+        if p.after_effect {
+            return None;
+        }
+        let class = match p.class? {
+            1 => AnimClass::Entrance,
+            2 => AnimClass::Exit,
+            3 => AnimClass::Emphasis,
+            _ => return None,
+        };
+        let start = match p.node_type? {
+            2 => AnimStart::WithPrevious,
+            3 => AnimStart::AfterPrevious,
+            _ => AnimStart::OnClick,
+        };
+        let target = target(node, 0)?;
+        let shape = self.shape(target.u32(8)?)?;
+        let preset_id = p.preset.and_then(|v| u32::try_from(v).ok());
+        let effect = preset_id.and_then(|id| effect_for_preset(class, id)).unwrap_or_else(|| fallback_effect(class));
+        let preset_subtype = p.dir.and_then(|v| u32::try_from(v).ok());
+        let paragraph = if target.u32(0) == Some(2) { target.i32(12).and_then(|c| self.paragraph(shape, c)) } else { None };
+        let duration_ms = behaviour_end(node, 0).unwrap_or_else(|| animation_info(effect, class).map_or(500, |i| i.4));
+        Some(Animation {
+            shape,
+            class,
+            effect: effect.to_string(),
+            option: preset_subtype.map(|s| option_from_subtype(effect, s)).unwrap_or_default(),
+            start,
+            duration_ms,
+            delay_ms: begin_delay(node),
+            paragraph,
+            trigger,
+            preset_id,
+            preset_subtype,
+            ..Default::default()
+        })
+    }
+
+    /// The index of the paragraph of `shape`'s text holding character `at`.
+    fn paragraph(&self, shape: ShapeId, at: i32) -> Option<u32> {
+        let at = usize::try_from(at).ok()?;
+        let text = find_shape(self.shapes, shape)?.text.as_ref()?;
+        let mut start = 0usize;
+        for (i, para) in text.paragraphs.iter().enumerate() {
+            let end = start.saturating_add(para.text().encode_utf16().count()).saturating_add(1);
+            if at < end {
+                return u32::try_from(i).ok();
+            }
+            start = end;
+        }
+        None
+    }
+}
+
+/// A node's begin conditions, in order.
+fn begin_conditions<'a>(node: &Rec<'a>) -> impl Iterator<Item = Rec<'a>> + use<'a> {
+    node.children().filter(|c| c.kind == CONDITION_CONTAINER && c.instance == BEGIN)
+}
+
+/// The delay of a node's first begin condition; 0 when it has none or waits indefinitely.
+fn begin_delay(node: &Rec) -> u32 {
+    begin_conditions(node)
+        .next()
+        .and_then(|c| c.child(CONDITION))
+        .filter(|a| a.data.len() >= 16)
+        .and_then(|a| a.i32(12))
+        .and_then(|d| u32::try_from(d).ok())
+        .unwrap_or(0)
+}
+
+/// The `VisualShapeAtom` of a visual element, when complete enough to name a shape.
+fn visual_shape<'a>(element: &Rec<'a>) -> Option<Rec<'a>> {
+    element.child(VISUAL_SHAPE).filter(|v| v.data.len() >= 12)
+}
+
+/// The first shape target under a node's behaviours, depth first (conditions are not targets).
+fn target<'a>(node: &Rec<'a>, depth: usize) -> Option<Rec<'a>> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    for child in node.children() {
+        if child.kind == CONDITION_CONTAINER {
+            continue;
+        }
+        if child.kind == VISUAL_ELEMENT {
+            if let Some(v) = visual_shape(&child) {
+                return Some(v);
+            }
+            continue;
+        }
+        if child.is_container()
+            && let Some(v) = target(&child, depth + 1)
+        {
+            return Some(v);
+        }
+    }
+    None
+}
+
+/// The latest end (begin delay + duration) of the timed behaviour nodes under `node`; behaviours
+/// of 1 ms or less (visibility sets) do not count.
+fn behaviour_end(node: &Rec, depth: usize) -> Option<u32> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let mut end: Option<u32> = None;
+    for child in node.children_of(EXT_TIME_NODE) {
+        let own = child.child(TIME_NODE).filter(|a| a.data.len() >= 32).and_then(|a| {
+            let flags = a.u32(28)?;
+            let kind = if flags & 0x08 != 0 { a.u32(8)? } else { 0 };
+            let dur = a.i32(24)?;
+            (kind == BEHAVIOUR && flags & 0x10 != 0 && dur > 1).then(|| u32::try_from(dur).ok()).flatten()
+        });
+        let own = own.map(|d| begin_delay(&child).saturating_add(d));
+        for e in [own, behaviour_end(&child, depth + 1)].into_iter().flatten() {
+            end = Some(end.map_or(e, |x| x.max(e)));
+        }
+    }
+    end
+}
