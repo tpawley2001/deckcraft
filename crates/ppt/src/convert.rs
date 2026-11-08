@@ -416,7 +416,9 @@ impl<'a> Ctx<'a> {
                         runs: vec![Run {
                             text: if kind == PhType::SlideNum { number.to_string() } else { String::new() },
                             kind: RunKind::Field { field: if kind == PhType::SlideNum { "slidenum".into() } else { hf.atom.date_kind() } },
-                            ..Default::default()
+                            props: RunProps::default(),
+                            field_id: None,
+                            field_ppr: None,
                         }],
                         ..Default::default()
                     }],
