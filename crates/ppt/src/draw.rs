@@ -200,6 +200,8 @@ pub struct RawShape<'a> {
     /// The mouse-click and mouse-over `InteractiveInfo` containers of the client data.
     pub click: Option<Rec<'a>>,
     pub hover: Option<Rec<'a>>,
+    /// The `exObjId` of the client data's `ExObjRefAtom`: the external object the shape shows.
+    pub ex_obj_ref: Option<u32>,
 }
 
 /// The top-level shapes and the background shape of a `DrawingContainer`.
@@ -268,6 +270,7 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
         anim: None,
         click: None,
         hover: None,
+        ex_obj_ref: None,
     };
     // Tables in specificity order: primary, then secondary and tertiary.
     let mut tables: Vec<Rec> = vec![];
@@ -315,6 +318,7 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
                     s.placeholder = Some(Placeholder { position: p.u32(0).unwrap_or(0), kind: p.u8(4).unwrap_or(0) });
                 }
                 s.anim = crate::anim::build(&r);
+                s.ex_obj_ref = r.child(rt::EX_OBJ_REF_ATOM).and_then(|a| a.u32(0));
                 for info in r.children_of(rt::INTERACTIVE_INFO) {
                     match info.instance {
                         0 => s.click = s.click.or(Some(info)),

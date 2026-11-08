@@ -30,6 +30,10 @@ pub mod rt {
     pub const NAMED_SHOWS: u16 = 0x0410;
     pub const NAMED_SHOW: u16 = 0x0411;
     pub const NAMED_SHOW_SLIDES: u16 = 0x0412;
+    pub const EX_OLE_OBJ_ATOM: u16 = 0x0FC3;
+    pub const EX_OLE_EMBED: u16 = 0x0FCC;
+    pub const EX_OBJ_REF_ATOM: u16 = 0x0BC1;
+    pub const EX_OLE_OBJ_STG: u16 = 0x1011;
     pub const INTERACTIVE_INFO: u16 = 0x0FF2;
     pub const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;
     pub const SOUND_COLLECTION: u16 = 0x07E4;
@@ -107,6 +111,9 @@ pub struct Doc<'a> {
     pub masters: Vec<Listed<'a>>,
     pub slides: Vec<Listed<'a>>,
     pub notes: Vec<Listed<'a>>,
+    /// The `PowerPoint Document` stream and its persist object directory (persist id to offset).
+    stream: &'a [u8],
+    persist: HashMap<u32, usize>,
 }
 
 /// Read the structure from the `Current User` and `PowerPoint Document` streams.
@@ -160,7 +167,7 @@ pub fn read<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'a>, PptErr
     if lookup_kind(&persist, stream, rt::CRYPT_SESSION) {
         return Err(PptError::Encrypted);
     }
-    let mut doc = Doc { document, masters: vec![], slides: vec![], notes: vec![] };
+    let mut doc = Doc { document, masters: vec![], slides: vec![], notes: vec![], stream, persist: HashMap::new() };
     for list in document.children_of(rt::SLIDE_LIST_WITH_TEXT) {
         let out = match list.instance {
             0 => &mut doc.slides,
@@ -191,6 +198,7 @@ pub fn read<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'a>, PptErr
             out.push(l);
         }
     }
+    doc.persist = persist;
     Ok(doc)
 }
 
@@ -219,7 +227,12 @@ pub struct DocumentAtom {
     pub first_slide_number: u16,
 }
 
-impl Doc<'_> {
+impl<'a> Doc<'a> {
+    /// The top-level record a persist id names, if the directory has it and it is whole.
+    pub fn persist_object(&self, id: u32) -> Option<Rec<'a>> {
+        self.persist.get(&id).and_then(|&o| Rec::at(self.stream, o))
+    }
+
     pub fn document_atom(&self) -> Option<DocumentAtom> {
         let a = self.document.child(rt::DOCUMENT_ATOM)?;
         Some(DocumentAtom {
