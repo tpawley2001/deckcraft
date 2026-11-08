@@ -231,3 +231,7 @@ fn actions_survive_a_pptx_round_trip() {
     assert_eq!(action(names[0]), Some(Action::Url { url: "http://example.com/".into() }));
     assert_eq!(action(names[1]), Some(Action::NextSlide));
 }
+
+/// Hyperlinks on text ranges ([MS-PPT] 2.9.56 TextInteractiveInfoInstance).
+#[path = "tests_text_links.rs"]
+mod text_links;

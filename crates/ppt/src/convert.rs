@@ -686,6 +686,16 @@ impl<'a> Ctx<'a> {
         let para_starts = starts(&mut block.para_runs.iter().map(|r| r.0));
         let char_starts = starts(&mut block.char_runs.iter().map(|r| r.0));
         let run_at = |starts: &[usize], i: usize| starts.iter().rposition(|&s| s <= i);
+        // Actions on text ranges; a later range wins where two of the same kind overlap.
+        let links: Vec<(usize, usize, bool, deckcraft_model::text::Hyperlink)> = block
+            .links
+            .iter()
+            .filter_map(|l| {
+                let container = Rec { ver: 0xF, instance: u16::from(l.hover), kind: rt::INTERACTIVE_INFO, data: &l.info, offset: 0 };
+                crate::action::hyperlink(&container, &self.links, &self.slide_ids).map(|h| (l.begin, l.end, l.hover, h))
+            })
+            .collect();
+        let link_at = |i: usize, hover: bool| links.iter().rev().find(|l| l.2 == hover && l.0 <= i && i < l.1).map(|l| l.3.clone());
         let mut out = vec![];
         let mut start = 0usize;
         loop {
@@ -714,7 +724,9 @@ impl<'a> Ctx<'a> {
             let mut para = Paragraph { level, props: self.para_props(&pf, &scope.scheme, first.size.unwrap_or(18.0)), ..Default::default() };
             let mut i = start;
             while i < end {
-                let props = self.run_props(&cf_at(i), &scope.scheme);
+                let mut props = self.run_props(&cf_at(i), &scope.scheme);
+                props.link = link_at(i, false);
+                props.hover = link_at(i, true);
                 let c = chars.get(i).copied().unwrap_or(0);
                 if let Some(k) = fields.get(&i) {
                     let field = match k {
@@ -737,7 +749,8 @@ impl<'a> Ctx<'a> {
                     continue;
                 }
                 // A text run: up to the next format change, field, break or the paragraph's end.
-                let next_change = char_starts.iter().copied().find(|&s| s > i).unwrap_or(end).min(end);
+                let next_change =
+                    char_starts.iter().copied().chain(links.iter().flat_map(|l| [l.0, l.1])).filter(|&s| s > i).min().unwrap_or(end).min(end);
                 let mut j = i;
                 while j < next_change && !fields.contains_key(&j) && chars.get(j) != Some(&0x0B) {
                     j += 1;
