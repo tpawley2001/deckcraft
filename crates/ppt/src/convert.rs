@@ -79,6 +79,8 @@ struct Ctx<'a> {
     builds: Vec<(crate::anim::Build, ShapeId)>,
     /// The OfficeArt shape ids of the shapes converted since the slide began, with their new ids.
     pp10_spids: Vec<(u32, ShapeId)>,
+    /// The builds of the current slide's master placeholders, by master placeholder type.
+    master_builds: Arc<[(u8, crate::anim::Build)]>,
     /// The document's hyperlinks (`ExObjListContainer`), for shape actions.
     links: crate::action::Links,
     clips: crate::media::Clips,
@@ -114,6 +116,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         master_props: HashMap::new(),
         builds: vec![],
         pp10_spids: vec![],
+        master_builds: Arc::new([]),
         links: crate::action::links(&d.document),
         clips: crate::media::clips(&d.document),
         linked_media: HashMap::new(),
@@ -223,6 +226,8 @@ struct MasterInfo {
     styles: Arc<StyleSheet>,
     /// A layout made for a title master; slides of that title master use it.
     layout: Option<LayoutId>,
+    /// Its main master's placeholder builds, which slide builds may follow.
+    builds: Arc<[(u8, crate::anim::Build)]>,
 }
 
 impl<'a> Ctx<'a> {
@@ -244,8 +249,10 @@ impl<'a> Ctx<'a> {
             master.name = name;
         }
         master.transition = m.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).as_ref().and_then(|i| transition::read(i, &self.sounds));
+        let mut builds = vec![];
         for raw in &drawing.shapes {
             if let Some(ph) = raw.placeholder.filter(|p| p.kind != 0) {
+                builds.extend(raw.anim.map(|b| (ph.kind, b)));
                 // The master's placeholders set where new slides' placeholders go.
                 if let (Some(kind), Some(x)) = (ph_type(ph.kind), raw.anchor.map(|a| xfrm(&a, TOP, 0.0, false, false)))
                     && let Some(s) = master.shapes.iter_mut().find(|s| s.ph_type().is_some_and(|t| same_family(t, kind)))
@@ -264,7 +271,7 @@ impl<'a> Ctx<'a> {
         master.other_style = self.list_style(&styles, ty::OTHER, &scheme);
         let index = self.p.masters.len();
         self.p.masters.push(Arc::new(master));
-        Some(MasterInfo { index, scheme, styles, layout: None })
+        Some(MasterInfo { index, scheme, styles, layout: None, builds: builds.into() })
     }
 
     /// A title master: a layout of its main master holding its background and shapes.
@@ -388,6 +395,7 @@ impl<'a> Ctx<'a> {
         let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         self.builds.clear();
+        self.master_builds = info.as_ref().map_or_else(|| Arc::new([]) as Arc<[_]>, |m| m.builds.clone());
         self.pp10_spids.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
         self.glue_connectors(&mut shapes, &drawing.rules);
@@ -528,7 +536,7 @@ impl<'a> Ctx<'a> {
             ..Default::default()
         };
         self.spids.insert(raw.spid, s.id);
-        if let Some(b) = raw.anim {
+        if let Some(b) = raw.anim.and_then(|b| crate::anim::resolve(b, ph.map(|p| p.kind), &self.master_builds)) {
             self.builds.push((b, s.id));
         }
         self.pp10_spids.push((raw.spid, s.id));
