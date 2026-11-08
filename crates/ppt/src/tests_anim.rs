@@ -8,6 +8,9 @@ use super::{MASTER_ID, anchor, drawing, fsp, slide_atom, streams_with_slide, tex
 use crate::doc::rt;
 use crate::record::build::{atom, container};
 
+#[path = "tests_anim_after.rs"]
+mod after;
+
 const ANIMATION_INFO: u16 = 0x1014;
 const ANIMATION_INFO_ATOM: u16 = 0x0FF1;
 
@@ -159,7 +162,8 @@ fn after_effects_hide_the_shape() {
     };
     let p = import(&[with_after(2100, 2), with_after(2101, 3), with_after(2102, 1), with_after(2103, 0)]);
     let after: Vec<_> = p.slides[0].animations.iter().map(|a| a.after.as_deref()).collect();
-    assert_eq!(after, [Some("hideOnNextClick"), Some("hide"), None, None]);
+    // 2102: AI_Dim with an all-zero dimColor = scheme index 0 (background, FFFFFF).
+    assert_eq!(after, [Some("hideOnNextClick"), Some("hide"), Some("FFFFFF"), None]);
 }
 
 /// A short or hostile atom is ignored; extreme values never panic and a negative delay is 0.
