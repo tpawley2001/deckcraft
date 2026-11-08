@@ -204,6 +204,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-08 | D0173: `.ppt` WordArt keeps its words, font, size and styles, with its arch, wave or other shape as the matching preset text warp |
 | 2026-11-07 | D0170: `.ppt` decks keep their custom shows and Set Up Slide Show options (show type, kiosk restart, loop, timings, slide range or custom show) from [MS-PPT] `NamedShowsContainer` and `SlideShowDocInfoAtom` |
 | 2026-11-07 | D0171: `.ppt` embedded sounds (`SoundCollectionContainer`, [MS-PPT] 2.4.16) become media once, and slide transitions and shape actions keep their sound and loop (`SlideShowSlideInfoAtom.soundIdRef`, `InteractiveInfoAtom.soundIdRef`) |
 | 2026-11-07 | D0169: `.ppt` text hyperlinks keep their click and hover actions, on the linked words only |

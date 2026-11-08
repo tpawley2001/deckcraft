@@ -10,7 +10,9 @@ use std::sync::Arc;
 
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::style::{Dash, LineCap, LineEnd, LineJoin, PictureFill, PictureMode, Shadow};
-use deckcraft_model::text::{Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, TabStop};
+use deckcraft_model::text::{
+    Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, Strike, TabStop,
+};
 use deckcraft_model::{
     Background, ColorRef, Effects, Fill, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Line, MediaId, Paragraph, PhType,
     Placeholder, Presentation, Run, RunProps, Shape, ShapeId, ShapeKind, Size, Slide, SlideId, TextBody, Theme, Xfrm, defaults,
@@ -22,6 +24,7 @@ use crate::geom;
 use crate::record::{MAX_DEPTH, Rec};
 use crate::text::{self, Cf, FieldKind, Pf, StyleSheet, TextBlock, TextColor, ty};
 use crate::transition;
+use crate::wordart;
 
 #[path = "table.rs"]
 mod table;
@@ -473,7 +476,26 @@ impl<'a> Ctx<'a> {
         if let Some(shadow) = self.shadow(&props, scope) {
             s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
         }
-        if let Some(block) = self.text_block(raw, scope) {
+        if let Some(art) = wordart::word_art(raw.shape_type, &props) {
+            // WordArt: the letters carry the shape's fill and line; the box itself is not drawn.
+            let letters = RunProps {
+                font: art.font,
+                size: Some(art.size),
+                bold: art.bold,
+                italic: art.italic,
+                underline: art.underline.map(|u| if u { "sng" } else { "none" }.into()),
+                strike: art.strike.map(|v| if v { Strike::Single } else { Strike::None }),
+                fill: s.fill.replace(Fill::None),
+                outline: s.line.replace(Line::none()),
+                ..Default::default()
+            };
+            let paragraphs = art.lines.into_iter().map(|t| Paragraph { runs: vec![Run::with(t, letters.clone())], ..Default::default() }).collect();
+            let mut body = self.text_body(&TextBlock::default(), scope, &props);
+            body.body.warp = Some(art.warp.into());
+            body.body.from_word_art = Some(true);
+            body.body.wrap = Some(false);
+            s.text = Some(TextBody { body: body.body, paragraphs, ..Default::default() });
+        } else if let Some(block) = self.text_block(raw, scope) {
             s.text = Some(self.text_body(&block, scope, &props));
         } else if ph.is_some() {
             // An empty placeholder draws nothing (its prompt shows only while editing).
