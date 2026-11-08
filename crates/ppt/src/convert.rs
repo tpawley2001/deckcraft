@@ -410,7 +410,7 @@ impl<'a> Ctx<'a> {
         for level in 0..5u8 {
             let (pf, cf) = styles.resolve(text_type, level);
             let run = self.run_props(&cf, scheme);
-            let para = self.para_props(&pf, scheme, run.size.unwrap_or(18.0));
+            let para = self.para_props(&pf, &crate::pp9::Pf9::default(), scheme, run.size.unwrap_or(18.0));
             ls.set(level, LevelStyle { para, run });
         }
         ls
@@ -900,10 +900,12 @@ impl<'a> Ctx<'a> {
     fn text_block(&self, raw: &RawShape<'a>, scope: &Scope) -> Option<TextBlock> {
         let tb = raw.text?;
         let own = text::read_block(tb.children())?;
-        match own.outline_ref {
-            Some(i) if own.chars.is_empty() => scope.outline.get(i as usize).and_then(|r| text::read_block(r.clone())).or(Some(own)),
-            _ => Some(own),
-        }
+        let mut block = match own.outline_ref {
+            Some(i) if own.chars.is_empty() => scope.outline.get(i as usize).and_then(|r| text::read_block(r.clone())).unwrap_or(own),
+            _ => own,
+        };
+        block.pp9.clone_from(&raw.pp9);
+        Some(block)
     }
 
     fn text_body(&self, block: &TextBlock, scope: &Scope, props: &Props) -> TextBody {
@@ -971,7 +973,8 @@ impl<'a> Ctx<'a> {
         let mut start = 0usize;
         loop {
             let end = chars.get(start..).and_then(|rest| rest.iter().position(|&c| c == 0x0D)).map_or(total, |e| start + e);
-            let (level, pf_exc) = run_at(&para_starts, start).and_then(|i| block.para_runs.get(i)).map_or((0, None), |r| (r.1, Some(&r.2)));
+            let run = run_at(&para_starts, start);
+            let (level, pf_exc) = run.and_then(|i| block.para_runs.get(i)).map_or((0, None), |r| (r.1, Some(&r.2)));
             let (mut pf, base_cf) = scope.styles.resolve(block.text_type, level);
             if let Some((lm, ind)) = block.ruler.levels.get(usize::from(level)) {
                 if lm.is_some() {
@@ -998,7 +1001,8 @@ impl<'a> Ctx<'a> {
                 cf
             };
             let first = self.run_props(&cf_at(start), &scope.scheme);
-            let mut para = Paragraph { level, props: self.para_props(&pf, &scope.scheme, first.size.unwrap_or(18.0)), ..Default::default() };
+            let pf9 = run.and_then(|i| block.pp9.get(i)).copied().unwrap_or_default();
+            let mut para = Paragraph { level, props: self.para_props(&pf, &pf9, &scope.scheme, first.size.unwrap_or(18.0)), ..Default::default() };
             let mut i = start;
             while i < end {
                 let mut props = self.run_props(&cf_at(i), &scope.scheme);
@@ -1064,17 +1068,21 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn para_props(&self, pf: &Pf, scheme: &Scheme, text_size: f64) -> ParaProps {
+    fn para_props(&self, pf: &Pf, pf9: &crate::pp9::Pf9, scheme: &Scheme, text_size: f64) -> ParaProps {
         let spacing = |v: i16| if v >= 0 { Spacing::Pct(f64::from(v) / 100.0) } else { Spacing::Pts(-f64::from(v) / MU) };
         let margin = f64::from(pf.left_margin.unwrap_or(0)) / MU;
         let indent = f64::from(pf.indent.unwrap_or(0)) / MU;
-        let bullet = if pf.has_bullet == Some(true) {
+        let bullet = if pf.has_bullet == Some(true)
+            && let Some((scheme, start_at)) = pf9.auto_number()
+        {
+            Bullet::AutoNum { scheme: scheme.into(), start_at }
+        } else if pf.has_bullet == Some(true) {
             let c = pf.bullet_char.filter(|&c| c >= 0x20).unwrap_or(0x2022);
             Bullet::Char { char: char::from_u32(u32::from(c)).unwrap_or('•').to_string() }
         } else {
             Bullet::None
         };
-        let has_bullet = matches!(bullet, Bullet::Char { .. });
+        let has_bullet = matches!(bullet, Bullet::Char { .. } | Bullet::AutoNum { .. });
         ParaProps {
             align: Some(match pf.align.unwrap_or(0) {
                 1 => Align::Center,

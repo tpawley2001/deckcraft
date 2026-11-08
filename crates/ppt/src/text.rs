@@ -341,6 +341,8 @@ pub struct TextBlock {
     pub outline_ref: Option<u32>,
     /// Actions on text ranges, in file order.
     pub links: Vec<TextLink>,
+    /// Numbering per paragraph run (`StyleTextProp9Atom` of the shape), by run index.
+    pub pp9: Vec<crate::pp9::Pf9>,
 }
 
 /// An action on a range of the text: an `InteractiveInfo` container anchored by the
