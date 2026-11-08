@@ -232,6 +232,9 @@ fn actions_survive_a_pptx_round_trip() {
     assert_eq!(action(names[1]), Some(Action::NextSlide));
 }
 
+/// Embedded sounds on transitions and actions ([MS-PPT] 2.4.16).
+#[path = "tests_sound.rs"]
+mod sound;
 /// Hyperlinks on text ranges ([MS-PPT] 2.9.56 TextInteractiveInfoInstance).
 #[path = "tests_text_links.rs"]
 mod text_links;

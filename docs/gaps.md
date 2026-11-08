@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0169: `.ppt` text hyperlinks are read onto their runs (click and hover); the legacy `.ppt` entry drops them. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0167: legacy `.ppt` import reads slide comments (author, initials, text, date, position) from the slide's `___PPT10` tag; the entry lists them. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0165: `.ppt` build animations are read; the legacy `.ppt` entry lists what stays out. Scores unchanged.)
@@ -168,16 +169,15 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 
 ### Legacy `.ppt` import is partial
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
-  pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions, tables,
+  pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, tables,
   build animations from each shape's `AnimationInfoAtom`, slide comments) but leaves out PowerPoint 2002+ extended timing
   (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds, dim
-  colours, chart element builds (they play as one object), sounds (including transition
-  sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
+  colours, chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
   pictures don't show. The document's header and footer settings are read, but the automatic date
   format (`formatId`) is not mapped to `datetimeN`, and a per-slide `PerSlideHeadersFootersContainer`
   override is ignored. Only checked against decks built in tests and one outside lecture deck.
-- **Impact:** old decks open and read correctly but lose some motion and their sounds.
-- **Estimate:** 6–12 h (extended timing, sounds, a corpus).
+- **Impact:** old decks open and read correctly but lose some motion.
+- **Estimate:** 6–12 h (extended timing, a corpus).
 
 ### No OpenDocument `.odp`
 - **Evidence:** PowerPoint opens and saves `.odp`.
@@ -456,6 +456,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-07 | minor | D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-07 | minor | D0169: `.ppt` text hyperlinks are read onto their runs (click and hover); the legacy `.ppt` entry drops them. Scores unchanged. |
 | 2026-11-07 | minor | D0166: legacy `.ppt` header and footer settings are read from the document's `SlideHeadersFootersContainer`; the automatic date format and per-slide overrides are not. Scores unchanged. |
 | 2026-11-07 | minor | D0165: `.ppt` shapes keep their build animations (effect, direction, on click / after previous with delay, order, by paragraph, hide after); the legacy `.ppt` entry now lists extended timing, build sounds, dim colours and chart element builds as left out. Scores unchanged. |

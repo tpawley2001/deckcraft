@@ -18,6 +18,7 @@ mod doc;
 mod draw;
 mod geom;
 mod record;
+mod sound;
 mod text;
 mod transition;
 
