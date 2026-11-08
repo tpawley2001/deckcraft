@@ -244,3 +244,6 @@ mod text_links;
 /// Drawing guides and snap settings ([MS-PPT] 2.4.21).
 #[path = "tests_view.rs"]
 mod view;
+/// Linked movies and sounds ([MS-PPT] 2.10.4-2.10.33).
+#[path = "tests_media.rs"]
+mod media;
