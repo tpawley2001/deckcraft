@@ -599,6 +599,80 @@ pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
     ("stop", "Stop", AnimClass::Media, 3, 0, &[]),
 ];
 
+/// Effect options ↔ preset subtypes.
+pub const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
+    ("fly", DIR8),
+    ("flyOut", DIR8),
+    ("peek", DIR4),
+    ("wipe", DIR4),
+    ("wipeOut", DIR4),
+    ("strips", &[("lu", 9), ("ru", 3), ("ld", 12), ("rd", 6)]),
+    ("split", SPLIT),
+    ("splitOut", SPLIT),
+    ("zoom", INOUT),
+    ("zoomOut", INOUT),
+    ("box", INOUT),
+    ("circle", INOUT),
+    ("diamond", INOUT),
+    ("randomBars", HV),
+    ("randomBarsOut", HV),
+    ("blinds", HV),
+    ("swivel", HV),
+    ("swivelOut", HV),
+    ("blindsOut", HV),
+    ("boxOut", INOUT),
+    ("checkerboardOut", &[("across", 10), ("down", 5)]),
+    ("diamondOut", INOUT),
+    ("peekOut", DIR4),
+    ("stripsOut", &[("lu", 9), ("ru", 3), ("ld", 12), ("rd", 6)]),
+    ("checkerboard", &[("across", 10), ("down", 5)]),
+    ("wheel", WHEEL),
+    ("wheelOut", WHEEL),
+    ("float", &[("u", 0), ("d", 4)]),
+    ("floatOut", &[("u", 0), ("d", 4)]),
+    (
+        "shape",
+        &[("circleIn", 16), ("circleOut", 32), ("boxIn", 16), ("boxOut", 32), ("diamondIn", 16), ("diamondOut", 32), ("plusIn", 16), ("plusOut", 32)],
+    ),
+    ("shapeOut", INOUT_SHAPE),
+    ("lines", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
+    ("arcs", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
+    ("turns", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
+];
+const DIR8: &[(&str, u32)] = &[("b", 4), ("lb", 12), ("l", 8), ("lt", 9), ("t", 1), ("rt", 3), ("r", 2), ("rb", 6)];
+const DIR4: &[(&str, u32)] = &[("b", 4), ("l", 8), ("t", 1), ("r", 2)];
+const SPLIT: &[(&str, u32)] = &[("horzIn", 21), ("horzOut", 42), ("vertIn", 26), ("vertOut", 37)];
+const INOUT: &[(&str, u32)] = &[("in", 16), ("out", 32)];
+const INOUT_SHAPE: &[(&str, u32)] = &[("circleIn", 16), ("circleOut", 32)];
+const HV: &[(&str, u32)] = &[("horz", 10), ("vert", 5)];
+const WHEEL: &[(&str, u32)] = &[("1", 1), ("2", 2), ("3", 3), ("4", 4), ("8", 8)];
+
+/// The effect option for a preset subtype (empty when unknown).
+pub fn option_from_subtype(effect: &str, sub: u32) -> String {
+    SUBTYPES.iter().find(|(e, _)| *e == effect).and_then(|(_, m)| m.iter().find(|(_, s)| *s == sub)).map(|(o, _)| o.to_string()).unwrap_or_default()
+}
+
+/// The preset subtype for an effect option.
+pub fn subtype_from_option(effect: &str, option: &str) -> Option<u32> {
+    SUBTYPES.iter().find(|(e, _)| *e == effect).and_then(|(_, m)| m.iter().find(|(o, _)| *o == option)).map(|(_, s)| *s)
+}
+
+/// Our effect id for a preset (first match in [`ANIMATIONS`]).
+pub fn effect_for_preset(class: AnimClass, preset: u32) -> Option<&'static str> {
+    ANIMATIONS.iter().find(|a| a.2 == class && a.3 == preset && a.0 != "customPath").map(|a| a.0)
+}
+
+/// Effect used for presets we don't know.
+pub fn fallback_effect(class: AnimClass) -> &'static str {
+    match class {
+        AnimClass::Entrance => "fade",
+        AnimClass::Exit => "fadeOut",
+        AnimClass::Emphasis => "pulse",
+        AnimClass::Path => "customPath",
+        AnimClass::Media => "play",
+    }
+}
+
 pub fn animation_info(effect: &str, class: AnimClass) -> Option<&'static (&'static str, &'static str, AnimClass, u32, u32, &'static [&'static str])> {
     ANIMATIONS.iter().find(|a| a.0 == effect && a.2 == class).or_else(|| ANIMATIONS.iter().find(|a| a.0 == effect))
 }

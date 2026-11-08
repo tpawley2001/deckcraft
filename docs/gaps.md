@@ -8,6 +8,7 @@
 > **Last updated:** 2026-11-08 · **Change:** minor (D0180: legacy `.ppt` PICT pictures show their bitmaps and QuickTime JPEGs; the entry now lists only vector-only PICTs. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0167: legacy `.ppt` import reads slide comments (author, initials, text, date, position) from the slide's `___PPT10` tag; the entry lists them. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0173: `.ppt` WordArt keeps its text, font and warp; the legacy `.ppt` entry now lists only its adjust values as left out. Scores unchanged.)
+> **Last updated:** 2026-11-08 · **Change:** minor (D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0165: `.ppt` build animations are read; the legacy `.ppt` entry lists what stays out. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0163: `.ppt` shapes keep their click and hover actions (hyperlinks, slide jumps, programs, macros, custom shows, media) from [MS-PPT] InteractiveInfo and ExObjList records; the legacy `.ppt` entry drops them. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0162: legacy `.ppt` import reads slide transitions, their speed and click/timed advance; the entry no longer lists transitions. Scores unchanged.)
@@ -179,6 +180,11 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   by-letter text, slide comments, WordArt text with its font and preset warp) but leaves out PowerPoint 2002+ extended timing
   (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
+  pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
+  build animations, and entrance, emphasis and exit effects from the PowerPoint 2002+ timing tree) but leaves
+  out motion paths, media commands, emphasis amounts and colours from that tree, build sounds, dim
+  colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
+  sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
   pictures don't show. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
   build animations from each shape's `AnimationInfoAtom`, slide comments) but leaves out PowerPoint 2002+ extended timing
@@ -479,6 +485,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-07 | minor | D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-07 | minor | D0169: `.ppt` text hyperlinks are read onto their runs (click and hover); the legacy `.ppt` entry drops them. Scores unchanged. |
 | 2026-11-08 | minor | D0180: legacy `.ppt` PICT pictures show their bitmaps and QuickTime JPEGs; vector-only PICTs remain in the entry. Scores unchanged. |
+| 2026-11-08 | minor | D0178: legacy `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree; the entry now lists its motion paths, media commands and emphasis amounts as left out. Scores unchanged. |
 | 2026-11-07 | minor | D0166: legacy `.ppt` header and footer settings are read from the document's `SlideHeadersFootersContainer`; the automatic date format and per-slide overrides are not. Scores unchanged. |
 | 2026-11-08 | minor | D0173: `.ppt` WordArt imports with its words, font, size, styles and preset warp; the legacy `.ppt` entry lists only warp adjust values as left out. Scores unchanged. |
 | 2026-11-07 | minor | D0165: `.ppt` shapes keep their build animations (effect, direction, on click / after previous with delay, order, by paragraph, hide after); the legacy `.ppt` entry now lists extended timing, build sounds, dim colours and chart element builds as left out. Scores unchanged. |

@@ -77,6 +77,8 @@ struct Ctx<'a> {
     master_props: HashMap<u32, Props<'a>>,
     /// The builds of the shapes converted since the slide began, with their new ids.
     builds: Vec<(crate::anim::Build, ShapeId)>,
+    /// The OfficeArt shape ids of the shapes converted since the slide began, with their new ids.
+    spids: Vec<(u32, ShapeId)>,
     /// The document's hyperlinks (`ExObjListContainer`), for shape actions.
     links: crate::action::Links,
     /// Slide ids, chosen before any drawing is converted, by `SlidePersistAtom` slide id (actions
@@ -107,6 +109,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         defaults: draw::default_props(dgg),
         master_props: HashMap::new(),
         builds: vec![],
+        spids: vec![],
         links: crate::action::links(&d.document),
         slide_ids: HashMap::new(),
         sounds: HashMap::new(),
@@ -356,8 +359,13 @@ impl<'a> Ctx<'a> {
         let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         self.builds.clear();
+        self.spids.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
-        let animations = crate::anim::animations(std::mem::take(&mut self.builds), &shapes, &scheme);
+        let builds = std::mem::take(&mut self.builds);
+        let mut animations = crate::pp10::animations(&s.rec, &std::mem::take(&mut self.spids), &shapes);
+        if animations.is_empty() {
+            animations = crate::anim::animations(builds, &shapes, &scheme);
+        }
         let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
         let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
         let transition = show_info.as_ref().and_then(|i| transition::read(i, &self.sounds));
@@ -492,6 +500,7 @@ impl<'a> Ctx<'a> {
         if let Some(b) = raw.anim {
             self.builds.push((b, s.id));
         }
+        self.spids.push((raw.spid, s.id));
         if raw.is_group {
             // Children are placed in slide points; the group's child space is its own box.
             let at = s.xfrm.unwrap_or_default();

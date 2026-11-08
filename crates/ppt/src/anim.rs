@@ -2,8 +2,8 @@
 //! a shape's `AnimationInfoContainer`, mapped onto the flat effect list of
 //! [`deckcraft_model::anim::Animation`].
 //!
-//! PowerPoint 2002 and later also store an extended timing tree (`PP10SlideBinaryTagExtension`);
-//! that tree, sounds and chart element builds are not read.
+//! PowerPoint 2002 and later also store an extended timing tree, read by [`crate::pp10`]; when it
+//! yields effects they replace these builds. Sounds and chart element builds are not read.
 
 use deckcraft_color::Rgba;
 use deckcraft_model::anim::{
