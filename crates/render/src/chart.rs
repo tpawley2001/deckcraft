@@ -731,10 +731,12 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     let title_bold = c.title_bold.unwrap_or(true);
     let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
     let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
-    // The measured layout is in multiples of the text size PowerPoint used; a chart that gives
-    // none (our own estimate from the frame) keeps the older inset.
+    // The measured layout's bands are multiples of the text size PowerPoint used. A chart that gives
+    // none but draws axis labels (sized by our own estimate from the frame) keeps the older inset; one
+    // that draws no axis labels takes the measured padding, which doesn't depend on the text.
     let sized = c.text_size.or(style.labels()).or(c.chart_text_size).is_some();
-    let (mut area, auto) = start_area(c, pie || chart3d || !sized, w, h);
+    let axis_text = !c.y_hidden || (!c.x_hidden && category_names(c).iter().any(|n| !n.is_empty()));
+    let (mut area, auto) = start_area(c, pie || chart3d || (!sized && axis_text), w, h);
     if let Some(t) = &c.title {
         label(
             ctx,
@@ -1162,7 +1164,7 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
 /// places it, with a small fixed padding inside the frame (the plot area's `c:layout` is empty,
 /// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, scatter, bubble,
 /// radar, stock, surface, `chartex`), whose automatic layout has not been measured, keep a 4 % inset,
-/// as does a chart without a text size of its own (also `no_axes`).
+/// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
 fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
     let measured = matches!(
         c.kind,
