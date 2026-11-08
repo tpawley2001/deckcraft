@@ -1,5 +1,6 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0153: Legacy .ppt (binary) import M → P, `crates/ppt` from upstream #1137.)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
@@ -275,6 +276,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
 | 2026-11-06 | minor | D0153: Legacy .ppt (binary) import M → P (`crates/ppt`, upstream #1137). |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | minor | D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged. |

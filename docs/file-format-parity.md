@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0177: `.ppt` embedded OLE objects (ExOleEmbedContainer with its ExOleObjStg storage) open as embedded objects with their preview and save to `.pptx` as `p:oleObj` with the storage unchanged; linked and ActiveX objects stay pictures. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text build from `AnimationInfoAtom`; the legacy `.ppt` row drops dim colours. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0170: `.ppt` decks keep their custom shows and Set Up Slide Show options (show type, kiosk restart, loop, timings, range or custom show), read from `NamedShowsContainer` and `SlideShowDocInfoAtom` ([MS-PPT] 2.6.1–2.6.2). Scores unchanged.)
@@ -211,6 +212,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
 | 2026-11-07 | minor | D0170: `.ppt` custom shows (`NamedShowsContainer`, [MS-PPT] 2.6.2) and Set Up Slide Show options (`SlideShowDocInfoAtom`, 2.6.1: show type, kiosk restart, loop, without animation / narration, use timings, slide range or custom show) are read, so they play and save to `.pptx`; pen colour not read. Tests `crates/ppt/src/tests_show.rs`. Scores unchanged. |
 | 2026-11-07 | minor | D0171: `.ppt` embedded sounds (`SoundCollectionContainer`, [MS-PPT] 2.4.16) become media once, and slide transitions and shape actions keep their sound and loop from `SlideShowSlideInfoAtom.soundIdRef` / `InteractiveInfoAtom.soundIdRef`. Tests `crates/ppt/src/tests_sound.rs`. Scores unchanged. |
 | 2026-11-07 | minor | D0168: `.ppt` slides and main/title masters keep their names from `SlideNameAtom` ([MS-PPT] 2.5.17); Save As `.pptx` writes them as `p:cSld/@name`. Scores unchanged. |

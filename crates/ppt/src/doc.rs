@@ -274,8 +274,9 @@ pub fn slide_atom(container: &Rec) -> SlideAtom {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HeadersFootersAtom {
     /// The raw flags word: bit 0 `fHasDate`, 1 `fHasTodayDate`, 2 `fHasUserDate`, 3
-    /// `fHasSlideNumber`, 4 `fHasHeader`, 5 `fHasFooter`. The `formatId` before it is not read.
+    /// `fHasSlideNumber`, 4 `fHasHeader`, 5 `fHasFooter`.
     pub flags: u16,
+    pub format_id: i16,
 }
 
 impl HeadersFootersAtom {
@@ -284,6 +285,11 @@ impl HeadersFootersAtom {
     }
     pub fn has_date(&self) -> bool {
         self.has(0)
+    }
+    /// The dialog date-list index is meaningful only for an automatic date.
+    pub fn date_kind(&self) -> String {
+        let index = if self.has(1) && (0..13).contains(&self.format_id) { self.format_id + 1 } else { 1 };
+        format!("datetime{index}")
     }
     pub fn has_user_date(&self) -> bool {
         self.has(2)
@@ -306,6 +312,8 @@ pub struct HeadersFooters {
     pub atom: HeadersFootersAtom,
     /// `UserDateAtom`: the fixed date text.
     pub user_date: String,
+    /// `HeaderAtom`: the notes page header text.
+    pub header: String,
     /// `FooterAtom`: the footer text.
     pub footer: String,
 }
@@ -319,11 +327,21 @@ fn cstring(r: &Rec) -> String {
 /// The header and footer settings in a `HeadersFootersContainer` of `instance` (3 for slides, 4
 /// for notes and handouts) under the document container.
 pub fn headers_footers(doc: &Doc, instance: u16) -> Option<HeadersFooters> {
-    let c = doc.document.children_of(rt::HEADERS_FOOTERS).find(|r| r.instance == instance)?;
+    headers_footers_in(&doc.document, instance)
+}
+
+/// Read only direct children, keeping per-slide settings separate from document settings.
+pub fn headers_footers_in(parent: &Rec, instance: u16) -> Option<HeadersFooters> {
+    let c = parent.children_of(rt::HEADERS_FOOTERS).find(|r| r.instance == instance)?;
     let a = c.child(rt::HEADERS_FOOTERS_ATOM)?;
     let flags = a.u16(2).unwrap_or(0);
     let text = |instance: u16| c.children_of(rt::CSTRING).find(|r| r.instance == instance).map(|r| cstring(&r)).unwrap_or_default();
-    Some(HeadersFooters { atom: HeadersFootersAtom { flags }, user_date: text(0), footer: text(2) })
+    Some(HeadersFooters {
+        atom: HeadersFootersAtom { flags, format_id: a.i16(0).unwrap_or(0) },
+        user_date: text(0),
+        header: text(1),
+        footer: text(2),
+    })
 }
 
 /// Font names by index (`FontCollectionContainer` in the environment).

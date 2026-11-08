@@ -136,6 +136,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
             footer: hf.atom.has_footer(),
             header: hf.atom.has_header(),
             footer_text: hf.footer.clone(),
+            date_format: if hf.atom.has_date() && !hf.atom.has_user_date() { hf.atom.date_kind() } else { String::new() },
             date_text: if hf.atom.has_user_date() { hf.user_date.clone() } else { String::new() },
             ..Default::default()
         };
@@ -355,17 +356,23 @@ impl<'a> Ctx<'a> {
         let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         self.builds.clear();
-        let shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
         let animations = crate::anim::animations(std::mem::take(&mut self.builds), &shapes, &scheme);
         let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
         let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
         let transition = show_info.as_ref().and_then(|i| transition::read(i, &self.sounds));
-        let notes = d
-            .notes
-            .iter()
-            .find(|n| n.rec.kind == rt::NOTES && n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u32(0)) == Some(s.slide_id))
-            .map(|n| self.notes(n, &styles, scheme))
-            .unwrap_or_default();
+        let notes_page = d.notes.iter().find(|n| n.rec.kind == rt::NOTES && n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u32(0)) == Some(s.slide_id));
+        let notes = notes_page.map(|n| self.notes(n, &styles, scheme)).unwrap_or_default();
+        let number = self.p.first_slide_number.saturating_add(u32::try_from(self.p.slides.len()).unwrap_or(u32::MAX));
+        if let Some(hf) = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)) {
+            self.footer_shapes(&mut shapes, &hf, number, Some(index));
+        }
+        let mut notes_shapes = Vec::new();
+        if notes_page.is_some()
+            && let Some(hf) = doc::headers_footers(d, 4)
+        {
+            self.footer_shapes(&mut notes_shapes, &hf, number, None);
+        }
         Some(Slide {
             id,
             layout,
@@ -374,12 +381,53 @@ impl<'a> Ctx<'a> {
             hidden,
             show_master_shapes: atom.follow_master_objects,
             notes,
+            notes_shapes,
             animations,
             transition,
             name: crate::names::slide_name(&s.rec).unwrap_or_default(),
             comments: crate::comments::slide_comments(&s.rec),
             ..Default::default()
         })
+    }
+
+    /// Slides inherit geometry from their model master; notes use the page's default positions.
+    fn footer_shapes(&mut self, shapes: &mut Vec<Shape>, hf: &doc::HeadersFooters, number: u32, master: Option<usize>) {
+        for (idx, kind, enabled) in [
+            (0, PhType::Date, hf.atom.has_date()),
+            (1, PhType::Footer, hf.atom.has_footer()),
+            (2, PhType::SlideNum, hf.atom.has_slide_number()),
+            (3, PhType::Header, master.is_none() && hf.atom.has_header()),
+        ] {
+            if !enabled || shapes.iter().any(|s| s.ph_type() == Some(kind)) {
+                continue;
+            }
+            let (ph, name) = if let Some(index) = master {
+                let Some(template) = self.p.masters.get(index).and_then(|m| m.shapes.iter().find(|s| s.ph_type() == Some(kind))) else { continue };
+                (template.ph.clone(), template.name.clone())
+            } else {
+                (Some(Placeholder { kind, idx, ..Default::default() }), format!("{kind:?}"))
+            };
+            let text = match kind {
+                PhType::Date if hf.atom.has_user_date() => TextBody::from_text(&hf.user_date),
+                PhType::Footer => TextBody::from_text(&hf.footer),
+                PhType::Header => TextBody::from_text(&hf.header),
+                _ => TextBody {
+                    paragraphs: vec![Paragraph {
+                        runs: vec![Run {
+                            text: if kind == PhType::SlideNum { number.to_string() } else { String::new() },
+                            kind: RunKind::Field { field: if kind == PhType::SlideNum { "slidenum".into() } else { hf.atom.date_kind() } },
+                            props: RunProps::default(),
+                            field_id: None,
+                            field_ppr: None,
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            };
+            let Some(id) = self.alloc() else { break };
+            shapes.push(Shape { id: ShapeId(id), ph, name, text: Some(text), ..Default::default() });
+        }
     }
 
     /// The text of a notes page's notes placeholder.

@@ -67,3 +67,7 @@ fn notes_settings_do_not_leak_into_slides() {
     assert!(!p.header_footer.slide_number && !p.header_footer.footer);
     assert_eq!(p.header_footer.footer_text, "");
 }
+
+/// Footer rows on slides, single slides and notes pages; the automatic date format.
+#[path = "tests_notes_hf.rs"]
+mod notes_hf;
