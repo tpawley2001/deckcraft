@@ -17,6 +17,7 @@ mod convert;
 mod doc;
 mod draw;
 mod geom;
+mod media;
 mod names;
 mod ole;
 mod pict;
