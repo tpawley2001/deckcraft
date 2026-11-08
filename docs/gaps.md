@@ -479,7 +479,6 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-07 | minor | D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-07 | minor | D0169: `.ppt` text hyperlinks are read onto their runs (click and hover); the legacy `.ppt` entry drops them. Scores unchanged. |
 | 2026-11-08 | minor | D0180: legacy `.ppt` PICT pictures show their bitmaps and QuickTime JPEGs; vector-only PICTs remain in the entry. Scores unchanged. |
-| 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
 | 2026-11-07 | minor | D0166: legacy `.ppt` header and footer settings are read from the document's `SlideHeadersFootersContainer`; the automatic date format and per-slide overrides are not. Scores unchanged. |
 | 2026-11-08 | minor | D0173: `.ppt` WordArt imports with its words, font, size, styles and preset warp; the legacy `.ppt` entry lists only warp adjust values as left out. Scores unchanged. |
 | 2026-11-07 | minor | D0165: `.ppt` shapes keep their build animations (effect, direction, on click / after previous with delay, order, by paragraph, hide after); the legacy `.ppt` entry now lists extended timing, build sounds, dim colours and chart element builds as left out. Scores unchanged. |
