@@ -1084,6 +1084,20 @@ impl<'a> Ctx<'a> {
             bold: Some(cf.bold.unwrap_or(false)),
             italic: Some(cf.italic.unwrap_or(false)),
             underline: Some(if cf.underline.unwrap_or(false) { "sng" } else { "none" }.into()),
+            // Legacy text shadows use a fixed hard black offset, independent of the colour scheme.
+            shadow: (cf.shadow == Some(true)).then(|| Shadow {
+                color: ColorRef::rgb(Rgba::BLACK),
+                blur: 0.0,
+                dist: 2.74,
+                dir: 45.0,
+                inner: false,
+                sx: 1.0,
+                sy: 1.0,
+                kx: 0.0,
+                ky: 0.0,
+                align: String::new(),
+                rotate_with_shape: false,
+            }),
             baseline: cf.position.filter(|p| *p != 0).map(|p| f64::from(p) / 100.0),
             fill: cf.color.map(|c| Fill::solid(ColorRef::rgb(text_color(c, scheme)))),
             ..Default::default()
