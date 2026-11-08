@@ -384,7 +384,9 @@ pub fn read_block<'a>(records: impl Iterator<Item = Rec<'a>>) -> Option<TextBloc
             _ => {}
         }
     }
-    if !started {
+    // A client textbox may hold only an `OutlineTextRefAtom` ([MS-PPT] 2.9.78): its text lives in
+    // the slide list, so the block is a reference the caller resolves.
+    if !started && b.outline_ref.is_none() {
         return None;
     }
     let len = b.chars.len();
