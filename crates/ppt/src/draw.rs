@@ -110,7 +110,17 @@ impl<'a> Props<'a> {
     /// Fill gaps from another set (a master shape's or the drawing defaults).
     pub fn inherit(&mut self, other: &Props<'a>) {
         for (k, v) in &other.map {
-            self.map.entry(*k).or_insert(*v);
+            self.map
+                .entry(*k)
+                .and_modify(|own| {
+                    if k & 0x3F == 0x3F && own.complex.is_none() && v.complex.is_none() {
+                        // Each fUse bit controls inheritance of its matching value bit.
+                        let used = own.op >> 16;
+                        let keep = used | (used << 16);
+                        own.op = (own.op & keep) | (v.op & !keep);
+                    }
+                })
+                .or_insert(*v);
         }
     }
 
