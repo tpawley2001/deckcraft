@@ -5,6 +5,9 @@
 use deckcraft_model::Presentation;
 use deckcraft_model::anim::Transition;
 
+#[path = "tests_ruler.rs"]
+mod ruler;
+
 use super::streams;
 
 const MANUAL: u16 = 1 << 0; // A - fManualAdvance

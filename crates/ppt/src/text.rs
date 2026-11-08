@@ -315,6 +315,16 @@ pub enum FieldKind {
     DateTime,
 }
 
+/// A `TextRulerAtom`: the text box's ruler. Lengths are in master units (576 per inch).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ruler {
+    /// Per level: (left margin, indent).
+    pub levels: [(Option<u16>, Option<u16>); 5],
+    pub default_tab: Option<u16>,
+    /// (position, type): 0 left, 1 centre, 2 right, 3 decimal.
+    pub tabs: Option<Vec<(i16, u16)>>,
+}
+
 /// A block of text with its formatting runs.
 #[derive(Clone, Debug, Default)]
 pub struct TextBlock {
@@ -324,8 +334,8 @@ pub struct TextBlock {
     pub para_runs: Vec<(u32, u8, Pf)>,
     /// (character count, character exception).
     pub char_runs: Vec<(u32, Cf)>,
-    /// Ruler overrides per level: (left margin, indent) in master units.
-    pub ruler: [(Option<u16>, Option<u16>); 5],
+    /// The text box's ruler: margins, indents, default tab size and tab stops.
+    pub ruler: Ruler,
     pub fields: Vec<(u32, FieldKind)>,
     /// An `OutlineTextRefAtom`: the text is the n-th outline block of the slide list entry.
     pub outline_ref: Option<u32>,
@@ -424,20 +434,22 @@ fn read_style_runs(r: &Rec, total: u32, b: &mut TextBlock) {
     }
 }
 
-fn read_ruler(r: &Rec) -> [(Option<u16>, Option<u16>); 5] {
-    let mut out = [(None, None); 5];
+fn read_ruler(r: &Rec) -> Ruler {
+    let mut out = Ruler::default();
     let mut c = Cursor::new(r.data);
     let Some(m) = c.u32() else { return out };
     if bit(m, 1) && c.u16().is_none() {
         return out;
     }
-    if bit(m, 0) && c.u16().is_none() {
-        return out;
+    if bit(m, 0) {
+        let Some(v) = c.u16() else { return out };
+        out.default_tab = Some(v);
     }
-    if bit(m, 2) && read_tabs(&mut c).is_none() {
-        return out;
+    if bit(m, 2) {
+        let Some(v) = read_tabs(&mut c) else { return out };
+        out.tabs = Some(v);
     }
-    for (l, slot) in out.iter_mut().enumerate() {
+    for (l, slot) in out.levels.iter_mut().enumerate() {
         let l = l as u32;
         if bit(m, 3 + l) {
             slot.0 = c.u16();

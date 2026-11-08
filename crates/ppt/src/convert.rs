@@ -886,13 +886,19 @@ impl<'a> Ctx<'a> {
             let end = chars.get(start..).and_then(|rest| rest.iter().position(|&c| c == 0x0D)).map_or(total, |e| start + e);
             let (level, pf_exc) = run_at(&para_starts, start).and_then(|i| block.para_runs.get(i)).map_or((0, None), |r| (r.1, Some(&r.2)));
             let (mut pf, base_cf) = scope.styles.resolve(block.text_type, level);
-            if let Some((lm, ind)) = block.ruler.get(usize::from(level)) {
+            if let Some((lm, ind)) = block.ruler.levels.get(usize::from(level)) {
                 if lm.is_some() {
                     pf.left_margin = *lm;
                 }
                 if ind.is_some() {
                     pf.indent = *ind;
                 }
+            }
+            if block.ruler.default_tab.is_some() {
+                pf.default_tab = block.ruler.default_tab;
+            }
+            if let Some(tabs) = &block.ruler.tabs {
+                pf.tabs = Some(tabs.iter().filter(|(pos, _)| *pos >= 0).take(64).copied().collect());
             }
             if let Some(e) = pf_exc {
                 pf.apply(e);
