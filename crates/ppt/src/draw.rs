@@ -210,11 +210,33 @@ pub struct RawShape<'a> {
 pub struct Drawing<'a> {
     pub shapes: Vec<RawShape<'a>>,
     pub background: Option<RawShape<'a>>,
+    /// The drawing's connector rules (`OfficeArtSolverContainer`), in file order.
+    pub rules: Vec<ConnectorRule>,
+}
+
+/// An `OfficeArtFConnectorRule` ([MS-ODRAW] 2.2.36): which shapes the connector `spid_c` joins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnectorRule {
+    pub ruid: u32,
+    /// The shape the connector starts at (0: not attached).
+    pub spid_a: u32,
+    /// The shape the connector ends at (0: not attached).
+    pub spid_b: u32,
+    /// The connector itself.
+    pub spid_c: u32,
+    /// Connection site index on shape A.
+    pub cpti_a: u32,
+    /// Connection site index on shape B.
+    pub cpti_b: u32,
+}
+
+fn connector_rule(r: &Rec) -> Option<ConnectorRule> {
+    Some(ConnectorRule { ruid: r.u32(0)?, spid_a: r.u32(4)?, spid_b: r.u32(8)?, spid_c: r.u32(12)?, cpti_a: r.u32(16)?, cpti_b: r.u32(20)? })
 }
 
 /// Read the drawing of a slide, master or notes container.
 pub fn drawing<'a>(container: &Rec<'a>) -> Drawing<'a> {
-    let mut out = Drawing { shapes: vec![], background: None };
+    let mut out = Drawing { shapes: vec![], background: None, rules: vec![] };
     let Some(dg) = container.child(rt::DRAWING).and_then(|d| d.child(rt::DG_CONTAINER)) else { return out };
     if let Some(bg) = dg.child(rt::SP_CONTAINER) {
         out.background = Some(shape(&bg));
@@ -222,6 +244,9 @@ pub fn drawing<'a>(container: &Rec<'a>) -> Drawing<'a> {
     if let Some(top) = dg.child(rt::SPGR_CONTAINER) {
         // The first shape of the top group is the patriarch, standing for the drawing itself.
         out.shapes = group_children(&top, 0).into_iter().filter(|s| !s.patriarch).collect();
+    }
+    if let Some(solver) = dg.child(rt::SOLVER_CONTAINER) {
+        out.rules = solver.children_of(rt::CONNECTOR_RULE).filter_map(|r| connector_rule(&r)).collect();
     }
     out
 }

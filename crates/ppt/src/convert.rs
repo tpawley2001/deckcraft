@@ -91,6 +91,8 @@ struct Ctx<'a> {
     /// The document's embedded OLE objects by `exObjId`, and their storages once added as media.
     embeds: HashMap<u32, crate::ole::Embed>,
     ole_media: HashMap<u32, Option<MediaId>>,
+    /// The new ids of the shapes converted since the drawing began, by OfficeArt shape id.
+    spids: HashMap<u32, ShapeId>,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -119,6 +121,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         sounds: HashMap::new(),
         embeds: crate::ole::embeds(d),
         ole_media: HashMap::new(),
+        spids: HashMap::new(),
     };
     for s in crate::sound::sounds(&d.document) {
         if let Some(id) = cx.p.add_media(&s.name, s.content_type, s.data) {
@@ -252,6 +255,7 @@ impl<'a> Ctx<'a> {
                 master.shapes.push(s);
             }
         }
+        self.glue_connectors(&mut master.shapes, &drawing.rules);
         master.title_style = self.list_style(&styles, ty::TITLE, &scheme);
         master.body_style = self.list_style(&styles, ty::BODY, &scheme);
         master.other_style = self.list_style(&styles, ty::OTHER, &scheme);
@@ -270,8 +274,9 @@ impl<'a> Ctx<'a> {
         self.remember_master_props(&drawing.shapes, 0);
         let scope = Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
-        let shapes: Vec<Shape> =
+        let mut shapes: Vec<Shape> =
             drawing.shapes.iter().filter(|r| r.placeholder.is_none_or(|p| p.kind == 0)).filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        self.glue_connectors(&mut shapes, &drawing.rules);
         // Its placeholders follow the main master's title layout, with ids of their own.
         let base = self
             .p
@@ -297,6 +302,23 @@ impl<'a> Ctx<'a> {
             ..Default::default()
         });
         masters.insert(m.slide_id, MasterInfo { layout: Some(LayoutId(id)), scheme, ..parent });
+    }
+
+    /// Glue each connector of a just-converted drawing to the shapes its connector rule names
+    /// ([MS-ODRAW] 2.2.36), then forget the drawing's shape ids.
+    fn glue_connectors(&mut self, shapes: &mut [Shape], rules: &[draw::ConnectorRule]) {
+        let ids = std::mem::take(&mut self.spids);
+        if rules.is_empty() {
+            return;
+        }
+        // The last rule for a connector wins.
+        let mut by_connector: HashMap<ShapeId, &draw::ConnectorRule> = HashMap::new();
+        for rule in rules {
+            if let Some(&c) = ids.get(&rule.spid_c) {
+                by_connector.insert(c, rule);
+            }
+        }
+        glue_tree(shapes, &by_connector, &ids, 0);
     }
 
     fn remember_master_props(&mut self, shapes: &[RawShape<'a>], depth: usize) {
@@ -365,6 +387,7 @@ impl<'a> Ctx<'a> {
         self.builds.clear();
         self.pp10_spids.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        self.glue_connectors(&mut shapes, &drawing.rules);
         let builds = std::mem::take(&mut self.builds);
         let mut animations = crate::pp10::animations(&s.rec, &std::mem::take(&mut self.pp10_spids), &shapes);
         if animations.is_empty() {
@@ -501,6 +524,7 @@ impl<'a> Ctx<'a> {
             hover: raw.hover.and_then(|r| crate::action::hyperlink(&r, &self.links, &self.slide_ids, &self.sounds)),
             ..Default::default()
         };
+        self.spids.insert(raw.spid, s.id);
         if let Some(b) = raw.anim {
             self.builds.push((b, s.id));
         }
@@ -1158,5 +1182,25 @@ fn layout_kind(geom: u32) -> LayoutType {
         17 => LayoutType::VerticalTitleAndText,
         18 => LayoutType::TitleAndVerticalText,
         _ => LayoutType::TitleAndContent,
+    }
+}
+
+fn glue_tree(shapes: &mut [Shape], rules: &HashMap<ShapeId, &draw::ConnectorRule>, ids: &HashMap<u32, ShapeId>, depth: usize) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    let side = |spid: u32, site: u32| if spid == 0 { None } else { ids.get(&spid).map(|&id| (id, site)) };
+    for sh in shapes.iter_mut() {
+        let rule = rules.get(&sh.id).copied();
+        match &mut sh.kind {
+            ShapeKind::Group { children, .. } => glue_tree(children, rules, ids, depth + 1),
+            ShapeKind::Connector { start, end } => {
+                if let Some(r) = rule {
+                    *start = side(r.spid_a, r.cpti_a);
+                    *end = side(r.spid_b, r.cpti_b);
+                }
+            }
+            _ => {}
+        }
     }
 }
