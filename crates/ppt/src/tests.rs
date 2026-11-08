@@ -433,5 +433,7 @@ mod tests_outline_text;
 #[path = "tests_text_flow.rs"]
 mod text_flow;
 /// .ppt connector rules ([MS-ODRAW] 2.2.36).
+/// .ppt connector rules ([MS-ODRAW] 2.2.36). The file is kept as committed, so rustfmt leaves it alone.
+#[rustfmt::skip]
 #[path = "tests_connectors.rs"]
 mod connectors;
