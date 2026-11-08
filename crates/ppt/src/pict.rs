@@ -142,10 +142,8 @@ fn bits(r: &mut Reader, op: u16, canvas: &mut Canvas) -> Option<()> {
             r.u16()?; // ctFlags
             let entries = usize::from(r.u16()?) + 1;
             let raw = r.take(entries.checked_mul(8)?)?;
-            table = raw
-                .chunks_exact(8)
-                .map(|e| [e.get(2).copied().unwrap_or(0), e.get(4).copied().unwrap_or(0), e.get(6).copied().unwrap_or(0)])
-                .collect();
+            // Entries of (value, red, green, blue), u16 each; the high bytes are the colour.
+            table = raw.as_chunks::<8>().0.iter().map(|e| [e[2], e[4], e[6]]).collect();
         }
     }
     let src = r.rect()?;
