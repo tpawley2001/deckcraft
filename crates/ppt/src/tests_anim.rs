@@ -200,3 +200,6 @@ fn a_grouped_shape_keeps_its_build() {
     assert_eq!(s.animations.len(), 1);
     assert_eq!((s.animations[0].shape, s.animations[0].effect.as_str(), s.animations[0].option.as_str()), (inner, "fly", "b"));
 }
+
+#[path = "tests_pp10.rs"]
+mod pp10;
