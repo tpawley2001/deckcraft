@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-06 · **Change:** minor (D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged.)
+> **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** trivial (D0151: a bullet casts the outer shadow of its paragraph's first run, drawn as that run's text shadow. Scores unchanged.)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
@@ -201,6 +201,8 @@ window, `render`, `convert`), from MCP (`deckcraft-cli mcp`, optionally `--conne
 app's JSON control channel (`deckcraft --control PORT`).
 
 ## Progress log
+
+- 2026-11-08: D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.
 
 | Date | What landed |
 |---|---|
@@ -459,6 +461,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
 | 2026-11-06 | minor | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | minor | D0154: charts with a date axis (`c:dateAx`) and date-serial categories place points by date on a time scale (day, month or year slots) with labels every automatic or file-given major unit; scores unchanged. |
