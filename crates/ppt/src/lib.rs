@@ -23,6 +23,7 @@ mod show;
 mod sound;
 mod text;
 mod transition;
+mod wordart;
 
 use deckcraft_model::Presentation;
 
