@@ -11,7 +11,7 @@ use std::sync::Arc;
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::style::{Dash, LineCap, LineEnd, LineJoin, PictureFill, PictureMode, Shadow};
 use deckcraft_model::text::{
-    Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, Strike, TabStop,
+    Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, Strike, TabStop, TextDir,
 };
 use deckcraft_model::{
     Background, ColorRef, Effects, Fill, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Line, MediaId, Paragraph, PhType,
@@ -787,7 +787,17 @@ impl<'a> Ctx<'a> {
     }
 
     fn text_body(&self, block: &TextBlock, scope: &Scope, props: &Props) -> TextBody {
-        let inset = |id, d: f64| props.get(id).map_or(d, |v| f64::from(v as i32) / EMU).max(0.0);
+        // Text Boolean Properties ([MS-ODRAW] 2.3.21.13): fAutoTextMargin ignores the stored insets.
+        let auto_margin = props.flag(prop::TEXT_BOOLS, 3) == Some(true);
+        let fit_shape = props.flag(prop::TEXT_BOOLS, 1) == Some(true);
+        let inset = |id, d: f64| if auto_margin { d } else { props.get(id).map_or(d, |v| f64::from(v as i32) / EMU).max(0.0) };
+        // txflTextFlow (MSOTXFL) to ST_TextVerticalType.
+        let vert = match props.get(prop::TEXT_FLOW) {
+            Some(1) => Some(TextDir::Vertical),
+            Some(2) => Some(TextDir::Vertical270),
+            Some(3 | 5) => Some(TextDir::EaVertical),
+            _ => None,
+        };
         let body = BodyProps {
             inset_l: Some(inset(prop::TEXT_LEFT, 7.2)),
             inset_t: Some(inset(prop::TEXT_TOP, 3.6)),
@@ -802,7 +812,8 @@ impl<'a> Ctx<'a> {
             }),
             anchor_ctr: Some(matches!(props.get(prop::ANCHOR_TEXT), Some(3 | 4 | 5 | 8 | 9))),
             wrap: Some(props.get(prop::WRAP_TEXT) != Some(2)),
-            autofit: Some(AutoFit::None),
+            autofit: Some(if fit_shape { AutoFit::Shape } else { AutoFit::None }),
+            vert,
             ..Default::default()
         };
         TextBody { body, paragraphs: self.paragraphs(block, scope), ..Default::default() }

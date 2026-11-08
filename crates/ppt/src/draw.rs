@@ -16,6 +16,8 @@ pub mod prop {
     pub const TEXT_BOTTOM: u16 = 0x0084;
     pub const WRAP_TEXT: u16 = 0x0085;
     pub const ANCHOR_TEXT: u16 = 0x0087;
+    pub const TEXT_FLOW: u16 = 0x0088;
+    pub const TEXT_BOOLS: u16 = 0x00BF;
     pub const GTEXT_UNICODE: u16 = 0x00C0;
     pub const GTEXT_SIZE: u16 = 0x00C3;
     pub const GTEXT_FONT: u16 = 0x00C5;
