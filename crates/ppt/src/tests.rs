@@ -465,3 +465,7 @@ mod connectors;
 mod picture_modes;
 #[path = "tests_notes_master.rs"]
 mod tests_notes_master;
+#[path = "tests_notes_master_pptx.rs"]
+mod tests_notes_master_pptx;
+#[path = "tests_table.rs"]
+mod tests_table;
