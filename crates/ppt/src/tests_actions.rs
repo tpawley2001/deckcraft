@@ -236,6 +236,8 @@ fn actions_survive_a_pptx_round_trip() {
 #[path = "tests_media.rs"]
 mod media;
 /// Custom shows and Set Up Slide Show settings ([MS-PPT] 2.6.1, 2.6.2).
+#[path = "tests_show_pen.rs"]
+mod tests_show_pen;
 #[path = "tests_show.rs"]
 mod show;
 /// Embedded sounds on transitions and actions ([MS-PPT] 2.4.16).
