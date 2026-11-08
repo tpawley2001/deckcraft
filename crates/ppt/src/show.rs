@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use deckcraft_color::Rgba;
 use deckcraft_model::{CustomShow, ShowSettings, SlideId};
 
 use crate::doc::rt;
@@ -52,8 +53,8 @@ pub fn keep_slides(shows: &mut [CustomShow], kept: &HashSet<SlideId>) {
 }
 
 /// The Set Up Slide Show settings of the document, or `None` when it has no usable
-/// `SlideShowDocInfoAtom`. The pen colour is left at its default.
-pub fn settings(document: &Rec) -> Option<ShowSettings> {
+/// `SlideShowDocInfoAtom`. Scheme pen colours use the first main master's scheme.
+pub fn settings(document: &Rec, scheme: &[Rgba; 8]) -> Option<ShowSettings> {
     let atom = document.child(rt::SLIDE_SHOW_DOC_INFO)?;
     let flags = atom.u16(76)?;
     let restart = atom.i32(4).unwrap_or(0);
@@ -70,6 +71,9 @@ pub fn settings(document: &Rec) -> Option<ShowSettings> {
         loop_until_esc: has(LOOP),
         ..ShowSettings::default()
     };
+    if let Some(color) = crate::anim::color_index([atom.u8(0)?, atom.u8(1)?, atom.u8(2)?, atom.u8(3)?], scheme) {
+        s.pen_color = color;
+    }
     s.show_type = if has(KIOSK_MODE) {
         "kiosk"
     } else if has(BROWSE_MODE) {

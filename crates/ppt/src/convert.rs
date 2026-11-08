@@ -191,7 +191,10 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         }
     }
     cx.p.custom_shows = crate::show::custom_shows(&d.document, &cx.slide_ids);
-    if let Some(settings) = crate::show::settings(&d.document) {
+    if let Some(settings) = crate::show::settings(
+        &d.document,
+        &d.masters.iter().find(|m| m.rec.kind == rt::MAIN_MASTER).and_then(|m| scheme_of(&m.rec)).unwrap_or(DEFAULT_SCHEME),
+    ) {
         cx.p.show = settings;
     }
     // A jump to a slide that could not be read goes nowhere.
