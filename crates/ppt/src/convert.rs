@@ -267,6 +267,16 @@ impl<'a> Ctx<'a> {
             }
         }
         self.glue_connectors(&mut master.shapes, &drawing.rules);
+        // The layouts' date, footer, slide number and header placeholders follow the master's, so
+        // slides (whose footers carry no xfrm of their own) sit where the deck's master puts them.
+        let footers: Vec<(PhType, Xfrm)> = master.shapes.iter().filter_map(|s| s.ph_type().filter(|t| is_footer_family(*t)).zip(s.xfrm)).collect();
+        for layout in &mut master.layouts {
+            for s in &mut layout.shapes {
+                if let Some(x) = s.ph_type().and_then(|t| footers.iter().find(|(k, _)| same_family(*k, t))).map(|(_, x)| *x) {
+                    s.xfrm = Some(x);
+                }
+            }
+        }
         master.title_style = self.list_style(&styles, ty::TITLE, &scheme);
         master.body_style = self.list_style(&styles, ty::BODY, &scheme);
         master.other_style = self.list_style(&styles, ty::OTHER, &scheme);
@@ -296,10 +306,22 @@ impl<'a> Ctx<'a> {
             .and_then(|m| m.layouts.iter().find(|l| l.kind == LayoutType::Title))
             .map(|l| l.shapes.clone())
             .unwrap_or_default();
+        // Its own date, footer, slide number and header anchors win over the main master's.
+        let own: Vec<(PhType, Xfrm)> = drawing
+            .shapes
+            .iter()
+            .filter_map(|r| {
+                let kind = r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?;
+                Some((kind, xfrm(&r.anchor?, TOP, 0.0, false, false)))
+            })
+            .collect();
         let mut placeholders = Vec::with_capacity(base.len());
         for mut s in base {
             let Some(id) = self.alloc() else { break };
             s.id = ShapeId(id);
+            if let Some(x) = s.ph_type().and_then(|t| own.iter().find(|(k, _)| same_family(*k, t))).map(|(_, x)| *x) {
+                s.xfrm = Some(x);
+            }
             placeholders.push(s);
         }
         let Some(master) = self.p.masters.get_mut(parent.index) else { return };
@@ -1236,6 +1258,11 @@ fn ph_type(kind: u8) -> Option<PhType> {
         0x1A => PhType::Picture,
         _ => return None,
     })
+}
+
+/// The date, footer, slide number and header placeholders, which every layout places like its master.
+fn is_footer_family(t: PhType) -> bool {
+    matches!(t, PhType::Date | PhType::Footer | PhType::SlideNum | PhType::Header)
 }
 
 fn same_family(a: PhType, b: PhType) -> bool {
