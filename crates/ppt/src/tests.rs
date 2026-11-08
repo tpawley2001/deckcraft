@@ -463,3 +463,5 @@ mod connectors;
 /// .ppt picture colour modes and transparent colour ([MS-ODRAW] 2.3.23).
 #[path = "tests_picture_modes.rs"]
 mod picture_modes;
+#[path = "tests_notes_master.rs"]
+mod tests_notes_master;
