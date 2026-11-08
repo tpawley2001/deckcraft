@@ -77,7 +77,8 @@ fn a_rule_for_a_non_connector_is_ignored() {
 
 #[test]
 fn shapes_inside_a_group_can_be_joined() {
-    let group_head = container(rt::SP_CONTAINER, 0, &[atom(rt::FSPGR, 1, &le32(&[800, 800, 3000, 1400])), fsp(0, 2060, 0x201), anchor(800, 800, 3000, 1400)]);
+    let group_head =
+        container(rt::SP_CONTAINER, 0, &[atom(rt::FSPGR, 1, &le32(&[800, 800, 3000, 1400])), fsp(0, 2060, 0x201), anchor(800, 800, 3000, 1400)]);
     let group = container(rt::SPGR_CONTAINER, 0, &[group_head, rect(2050, 800), rect(2051, 2200)]);
     let p = import(&[group, connector(2052)], &[rule(2050, 2051, 2052, 2, 0)]);
     let s = &p.slides[0].shapes;

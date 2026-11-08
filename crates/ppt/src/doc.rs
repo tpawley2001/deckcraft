@@ -80,12 +80,14 @@ pub mod rt {
     pub const DG_CONTAINER: u16 = 0xF002;
     pub const SPGR_CONTAINER: u16 = 0xF003;
     pub const SP_CONTAINER: u16 = 0xF004;
+    pub const SOLVER_CONTAINER: u16 = 0xF005;
     pub const FBSE: u16 = 0xF007;
     pub const FSPGR: u16 = 0xF009;
     pub const FSP: u16 = 0xF00A;
     pub const FOPT: u16 = 0xF00B;
     pub const CLIENT_TEXTBOX: u16 = 0xF00D;
     pub const CHILD_ANCHOR: u16 = 0xF00F;
+    pub const CONNECTOR_RULE: u16 = 0xF012;
     pub const CLIENT_ANCHOR: u16 = 0xF010;
     pub const CLIENT_DATA: u16 = 0xF011;
     pub const SECONDARY_FOPT: u16 = 0xF121;
