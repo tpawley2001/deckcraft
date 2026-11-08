@@ -38,6 +38,10 @@ pub mod rt {
     /// `TextInteractiveInfoAtom`: the text range an `InteractiveInfo` container applies to.
     pub const TEXT_INTERACTIVE_INFO_ATOM: u16 = 0x0FDF;
     pub const COLOR_SCHEME: u16 = 0x07F0;
+    pub const LIST: u16 = 0x07D0;
+    pub const SLIDE_VIEW_INFO: u16 = 0x03FA;
+    pub const GUIDE_ATOM: u16 = 0x03FB;
+    pub const SLIDE_VIEW_INFO_ATOM: u16 = 0x03FE;
     pub const FONT_COLLECTION: u16 = 0x07D5;
     pub const OUTLINE_TEXT_REF: u16 = 0x0F9E;
     pub const TEXT_HEADER: u16 = 0x0F9F;

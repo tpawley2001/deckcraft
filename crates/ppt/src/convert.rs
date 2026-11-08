@@ -135,6 +135,12 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
             ..Default::default()
         };
     }
+    cx.p.guides = crate::view::guides(&d.document);
+    if let Some((grid, objects)) = crate::view::snap(&d.document) {
+        let kept = cx.p.view_props_kept.get_or_insert_with(Default::default);
+        kept.snap_to_grid = Some(grid);
+        kept.snap_to_objects = Some(objects);
+    }
 
     // Main masters first, then title masters as layouts of theirs.
     let mut masters: HashMap<u32, MasterInfo> = HashMap::new();
