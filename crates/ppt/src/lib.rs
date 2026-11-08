@@ -19,6 +19,7 @@ mod draw;
 mod geom;
 mod names;
 mod ole;
+mod pict;
 mod record;
 mod show;
 mod sound;

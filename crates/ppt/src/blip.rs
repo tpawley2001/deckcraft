@@ -72,27 +72,34 @@ pub fn decode(b: &Rec, limit: usize) -> Option<Picture> {
     match kind {
         // EMF, WMF: a metafile header then (usually deflated) data.
         0xF01A | 0xF01B => {
-            let h = b.data.get(uids..uids + 34)?;
-            let size = crate::cfb::u32_at(h, 0)? as usize;
-            let compressed = *h.get(32)? == 0;
-            let body = b.data.get(uids + 34..)?;
-            let data = if compressed {
-                miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(body, size.min(MAX_INFLATED).min(limit)).ok()?
-            } else {
-                body.get(..size.min(body.len())).filter(|d| within(d, 0))?.to_vec()
-            };
+            let data = metafile_bytes(b.data, uids, limit)?;
             let (ext, content_type) = if kind == 0xF01A { ("emf", "image/x-emf") } else { ("wmf", "image/x-wmf") };
             Some(Picture { ext, content_type, data })
         }
+        // PICT (Macintosh): the same metafile header; the bitmap or JPEG inside is what shows.
+        0xF01C => crate::pict::to_picture(&metafile_bytes(b.data, uids, limit)?),
         // Bitmaps: a one-byte tag then the file.
         0xF01D | 0xF02A => Some(Picture { ext: "jpg", content_type: "image/jpeg", data: bitmap()? }),
         0xF01E => Some(Picture { ext: "png", content_type: "image/png", data: bitmap()? }),
         0xF029 => Some(Picture { ext: "tif", content_type: "image/tiff", data: bitmap()? }),
         0xF01F => Some(Picture { ext: "bmp", content_type: "image/bmp", data: dib_to_bmp(b.data.get(uids + 1..).filter(|d| within(d, 14))?)? }),
-        // PICT (Macintosh) has no decoder here.
         _ => None,
     }
     .filter(|p| p.data.len() <= limit)
+}
+
+/// The data after the UIDs and the 34-byte `OfficeArtMetafileHeader` ([MS-ODRAW] 2.2.31):
+/// inflated when its compression byte is 0 (deflate), else stored; at most `limit` bytes.
+fn metafile_bytes(data: &[u8], uids: usize, limit: usize) -> Option<Vec<u8>> {
+    let h = data.get(uids..uids.checked_add(34)?)?;
+    let size = crate::cfb::u32_at(h, 0)? as usize;
+    let compressed = *h.get(32)? == 0;
+    let body = data.get(uids + 34..)?;
+    if compressed {
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(body, size.min(MAX_INFLATED).min(limit)).ok()
+    } else {
+        body.get(..size.min(body.len())).filter(|d| d.len() <= limit).map(<[u8]>::to_vec)
+    }
 }
 
 /// A device-independent bitmap with the 14-byte file header a `.bmp` needs in front.
