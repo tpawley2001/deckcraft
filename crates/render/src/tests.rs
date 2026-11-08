@@ -366,10 +366,16 @@ fn chart_axis_titles_are_drawn() {
     };
     let bare = draw((None, None));
     let titled = draw((Some("Month".into()), Some("Revenue".into())));
-    // A turned "Revenue" down the left edge, "Month" along the bottom (below the automatic plot area,
-    // whose bottom sits ~15 pt lower with PowerPoint's measured layout).
+    // The untitled chart's plot bottom: the lowest row whose ink spans more than half the frame (the
+    // category axis line), so the window follows the automatic plot area wherever it sits.
+    let plot_bottom = (0..bare.height)
+        .filter(|&y| (0..bare.width).filter(|&x| bare.pixel(x, y)[0] < 235).count() > bare.width as usize / 2)
+        .max()
+        .expect("the untitled chart's category axis");
+    // A turned "Revenue" down the left edge, "Month" along the bottom, below that plot and inside the
+    // chart frame.
     let left = (38, 150, 62, 390);
-    let bottom = (380, 490, 580, 540);
+    let bottom = (380, plot_bottom + 1, 580, 540);
     assert!(ink(&titled, left) > ink(&bare, left) + 30, "value axis title");
     assert!(ink(&titled, bottom) > ink(&bare, bottom) + 30, "category axis title");
 }
