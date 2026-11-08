@@ -395,3 +395,6 @@ fn hostile_trees_never_panic() {
         let _ = import_with(&[plain(3091), text_box(4, "t", &[])], Some(ppt10(&[tree])));
     }
 }
+
+#[path = "tests_pp10_after.rs"]
+mod after;
