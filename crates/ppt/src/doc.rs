@@ -22,6 +22,13 @@ pub mod rt {
     pub const SLIDE_SHOW_SLIDE_INFO: u16 = 0x03F9;
     pub const DRAWING_GROUP: u16 = 0x040B;
     pub const DRAWING: u16 = 0x040C;
+    pub const EX_OBJ_REF_ATOM: u16 = 0x0BC1;
+    pub const EX_MEDIA_ATOM: u16 = 0x1004;
+    pub const EX_VIDEO: u16 = 0x1005;
+    pub const EX_AVI_MOVIE: u16 = 0x1006;
+    pub const EX_MCI_MOVIE: u16 = 0x1007;
+    pub const EX_MIDI_AUDIO: u16 = 0x100D;
+    pub const EX_WAV_AUDIO_LINK: u16 = 0x100E;
     pub const EX_OBJ_LIST: u16 = 0x0409;
     pub const EX_HYPERLINK_ATOM: u16 = 0x0FD3;
     pub const EX_HYPERLINK: u16 = 0x0FD7;
@@ -32,7 +39,6 @@ pub mod rt {
     pub const NAMED_SHOW_SLIDES: u16 = 0x0412;
     pub const EX_OLE_OBJ_ATOM: u16 = 0x0FC3;
     pub const EX_OLE_EMBED: u16 = 0x0FCC;
-    pub const EX_OBJ_REF_ATOM: u16 = 0x0BC1;
     pub const EX_OLE_OBJ_STG: u16 = 0x1011;
     pub const INTERACTIVE_INFO: u16 = 0x0FF2;
     pub const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;

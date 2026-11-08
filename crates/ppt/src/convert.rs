@@ -81,6 +81,8 @@ struct Ctx<'a> {
     pp10_spids: Vec<(u32, ShapeId)>,
     /// The document's hyperlinks (`ExObjListContainer`), for shape actions.
     links: crate::action::Links,
+    clips: crate::media::Clips,
+    linked_media: HashMap<u32, MediaId>,
     /// Slide ids, chosen before any drawing is converted, by `SlidePersistAtom` slide id (actions
     /// that jump to a slide name it that way).
     slide_ids: HashMap<u32, SlideId>,
@@ -111,6 +113,8 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         builds: vec![],
         pp10_spids: vec![],
         links: crate::action::links(&d.document),
+        clips: crate::media::clips(&d.document),
+        linked_media: HashMap::new(),
         slide_ids: HashMap::new(),
         sounds: HashMap::new(),
         embeds: crate::ole::embeds(d),
@@ -543,6 +547,13 @@ impl<'a> Ctx<'a> {
                 s.kind = kind;
             }
         }
+        if let Some((media, clip)) = raw.ex_obj_ref.and_then(|id| self.linked_clip(id)) {
+            let poster = match &s.kind {
+                ShapeKind::Picture { fill } => Some(fill.media),
+                _ => None,
+            };
+            s.kind = ShapeKind::Media(deckcraft_model::MediaClip { media, poster, ..clip });
+        }
         s.fill = Some(self.fill(&props, scope, false).unwrap_or(Fill::None));
         s.line = Some(self.line(&props, scope));
         if let Some(shadow) = self.shadow(&props, scope) {
@@ -603,6 +614,28 @@ impl<'a> Ctx<'a> {
             parts: vec![("rIdOle".into(), OLE_REL.into(), storage), ("rIdPreview".into(), IMAGE_REL.into(), preview)],
             external: vec![],
         })
+    }
+
+    fn linked_clip(&mut self, id: u32) -> Option<(MediaId, deckcraft_model::MediaClip)> {
+        let clip = self.clips.get(&id)?;
+        let media = if let Some(media) = self.linked_media.get(&id) {
+            *media
+        } else {
+            let media = MediaId(self.p.alloc_id()?);
+            self.p.media.push(deckcraft_model::MediaItem {
+                id: media,
+                name: crate::media::file_name(&clip.path).into(),
+                content_type: crate::media::content_type(&clip.path).into(),
+                data: Arc::new(Vec::new()),
+                link: Some(clip.path.clone()),
+            });
+            self.linked_media.insert(id, media);
+            media
+        };
+        Some((
+            media,
+            deckcraft_model::MediaClip { video: clip.video, loop_play: clip.loop_play, rewind: clip.rewind, volume: 1.0, ..Default::default() },
+        ))
     }
 
     fn media(&mut self, pib: usize) -> Option<MediaId> {
