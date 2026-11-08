@@ -469,3 +469,7 @@ mod picture_modes;
 mod tests_notes_master;
 #[path = "tests_notes_master_pptx.rs"]
 mod tests_notes_master_pptx;
+/// OfficeArt boolean property sets inherited bit by bit ([MS-ODRAW] 2.3.7.43, 2.3.8.38).
+#[rustfmt::skip]
+#[path = "tests_bool_props.rs"]
+mod tests_bool_props;
