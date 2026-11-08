@@ -17,7 +17,11 @@ const HANDOUT: u16 = 0x0FC9;
 
 /// A placeholder rectangle of `kind` at (top, left, right, bottom) master units.
 fn ph(spid: u32, kind: u8, tlrb: (i16, i16, i16, i16), text: &str) -> Vec<u8> {
-    container(rt::SP_CONTAINER, 0, &[fsp(1, spid, 0xA00), anchor(tlrb.0, tlrb.1, tlrb.2, tlrb.3), placeholder(kind), text_box(4, text, &[])])
+    container(
+        rt::SP_CONTAINER,
+        0,
+        &[fsp(1, spid, 0xA00), anchor(tlrb.0, tlrb.1, tlrb.2, tlrb.3), placeholder(kind), text_box(4, text, &[])],
+    )
 }
 
 fn scheme() -> Vec<u8> {
@@ -37,7 +41,11 @@ fn notes_master() -> Vec<u8> {
         ph(4101, 0x09, (5460, 0, 2000, 5760), "Footer"),
         ph(4102, 0x08, (5460, 2320, 4320, 5760), "*"),
     ];
-    container(rt::NOTES, 0, &[atom(rt::NOTES_ATOM, 0, &le32(&[0, 0])), scheme(), drawing(Some(solid_background(0x00FF_FFFF)), &shapes)])
+    container(
+        rt::NOTES,
+        0,
+        &[atom(rt::NOTES_ATOM, 0, &le32(&[0, 0])), scheme(), drawing(Some(solid_background(0x00FF_FFFF)), &shapes)],
+    )
 }
 
 fn handout_master() -> Vec<u8> {
