@@ -700,7 +700,7 @@ impl<'a> Ctx<'a> {
             .iter()
             .filter_map(|l| {
                 let container = Rec { ver: 0xF, instance: u16::from(l.hover), kind: rt::INTERACTIVE_INFO, data: &l.info, offset: 0 };
-                crate::action::hyperlink(&container, &self.links, &self.slide_ids).map(|h| (l.begin, l.end, l.hover, h))
+                crate::action::hyperlink(&container, &self.links, &self.slide_ids, &self.sounds).map(|h| (l.begin, l.end, l.hover, h))
             })
             .collect();
         let link_at = |i: usize, hover: bool| links.iter().rev().find(|l| l.2 == hover && l.0 <= i && i < l.1).map(|l| l.3.clone());
