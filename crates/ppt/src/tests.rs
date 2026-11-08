@@ -414,3 +414,7 @@ mod tests_header_footer;
 mod tests_ole;
 #[path = "tests_table.rs"]
 mod tests_table;
+
+/// .ppt PowerPoint 95 & 97-2003 dual-format files (`PP97_DUALSTORAGE`).
+#[path = "tests_dual_storage.rs"]
+mod tests_dual_storage;

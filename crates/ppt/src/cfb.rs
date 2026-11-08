@@ -254,6 +254,12 @@ impl<'a> CompoundFile<'a> {
         self.entries.first().map(|r| r.children.iter().filter_map(|&c| self.entries.get(c)).map(|e| e.name.as_str()).collect()).unwrap_or_default()
     }
 
+    /// Contents of the stream `name` in the storage `storage` directly under the root.
+    pub fn read_storage_stream(&self, storage: &str, name: &str) -> Result<Vec<u8>> {
+        let _ = storage;
+        Err(CfbError::NotFound(name.into()))
+    }
+
     /// Contents of the stream `name` directly under the root (names compare case-insensitively,
     /// [MS-CFB] §2.6.4).
     pub fn read_root_stream(&self, name: &str) -> Result<Vec<u8>> {
@@ -323,6 +329,13 @@ fn parse_entry(b: &[u8], version: u16) -> Option<Entry> {
         right: u32_at(b, 72)?,
         child: u32_at(b, 76)?,
     })
+}
+
+/// Like [`build`], plus storages under the root, each holding its own streams.
+#[cfg(test)]
+pub(crate) fn build_with_storages(root: &[(&str, &[u8])], storages: &[(&str, &[(&str, &[u8])])]) -> Vec<u8> {
+    let _ = (root, storages);
+    unimplemented!("build_with_storages")
 }
 
 /// Builds small version-3 compound files for tests: every stream goes in regular sectors (the
