@@ -206,13 +206,13 @@ app's JSON control channel (`deckcraft --control PORT`).
 | Date | What landed |
 |---|---|
 | 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
+| 2026-11-08 | D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree (with / after previous, delays, durations, order, paragraph targets, triggers), replacing the down-level builds when present |
 | 2026-11-08 | D0173: `.ppt` WordArt keeps its words, font, size and styles, with its arch, wave or other shape as the matching preset text warp |
 | 2026-11-07 | D0170: `.ppt` decks keep their custom shows and Set Up Slide Show options (show type, kiosk restart, loop, timings, slide range or custom show) from [MS-PPT] `NamedShowsContainer` and `SlideShowDocInfoAtom` |
 | 2026-11-07 | D0171: `.ppt` embedded sounds (`SoundCollectionContainer`, [MS-PPT] 2.4.16) become media once, and slide transitions and shape actions keep their sound and loop (`SlideShowSlideInfoAtom.soundIdRef`, `InteractiveInfoAtom.soundIdRef`) |
 | 2026-11-07 | D0169: `.ppt` text hyperlinks keep their click and hover actions, on the linked words only |
 | 2026-11-08 | D0180: `.ppt` PICT (Macintosh) pictures show: their bitmaps (BitsRect, PackBitsRect, DirectBitsRect and region variants) decode to BMP and their QuickTime JPEGs open as is; vector-only PICTs still don't show. |
 | 2026-11-07 | D0167: `.ppt` slide comments open as review comments (author, initials, text, date, position), read from `Comment10Container` in the slide's `___PPT10` programmable tag ([MS-PPT] PP10SlideBinaryTagExtension), and save to `.pptx`. |
-| 2026-11-08 | D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree (with / after previous, delays, durations, order, paragraph targets, triggers), replacing the down-level builds when present |
 | 2026-11-07 | D0165: `.ppt` shapes keep their build animations (effect, direction, on click / after previous with delay, order, by paragraph, hide after) from `AnimationInfoAtom`, so the show plays them and a `.pptx` save writes them |
 | 2026-11-07 | D0164: tables in `.ppt` files open as tables (rows, columns, merged cells, cell text, fills, margins, border lines) instead of groups of rectangles and lines |
 | 2026-11-07 | D0163: `.ppt` shapes keep their click and hover actions (hyperlinks, slide jumps, programs, macros, custom shows, media) from [MS-PPT] InteractiveInfo and ExObjList records |
