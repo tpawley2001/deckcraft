@@ -1,6 +1,7 @@
 # PowerPoint feature checklist
 
 > **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
+> **Last updated:** 2026-11-06 · **Change:** minor (D0153: Legacy .ppt (binary) import M → P, `crates/ppt` from upstream #1137.)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged.)
@@ -92,7 +93,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Open PowerPoint .pptx | P0 | D |
 | Files | Save as PowerPoint .pptx | P0 | D |
 | Files | Open/save .potx/.ppsx/.pptm variants (.potx/.ppsx open and save; .pptm/.ppsm/.potm engine saves retain VBA and write their content types; Save As file-type list pending) | P2 | P |
-| Files | Legacy .ppt (binary) import (`crates/ppt`; slides/notes footer rows and automatic date formats; extended timing and text hyperlinks pending) | P2 | P |
+| Files | Legacy .ppt (binary) import (`crates/ppt`; no transitions, animations, links or tables) | P2 | P |
 | Files | Save as template | P1 | D |
 | Files | Autosave and crash recovery | P0 | D |
 | Files | Document properties | P2 | D |
