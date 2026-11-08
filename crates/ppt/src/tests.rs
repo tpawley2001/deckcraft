@@ -432,3 +432,6 @@ mod tests_outline_text;
 /// .ppt text flow, fit-shape-to-text and automatic margins ([MS-ODRAW] 2.3.21).
 #[path = "tests_text_flow.rs"]
 mod text_flow;
+/// .ppt connector rules ([MS-ODRAW] 2.2.36).
+#[path = "tests_connectors.rs"]
+mod connectors;
