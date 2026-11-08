@@ -3,10 +3,9 @@
 > **Last updated:** 2026-11-08 · **Change:** minor (D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color; listed as read in the legacy `.ppt` entry. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged.)
+> **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
-> **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
-
 > **Last updated:** 2026-11-08 · **Change:** minor (D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text; the legacy `.ppt` entry drops dim colours. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0170: legacy `.ppt` import reads custom shows and Set Up Slide Show options; the entry lists them as read. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged.)
@@ -182,8 +181,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, including dim after the build and by-word /
-  by-letter text and build sounds, slide comments, WordArt text with its font and preset warp) but leaves out PowerPoint 2002+ extended timing
-  (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects),
+  by-letter text, slide comments, WordArt text with its font and preset warp) but leaves out PowerPoint 2002+ extended timing
+  (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
   pictures don't show. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
@@ -483,9 +482,9 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
+| 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0178: legacy `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree; the entry now lists its motion paths, media commands and emphasis amounts as left out. Scores unchanged. |
 | 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
-| 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-07 | minor | D0170: `.ppt` custom shows and Set Up Slide Show options are read (`NamedShowsContainer`, `SlideShowDocInfoAtom`); listed as read in the entry. |
 | 2026-11-07 | minor | D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-07 | minor | D0169: `.ppt` text hyperlinks are read onto their runs (click and hover); the legacy `.ppt` entry drops them. Scores unchanged. |
