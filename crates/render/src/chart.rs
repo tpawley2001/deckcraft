@@ -801,17 +801,11 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // A date axis is a time scale: one slot per base unit from the first date to the last.
     let (dates, (back, fwd), nspan) = category_span(c, boxes.is_none(), ncat);
     let no_levels = labels_moved || dates.is_some();
-    let plot = cat_label_offset_plot(c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), base, horiz, labels_top);
+    let plot = cat_label_offset_plot(c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top, auto), base, horiz, labels_top);
     let mut names = category_names(c);
     let (date_ticks, label_units) = date_axis_labels(rctx, c, dates.as_ref(), (plot, horiz, nspan, base), &mut names);
     let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan * label_units, base, horiz);
     let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, (!horiz && !labels_top).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)));
-    let (back, fwd) = forecast_pad(c);
-    let nspan = ncat as f64 + back + fwd;
-    let plot = plot_rect(area, (gutter, gutter_r), base, horiz, labels_top, auto);
-    let names = category_names(c);
-    let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan, base, horiz);
-    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, !horiz && !labels_top);
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
     if let Some(f) = &c.plot_fill {
