@@ -1,8 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-08 · **Change:** minor (D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree. Scores unchanged.)
-> **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged.)
+> **Last updated:** 2026-11-08 · **Change:** minor (D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text; the legacy `.ppt` entry drops dim colours. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0170: legacy `.ppt` import reads custom shows and Set Up Slide Show options; the entry lists them as read. Scores unchanged.)
@@ -477,9 +476,8 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-08 | minor | D0178: legacy `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree; the entry now lists its motion paths, media commands and emphasis amounts as left out. Scores unchanged. |
-| 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
+| 2026-11-08 | minor | D0178: legacy `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree; the entry now lists its motion paths, media commands and emphasis amounts as left out. Scores unchanged. |
 | 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
 | 2026-11-07 | minor | D0170: `.ppt` custom shows and Set Up Slide Show options are read (`NamedShowsContainer`, `SlideShowDocInfoAtom`); listed as read in the entry. |
 | 2026-11-07 | minor | D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged. |

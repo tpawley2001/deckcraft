@@ -232,6 +232,9 @@ fn actions_survive_a_pptx_round_trip() {
     assert_eq!(action(names[1]), Some(Action::NextSlide));
 }
 
+/// Linked movies and sounds ([MS-PPT] 2.10.4-2.10.33).
+#[path = "tests_media.rs"]
+mod media;
 /// Custom shows and Set Up Slide Show settings ([MS-PPT] 2.6.1, 2.6.2).
 #[path = "tests_show.rs"]
 mod show;
@@ -244,6 +247,3 @@ mod text_links;
 /// Drawing guides and snap settings ([MS-PPT] 2.4.21).
 #[path = "tests_view.rs"]
 mod view;
-/// Linked movies and sounds ([MS-PPT] 2.10.4-2.10.33).
-#[path = "tests_media.rs"]
-mod media;
