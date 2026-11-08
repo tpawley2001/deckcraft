@@ -182,6 +182,12 @@ fn streams_with_slide(token: u32, slide_record: Vec<u8>) -> (Vec<u8>, Vec<u8>, V
 
 /// [`streams_with_slide`] with extra records appended to the `Document` container.
 fn streams_with(token: u32, slide_record: Vec<u8>, doc_extra: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_with_outline(token, slide_record, doc_extra, &[])
+}
+
+/// [`streams_with`] with outline text blocks (records from a `TextHeaderAtom` on) after the slide's
+/// `SlidePersistAtom` in the slide list ([MS-PPT] 2.4.14.3).
+fn streams_with_outline(token: u32, slide_record: Vec<u8>, doc_extra: &[Vec<u8>], outline: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
@@ -222,7 +228,7 @@ fn streams_with(token: u32, slide_record: Vec<u8>, doc_extra: &[Vec<u8>]) -> (Ve
             container(rt::ENVIRONMENT, 0, &[container(rt::FONT_COLLECTION, 0, &[atom(rt::FONT_ENTITY, 0, &font), atom(rt::FONT_ENTITY, 1, &wing)])]),
             container(rt::DRAWING_GROUP, 0, &[container(rt::DGG_CONTAINER, 0, &[bstore])]),
             container(rt::SLIDE_LIST_WITH_TEXT, 1, &[persist(2)]),
-            container(rt::SLIDE_LIST_WITH_TEXT, 0, &[persist(3)]),
+            container(rt::SLIDE_LIST_WITH_TEXT, 0, &[vec![persist(3)], outline.to_vec()].concat()),
             container(rt::SLIDE_LIST_WITH_TEXT, 2, &[persist(4)]),
         ]
         .into_iter()
@@ -418,3 +424,6 @@ mod tests_table;
 /// .ppt PowerPoint 95 & 97-2003 dual-format files (`PP97_DUALSTORAGE`).
 #[path = "tests_dual_storage.rs"]
 mod tests_dual_storage;
+/// Placeholder text stored in the slide list, referenced by `OutlineTextRefAtom` ([MS-PPT] 2.9.78).
+#[path = "tests_outline_text.rs"]
+mod tests_outline_text;
