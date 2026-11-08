@@ -1,7 +1,7 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-08 · **Change:** minor (D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0179: `.ppt` text keeps its ruler tab stops and default tab size from `TextRulerAtom` ([MS-PPT] 2.9.x), so tabbed columns line up. Scores unchanged.)
+> **Last updated:** 2026-11-08 · **Change:** minor (D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0182: `.ppt` text boxes keep vertical text, Resize shape to fit text and automatic margins ([MS-ODRAW] 2.3.21). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree (`___PPT10` tag). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0181: `.ppt` title and body placeholders whose text box holds only an `OutlineTextRefAtom` ([MS-PPT] 2.9.78) show the text stored in the slide list. Scores unchanged.)
@@ -218,8 +218,8 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | minor | D0179: `.ppt` text keeps its ruler tab stops and default tab size (`TextRulerAtom`, [MS-PPT] 2.9.x): they apply to every paragraph of the block, over the master style and under the paragraph's own exception; negative stops are dropped. Tests `crates/ppt/src/tests_ruler.rs`. Scores unchanged |
+| 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | minor | D0182: `.ppt` text boxes keep vertical text (`txflTextFlow`), Resize shape to fit text and automatic margins (`fFitShapeToText`, `fAutoTextMargin`, [MS-ODRAW] 2.3.21). Tests `crates/ppt/src/tests_text_flow.rs` |
 | 2026-11-08 | minor | D0178: `.ppt` entrance, emphasis and exit effects read from the PowerPoint 2002+ timing tree (`ExtTimeNodeContainer`, [MS-PPT] 2.8) in the slide's `___PPT10` tag: preset, direction, start, delay, duration, order, paragraph and trigger. Motion paths, sounds and emphasis amounts not read. Tests `crates/ppt/src/tests_pp10.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0181: `.ppt` placeholders whose client textbox holds only an `OutlineTextRefAtom` ([MS-PPT] 2.9.78) read their text, formatting and text type from the slide list's outline block; before, they imported empty. Tests `crates/ppt/src/tests_outline_text.rs`. Scores unchanged. |
