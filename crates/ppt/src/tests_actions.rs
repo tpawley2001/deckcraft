@@ -246,6 +246,9 @@ mod tests_show_pen;
 /// Hyperlinks on text ranges ([MS-PPT] 2.9.56 TextInteractiveInfoInstance).
 #[path = "tests_text_links.rs"]
 mod text_links;
+/// Numbered paragraphs ([MS-PPT] StyleTextProp9Atom in the ___PPT9 tag).
+#[path = "tests_autonum.rs"]
+mod autonum;
 /// Drawing guides and snap settings ([MS-PPT] 2.4.21).
 #[path = "tests_view.rs"]
 mod view;
