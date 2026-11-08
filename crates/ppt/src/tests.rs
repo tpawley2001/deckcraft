@@ -404,6 +404,9 @@ mod tests_anim;
 #[path = "tests_transition.rs"]
 mod transition;
 
+/// .ppt slide and master names ([MS-PPT] 2.5.17).
+#[path = "tests_names_e2e.rs"]
+mod names_e2e;
 #[path = "tests_header_footer.rs"]
 mod tests_header_footer;
 #[path = "tests_table.rs"]

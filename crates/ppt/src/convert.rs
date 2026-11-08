@@ -212,6 +212,9 @@ impl<'a> Ctx<'a> {
         self.remember_master_props(&drawing.shapes, 0);
         let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
+        if let Some(name) = crate::names::slide_name(&m.rec) {
+            master.name = name;
+        }
         master.transition = m.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).as_ref().and_then(|i| transition::read(i, &self.sounds));
         for raw in &drawing.shapes {
             if let Some(ph) = raw.placeholder.filter(|p| p.kind != 0) {
@@ -264,7 +267,7 @@ impl<'a> Ctx<'a> {
         let Some(master) = self.p.masters.get_mut(parent.index) else { return };
         Arc::make_mut(master).layouts.push(Layout {
             id: LayoutId(id),
-            name: "Title Master".into(),
+            name: crate::names::slide_name(&m.rec).unwrap_or_else(|| "Title Master".into()),
             kind: LayoutType::Title,
             shapes: shapes.into_iter().chain(placeholders).collect(),
             background,
@@ -359,6 +362,7 @@ impl<'a> Ctx<'a> {
             notes,
             animations,
             transition,
+            name: crate::names::slide_name(&s.rec).unwrap_or_default(),
             comments: crate::comments::slide_comments(&s.rec),
             ..Default::default()
         })
