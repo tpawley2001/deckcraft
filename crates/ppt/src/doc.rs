@@ -39,7 +39,6 @@ pub mod rt {
     pub const NAMED_SHOW_SLIDES: u16 = 0x0412;
     pub const EX_OLE_OBJ_ATOM: u16 = 0x0FC3;
     pub const EX_OLE_EMBED: u16 = 0x0FCC;
-    pub const EX_OBJ_REF_ATOM: u16 = 0x0BC1;
     pub const EX_OLE_OBJ_STG: u16 = 0x1011;
     pub const INTERACTIVE_INFO: u16 = 0x0FF2;
     pub const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;
