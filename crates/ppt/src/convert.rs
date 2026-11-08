@@ -84,6 +84,9 @@ struct Ctx<'a> {
     slide_ids: HashMap<u32, SlideId>,
     /// The document's embedded sounds by `soundId`, for transitions and shape actions.
     sounds: HashMap<u32, MediaId>,
+    /// The document's embedded OLE objects by `exObjId`, and their storages once added as media.
+    embeds: HashMap<u32, crate::ole::Embed>,
+    ole_media: HashMap<u32, Option<MediaId>>,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -107,6 +110,8 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         links: crate::action::links(&d.document),
         slide_ids: HashMap::new(),
         sounds: HashMap::new(),
+        embeds: crate::ole::embeds(d),
+        ole_media: HashMap::new(),
     };
     for s in crate::sound::sounds(&d.document) {
         if let Some(id) = cx.p.add_media(&s.name, s.content_type, s.data) {
@@ -476,6 +481,10 @@ impl<'a> Ctx<'a> {
                     ..Default::default()
                 },
             };
+            // An embedded OLE object showing that preview stays an object.
+            if let Some(kind) = raw.ex_obj_ref.and_then(|id| self.ole_object(id, media, &s)) {
+                s.kind = kind;
+            }
         }
         s.fill = Some(self.fill(&props, scope, false).unwrap_or(Fill::None));
         s.line = Some(self.line(&props, scope));
@@ -508,6 +517,35 @@ impl<'a> Ctx<'a> {
             s.text = Some(TextBody::default());
         }
         Some(s)
+    }
+
+    /// The embedded object `ex_obj_id` names, shown by `shape` with `preview`, as a kept
+    /// `p:oleObj` frame with its storage; `None` when it is no embedded object with a storage.
+    fn ole_object(&mut self, ex_obj_id: u32, preview: MediaId, shape: &Shape) -> Option<ShapeKind> {
+        const OLE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject";
+        const IMAGE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+        const OLE_CT: &str = "application/vnd.openxmlformats-officedocument.oleObject";
+        let embed = self.embeds.get(&ex_obj_id)?;
+        let storage = match self.ole_media.get(&ex_obj_id) {
+            Some(m) => *m,
+            None => {
+                let n = self.ole_media.len() + 1;
+                let m = self.p.add_media(&format!("oleObject{n}.bin"), OLE_CT, embed.storage.clone());
+                self.ole_media.insert(ex_obj_id, m);
+                m
+            }
+        }?;
+        let x = shape.xfrm.unwrap_or_default();
+        let emu = |v: f64| if v.is_finite() { (v * EMU).round() as i64 } else { 0 };
+        let xml = crate::ole::frame_xml(embed, &shape.name, "rIdOle", "rIdPreview", [emu(x.x), emu(x.y), emu(x.w), emu(x.h)]);
+        let label = [&embed.prog_id, &embed.menu_name].into_iter().find(|s| !s.is_empty()).cloned().unwrap_or_else(|| "Object".into());
+        Some(ShapeKind::Opaque {
+            xml,
+            preview: Some(preview),
+            label,
+            parts: vec![("rIdOle".into(), OLE_REL.into(), storage), ("rIdPreview".into(), IMAGE_REL.into(), preview)],
+            external: vec![],
+        })
     }
 
     fn media(&mut self, pib: usize) -> Option<MediaId> {

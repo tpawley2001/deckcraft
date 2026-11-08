@@ -409,5 +409,8 @@ mod transition;
 mod names_e2e;
 #[path = "tests_header_footer.rs"]
 mod tests_header_footer;
+/// .ppt embedded OLE objects ([MS-PPT] 2.10.27, 2.10.34).
+#[path = "tests_ole.rs"]
+mod tests_ole;
 #[path = "tests_table.rs"]
 mod tests_table;

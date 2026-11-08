@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0177: `.ppt` embedded OLE objects (ExOleEmbedContainer with its ExOleObjStg storage) open as embedded objects with their preview and save to `.pptx` as `p:oleObj` with the storage unchanged; linked and ActiveX objects stay pictures. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text build from `AnimationInfoAtom`; the legacy `.ppt` row drops dim colours. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0170: `.ppt` decks keep their custom shows and Set Up Slide Show options (show type, kiosk restart, loop, timings, range or custom show), read from `NamedShowsContainer` and `SlideShowDocInfoAtom` ([MS-PPT] 2.6.1–2.6.2). Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0171: `.ppt` embedded sounds (`SoundCollectionContainer`, [MS-PPT] 2.4.16) become media, and slide transitions and shape actions keep their sound and loop from `SlideShowSlideInfoAtom.soundIdRef` / `InteractiveInfoAtom.soundIdRef`. Scores unchanged.)
