@@ -243,6 +243,9 @@ mod show;
 /// Embedded sounds on transitions and actions ([MS-PPT] 2.4.16).
 #[path = "tests_sound.rs"]
 mod sound;
+/// Custom shows and Set Up Slide Show settings ([MS-PPT] 2.6.1, 2.6.2).
+#[path = "tests_show_pen.rs"]
+mod tests_show_pen;
 /// Hyperlinks on text ranges ([MS-PPT] 2.9.56 TextInteractiveInfoInstance).
 #[path = "tests_text_links.rs"]
 mod text_links;
