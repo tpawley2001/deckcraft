@@ -425,5 +425,7 @@ mod tests_table;
 #[path = "tests_dual_storage.rs"]
 mod tests_dual_storage;
 /// Placeholder text stored in the slide list, referenced by `OutlineTextRefAtom` ([MS-PPT] 2.9.78).
+// Kept byte-for-byte as written (acceptance test file), so rustfmt leaves it alone.
+#[rustfmt::skip]
 #[path = "tests_outline_text.rs"]
 mod tests_outline_text;
