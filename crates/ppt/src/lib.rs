@@ -57,13 +57,30 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptError> {
         cfb::CfbError::NotCfb => PptError::NotPpt,
         other => PptError::Damaged(other.to_string()),
     })?;
-    let stream = file.read_root_stream(DOCUMENT_STREAM).map_err(|e| match e {
+    let root = read_presentation(|name| file.read_root_stream(name));
+    // A PowerPoint 95 & 97-2003 dual-format file keeps the 97 copy in a storage under the root;
+    // PowerPoint opens that copy, so try it first and fall back to the root streams.
+    let storage = read_presentation(|name| file.read_storage_stream(DUAL_STORAGE, name));
+    match (storage, root) {
+        (Ok(p), _) => Ok(p),
+        (Err(PptError::Encrypted), _) => Err(PptError::Encrypted),
+        (Err(_), root) => root,
+    }
+}
+
+/// Name of the storage holding the PowerPoint 97-2003 copy in a PowerPoint 95 & 97 dual-format
+/// file.
+const DUAL_STORAGE: &str = "PP97_DUALSTORAGE";
+
+/// Read the presentation from the streams `read` returns: the document stream, then the current
+/// user and pictures streams, which cost only their own content when missing or damaged.
+fn read_presentation(read: impl Fn(&str) -> Result<Vec<u8>, cfb::CfbError>) -> Result<Presentation, PptError> {
+    let stream = read(DOCUMENT_STREAM).map_err(|e| match e {
         cfb::CfbError::NotFound(_) => PptError::NotPpt,
         other => PptError::Damaged(other.to_string()),
     })?;
-    let current_user = file.read_root_stream("Current User").unwrap_or_default();
-    // A damaged or missing picture stream costs the pictures, not the presentation.
-    let pictures = file.read_root_stream("Pictures").unwrap_or_default();
+    let current_user = read("Current User").unwrap_or_default();
+    let pictures = read("Pictures").unwrap_or_default();
     let d = doc::read(&current_user, &stream)?;
     Ok(convert::convert(&d, &pictures))
 }

@@ -254,6 +254,25 @@ impl<'a> CompoundFile<'a> {
         self.entries.first().map(|r| r.children.iter().filter_map(|&c| self.entries.get(c)).map(|e| e.name.as_str()).collect()).unwrap_or_default()
     }
 
+    /// Contents of the stream `name` in the storage `storage` directly under the root (names
+    /// compare case-insensitively, [MS-CFB] §2.6.4).
+    pub fn read_storage_stream(&self, storage: &str, name: &str) -> Result<Vec<u8>> {
+        let root = self.entries.first().ok_or_else(|| CfbError::NotFound(storage.into()))?;
+        let s = root
+            .children
+            .iter()
+            .filter_map(|&c| self.entries.get(c))
+            .find(|e| e.kind == Kind::Storage && compare_names(&e.name, storage).is_eq())
+            .ok_or_else(|| CfbError::NotFound(storage.into()))?;
+        let e = s
+            .children
+            .iter()
+            .filter_map(|&c| self.entries.get(c))
+            .find(|e| e.kind == Kind::Stream && compare_names(&e.name, name).is_eq())
+            .ok_or_else(|| CfbError::NotFound(name.into()))?;
+        self.read_stream(e)
+    }
+
     /// Contents of the stream `name` directly under the root (names compare case-insensitively,
     /// [MS-CFB] §2.6.4).
     pub fn read_root_stream(&self, name: &str) -> Result<Vec<u8>> {
@@ -264,6 +283,11 @@ impl<'a> CompoundFile<'a> {
             .filter_map(|&c| self.entries.get(c))
             .find(|e| e.kind == Kind::Stream && compare_names(&e.name, name).is_eq())
             .ok_or_else(|| CfbError::NotFound(name.into()))?;
+        self.read_stream(e)
+    }
+
+    /// The bytes of a stream entry, from the mini stream or the regular sectors.
+    fn read_stream(&self, e: &Entry) -> Result<Vec<u8>> {
         let size = usize::try_from(e.size).map_err(|_| invalid("stream too large"))?;
         if size == 0 {
             return Ok(Vec::new());
@@ -329,47 +353,92 @@ fn parse_entry(b: &[u8], version: u16) -> Option<Entry> {
 /// mini stream cutoff is set to 0), one flat directory under the root.
 #[cfg(test)]
 pub(crate) fn build(streams: &[(&str, &[u8])]) -> Vec<u8> {
+    build_with_storages(streams, &[])
+}
+
+/// Like [`build`], plus storages under the root, each holding its own streams.
+#[cfg(test)]
+pub(crate) fn build_with_storages(root: &[(&str, &[u8])], storages: &[(&str, &[(&str, &[u8])])]) -> Vec<u8> {
     const SS: usize = 512;
     let mut sectors: Vec<Vec<u8>> = Vec::new();
     let mut fat: Vec<u32> = Vec::new();
-    let mut starts = Vec::new();
-    for (_, data) in streams {
+    let mut put_stream = |data: &[u8]| {
         let n = data.len().div_ceil(SS).max(1);
         let first = sectors.len() as u32;
-        starts.push(if data.is_empty() { ENDOFCHAIN } else { first });
         for k in 0..n {
             let mut s = data.get(k * SS..((k + 1) * SS).min(data.len())).unwrap_or(&[]).to_vec();
             s.resize(SS, 0);
             sectors.push(s);
             fat.push(if k + 1 == n { ENDOFCHAIN } else { first + k as u32 + 1 });
         }
+        if data.is_empty() { (ENDOFCHAIN, 0) } else { (first, data.len() as u32) }
+    };
+    // Directory entries: the root, then the root's streams and storages, then each storage's streams.
+    struct Node<'a> {
+        name: &'a str,
+        kind: u8,
+        start: u32,
+        size: u32,
+        kids: Vec<usize>,
     }
-    // Directory: root + streams, 4 entries per sector. Root's child is entry 1; siblings are chained
-    // as right children in name order (a valid, if unbalanced, tree).
-    let mut order: Vec<usize> = (0..streams.len()).collect();
-    order.sort_by(|&a, &b| compare_names(streams[a].0, streams[b].0));
-    let n_entries = streams.len() + 1;
+    let mut nodes: Vec<Node> = vec![Node { name: "Root Entry", kind: 5, start: ENDOFCHAIN, size: 0, kids: Vec::new() }];
+    let mut root_kids = Vec::new();
+    for &(name, data) in root {
+        let (start, size) = put_stream(data);
+        root_kids.push(nodes.len());
+        nodes.push(Node { name, kind: 2, start, size, kids: Vec::new() });
+    }
+    for &(name, streams) in storages {
+        let idx = nodes.len();
+        root_kids.push(idx);
+        nodes.push(Node { name, kind: 1, start: ENDOFCHAIN, size: 0, kids: Vec::new() });
+        let mut kids = Vec::new();
+        for &(sname, data) in streams {
+            let (start, size) = put_stream(data);
+            kids.push(nodes.len());
+            nodes.push(Node { name: sname, kind: 2, start, size, kids: Vec::new() });
+        }
+        if let Some(n) = nodes.get_mut(idx) {
+            n.kids = kids;
+        }
+    }
+    if let Some(n) = nodes.first_mut() {
+        n.kids = root_kids;
+    }
+    // Each storage's children are chained as right children in name order (a valid, if unbalanced,
+    // tree); the root's child is the first of its own ordered children.
+    let left = vec![NOSTREAM; nodes.len()];
+    let mut right = vec![NOSTREAM; nodes.len()];
+    let mut child = vec![NOSTREAM; nodes.len()];
+    for (i, n) in nodes.iter().enumerate() {
+        let mut order = n.kids.clone();
+        order.sort_by(|&a, &b| compare_names(nodes.get(a).map_or("", |x| x.name), nodes.get(b).map_or("", |x| x.name)));
+        if let Some(&first) = order.first()
+            && let Some(c) = child.get_mut(i)
+        {
+            *c = first as u32;
+        }
+        for (k, &j) in order.iter().enumerate() {
+            if let (Some(r), Some(next)) = (right.get_mut(j), order.get(k + 1)) {
+                *r = *next as u32;
+            }
+        }
+    }
     let dir_first = sectors.len() as u32;
-    let mut dir = vec![0u8; n_entries.div_ceil(4) * SS];
-    let mut put = |idx: usize, name: &str, kind: u8, left: u32, right: u32, child: u32, start: u32, size: u32| {
+    let mut dir = vec![0u8; nodes.len().div_ceil(4) * SS];
+    for (idx, n) in nodes.iter().enumerate() {
         let e = idx * 128;
-        let units: Vec<u16> = name.encode_utf16().collect();
+        let units: Vec<u16> = n.name.encode_utf16().collect();
         for (i, u) in units.iter().enumerate() {
             dir[e + i * 2..e + i * 2 + 2].copy_from_slice(&u.to_le_bytes());
         }
         dir[e + 64..e + 66].copy_from_slice(&((units.len() as u16 + 1) * 2).to_le_bytes());
-        dir[e + 66] = kind;
-        dir[e + 68..e + 72].copy_from_slice(&left.to_le_bytes());
-        dir[e + 72..e + 76].copy_from_slice(&right.to_le_bytes());
-        dir[e + 76..e + 80].copy_from_slice(&child.to_le_bytes());
-        dir[e + 116..e + 120].copy_from_slice(&start.to_le_bytes());
-        dir[e + 120..e + 124].copy_from_slice(&size.to_le_bytes());
-    };
-    let first_child = order.first().map_or(NOSTREAM, |&i| i as u32 + 1);
-    put(0, "Root Entry", 5, NOSTREAM, NOSTREAM, first_child, ENDOFCHAIN, 0);
-    for (k, &i) in order.iter().enumerate() {
-        let right = order.get(k + 1).map_or(NOSTREAM, |&j| j as u32 + 1);
-        put(i + 1, streams[i].0, 2, NOSTREAM, right, NOSTREAM, starts[i], streams[i].1.len() as u32);
+        dir[e + 66] = n.kind;
+        dir[e + 68..e + 72].copy_from_slice(&left.get(idx).copied().unwrap_or(NOSTREAM).to_le_bytes());
+        dir[e + 72..e + 76].copy_from_slice(&right.get(idx).copied().unwrap_or(NOSTREAM).to_le_bytes());
+        dir[e + 76..e + 80].copy_from_slice(&child.get(idx).copied().unwrap_or(NOSTREAM).to_le_bytes());
+        dir[e + 116..e + 120].copy_from_slice(&n.start.to_le_bytes());
+        dir[e + 120..e + 124].copy_from_slice(&n.size.to_le_bytes());
     }
     let dir_sectors = dir.len() / SS;
     for k in 0..dir_sectors {
