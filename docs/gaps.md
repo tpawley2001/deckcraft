@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-07 · **Change:** minor (D0170: legacy `.ppt` import reads custom shows and Set Up Slide Show options; the entry lists them as read. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0169: `.ppt` text hyperlinks are read onto their runs (click and hover); the legacy `.ppt` entry drops them. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0167: legacy `.ppt` import reads slide comments (author, initials, text, date, position) from the slide's `___PPT10` tag; the entry lists them. Scores unchanged.)
@@ -169,7 +170,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 
 ### Legacy `.ppt` import is partial
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
-  pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, tables,
+  pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, slide comments) but leaves out PowerPoint 2002+ extended timing
   (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds, dim
   colours, chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
@@ -456,6 +457,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-07 | minor | D0170: `.ppt` custom shows and Set Up Slide Show options are read (`NamedShowsContainer`, `SlideShowDocInfoAtom`); listed as read in the entry. |
 | 2026-11-07 | minor | D0171: `.ppt` embedded sounds become media and transitions and actions keep their sound and loop; sounds dropped from the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-07 | minor | D0169: `.ppt` text hyperlinks are read onto their runs (click and hover); the legacy `.ppt` entry drops them. Scores unchanged. |
 | 2026-11-07 | minor | D0166: legacy `.ppt` header and footer settings are read from the document's `SlideHeadersFootersContainer`; the automatic date format and per-slide overrides are not. Scores unchanged. |
