@@ -5,7 +5,10 @@
 //! PowerPoint 2002 and later also store an extended timing tree (`PP10SlideBinaryTagExtension`);
 //! that tree, sounds and chart element builds are not read.
 
-use deckcraft_model::anim::{AnimClass, AnimStart, Animation, BuildRole, ParagraphBuild, TextBuild, animation_info, paragraph_build_roles};
+use deckcraft_color::Rgba;
+use deckcraft_model::anim::{
+    AnimClass, AnimStart, Animation, BuildRole, Iterate, IterateDelay, IterateUnit, ParagraphBuild, TextBuild, animation_info, paragraph_build_roles,
+};
 use deckcraft_model::{Shape, ShapeId, find_shape};
 
 use crate::record::Rec;
@@ -29,6 +32,10 @@ pub struct Build {
     pub direction: u8,
     /// `animAfterEffect`.
     pub after: u8,
+    /// `dimColor`: red, green, blue, index (a ColorIndexStruct).
+    pub dim: [u8; 4],
+    /// `textBuildSubEffect`: 0 all at once, 1 by word, 2 by character.
+    pub sub: u8,
 }
 
 /// The build in a shape's client data container, if it holds a complete `AnimationInfoAtom`.
@@ -46,7 +53,19 @@ pub fn build(client_data: &Rec) -> Option<Build> {
         effect: a.u8(21)?,
         direction: a.u8(22)?,
         after: a.u8(23)?,
+        dim: [a.u8(0)?, a.u8(1)?, a.u8(2)?, a.u8(3)?],
+        sub: a.u8(24)?,
     })
+}
+
+/// The colour of a `ColorIndexStruct` ([MS-PPT] 2.12.2): a scheme slot, the explicit red/green/blue
+/// bytes, or nothing for an undefined index.
+fn dim_color(dim: [u8; 4], scheme: &[Rgba; 8]) -> Option<Rgba> {
+    match dim[3] {
+        0..=7 => scheme.get(usize::from(dim[3])).copied(),
+        0xFE => Some(Rgba::rgb(dim[0], dim[1], dim[2])),
+        _ => None,
+    }
 }
 
 /// (animEffect, animEffectDirection or `None` for any, effect id, option).
@@ -102,14 +121,14 @@ pub fn effect(effect: u8, direction: u8) -> (&'static str, &'static str) {
 
 /// The slide's animations from the builds of its shapes (in drawing order, with the ids the
 /// shapes got), ordered by `orderID`; shapes without an explicit order play after, in drawing order.
-pub fn animations(mut builds: Vec<(Build, ShapeId)>, shapes: &[Shape]) -> Vec<Animation> {
+pub fn animations(mut builds: Vec<(Build, ShapeId)>, shapes: &[Shape], scheme: &[Rgba; 8]) -> Vec<Animation> {
     builds.retain(|(b, _)| b.build != 0);
     builds.truncate(MAX_ANIMATIONS);
     builds.sort_by_key(|(b, _)| if b.order < 0 { (true, 0) } else { (false, b.order) });
-    builds.into_iter().map(|(b, shape)| animation(&b, shape, shapes)).collect()
+    builds.into_iter().map(|(b, shape)| animation(&b, shape, shapes, scheme)).collect()
 }
 
-fn animation(b: &Build, shape: ShapeId, shapes: &[Shape]) -> Animation {
+fn animation(b: &Build, shape: ShapeId, shapes: &[Shape], scheme: &[Rgba; 8]) -> Animation {
     let (id, option) = effect(b.effect, b.direction);
     let info = animation_info(id, AnimClass::Entrance);
     let mut a = Animation {
@@ -120,6 +139,7 @@ fn animation(b: &Build, shape: ShapeId, shapes: &[Shape]) -> Animation {
         duration_ms: info.map_or(500, |i| i.4),
         preset_id: info.map(|i| i.3),
         after: match b.after {
+            1 => dim_color(b.dim, scheme).map(|c| c.hex()),
             2 => Some("hideOnNextClick".to_string()),
             3 => Some("hide".to_string()),
             _ => None,
@@ -133,11 +153,10 @@ fn animation(b: &Build, shape: ShapeId, shapes: &[Shape]) -> Animation {
         a.start = AnimStart::OnClick;
         a.delay_ms = 0;
     }
+    let text = find_shape(shapes, shape).and_then(|s| s.text.as_ref());
     // 2..=6: by paragraph down to outline level 1..5, when the shape has a paragraph to build.
-    if (2..=6).contains(&b.build)
-        && let Some(text) = find_shape(shapes, shape).and_then(|s| s.text.as_ref())
-        && paragraph_build_roles(text).contains(&BuildRole::Top)
-    {
+    let by_paragraph = (2..=6).contains(&b.build) && text.is_some_and(|t| paragraph_build_roles(t).contains(&BuildRole::Top));
+    if by_paragraph {
         a.text_build = TextBuild::ByParagraph;
         a.paragraph_build = Some(ParagraphBuild {
             group: "0".to_string(),
@@ -145,6 +164,21 @@ fn animation(b: &Build, shape: ShapeId, shapes: &[Shape]) -> Animation {
             build_level: Some(u32::from(b.build) - 1),
             ..Default::default()
         });
+    }
+    // 1: by word, 2: by character. A by-paragraph build keeps its paragraphs and iterates inside
+    // each of them.
+    if text.is_some() {
+        let unit = match b.sub {
+            1 => Some(IterateUnit::Word),
+            2 => Some(IterateUnit::Letter),
+            _ => None,
+        };
+        if let Some(unit) = unit {
+            a.iterate = Some(Iterate { unit, backwards: false, delay: IterateDelay::Percent(10.0) });
+            if !by_paragraph {
+                a.text_build = if unit == IterateUnit::Word { TextBuild::ByWord } else { TextBuild::ByLetter };
+            }
+        }
     }
     a
 }
