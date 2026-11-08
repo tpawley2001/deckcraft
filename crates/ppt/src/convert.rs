@@ -351,7 +351,7 @@ impl<'a> Ctx<'a> {
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         self.builds.clear();
         let shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
-        let animations = crate::anim::animations(std::mem::take(&mut self.builds), &shapes);
+        let animations = crate::anim::animations(std::mem::take(&mut self.builds), &shapes, &scheme);
         let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
         let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
         let transition = show_info.as_ref().and_then(|i| transition::read(i, &self.sounds));
