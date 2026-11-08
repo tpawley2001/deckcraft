@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0167: legacy `.ppt` import reads slide comments (author, initials, text, date, position) from the slide's `___PPT10` tag; the entry lists them. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0165: `.ppt` build animations are read; the legacy `.ppt` entry lists what stays out. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0163: `.ppt` shapes keep their click and hover actions (hyperlinks, slide jumps, programs, macros, custom shows, media) from [MS-PPT] InteractiveInfo and ExObjList records; the legacy `.ppt` entry drops them. Scores unchanged.)
 > **Last updated:** 2026-11-07 · **Change:** minor (D0162: legacy `.ppt` import reads slide transitions, their speed and click/timed advance; the entry no longer lists transitions. Scores unchanged.)
@@ -167,7 +168,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 ### Legacy `.ppt` import is partial
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
-  build animations from each shape's `AnimationInfoAtom`) but leaves out PowerPoint 2002+ extended timing
+  build animations from each shape's `AnimationInfoAtom`, slide comments) but leaves out PowerPoint 2002+ extended timing
   (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds, dim
   colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT

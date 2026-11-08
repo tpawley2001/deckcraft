@@ -346,6 +346,7 @@ impl<'a> Ctx<'a> {
             notes,
             animations,
             transition,
+            comments: crate::comments::slide_comments(&s.rec),
             ..Default::default()
         })
     }

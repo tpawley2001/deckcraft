@@ -12,6 +12,7 @@ mod action;
 mod anim;
 mod blip;
 mod cfb;
+mod comments;
 mod convert;
 mod doc;
 mod draw;
