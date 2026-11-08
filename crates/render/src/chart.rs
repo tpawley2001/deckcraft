@@ -2579,12 +2579,28 @@ fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rec
             _ => ctx.set_paint(color(col, 1.0)),
         }
         ctx.fill_path(&p);
+        let inner = if c.kind == ChartType::Doughnut { r * c.hole_size.clamp(0.1, 0.9) } else { 0.0 };
+        if shadow.is_some() {
+            // The rim (outer arc, and the hole's arc on a doughnut) carries a 0.75 pt line in the
+            // slice's own paint, centred on the edge, while the shadow is cast from the fill path:
+            // so the visible colour ends 0.375 pt past the path and the shadow's edge sits
+            // 1.81 - 0.375 ≈ 1.45 pt below it, as measured on PowerPoint's PDF. Bars draw no such
+            // line, so their shadow keeps the plain fill-path geometry.
+            let mut rim = BezPath::new();
+            rim.move_to(at(r, a0));
+            rim.extend(kurbo::Arc::new(slice_cen, (r, r), a0, sweep, 0.0).append_iter(0.1));
+            if inner > 0.0 {
+                rim.move_to(at(inner, a0));
+                rim.extend(kurbo::Arc::new(slice_cen, (inner, inner), a0, sweep, 0.0).append_iter(0.1));
+            }
+            ctx.set_stroke(kurbo::Stroke::new(0.75).with_caps(kurbo::Cap::Butt));
+            ctx.stroke_path(&rim);
+        }
         ctx.set_paint(color(Rgba::WHITE, 1.0));
         ctx.set_stroke(kurbo::Stroke::new(1.0));
         // Under a shadow only the straight edges between slices are lined, inside the slice: the
         // shadow shows right up to the coloured rim, as PowerPoint draws it.
         if shadow.is_some() {
-            let inner = if c.kind == ChartType::Doughnut { r * c.hole_size.clamp(0.1, 0.9) } else { 0.0 };
             let mut edges = BezPath::new();
             for a in [a0, a0 + sweep] {
                 edges.move_to(at(inner, a));
