@@ -535,10 +535,9 @@ fn primary_value_scale(c: &Chart, xy: Rect, base: f64, horiz: bool, max_interval
 /// `size` is the legend block (width, height); the result is its top-left corner and the plot area.
 /// `r` (also the OOXML default and the fallback for unknown values) and `l` are vertical stacks centred
 /// on the area, `tr` is a vertical stack in the top-right corner, `t` and `b` are centred rows.
-/// An overlaid legend leaves the plot area as it was.
-fn legend_layout(pos: &str, size: (f64, f64), area: Rect, base: f64, overlay: bool) -> (Point, Rect) {
+/// `gap` separates the legend from the plot area. An overlaid legend leaves the plot area as it was.
+fn legend_layout(pos: &str, size: (f64, f64), area: Rect, gap: f64, overlay: bool) -> (Point, Rect) {
     let (lw, lh) = size;
-    let gap = base * 0.5;
     let cx = (area.x0 + area.x1) / 2.0;
     let cy = ((area.y0 + area.y1) / 2.0 - lh / 2.0).max(area.y0);
     let mut plot = area;
@@ -730,7 +729,14 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // chart's text size, else at 18 pt; and bold unless the file says otherwise.
     let title_size = c.title_size.or(style.title).unwrap_or_else(|| c.chart_text_size.map_or(18.0, |s| s * 1.2));
     let title_bold = c.title_bold.unwrap_or(true);
-    let mut area = Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96);
+    let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
+    let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
+    // The measured layout's bands are multiples of the text size PowerPoint used. A chart that gives
+    // none but draws axis labels (sized by our own estimate from the frame) keeps the older inset; one
+    // that draws no axis labels takes the measured padding, which doesn't depend on the text.
+    let sized = c.text_size.or(style.labels()).or(c.chart_text_size).is_some();
+    let axis_text = !c.y_hidden || (!c.x_hidden && category_names(c).iter().any(|n| !n.is_empty()));
+    let (mut area, auto) = start_area(c, pie || chart3d || (!sized && axis_text), w, h);
     if let Some(t) = &c.title {
         label(
             ctx,
@@ -742,12 +748,15 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         );
         area.y0 += title_size * 1.7;
     }
-    let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
     // Legend placed by `c:legendPos`.
     let waterfall = c.kind == ChartType::Waterfall;
     // Each legend entry: its name, its key's paint and the key's outline.
     let legend_items = build_legend_items(rctx, c, pie, waterfall);
-    area = draw_legend(ctx, &LegendDraw { rctx, chart: c, transform: m, items: &legend_items, base, text_color: text_col, width: w }, area);
+    area = draw_legend(
+        ctx,
+        &LegendDraw { rctx, chart: c, transform: m, items: &legend_items, base, text_color: text_col, width: w, measured: auto },
+        area,
+    );
     if pie {
         draw_pie(ctx, rctx, c, m, area, base, text_col);
         return;
@@ -760,12 +769,8 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         crate::radar::draw(ctx, rctx, c, m, area, base, text_col);
         return;
     }
-    let combo = c.kind == ChartType::Combo;
-    // Bars are drawn first and lines over them; a combo chart has both.
-    let bar_kind = c.series.iter().map(|s| c.series_kind(s)).find(|k| k.is_bar_like());
-    let horiz = if combo { bar_kind.is_some_and(ChartType::horizontal) } else { c.kind.horizontal() };
     area = draw_axis_titles(ctx, rctx, &AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz }, area);
-    if !combo && c.view3d.is_some() && (c.kind.is_bar_like() || crate::chart3d::is_area(c.kind)) && boxes.is_none() {
+    if chart3d {
         crate::chart3d::draw(ctx, rctx, c, m, area, base, text_col);
         return;
     }
@@ -785,20 +790,10 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // A combo chart's secondary value axis, on the right (vertical value axes only).
     let second = if horiz { None } else { c.axis_scale(true, max_intervals) };
     let ticks = axis_ticks;
-    // Label gutters as wide as the longest value label.
+    // Label gutters as wide as the widest value label as drawn, and the gap PowerPoint leaves
+    // between the labels and the plot (automatic layout); otherwise from an estimate of the text.
     let primary_ticks: Vec<f64> = ticks((min, max, step)).map(|k| log.map_or(k, |(b, _)| b.powf(k))).collect();
-    let label_w = |sec: bool, sc: (f64, f64, f64)| {
-        let vals: Vec<f64> = if sec { ticks(sc).collect() } else { primary_ticks.clone() };
-        vals.iter().map(|v| c.axis_label(sec, *v).chars().count()).max().unwrap_or(1) as f64 * base * 0.55 + base * 0.6
-    };
-    let gutter = if horiz {
-        base * 4.5
-    } else if c.y_hidden {
-        base * 0.5
-    } else {
-        clamp_soft(label_w(false, (min, max, step)), base * 1.5, area.width() * 0.3)
-    };
-    let gutter_r = second.filter(|_| !c.y2_hidden).map(|sc| clamp_soft(label_w(true, sc), base * 1.5, area.width() * 0.3)).unwrap_or(0.0);
+    let (gutter, gutter_r) = value_gutters(rctx, c, &primary_ticks, second, GutterLayout { area, base, horiz, auto });
     let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
@@ -806,7 +801,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // A date axis is a time scale: one slot per base unit from the first date to the last.
     let (dates, (back, fwd), nspan) = category_span(c, boxes.is_none(), ncat);
     let no_levels = labels_moved || dates.is_some();
-    let plot = cat_label_offset_plot(c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top), base, horiz, labels_top);
+    let plot = cat_label_offset_plot(c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top, auto), base, horiz, labels_top);
     let mut names = category_names(c);
     let (date_ticks, label_units) = date_axis_labels(rctx, c, dates.as_ref(), (plot, horiz, nspan, base), &mut names);
     let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan * label_units, base, horiz);
@@ -845,6 +840,7 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
         horiz,
         base,
         text_color: text_col,
+        label_gap: base * if auto { VALUE_LABEL_GAP } else { 0.4 },
         grid_line,
         minor_line,
         min,
@@ -1053,15 +1049,79 @@ struct CategoryCrossing {
     labels_top: bool,
 }
 
+/// Where a 2-D chart's value axes sit: the plot area's bounds, text size and orientation, and
+/// whether it is PowerPoint's automatic layout.
+#[derive(Clone, Copy)]
+struct GutterLayout {
+    area: Rect,
+    base: f64,
+    horiz: bool,
+    auto: bool,
+}
+
+/// The value label gutters left and right of the plot (`primary` ticks; `second`: a combo chart's
+/// secondary scale).
+fn value_gutters(rctx: &Ctx, c: &Chart, primary: &[f64], second: Option<(f64, f64, f64)>, l: GutterLayout) -> (f64, f64) {
+    let GutterLayout { area, base, horiz, auto } = l;
+    let min_gutter = if auto { base } else { base * 1.5 };
+    let gutter = if horiz {
+        base * 4.5
+    } else if c.y_hidden {
+        base * 0.5
+    } else {
+        clamp_soft(value_label_width(rctx, c, false, primary, base, auto), min_gutter, area.width() * 0.3)
+    };
+    let gutter_r = second
+        .filter(|_| !c.y2_hidden)
+        .map(|sc| {
+            let vals: Vec<f64> = axis_ticks(sc).collect();
+            clamp_soft(value_label_width(rctx, c, true, &vals, base, auto), min_gutter, area.width() * 0.3)
+        })
+        .unwrap_or(0.0);
+    (gutter, gutter_r)
+}
+
+/// The room a value axis' labels `vals` take beside the plot: the widest label as drawn plus the
+/// gap PowerPoint leaves before the plot (`auto`: automatic layout); otherwise an estimate from the
+/// longest label's character count.
+fn value_label_width(rctx: &Ctx, c: &Chart, sec: bool, vals: &[f64], base: f64, auto: bool) -> f64 {
+    if !auto {
+        return vals.iter().map(|v| c.axis_label(sec, *v).chars().count()).max().unwrap_or(1) as f64 * base * 0.55 + base * 0.6;
+    }
+    let widest = vals.iter().map(|v| axis_label_extent(rctx, &c.axis_label(sec, *v), base, &c.val_label_text).0).fold(0.0, f64::max);
+    widest + base * VALUE_LABEL_GAP
+}
+
+/// How a chart's series are drawn: the bar kind drawn first (lines go over it), whether its bars run
+/// horizontally, and whether it is drawn in 3-D.
+struct ChartKinds {
+    bar_kind: Option<ChartType>,
+    horiz: bool,
+    chart3d: bool,
+}
+
+/// `boxed`: a box and whisker chart, whose boxes are drawn over a 2-D plot.
+fn chart_kinds(c: &Chart, boxed: bool) -> ChartKinds {
+    let combo = c.kind == ChartType::Combo;
+    // Bars are drawn first and lines over them; a combo chart has both.
+    let bar_kind = c.series.iter().map(|s| c.series_kind(s)).find(|k| k.is_bar_like());
+    let horiz = if combo { bar_kind.is_some_and(ChartType::horizontal) } else { c.kind.horizontal() };
+    let chart3d = !combo && c.view3d.is_some() && (c.kind.is_bar_like() || crate::chart3d::is_area(c.kind)) && !boxed;
+    ChartKinds { bar_kind, horiz, chart3d }
+}
+
 /// The plot area inside `area`, leaving room for the value labels (`gutters` left and right) and
-/// for the category labels below it, or above it when they sit at the top.
-fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool, labels_top: bool) -> Rect {
+/// for the category labels below it, or above it when they sit at the top. A vertical value
+/// axis' top label is centred on the top of the plot, so half its height stays inside `area`
+/// (`auto`: PowerPoint's automatic layout; otherwise the older fixed band).
+fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool, labels_top: bool, auto: bool) -> Rect {
+    let (half_label, band) = if auto { (base * VALUE_LABEL_HALF_HEIGHT, base * CATEGORY_LABEL_BAND) } else { (0.0, base * 1.8) };
     if horiz {
         Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - base * 1.6)
     } else if labels_top {
-        Rect::new(area.x0 + gutter, area.y0 + base * 1.8, area.x1 - gutter_r, area.y1)
+        Rect::new(area.x0 + gutter, area.y0 + band, area.x1 - gutter_r, area.y1 - half_label)
     } else {
-        Rect::new(area.x0 + gutter, area.y0, area.x1 - gutter_r, area.y1 - base * 1.8)
+        Rect::new(area.x0 + gutter, area.y0 + half_label, area.x1 - gutter_r, area.y1 - band)
     }
 }
 
@@ -1089,6 +1149,55 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
     }
     plot
 }
+/// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D chart
+/// with axes is placed as PowerPoint's automatic layout places it, with a small fixed padding inside
+/// the frame (the plot area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); pie and 3-D charts
+/// (`no_axes`), radar and `chartex` charts keep a 4 % inset.
+/// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
+/// column, bar, line or area chart (or a combo of them) is placed as PowerPoint's automatic layout
+/// places it, with a small fixed padding inside the frame (the plot area's `c:layout` is empty,
+/// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, scatter, bubble,
+/// radar, stock, surface, `chartex`), whose automatic layout has not been measured, keep a 4 % inset,
+/// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
+fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
+    let measured = matches!(
+        c.kind,
+        ChartType::Column
+            | ChartType::StackedColumn
+            | ChartType::PercentColumn
+            | ChartType::Bar
+            | ChartType::StackedBar
+            | ChartType::PercentBar
+            | ChartType::Line
+            | ChartType::LineMarkers
+            | ChartType::StackedLine
+            | ChartType::PercentLine
+            | ChartType::Area
+            | ChartType::StackedArea
+            | ChartType::PercentArea
+            | ChartType::Combo
+    );
+    if no_axes || !measured {
+        (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
+    } else {
+        (Rect::new(AUTO_PAD_LEFT, AUTO_PAD_TOP, (w - AUTO_PAD_RIGHT).max(AUTO_PAD_LEFT), (h - AUTO_PAD_BOTTOM).max(AUTO_PAD_TOP)), true)
+    }
+}
+
+/// PowerPoint's padding between the chart frame and an automatically laid out chart, in points.
+const AUTO_PAD_LEFT: f64 = 6.5;
+const AUTO_PAD_TOP: f64 = 6.5;
+const AUTO_PAD_RIGHT: f64 = 10.5;
+const AUTO_PAD_BOTTOM: f64 = 6.5;
+/// The gap between the value labels and the plot, in multiples of the text size.
+const VALUE_LABEL_GAP: f64 = 0.93;
+/// Half a value label's height, in multiples of the text size.
+const VALUE_LABEL_HALF_HEIGHT: f64 = 0.53;
+/// The category labels' band along the plot (the gap to the axis and the label line), in
+/// multiples of the text size.
+const CATEGORY_LABEL_BAND: f64 = 1.84;
+/// The gap between an automatically placed legend and the plot, in multiples of the text size.
+const LEGEND_GAP: f64 = 0.82;
 
 /// The category labels' names; with no category data PowerPoint numbers the points from 1.
 fn category_names(c: &Chart) -> Vec<String> {
@@ -1252,6 +1361,9 @@ struct LegendDraw<'a, 'ctx> {
     base: f64,
     text_color: Rgba,
     width: f64,
+    /// Size the legend from its measured text and set it apart by PowerPoint's gap (automatic
+    /// layout); otherwise from an estimate of its text.
+    measured: bool,
 }
 
 fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
@@ -1265,16 +1377,31 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
     let Some(pos) = c.legend.as_ref().filter(|_| !legend_items.is_empty()) else { return area };
     let vertical = matches!(pos.as_str(), "l" | "r" | "tr");
     let key_width = |item: &LegendItem| base * if item.line_width.is_some() || item.marker.is_some() { 23.0 / 18.0 } else { 0.7 };
-    let item_ws: Vec<f64> = legend_items.iter().map(|item| item.name.chars().count() as f64 * base * 0.55 + key_width(item) + base * 0.9).collect();
+    let text_ws: Vec<f64> = legend_items
+        .iter()
+        .map(|item| {
+            if draw.measured {
+                axis_label_extent(rctx, &item.name, base, &Default::default()).0
+            } else {
+                item.name.chars().count() as f64 * base * 0.55
+            }
+        })
+        .collect();
+    // Each entry's key and text, and the space after it in a row.
+    let entry_w = |i: usize, item: &LegendItem| text_ws.get(i).copied().unwrap_or(0.0) + key_width(item) + base * 0.3;
+    let item_ws: Vec<f64> = legend_items.iter().enumerate().map(|(i, item)| entry_w(i, item) + base * 0.6).collect();
+    // A measured legend ends at its last entry's text.
+    let trail = if draw.measured { base * 0.6 } else { 0.0 };
     let size = if vertical {
-        (item_ws.iter().copied().fold(0.0, f64::max).min(width * 0.4), legend_items.len() as f64 * base * 1.5)
+        ((item_ws.iter().copied().fold(0.0, f64::max) - trail).min(width * 0.4), legend_items.len() as f64 * base * 1.5)
     } else {
-        (item_ws.iter().sum::<f64>().min(width * 0.9), base * 1.4)
+        ((item_ws.iter().sum::<f64>() - trail).min(width * 0.9), base * 1.4)
     };
-    let (origin, plot_area) = legend_layout(pos, size, area, base, c.legend_overlay);
+    let gap = base * if draw.measured { LEGEND_GAP } else { 0.5 };
+    let (origin, plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
     area = plot_area;
     let (mut x, mut y) = (origin.x, origin.y);
-    for item in legend_items {
+    for (i, item) in legend_items.iter().enumerate() {
         let LegendItem { name, paint, outline, line_width, marker, round } = item;
         let kw = key_width(item);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
@@ -1302,7 +1429,7 @@ fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rec
         if let Some((symbol, size, paint)) = marker {
             draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, paint, m);
         }
-        let tw = name.chars().count() as f64 * base * 0.55 + kw + base * 0.3;
+        let tw = entry_w(i, item);
         label(
             ctx,
             rctx,
@@ -1452,6 +1579,8 @@ struct GridlineDrawing<'a, 'ctx> {
     horiz: bool,
     base: f64,
     text_color: Rgba,
+    /// The gap between the value labels and the plot, in points.
+    label_gap: f64,
     /// Major and minor gridlines' colour and width; `None`: not drawn.
     grid_line: Option<(Rgba, f64)>,
     minor_line: Option<(Rgba, f64)>,
@@ -1545,7 +1674,7 @@ fn draw_value_labels(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 rctx,
                 m,
                 &text,
-                Rect::new(area.x0, pos - base, plot.x0 - base * 0.4, pos + base),
+                Rect::new(area.x0.min(plot.x0), pos - base, plot.x0 - draw.label_gap, pos + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
                 &c.val_label_text,
             );
@@ -1560,7 +1689,7 @@ fn draw_value_labels(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
                 rctx,
                 m,
                 &c.axis_label(true, v),
-                Rect::new(plot.x1 + base * 0.4, pos - base, area.x1, pos + base),
+                Rect::new(plot.x1 + draw.label_gap, pos - base, area.x1.max(plot.x1), pos + base),
                 LabelStyle { size: base, align: Align::Left, anchor: Anchor::Middle, col: text_col, bold: false },
                 &c.val_label_text,
             );
@@ -2760,30 +2889,30 @@ mod tests {
 
     #[test]
     fn right_legend_is_a_centred_column_and_narrows_the_plot() {
-        let (o, plot) = legend_layout("r", (60.0, 100.0), AREA, 10.0, false);
+        let (o, plot) = legend_layout("r", (60.0, 100.0), AREA, 5.0, false);
         assert_eq!((o.x, o.y), (340.0, 100.0));
         assert_eq!((plot.x0, plot.x1, plot.y0, plot.y1), (0.0, 335.0, 0.0, 300.0));
     }
 
     #[test]
     fn left_top_and_corner_positions() {
-        let (o, plot) = legend_layout("l", (60.0, 100.0), AREA, 10.0, false);
+        let (o, plot) = legend_layout("l", (60.0, 100.0), AREA, 5.0, false);
         assert_eq!((o.x, o.y, plot.x0, plot.x1), (0.0, 100.0, 65.0, 400.0));
-        let (o, plot) = legend_layout("t", (100.0, 14.0), AREA, 10.0, false);
+        let (o, plot) = legend_layout("t", (100.0, 14.0), AREA, 5.0, false);
         assert_eq!((o.x, o.y, plot.y0, plot.y1), (150.0, 0.0, 19.0, 300.0));
-        let (o, plot) = legend_layout("tr", (60.0, 100.0), AREA, 10.0, false);
+        let (o, plot) = legend_layout("tr", (60.0, 100.0), AREA, 5.0, false);
         assert_eq!((o.x, o.y, plot.x1), (340.0, 0.0, 335.0));
     }
 
     #[test]
     fn bottom_legend_keeps_the_old_row_layout() {
-        let (o, plot) = legend_layout("b", (100.0, 14.0), AREA, 10.0, false);
+        let (o, plot) = legend_layout("b", (100.0, 14.0), AREA, 5.0, false);
         assert_eq!((o.x, o.y, plot.y1, plot.x1), (150.0, 286.0, 281.0, 400.0));
     }
 
     #[test]
     fn overlay_does_not_shrink_the_plot() {
-        let (o, plot) = legend_layout("r", (60.0, 100.0), AREA, 10.0, true);
+        let (o, plot) = legend_layout("r", (60.0, 100.0), AREA, 5.0, true);
         assert_eq!(plot, AREA);
         assert_eq!(o.x, 340.0);
     }
