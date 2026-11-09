@@ -285,7 +285,9 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
                 place_text(out, rctx, fields, s.id, &tmp, &body, rect, m);
             }
         }
-        ShapeKind::Chart(_) | ShapeKind::Ink { .. } => {}
+        // Chart text (title, axis labels, legend, data labels), laid out where the chart draws it.
+        ShapeKind::Chart(c) => out.texts.extend(crate::chart::placed_text(rctx, c, m, x.w, x.h)),
+        ShapeKind::Ink { .. } => {}
         _ => {
             let Some(body) = s.text.as_ref().filter(|b| !b.is_empty()) else { return };
             let tr = shape_geometry(s, x.w, x.h).text_rect;
