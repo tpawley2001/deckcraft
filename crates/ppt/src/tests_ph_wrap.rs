@@ -77,11 +77,12 @@ fn without_drawing_defaults_placeholders_wrap() {
 }
 
 #[test]
-fn other_shapes_still_take_the_drawing_defaults() {
+fn other_shapes_ignore_the_defaults_wrap_mode_too() {
+    // D0209: the drawing defaults' wrap mode applies to newly drawn shapes only, not stored ones.
     let p = import(
         &[shape(2051, 1, None, 4, "Rectangle", &[]), shape(2052, 202, None, 4, "Text box", &[])],
         Some(NO_WRAP),
     );
-    assert_eq!(wrap_of(&p, "Rectangle"), Some(false));
-    assert_eq!(wrap_of(&p, "Text box"), Some(false));
+    assert_eq!(wrap_of(&p, "Rectangle"), Some(true));
+    assert_eq!(wrap_of(&p, "Text box"), Some(true));
 }
