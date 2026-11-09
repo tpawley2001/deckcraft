@@ -530,3 +530,6 @@ mod tests_legacy_arc;
 
 #[path = "tests_default_wrap.rs"]
 mod tests_default_wrap;
+/// .ppt main master placeholders keep their stored text anchor and insets ([MS-ODRAW] 2.3.21).
+#[path = "tests_master_ph_body.rs"]
+mod master_ph_body;
