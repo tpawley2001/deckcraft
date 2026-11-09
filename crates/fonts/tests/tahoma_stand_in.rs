@@ -38,10 +38,13 @@ fn missing_tahoma_is_drawn_with_liberation_sans() {
 
 #[test]
 fn unmeasured_neighbours_are_unchanged() {
-    // Only Tahoma was measured: Verdana keeps the Calibri fallback, Segoe UI its Inter substitute list.
+    // A family without measured widths keeps the Calibri fallback (measured ones such as Verdana
+    // take the closest-width stand-in, see `measured_stand_in.rs`); Segoe UI keeps its Inter
+    // substitute list.
     let db = FontDb::global();
-    if !db.has_family("Verdana") {
-        assert_eq!(db.document_face("Verdana", "Regular").family, db.face(deckcraft_fonts::MISSING_FONT_FAMILY, "Regular").family);
+    assert!(!deckcraft_fonts::has_measured_widths("Rockwell"));
+    if !db.has_family("Rockwell") {
+        assert_eq!(db.document_face("Rockwell", "Regular").family, db.face(deckcraft_fonts::MISSING_FONT_FAMILY, "Regular").family);
     }
     assert_eq!(deckcraft_fonts::substitutes("Segoe UI").first(), Some(&"Inter"));
 }

@@ -1209,8 +1209,10 @@ impl FontDb {
     /// The face a document's text in `family` is drawn with, as PowerPoint draws it: the family
     /// when it is installed or bundled, or a metric-compatible stand-in (Carlito for Calibri,
     /// Liberation Sans for Arial…), or the family PowerPoint maps it to (Liberation Sans as Arial,
-    /// see `office_twin`), or a measured stand-in (Liberation Sans for Tahoma); any other missing
-    /// family is drawn in Calibri (or Carlito).
+    /// see `office_twin`), or a measured stand-in (Liberation Sans for Tahoma). A missing family
+    /// with measured PowerPoint widths is drawn in the available stand-in whose widths are closest
+    /// to the measured ones, so its glyphs fill their cells; any other missing family is drawn in
+    /// Calibri (or Carlito).
     /// Monospaced families keep a monospaced substitute instead of falling back to Calibri.
     /// DeckCraft's own default family keeps [`FontDb::face`]'s fallbacks.
     pub fn document_face(&self, family: &str, style: &str) -> Arc<FontFace> {
@@ -1226,7 +1228,41 @@ impl FontDb {
         if is_monospace_family(family) {
             return self.face(family, style);
         }
+        if crate::has_measured_widths(family)
+            && let Some(face) = self.closest_width_stand_in(family, style)
+        {
+            return face;
+        }
         self.face(MISSING_FONT_FAMILY, style)
+    }
+
+    /// The candidate face whose widths are closest to `family`'s measured widths (smallest
+    /// |ln ratio|, the first wins ties): the family's substitutes, then Calibri's stand-in,
+    /// Liberation Sans and the default family. None when no candidate gives a usable ratio.
+    fn closest_width_stand_in(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+        let lower = style.to_ascii_lowercase();
+        let bold = lower.contains("bold");
+        let italic = lower.contains("italic") || lower.contains("oblique");
+        let mut seen: Vec<String> = Vec::new();
+        let mut best: Option<(f64, Arc<FontFace>)> = None;
+        let names = substitutes(family).iter().copied().chain([MISSING_FONT_FAMILY, "Liberation Sans", FALLBACK_FAMILY]);
+        for name in names {
+            let face = self.face(name, style);
+            if seen.iter().any(|s| s.eq_ignore_ascii_case(&face.family)) {
+                continue;
+            }
+            seen.push(face.family.clone());
+            let Some(widths) = crate::MeasuredWidths::for_face_styled(family, bold, italic, &face) else { continue };
+            let r = widths.ratio();
+            if !(r.is_finite() && r > 0.0) {
+                continue;
+            }
+            let d = r.ln().abs();
+            if best.as_ref().is_none_or(|(bd, _)| d < *bd) {
+                best = Some((d, face));
+            }
+        }
+        best.map(|(_, face)| face)
     }
 
     fn try_family(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {

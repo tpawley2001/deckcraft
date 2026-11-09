@@ -760,6 +760,12 @@ impl MeasuredWidths {
         Some(Self { table, ratio, upem })
     }
 
+    /// Table width over the substitute's width, averaged over a–z and A–Z (1 when the face has
+    /// none of those letters).
+    pub fn ratio(&self) -> f64 {
+        self.ratio
+    }
+
     /// The advance of `ch`, in the face's font units, where the substitute face advances it by
     /// `substitute` font units.
     pub fn advance(&self, ch: char, substitute: f64) -> f64 {
