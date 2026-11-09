@@ -801,12 +801,26 @@ fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<
     // forecast keep the old band.
     // A date axis is a time scale: one slot per base unit from the first date to the last.
     let (dates, (back, fwd), nspan) = category_span(c, boxes.is_none(), ncat);
-    let no_levels = labels_moved || dates.is_some();
-    let plot = cat_label_offset_plot(c, plot_rect(area, (gutter, gutter_r), base, horiz, labels_top, auto), base, horiz, labels_top);
+    let no_levels = labels_moved || dates.is_some() || c.x_hidden;
+    let plot = cat_label_offset_plot(
+        c,
+        plot_rect(area, (gutter, gutter_r), base, (horiz, labels_top, auto), (c.x_hidden, c.y_hidden)),
+        base,
+        horiz,
+        labels_top,
+    );
     let mut names = category_names(c);
     let (date_ticks, label_units) = date_axis_labels(rctx, c, dates.as_ref(), (plot, horiz, nspan, base), &mut names);
     let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan * label_units, base, horiz);
-    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, (!horiz && !labels_top).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)));
+    let plot = axis_label_plot(
+        rctx,
+        &names,
+        &cat_text,
+        plot,
+        area,
+        base,
+        (!horiz && !labels_top && !c.x_hidden).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)),
+    );
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
     if let Some(f) = &c.plot_fill {
@@ -1065,10 +1079,14 @@ struct GutterLayout {
 fn value_gutters(rctx: &Ctx, c: &Chart, primary: &[f64], second: Option<(f64, f64, f64)>, l: GutterLayout) -> (f64, f64) {
     let GutterLayout { area, base, horiz, auto } = l;
     let min_gutter = if auto { base } else { base * 1.5 };
-    let gutter = if horiz {
+    // A hidden axis' labels leave only a small inset (the category labels sit left of a
+    // horizontal bar chart).
+    let gutter = if horiz && c.x_hidden {
+        base * HIDDEN_LABEL_INSET
+    } else if horiz {
         base * 4.5
     } else if c.y_hidden {
-        base * 0.5
+        base * HIDDEN_LABEL_INSET
     } else {
         clamp_soft(value_label_width(rctx, c, false, primary, base, auto), min_gutter, area.width() * 0.3)
     };
@@ -1114,11 +1132,15 @@ fn chart_kinds(c: &Chart, boxed: bool) -> ChartKinds {
 /// The plot area inside `area`, leaving room for the value labels (`gutters` left and right) and
 /// for the category labels below it, or above it when they sit at the top. A vertical value
 /// axis' top label is centred on the top of the plot, so half its height stays inside `area`
-/// (`auto`: PowerPoint's automatic layout; otherwise the older fixed band).
-fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, horiz: bool, labels_top: bool, auto: bool) -> Rect {
+/// (`auto`: PowerPoint's automatic layout; otherwise the older fixed band). Hidden labels
+/// (`hidden`: category, value) leave only a small inset, as PowerPoint gives their room to the plot.
+fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, (horiz, labels_top, auto): (bool, bool, bool), hidden: (bool, bool)) -> Rect {
     let (half_label, band) = if auto { (base * VALUE_LABEL_HALF_HEIGHT, base * CATEGORY_LABEL_BAND) } else { (0.0, base * 1.8) };
+    let (cat_hidden, val_hidden) = hidden;
+    let band = if cat_hidden { base * HIDDEN_LABEL_INSET } else { band };
     if horiz {
-        Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - base * 1.6)
+        let value_band = if val_hidden { base * HIDDEN_LABEL_INSET } else { base * 1.6 };
+        Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - value_band)
     } else if labels_top {
         Rect::new(area.x0 + gutter, area.y0 + band, area.x1 - gutter_r, area.y1 - half_label)
     } else {
@@ -1192,6 +1214,8 @@ const AUTO_PAD_RIGHT: f64 = 10.5;
 const AUTO_PAD_BOTTOM: f64 = 6.5;
 /// The gap between the value labels and the plot, in multiples of the text size.
 const VALUE_LABEL_GAP: f64 = 0.93;
+/// The inset left on the side of an axis whose labels are hidden, in multiples of the text size.
+const HIDDEN_LABEL_INSET: f64 = 0.5;
 /// Half a value label's height, in multiples of the text size.
 const VALUE_LABEL_HALF_HEIGHT: f64 = 0.53;
 /// The category labels' band along the plot (the gap to the axis and the label line), in
