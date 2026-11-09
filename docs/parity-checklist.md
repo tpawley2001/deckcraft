@@ -96,7 +96,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Open PowerPoint .pptx | P0 | D |
 | Files | Save as PowerPoint .pptx | P0 | D |
 | Files | Open/save .potx/.ppsx/.pptm variants (.potx/.ppsx open and save; .pptm/.ppsm/.potm engine saves retain VBA and write their content types; Save As file-type list pending) | P2 | P |
-| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion paths, rotation/scale amounts and RGB dim after-effects; import remains partial) | P2 | P |
+| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion-path animations; import remains partial) | P2 | P |
 | Files | Save as template | P1 | D |
 | Files | Autosave and crash recovery | P0 | D |
 | Files | Document properties | P2 | D |
