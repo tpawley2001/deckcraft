@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0189: `.ppt` decks keep their notes master and handout master; the legacy `.ppt` entry lists them as read. Scores unchanged.)
@@ -184,13 +185,13 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, including dim after the build and by-word /
-  by-letter text, slide comments, WordArt text with its font and preset warp) but leaves out PowerPoint 2002+ extended timing
-  (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds,
+  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations) but leaves out
+  media commands and emphasis amounts, build sounds,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
   pictures don't show. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
-  build animations from each shape's `AnimationInfoAtom`, slide comments) but leaves out PowerPoint 2002+ extended timing
-  (`PP10SlideBinaryTagExtension` time-node trees, so emphasis, exit and motion effects), build sounds, dim
+  build animations from each shape's `AnimationInfoAtom`, slide comments, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations) but leaves out
+  media commands and emphasis amounts, build sounds, dim
   colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
   pictures show their bitmaps and QuickTime JPEGs, but vector-only PICTs don't. The document's header and footer settings are read, but the automatic date
@@ -482,6 +483,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-08 | minor | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-08 | minor | D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged. |
 | 2026-11-08 | minor | D0189: `.ppt` notes master and handout master are read (placeholders, background, colours); listed as read in the legacy `.ppt` entry. Scores unchanged. |

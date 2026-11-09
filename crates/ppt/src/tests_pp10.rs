@@ -400,3 +400,5 @@ fn hostile_trees_never_panic() {
 #[rustfmt::skip]
 #[path = "tests_pp10_after.rs"]
 mod after;
+#[path = "tests_pp10_motion.rs"]
+mod motion;
