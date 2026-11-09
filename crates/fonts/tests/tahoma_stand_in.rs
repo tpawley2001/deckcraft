@@ -42,9 +42,9 @@ fn unmeasured_neighbours_are_unchanged() {
     // take the closest-width stand-in, see `measured_stand_in.rs`); Segoe UI keeps its Inter
     // substitute list.
     let db = FontDb::global();
-    assert!(!deckcraft_fonts::has_measured_widths("Lucida Sans Unicode"));
-    if !db.has_family("Lucida Sans Unicode") {
-        assert_eq!(db.document_face("Lucida Sans Unicode", "Regular").family, db.face(deckcraft_fonts::MISSING_FONT_FAMILY, "Regular").family);
+    assert!(!deckcraft_fonts::has_measured_widths("Rockwell"));
+    if !db.has_family("Rockwell") {
+        assert_eq!(db.document_face("Rockwell", "Regular").family, db.face(deckcraft_fonts::MISSING_FONT_FAMILY, "Regular").family);
     }
     assert_eq!(deckcraft_fonts::substitutes("Segoe UI").first(), Some(&"Inter"));
 }
