@@ -165,12 +165,6 @@ pub fn is_connector(shape_type: u16) -> bool {
     (32..=40).contains(&shape_type)
 }
 
-/// The geometry of a shape: its preset (checked against the presets DeckCraft draws), else its
-/// freeform path, else a rectangle. Adjust values are mapped as for a square shape.
-pub fn geometry(shape_type: u16, props: &Props) -> Geom {
-    geometry_in(shape_type, props, 1.0, 1.0)
-}
-
 /// The geometry of a shape of size `w` x `h` (any unit, only the ratio matters): its preset with
 /// its OfficeArt adjust values mapped to DrawingML's, else its freeform path, else a rectangle.
 pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
@@ -360,7 +354,7 @@ mod tests {
         );
         let mut p = Props::default();
         p.add_table(&Rec::at(&t, 0).unwrap());
-        let Geom::Custom { paths, .. } = geometry(0, &p) else { panic!("not custom") };
+        let Geom::Custom { paths, .. } = geometry_in(0, &p, 1.0, 1.0) else { panic!("not custom") };
         assert_eq!(paths[0].d, "M 0 100 L 50 0 L 100 100 Z");
         assert_eq!((paths[0].w, paths[0].h), (100.0, 100.0));
     }
@@ -370,7 +364,7 @@ mod tests {
         let t = props(&[(prop::ADJUST_VALUE, 5400)], &[]);
         let mut p = Props::default();
         p.add_table(&Rec::at(&t, 0).unwrap());
-        assert_eq!(geometry(2, &p), Geom::Preset { name: "roundRect".into(), adj: vec![25000.0] });
-        assert_eq!(geometry(9999, &Props::default()), Geom::default());
+        assert_eq!(geometry_in(2, &p, 1.0, 1.0), Geom::Preset { name: "roundRect".into(), adj: vec![25000.0] });
+        assert_eq!(geometry_in(9999, &Props::default(), 1.0, 1.0), Geom::default());
     }
 }
