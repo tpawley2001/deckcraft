@@ -533,3 +533,8 @@ mod tests_default_wrap;
 /// .ppt main master placeholders keep their stored text anchor and insets ([MS-ODRAW] 2.3.21).
 #[path = "tests_master_ph_body.rs"]
 mod master_ph_body;
+/// .ppt main master placeholders override only the text-box properties they store.
+#[path = "tests_master_ph_props.rs"]
+mod master_ph_props;
+#[path = "tests_date_fields.rs"]
+mod tests_date_fields;
