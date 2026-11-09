@@ -29,6 +29,12 @@ pub(crate) fn line_metrics(face: &FontFace, size: f64) -> (f64, f64) {
     (h * face.line_split, h * (1.0 - face.line_split))
 }
 
+/// How far (pt) a line may run past its box before it wraps. PowerPoint keeps a line that is a few
+/// hundredths of a point too wide on one line: "2003" in 9 pt bold Arial measures 20.0215 pt and
+/// stays whole in a 20 pt box. 1/16 pt is half of PowerPoint's 1/576-inch layout unit, wide enough
+/// for such rounding, far narrower than any glyph, so a real overflow still wraps.
+pub(crate) const FIT_SLACK: f64 = 1.0 / 16.0;
+
 /// Hangul syllables and jamo: PowerPoint wraps Korean at word boundaries (spaces), not between
 /// syllables.
 fn is_hangul(c: char) -> bool {
@@ -189,13 +195,13 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
             }
             // Closing East Asian punctuation hangs past the end instead of wrapping
             // (`hangingPunct`); the line breaks after it.
-            if wrap && hang && x + adv > avail + 0.01 && x <= avail + 0.01 && is_hanging_punct(c) && i > start {
+            if wrap && hang && x + adv > avail + FIT_SLACK && x <= avail + FIT_SLACK && is_hanging_punct(c) && i > start {
                 end = i + 1;
                 next = i + 1;
                 break;
             }
             // A tab that would run past the end moves to the next line (and to its first stop there).
-            if wrap && c == '\t' && x + adv > avail + 0.01 && i > start {
+            if wrap && c == '\t' && x + adv > avail + FIT_SLACK && i > start {
                 end = i;
                 next = i;
                 while end > start && p.cells.get(end - 1).is_some_and(|c| c.ch == ' ') {
@@ -203,7 +209,7 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
                 }
                 break;
             }
-            if wrap && x + adv > avail + 0.01 && !c.is_whitespace() && i > start {
+            if wrap && x + adv > avail + FIT_SLACK && !c.is_whitespace() && i > start {
                 // Break at the last opportunity, or force mid-word (between clusters).
                 let b = last_break
                     .filter(|b| *b > start)

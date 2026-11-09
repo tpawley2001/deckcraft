@@ -554,3 +554,7 @@ pub fn fit_width(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: 
 mod tests;
 #[cfg(test)]
 mod tests_autofit_exact;
+// Kept exactly as written (a protected acceptance test), so rustfmt leaves it alone.
+#[cfg(test)]
+#[rustfmt::skip]
+mod tests_fit_slack;
