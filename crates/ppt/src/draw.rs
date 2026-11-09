@@ -404,6 +404,10 @@ pub fn default_props<'a>(dgg: Option<Rec<'a>>) -> Props<'a> {
 }
 
 #[cfg(test)]
+#[path = "tests_fopt_arrays.rs"]
+mod tests_fopt_arrays;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
