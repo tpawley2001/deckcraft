@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0189: `.ppt` decks keep their notes master and handout master (placeholders, background, colours), read from the `DocumentAtom` persist references ([MS-PPT] 2.4.2, 2.5.6, 2.5.8). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0187: `.ppt` slide placeholders whose build follows the master (`animBuildType` 0xFE) play the matching master placeholder's build. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged.)
@@ -223,6 +224,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0189: `.ppt` notes master and handout master (`DocumentAtom.notesMasterPersistIdRef` / `handoutMasterPersistIdRef`, [MS-PPT] 2.4.2; `NotesContainer` 2.5.6, `HandoutContainer` 2.5.8) are read with their placeholders, background and colour scheme, and save to `.pptx`. Tests `crates/ppt/src/tests_notes_master.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0187: `.ppt` slide placeholders whose `AnimationInfoAtom.animBuildType` is 0xFE (follow master, [MS-PPT] 2.13.4) take the build of the matching main-master placeholder (2.13.21), at the slide build's own position in the order. Tests `crates/ppt/src/tests_anim_follow.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |

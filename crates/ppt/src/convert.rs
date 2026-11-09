@@ -14,8 +14,8 @@ use deckcraft_model::text::{
     Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, Strike, TabStop, TextDir,
 };
 use deckcraft_model::{
-    Background, ColorRef, Effects, Fill, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Line, MediaId, Paragraph, PhType,
-    Placeholder, Presentation, Run, RunProps, Shape, ShapeId, ShapeKind, Size, Slide, SlideId, TextBody, Theme, Xfrm, defaults,
+    Background, ColorRef, Effects, Fill, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Line, Master, MasterId, MediaId, Paragraph,
+    PhType, Placeholder, Presentation, Run, RunProps, Shape, ShapeId, ShapeKind, Size, Slide, SlideId, TextBody, Theme, Xfrm, defaults,
 };
 
 use crate::doc::{self, Doc, Listed, rt};
@@ -193,6 +193,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
             cx.p.slides.push(Arc::new(slide));
         }
     }
+    cx.notes_and_handout_masters(d, environment, &masters);
     cx.p.custom_shows = crate::show::custom_shows(&d.document, &cx.slide_ids);
     if let Some(settings) = crate::show::settings(
         &d.document,
@@ -329,6 +330,43 @@ impl<'a> Ctx<'a> {
             }
         }
         glue_tree(shapes, &by_connector, &ids, 0);
+    }
+
+    /// The notes master and handout master ([MS-PPT] 2.5.6, 2.5.8), when the document names them.
+    fn notes_and_handout_masters(&mut self, d: &Doc<'a>, environment: Option<Rec<'a>>, masters: &HashMap<u32, MasterInfo>) {
+        let first = masters.values().min_by_key(|m| m.index).map_or(DEFAULT_SCHEME, |m| m.scheme);
+        if let Some(rec) = &d.notes_master {
+            self.p.notes_master = self.aux_master(rec, environment, first, "Notes Master").map(Arc::new);
+        }
+        if let Some(rec) = &d.handout_master {
+            self.p.handout_master = self.aux_master(rec, environment, first, "Handout Master").map(Arc::new);
+        }
+    }
+
+    /// A notes or handout master: its own colours (else `fallback`), background and shapes, the
+    /// placeholders keeping their kind.
+    fn aux_master(&mut self, rec: &Rec<'a>, environment: Option<Rec<'a>>, fallback: Scheme, name: &str) -> Option<Master> {
+        let scheme = scheme_of(rec).unwrap_or(fallback);
+        let styles = StyleSheet::new(environment, Some(rec));
+        let theme = self.theme(&scheme, &styles);
+        let id = MasterId(self.alloc()?);
+        let drawing = draw::drawing(rec);
+        let scope = Scope { scheme, styles: &styles, outline: &[], master: false };
+        let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
+        self.builds.clear();
+        let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
+        self.builds.clear();
+        self.glue_connectors(&mut shapes, &drawing.rules);
+        let body_style = self.list_style(&styles, ty::NOTES, &scheme);
+        Some(Master {
+            id,
+            name: crate::names::slide_name(rec).unwrap_or_else(|| name.into()),
+            theme,
+            shapes,
+            background,
+            body_style,
+            ..Default::default()
+        })
     }
 
     fn remember_master_props(&mut self, shapes: &[RawShape<'a>], depth: usize) {

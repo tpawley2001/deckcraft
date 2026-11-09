@@ -463,3 +463,9 @@ mod connectors;
 /// .ppt picture colour modes and transparent colour ([MS-ODRAW] 2.3.23).
 #[path = "tests_picture_modes.rs"]
 mod picture_modes;
+// Kept exactly as written (a protected acceptance test), so rustfmt leaves it alone.
+#[rustfmt::skip]
+#[path = "tests_notes_master.rs"]
+mod tests_notes_master;
+#[path = "tests_notes_master_pptx.rs"]
+mod tests_notes_master_pptx;

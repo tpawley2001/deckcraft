@@ -16,6 +16,7 @@ pub mod rt {
     pub const SLIDE_ATOM: u16 = 0x03EF;
     pub const NOTES: u16 = 0x03F0;
     pub const NOTES_ATOM: u16 = 0x03F1;
+    pub const HANDOUT: u16 = 0x0FC9;
     pub const ENVIRONMENT: u16 = 0x03F2;
     pub const SLIDE_PERSIST_ATOM: u16 = 0x03F3;
     pub const MAIN_MASTER: u16 = 0x03F8;
@@ -122,6 +123,10 @@ pub struct Doc<'a> {
     /// The `PowerPoint Document` stream and its persist object directory (persist id to offset).
     stream: &'a [u8],
     persist: HashMap<u32, usize>,
+    /// The notes master (`DocumentAtom.notesMasterPersistIdRef`, a `NotesContainer`).
+    pub notes_master: Option<Rec<'a>>,
+    /// The handout master (`DocumentAtom.handoutMasterPersistIdRef`, a `HandoutContainer`).
+    pub handout_master: Option<Rec<'a>>,
 }
 
 /// Read the structure from the `Current User` and `PowerPoint Document` streams.
@@ -175,7 +180,14 @@ pub fn read<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'a>, PptErr
     if lookup_kind(&persist, stream, rt::CRYPT_SESSION) {
         return Err(PptError::Encrypted);
     }
-    let mut doc = Doc { document, masters: vec![], slides: vec![], notes: vec![], stream, persist: HashMap::new() };
+    // The notes and handout masters are named by persist id from the DocumentAtom ([MS-PPT]
+    // 2.4.2, offsets 24 and 28; 0 = none). A reference to anything else is ignored.
+    let master_ref = |offset: usize, kind: u16| {
+        document.child(rt::DOCUMENT_ATOM).and_then(|a| a.u32(offset)).filter(|&id| id != 0).and_then(lookup).filter(|r| r.kind == kind)
+    };
+    let notes_master = master_ref(24, rt::NOTES);
+    let handout_master = master_ref(28, rt::HANDOUT);
+    let mut doc = Doc { document, masters: vec![], slides: vec![], notes: vec![], stream, persist: HashMap::new(), notes_master, handout_master };
     for list in document.children_of(rt::SLIDE_LIST_WITH_TEXT) {
         let out = match list.instance {
             0 => &mut doc.slides,
