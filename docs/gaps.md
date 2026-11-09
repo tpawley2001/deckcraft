@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0223: Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact and Franklin Gothic Medium without the fonts take PowerPoint's measured advance widths, with italic tables for Segoe UI and Lucida Sans. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0221: Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Aptos Display and Arial Rounded MT Bold without the fonts take PowerPoint's measured advance widths, with italic tables where they differ. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0218: Verdana without the font takes PowerPoint's measured advance widths, like Comic Sans MS. Scores unchanged.)
@@ -248,7 +249,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** Cambria paragraphs and table cells wrap later than in PowerPoint and rows come out shorter.
 - **Estimate:** 1–2 h in craft-fonts (swap in the metric-compatible Caladea), then update the test.
 
-### Windows core fonts we can't ship lay out by measured widths, seventeen families so far
+### Windows core fonts we can't ship lay out by measured widths, twenty-two families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -263,7 +264,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS and Aptos (with italic tables),
   Aptos Display and Arial Rounded MT Bold, pinned by `crates/fonts/tests/serif_modern_widths.rs`,
   and Palatino Linotype and Bookman Old Style (with italic tables), Monotype Corsiva and Microsoft
-  Sans Serif (one table for every style), pinned by `crates/fonts/tests/palatino_bookman_widths.rs`.
+  Sans Serif (one table for every style), pinned by `crates/fonts/tests/palatino_bookman_widths.rs`,
+  and Segoe UI and Lucida Sans (with italic tables), Lucida Sans Unicode, Impact and Franklin Gothic
+  Medium (one table for every style), pinned by `crates/fonts/tests/segoe_lucida_widths.rs`.
   Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
 - **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
