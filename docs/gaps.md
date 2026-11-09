@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0189: `.ppt` decks keep their notes master and handout master; the legacy `.ppt` entry lists them as read. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
@@ -481,6 +482,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-08 | minor | D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged. |
 | 2026-11-08 | minor | D0189: `.ppt` notes master and handout master are read (placeholders, background, colours); listed as read in the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |

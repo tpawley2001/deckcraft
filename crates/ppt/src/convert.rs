@@ -572,6 +572,11 @@ impl<'a> Ctx<'a> {
         if unfilled {
             props.inherit(&no_fill_no_line());
         }
+        if raw.placeholder.is_some_and(|p| p.kind != 0) && props.get(prop::WRAP_TEXT).is_none() {
+            // Drawing defaults describe newly drawn shapes, not placeholders. Keep the
+            // square-wrap default unless the placeholder or its master specifies a mode.
+            props.set(prop::WRAP_TEXT, 0);
+        }
         props.inherit(&self.defaults);
         props
     }

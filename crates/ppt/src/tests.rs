@@ -209,6 +209,29 @@ fn streams_full(
     doc_extra: &[Vec<u8>],
     outline: &[Vec<u8>],
 ) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_full_dgg(token, master_record, slide_record, doc_extra, outline, &[])
+}
+
+/// [`streams_with_outline`] with extra records appended to the `DggContainer` (e.g. drawing defaults).
+fn streams_with_dgg(
+    token: u32,
+    slide_record: Vec<u8>,
+    doc_extra: &[Vec<u8>],
+    outline: &[Vec<u8>],
+    dgg_extra: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_full_dgg(token, master(), slide_record, doc_extra, outline, dgg_extra)
+}
+
+/// [`streams_full`] with extra records appended to the `DggContainer`.
+fn streams_full_dgg(
+    token: u32,
+    master_record: Vec<u8>,
+    slide_record: Vec<u8>,
+    doc_extra: &[Vec<u8>],
+    outline: &[Vec<u8>],
+    dgg_extra: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
@@ -247,7 +270,7 @@ fn streams_full(
         &[
             atom(rt::DOCUMENT_ATOM, 0, &doc_atom),
             container(rt::ENVIRONMENT, 0, &[container(rt::FONT_COLLECTION, 0, &[atom(rt::FONT_ENTITY, 0, &font), atom(rt::FONT_ENTITY, 1, &wing)])]),
-            container(rt::DRAWING_GROUP, 0, &[container(rt::DGG_CONTAINER, 0, &[bstore])]),
+            container(rt::DRAWING_GROUP, 0, &[container(rt::DGG_CONTAINER, 0, &[vec![bstore], dgg_extra.to_vec()].concat())]),
             container(rt::SLIDE_LIST_WITH_TEXT, 1, &[persist(2)]),
             container(rt::SLIDE_LIST_WITH_TEXT, 0, &[vec![persist(3)], outline.to_vec()].concat()),
             container(rt::SLIDE_LIST_WITH_TEXT, 2, &[persist(4)]),
@@ -481,3 +504,7 @@ mod tests_footer_position;
 #[rustfmt::skip]
 #[path = "tests_text_shadow.rs"]
 mod tests_text_shadow;
+/// .ppt placeholders ignore the drawing defaults' `WrapText` ([MS-ODRAW] 2.3.21).
+#[rustfmt::skip]
+#[path = "tests_ph_wrap.rs"]
+mod ph_wrap;
