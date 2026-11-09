@@ -58,6 +58,32 @@ pub fn build(client_data: &Rec) -> Option<Build> {
     })
 }
 
+/// `animBuildType` 0xFE: the shape plays its master placeholder's build.
+pub const FOLLOW_MASTER: u8 = 0xFE;
+
+/// The master placeholder type ([MS-PPT] 2.13.21) whose build a slide placeholder of type `kind`
+/// follows, most specific first.
+fn master_kinds(kind: u8) -> &'static [u8] {
+    match kind {
+        0x0D | 0x11 => &[0x01],
+        0x0F => &[0x03, 0x01],
+        0x0E | 0x12 | 0x13 => &[0x02],
+        0x10 => &[0x04, 0x02],
+        _ => &[],
+    }
+}
+
+/// The build a slide shape plays: its own, or for a "follow master" build on a placeholder of type
+/// `kind`, the master placeholder's (from `master`, by master placeholder type) at the slide build's
+/// position in the order. `None` when there is nothing to follow.
+pub fn resolve(b: Build, kind: Option<u8>, master: &[(u8, Build)]) -> Option<Build> {
+    if b.build != FOLLOW_MASTER {
+        return Some(b);
+    }
+    let m = master_kinds(kind?).iter().find_map(|k| master.iter().find(|(mk, _)| mk == k).map(|(_, m)| *m))?;
+    (m.build != 0 && m.build != FOLLOW_MASTER).then_some(Build { order: b.order, ..m })
+}
+
 /// The colour of a `ColorIndexStruct` ([MS-PPT] 2.12.2): a scheme slot, the explicit red/green/blue
 /// bytes, or nothing for an undefined index.
 pub(crate) fn color_index(dim: [u8; 4], scheme: &[Rgba; 8]) -> Option<Rgba> {

@@ -76,6 +76,11 @@ const MASTER_ID: u32 = 0x8000_0001;
 const SLIDE_ID: u32 = 256;
 
 fn master() -> Vec<u8> {
+    master_with(&[])
+}
+
+/// [`master`] with extra shapes after its decoration.
+fn master_with(extra: &[Vec<u8>]) -> Vec<u8> {
     // Background, text, shadow, title, fill, accent, hyperlink, followed hyperlink.
     let scheme: Vec<u8> = [0xFFFFFFu32, 0x000000, 0x808080, 0x000099, 0x00CC00, 0x0000FF, 0x00FF00, 0xFF0000]
         .iter()
@@ -98,7 +103,7 @@ fn master() -> Vec<u8> {
             atom(rt::COLOR_SCHEME, 1, &scheme),
             master_style(0, &pf_bytes(1, false), &cf_bytes(true, 0, 44, [0x11, 0x22, 0x33])),
             master_style(1, &pf_bytes(0, true), &cf_bytes(false, 0, 28, [0, 0, 0])),
-            drawing(Some(solid_background(0x0000_00FF)), &[decoration]),
+            drawing(Some(solid_background(0x0000_00FF)), &[vec![decoration], extra.to_vec()].concat()),
         ],
     )
 }
@@ -188,6 +193,22 @@ fn streams_with(token: u32, slide_record: Vec<u8>, doc_extra: &[Vec<u8>]) -> (Ve
 /// [`streams_with`] with outline text blocks (records from a `TextHeaderAtom` on) after the slide's
 /// `SlidePersistAtom` in the slide list ([MS-PPT] 2.4.14.3).
 fn streams_with_outline(token: u32, slide_record: Vec<u8>, doc_extra: &[Vec<u8>], outline: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_full(token, master(), slide_record, doc_extra, outline)
+}
+
+/// [`streams_with`] with the given `MainMaster` container as the slide's master.
+fn streams_with_master(token: u32, master_record: Vec<u8>, slide_record: Vec<u8>, doc_extra: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_full(token, master_record, slide_record, doc_extra, &[])
+}
+
+/// The streams with every part given: master, slide, extra `Document` records and outline text.
+fn streams_full(
+    token: u32,
+    master_record: Vec<u8>,
+    slide_record: Vec<u8>,
+    doc_extra: &[Vec<u8>],
+    outline: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
@@ -237,7 +258,7 @@ fn streams_with_outline(token: u32, slide_record: Vec<u8>, doc_extra: &[Vec<u8>]
     );
     let mut stream = vec![];
     let mut offsets = vec![];
-    for part in [document, master(), slide_record, notes()] {
+    for part in [document, master_record, slide_record, notes()] {
         offsets.push(stream.len() as u32);
         stream.extend_from_slice(&part);
     }
@@ -405,6 +426,8 @@ fn the_app_opens_a_ppt_and_save_asks_for_a_new_name() {
 mod tests_actions;
 #[path = "tests_anim.rs"]
 mod tests_anim;
+#[path = "tests_anim_follow.rs"]
+mod tests_anim_follow;
 
 /// .ppt slide transitions ([MS-PPT] 2.6.6).
 #[path = "tests_transition.rs"]
