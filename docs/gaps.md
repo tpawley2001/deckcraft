@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0210: Comic Sans MS without the font takes PowerPoint's measured advance widths; new entry for the other Windows core fonts. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0209: `.ppt` shapes and text boxes without their own (or master shape's) wrap mode wrap their text, ignoring the drawing defaults' `msowrapNone`. Tests `crates/ppt/src/tests_default_wrap.rs`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
@@ -498,6 +499,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; `AnchorText` comes from the shape or its `hspMaster`, not the drawing defaults, so bulleted bodies are top-anchored as PowerPoint draws them. Scores unchanged. |
 | 2026-11-09 | minor | D0209: `.ppt` shapes and text boxes without their own (or master shape's) wrap mode wrap their text, ignoring the drawing defaults' `msowrapNone`. Tests `crates/ppt/src/tests_default_wrap.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged. |
 | 2026-11-08 | minor | D0199: .ppt date fields keep their format: explicit text date indices and generic dates using the effective slide header/footer settings. Scores unchanged. |
