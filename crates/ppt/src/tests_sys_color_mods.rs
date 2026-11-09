@@ -70,11 +70,7 @@ fn lighten_partial() {
 
 #[test]
 fn line_colour_can_darken_the_fill_colour() {
-    let p = import(&[
-        (prop::FILL_COLOR, rgb(0x66, 0x99, 0xFF)),
-        (prop::LINE_BOOLS, 0x0008_0008),
-        (prop::LINE_COLOR, fill_mod(1, 128)),
-    ]);
+    let p = import(&[(prop::FILL_COLOR, rgb(0x66, 0x99, 0xFF)), (prop::LINE_BOOLS, 0x0008_0008), (prop::LINE_COLOR, fill_mod(1, 128))]);
     let scheme = p.masters[0].scheme();
     let shape = p.slides[0].shapes.iter().find(|s| s.line.is_some()).expect("the rectangle imports with a line");
     let line = shape.line.as_ref().unwrap();
