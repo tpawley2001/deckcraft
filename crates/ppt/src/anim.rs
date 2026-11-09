@@ -60,7 +60,7 @@ pub fn build(client_data: &Rec) -> Option<Build> {
 
 /// The colour of a `ColorIndexStruct` ([MS-PPT] 2.12.2): a scheme slot, the explicit red/green/blue
 /// bytes, or nothing for an undefined index.
-fn dim_color(dim: [u8; 4], scheme: &[Rgba; 8]) -> Option<Rgba> {
+pub(crate) fn color_index(dim: [u8; 4], scheme: &[Rgba; 8]) -> Option<Rgba> {
     match dim[3] {
         0..=7 => scheme.get(usize::from(dim[3])).copied(),
         0xFE => Some(Rgba::rgb(dim[0], dim[1], dim[2])),
@@ -139,7 +139,7 @@ fn animation(b: &Build, shape: ShapeId, shapes: &[Shape], scheme: &[Rgba; 8]) ->
         duration_ms: info.map_or(500, |i| i.4),
         preset_id: info.map(|i| i.3),
         after: match b.after {
-            1 => dim_color(b.dim, scheme).map(|c| c.hex()),
+            1 => color_index(b.dim, scheme).map(|c| c.hex()),
             2 => Some("hideOnNextClick".to_string()),
             3 => Some("hide".to_string()),
             _ => None,
