@@ -536,3 +536,6 @@ mod master_ph_body;
 mod master_ph_props;
 #[path = "tests_default_wrap.rs"]
 mod tests_default_wrap;
+
+#[path = "tests_ph_anchor.rs"]
+mod tests_ph_anchor;
