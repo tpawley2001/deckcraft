@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0225: `.ppt` paragraphs take picture bullets and numbering from their master's own `___PPT9` tag (`TextMasterStyle9Atom`), falling back to the document's. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0221: Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Aptos Display and Arial Rounded MT Bold without the fonts take PowerPoint's measured advance widths, with italic tables where they differ. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0218: Verdana without the font takes PowerPoint's measured advance widths, like Comic Sans MS. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0219: Arial Black without the font takes PowerPoint's measured advance widths. Scores unchanged.)

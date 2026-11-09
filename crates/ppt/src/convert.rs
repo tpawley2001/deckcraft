@@ -68,6 +68,8 @@ struct Scope<'s, 'a> {
     outline: &'s [crate::record::Records<'a>],
     master: bool,
     date_kind: Option<String>,
+    /// The `TextMasterStyle9Atom`s of the drawing's master's own `___PPT9` tag.
+    pp9: &'s crate::pp9::MasterPp9,
 }
 
 struct Ctx<'a> {
@@ -251,6 +253,8 @@ struct MasterInfo {
     layout: Option<LayoutId>,
     /// Its main master's placeholder builds, which slide builds may follow.
     builds: Arc<[(u8, crate::anim::Build)]>,
+    /// Its `___PPT9` tag's level styles (a title master without one keeps its main master's).
+    pp9: Arc<crate::pp9::MasterPp9>,
 }
 
 /// A text inset stored in EMU ([MS-ODRAW] 2.3.21.2-5), in points; never negative.
@@ -309,12 +313,13 @@ impl<'a> Ctx<'a> {
     fn main_master(&mut self, m: &Listed<'a>, environment: Option<Rec<'a>>, size: Size) -> Option<MasterInfo> {
         let scheme = scheme_of(&m.rec).unwrap_or(DEFAULT_SCHEME);
         let styles = Arc::new(StyleSheet::new(environment, Some(&m.rec)));
+        let pp9 = Arc::new(crate::pp9::master_ppt9(&m.rec));
         let theme = self.theme(&scheme, &styles);
         let (mut master, next) = defaults::build_master(size, theme, self.p.next_id.max(1));
         self.p.next_id = next;
         let drawing = draw::drawing(&m.rec);
         self.remember_master_props(&drawing.shapes, 0);
-        let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true, date_kind: None };
+        let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9 };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         if let Some(name) = crate::names::slide_name(&m.rec) {
             master.name = name;
@@ -369,7 +374,7 @@ impl<'a> Ctx<'a> {
         master.other_style = self.list_style(&styles, ty::OTHER, &scheme);
         let index = self.p.masters.len();
         self.p.masters.push(Arc::new(master));
-        Some(MasterInfo { index, scheme, styles, layout: None, builds: builds.into() })
+        Some(MasterInfo { index, scheme, styles, layout: None, builds: builds.into(), pp9 })
     }
 
     /// A title master: a layout of its main master holding its background and shapes.
@@ -380,7 +385,9 @@ impl<'a> Ctx<'a> {
         let Some(id) = self.alloc() else { return };
         let drawing = draw::drawing(&m.rec);
         self.remember_master_props(&drawing.shapes, 0);
-        let scope = Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true, date_kind: None };
+        let own9 = crate::pp9::master_ppt9(&m.rec);
+        let pp9 = if own9.is_empty() { parent.pp9.clone() } else { Arc::new(own9) };
+        let scope = Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9 };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         let mut shapes: Vec<Shape> =
             drawing.shapes.iter().filter(|r| r.placeholder.is_none_or(|p| p.kind == 0)).filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -427,7 +434,7 @@ impl<'a> Ctx<'a> {
             show_master_shapes: atom.follow_master_objects,
             ..Default::default()
         });
-        masters.insert(m.slide_id, MasterInfo { layout: Some(LayoutId(id)), scheme, ..parent });
+        masters.insert(m.slide_id, MasterInfo { layout: Some(LayoutId(id)), scheme, pp9, ..parent });
     }
 
     /// Glue each connector of a just-converted drawing to the shapes its connector rule names
@@ -466,7 +473,8 @@ impl<'a> Ctx<'a> {
         let theme = self.theme(&scheme, &styles);
         let id = MasterId(self.alloc()?);
         let drawing = draw::drawing(rec);
-        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None };
+        let pp9 = crate::pp9::master_ppt9(rec);
+        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None, pp9: &pp9 };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         self.builds.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -534,9 +542,9 @@ impl<'a> Ctx<'a> {
     fn slide(&mut self, d: &Doc<'a>, s: &Listed<'a>, id: SlideId, masters: &HashMap<u32, MasterInfo>) -> Option<Slide> {
         let atom = doc::slide_atom(&s.rec);
         let info = masters.get(&atom.master_id).or_else(|| masters.values().min_by_key(|m| m.index)).cloned();
-        let (index, master_scheme, styles, title_layout) = match &info {
-            Some(m) => (m.index, m.scheme, m.styles.clone(), m.layout),
-            None => (0, DEFAULT_SCHEME, Arc::new(StyleSheet::new(d.document.child(rt::ENVIRONMENT), None)), None),
+        let (index, master_scheme, styles, title_layout, pp9) = match &info {
+            Some(m) => (m.index, m.scheme, m.styles.clone(), m.layout, m.pp9.clone()),
+            None => (0, DEFAULT_SCHEME, Arc::new(StyleSheet::new(d.document.child(rt::ENVIRONMENT), None)), None, Arc::default()),
         };
         let scheme = if atom.follow_master_scheme { master_scheme } else { scheme_of(&s.rec).unwrap_or(master_scheme) };
         let layout = title_layout.or_else(|| {
@@ -546,8 +554,14 @@ impl<'a> Ctx<'a> {
         })?;
         let drawing = draw::drawing(&s.rec);
         let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3));
-        let scope =
-            Scope { scheme, styles: &styles, outline: &s.outline, master: false, date_kind: header_footer.as_ref().map(|hf| hf.atom.date_kind()) };
+        let scope = Scope {
+            scheme,
+            styles: &styles,
+            outline: &s.outline,
+            master: false,
+            date_kind: header_footer.as_ref().map(|hf| hf.atom.date_kind()),
+            pp9: &pp9,
+        };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         self.builds.clear();
         self.master_builds = info.as_ref().map_or_else(|| Arc::new([]) as Arc<[_]>, |m| m.builds.clone());
@@ -637,7 +651,8 @@ impl<'a> Ctx<'a> {
     /// The text of a notes page's notes placeholder.
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
-        let scope = Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None };
+        let pp9 = crate::pp9::MasterPp9::default();
+        let scope = Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None, pp9: &pp9 };
         for raw in &drawing.shapes {
             let Some(block) = self.text_block(raw, &scope) else { continue };
             // The notes body placeholder; a slide number or header placeholder on the page isn't notes.
@@ -1168,7 +1183,7 @@ impl<'a> Ctx<'a> {
             };
             let first = self.run_props(&cf_at(start), &scope.scheme);
             let shape9 = run.and_then(|i| block.pp9.get(i)).copied().unwrap_or_default();
-            let pf9 = shape9.or(self.pp9.master(block.text_type, level));
+            let pf9 = shape9.or(self.pp9.master_in(scope.pp9, block.text_type, level));
             let picture = if pf.has_bullet == Some(true) { pf9.blip_index().and_then(|i| self.bullet_picture(i)) } else { None };
             let mut para_props = self.para_props(&pf, &pf9, &scope.scheme, first.size.unwrap_or(18.0));
             if let Some(media) = picture {

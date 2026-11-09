@@ -7,7 +7,9 @@
 //! - per document, in `DocInfoListContainer` > `DocProgTagsContainer` >
 //!   `DocProgBinaryTagContainer` > `BinaryTagDataBlob`: the masters' `TextMasterStyle9Atom`s
 //!   (numbering of each text type and level, inherited by paragraphs whose shape entry leaves a
-//!   field unset) and the `BlipCollection9Container` that `bulletBlipRef` indexes for picture bullets.
+//!   field unset) and the `BlipCollection9Container` that `bulletBlipRef` indexes for picture bullets;
+//! - per master, in the main (or title, notes) master's own `ProgTags`: that master's
+//!   `TextMasterStyle9Atom`s, which win over the document's for the text types they cover.
 
 use crate::doc::rt;
 use crate::record::{Cursor, Rec, Records};
@@ -80,62 +82,91 @@ pub fn scheme_name(scheme: u16) -> &'static str {
 /// The `StyleTextProp9` entries of the `___PPT9` tag found in `client` (a client data or client
 /// text box container), one per paragraph run of the shape's text. Empty when there is none.
 pub fn style_text_prop9(client: &Rec) -> Vec<Pf9> {
-    for tags in client.children_of(PROG_TAGS) {
-        for tag in tags.children_of(PROG_BINARY_TAG) {
-            let named = tag.children_of(rt::CSTRING).any(|n| n.instance == 0 && is_ppt9(n.data));
-            if !named {
-                continue;
-            }
-            let Some(blob) = tag.child(BINARY_TAG_DATA) else { continue };
-            // The blob is an atom whose body is itself a record sequence.
-            if let Some(a) = Records::new(blob.data).find(|r| r.kind == STYLE_TEXT_PROP9) {
-                return entries(a.data);
-            }
+    // The blob is an atom whose body is itself a record sequence.
+    ppt9_blobs(client).find_map(|blob| Records::new(blob).find(|r| r.kind == STYLE_TEXT_PROP9)).map(|a| entries(a.data)).unwrap_or_default()
+}
+
+/// The `BinaryTagData` bodies of the "___PPT9" tags in `holder`'s own `ProgTags` containers.
+fn ppt9_blobs<'a>(holder: &Rec<'a>) -> impl Iterator<Item = &'a [u8]> {
+    holder
+        .children()
+        .filter(|r| r.kind == PROG_TAGS)
+        .flat_map(|tags| tags.children().filter(|r| r.kind == PROG_BINARY_TAG))
+        .filter(|tag| tag.children_of(rt::CSTRING).any(|n| n.instance == 0 && is_ppt9(n.data)))
+        .filter_map(|tag| tag.child(BINARY_TAG_DATA))
+        .map(|blob| blob.data)
+}
+
+/// `TextMasterStyle9Atom` levels by text type (record instance), as one master's (or the
+/// document's) "___PPT9" tag holds them.
+#[derive(Clone, Debug, Default)]
+pub struct MasterPp9 {
+    masters: Vec<(u16, Vec<Pf9>)>,
+}
+
+impl MasterPp9 {
+    /// The PF9 for `text_type` at indent `level`, else that type's first level; `None` when there
+    /// is no style for `text_type`.
+    fn level(&self, text_type: u32, level: u8) -> Option<Pf9> {
+        let (_, levels) = self.masters.iter().find(|(t, _)| u32::from(*t) == text_type)?;
+        Some(levels.get(usize::from(level)).or_else(|| levels.first()).copied().unwrap_or_default())
+    }
+
+    fn add(&mut self, r: &Rec) {
+        if !self.masters.iter().any(|(t, _)| *t == r.instance) {
+            self.masters.push((r.instance, master_levels(r.data, r.instance)));
         }
     }
-    vec![]
+
+    pub fn is_empty(&self) -> bool {
+        self.masters.is_empty()
+    }
+}
+
+/// The `TextMasterStyle9Atom`s of a main, title or notes master's own "___PPT9" tag
+/// ([MS-PPT] `PP9MasterBinaryTagExtension`), where PowerPoint 2000-2003 writes them.
+pub fn master_ppt9(master: &Rec) -> MasterPp9 {
+    let mut out = MasterPp9::default();
+    if let Some(blob) = ppt9_blobs(master).next() {
+        for r in Records::new(blob).filter(|r| r.kind == TEXT_MASTER_STYLE9) {
+            out.add(&r);
+        }
+    }
+    out
 }
 
 /// The document-level `___PPT9` data: master numbering by text type and picture bullets.
 #[derive(Default)]
 pub struct DocPp9<'a> {
-    /// `TextMasterStyle9Atom` levels by text type (record instance).
-    masters: Vec<(u16, Vec<Pf9>)>,
+    /// `TextMasterStyle9Atom` levels by text type, used where a master's own tag has none.
+    masters: MasterPp9,
     /// The `BlipEntityAtom` BLIP records, in order; `None` for an entity that can't be read.
     pub blips: Vec<Option<Rec<'a>>>,
 }
 
 impl DocPp9<'_> {
-    /// The master's PF9 for `text_type` at indent `level`, else that type's first level.
+    /// The document tag's PF9 for `text_type` at indent `level`, else that type's first level.
     pub fn master(&self, text_type: u32, level: u8) -> Pf9 {
-        let Some((_, levels)) = self.masters.iter().find(|(t, _)| u32::from(*t) == text_type) else { return Pf9::default() };
-        levels.get(usize::from(level)).or_else(|| levels.first()).copied().unwrap_or_default()
+        self.masters.level(text_type, level).unwrap_or_default()
+    }
+
+    /// The PF9 for `text_type` at `level` from `own` (the master's tag), else from the document's.
+    pub fn master_in(&self, own: &MasterPp9, text_type: u32, level: u8) -> Pf9 {
+        own.level(text_type, level).unwrap_or_else(|| self.master(text_type, level))
     }
 }
 
 /// Reads the document's `___PPT9` tag from `document` (the `DocumentContainer`).
 pub fn doc_ppt9<'a>(document: &Rec<'a>) -> DocPp9<'a> {
     let mut out = DocPp9::default();
-    for list in document.children_of(rt::LIST) {
-        for tags in list.children_of(PROG_TAGS) {
-            for tag in tags.children_of(PROG_BINARY_TAG) {
-                if !tag.children_of(rt::CSTRING).any(|n| n.instance == 0 && is_ppt9(n.data)) {
-                    continue;
-                }
-                let Some(blob) = tag.child(BINARY_TAG_DATA) else { continue };
-                for r in Records::new(blob.data) {
-                    match r.kind {
-                        TEXT_MASTER_STYLE9 if !out.masters.iter().any(|(t, _)| *t == r.instance) => {
-                            out.masters.push((r.instance, master_levels(r.data, r.instance)));
-                        }
-                        BLIP_COLLECTION9 if out.blips.is_empty() => {
-                            out.blips = r.children_of(BLIP_ENTITY9).take(MAX_ENTRIES).map(|e| blip_entity(&e)).collect();
-                        }
-                        _ => {}
-                    }
-                }
-                return out;
+    let Some(blob) = document.children_of(rt::LIST).find_map(|list| ppt9_blobs(&list).next()) else { return out };
+    for r in Records::new(blob) {
+        match r.kind {
+            TEXT_MASTER_STYLE9 => out.masters.add(&r),
+            BLIP_COLLECTION9 if out.blips.is_empty() => {
+                out.blips = r.children_of(BLIP_ENTITY9).take(MAX_ENTRIES).map(|e| blip_entity(&e)).collect();
             }
+            _ => {}
         }
     }
     out
@@ -295,7 +326,7 @@ mod tests {
             d.extend_from_slice(&u16::try_from(i).unwrap().to_le_bytes());
             d.extend_from_slice(&level(a));
         }
-        let m = DocPp9 { masters: vec![(5, master_levels(&d, 5))], blips: vec![] };
+        let m = DocPp9 { masters: MasterPp9 { masters: vec![(5, master_levels(&d, 5))] }, blips: vec![] };
         assert_eq!(m.master(5, 0).has_auto_number, Some(true));
         assert_eq!(m.master(5, 1).has_auto_number, Some(false));
         assert_eq!(m.master(5, 4).has_auto_number, Some(true), "missing level falls back to the first");
