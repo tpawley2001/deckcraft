@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
-use deckcraft_model::style::{Dash, LineCap, LineEnd, LineJoin, PictureFill, PictureMode, Shadow};
+use deckcraft_model::style::{Dash, LineCap, LineEnd, LineJoin, PictureAdjust, PictureFill, PictureMode, Shadow};
 use deckcraft_model::text::{
     Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, Strike, TabStop, TextDir,
 };
@@ -563,6 +563,7 @@ impl<'a> Ctx<'a> {
                 fill: PictureFill {
                     media,
                     crop: [crop(prop::CROP_LEFT), crop(prop::CROP_TOP), crop(prop::CROP_RIGHT), crop(prop::CROP_BOTTOM)],
+                    adjust: self.picture_adjust(&props, scope),
                     ..Default::default()
                 },
             };
@@ -660,6 +661,19 @@ impl<'a> Ctx<'a> {
             media,
             deckcraft_model::MediaClip { video: clip.video, loop_play: clip.loop_play, rewind: clip.rewind, volume: 1.0, ..Default::default() },
         ))
+    }
+
+    /// A picture's colour mode and transparent colour: Blip Boolean Properties `fPictureGray` and
+    /// `fPictureBiLevel` ([MS-ODRAW] 2.3.23), and `pictureTransparent` as a colour change to none.
+    fn picture_adjust(&self, props: &Props, scope: &Scope) -> PictureAdjust {
+        let gray = props.flag(prop::BLIP_BOOLS, 2).unwrap_or(false);
+        let bilevel = props.flag(prop::BLIP_BOOLS, 1).unwrap_or(false);
+        PictureAdjust {
+            grayscale: gray && !bilevel,
+            bilevel: bilevel.then_some(0.5),
+            clear_color: props.get(prop::PICTURE_TRANSPARENT).map(|v| self.color(v, props, scope, 0)),
+            ..Default::default()
+        }
     }
 
     fn media(&mut self, pib: usize) -> Option<MediaId> {

@@ -437,3 +437,6 @@ mod text_flow;
 #[rustfmt::skip]
 #[path = "tests_connectors.rs"]
 mod connectors;
+/// .ppt picture colour modes and transparent colour ([MS-ODRAW] 2.3.23).
+#[path = "tests_picture_modes.rs"]
+mod picture_modes;
