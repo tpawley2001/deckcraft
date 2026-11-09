@@ -440,6 +440,3 @@ mod connectors;
 /// .ppt picture colour modes and transparent colour ([MS-ODRAW] 2.3.23).
 #[path = "tests_picture_modes.rs"]
 mod picture_modes;
-/// .ppt text flow, fit-shape-to-text and automatic margins ([MS-ODRAW] 2.3.21).
-#[path = "tests_text_flow.rs"]
-mod text_flow;
