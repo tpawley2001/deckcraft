@@ -524,3 +524,6 @@ mod tests_date_fields;
 #[rustfmt::skip]
 #[path = "tests_sys_color_mods.rs"]
 mod tests_sys_color_mods;
+
+#[path = "tests_legacy_arc.rs"]
+mod tests_legacy_arc;
