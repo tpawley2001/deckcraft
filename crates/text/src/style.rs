@@ -62,6 +62,9 @@ pub(crate) struct Style {
     major: bool,
     /// Pair kerning on: `a:rPr/@kern` is set and the size reaches it.
     pub(crate) kern: bool,
+    /// PowerPoint's measured advances for a Windows core family drawn with a substitute face
+    /// (Comic Sans MS in Carlito): the substitute's outlines, PowerPoint's widths.
+    pub(crate) measured: Option<deckcraft_fonts::MeasuredWidths>,
 }
 
 /// One character of a paragraph after shaping.
@@ -136,6 +139,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
     let italic = r.italic.unwrap_or(false);
     let face = FontDb::global().document_face(&family, style_name(bold, italic));
     let fake_bold = bold && face.weight < 550.0;
+    let measured = deckcraft_fonts::MeasuredWidths::for_face(&family, bold, &face);
     let fake_italic = italic && !face.italic;
     let base = r.size.unwrap_or(18.0);
     let size = scaled_size(base, scale);
@@ -197,6 +201,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         sym: r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty()),
         major,
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
+        measured,
     }
 }
 

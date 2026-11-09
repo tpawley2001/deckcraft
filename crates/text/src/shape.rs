@@ -442,6 +442,32 @@ fn shape_item(
         let e = lig.entry(h).or_insert((g.gid, 0));
         e.1 += 1;
     }
+    // A family PowerPoint always has but we draw with a substitute (Comic Sans MS in Carlito)
+    // advances by PowerPoint's measured widths. Each glyph is centred in its wider (or narrower)
+    // cell: unlike scaling, that keeps the substitute's letter shapes, and unlike drawing at the
+    // cell's start, the gaps between letters stay even. No kerning: these widths are the plain sums.
+    for (hi, &h) in heads.iter().enumerate() {
+        let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);
+        let Some(cell) = cells.get(h) else { continue };
+        let Some(m) = styles.get(cell.style).filter(|st| Arc::ptr_eq(&st.face, face)).and_then(|st| st.measured) else { continue };
+        let Some(&old) = width.get(&h) else { continue };
+        let s = scale_of(cell);
+        if s <= 0.0 || !s.is_finite() {
+            continue;
+        }
+        let chars: Vec<char> = cells.get(h..end).unwrap_or(&[]).iter().map(|c| if upper { caps_char(c.ch) } else { c.ch }).collect();
+        let new = m.cluster_advance(&chars, old / s) * s;
+        if !new.is_finite() || new < 0.0 {
+            continue;
+        }
+        let shift = (new - old) / 2.0;
+        if let Some(cell) = cells.get_mut(h) {
+            for g in &mut cell.glyphs {
+                g.1 += shift;
+            }
+        }
+        width.insert(h, new);
+    }
     for (hi, &h) in heads.iter().enumerate() {
         let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);
         let w = width.get(&h).copied().unwrap_or(0.0);
