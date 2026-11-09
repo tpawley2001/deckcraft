@@ -79,8 +79,8 @@ fn master() -> Vec<u8> {
     master_with(&[])
 }
 
-/// [`master`] with extra shapes (e.g. placeholders) after its decoration.
-fn master_with(shapes: &[Vec<u8>]) -> Vec<u8> {
+/// [`master`] with extra shapes after its decoration.
+fn master_with(extra: &[Vec<u8>]) -> Vec<u8> {
     // Background, text, shadow, title, fill, accent, hyperlink, followed hyperlink.
     let scheme: Vec<u8> = [0xFFFFFFu32, 0x000000, 0x808080, 0x000099, 0x00CC00, 0x0000FF, 0x00FF00, 0xFF0000]
         .iter()
@@ -103,7 +103,7 @@ fn master_with(shapes: &[Vec<u8>]) -> Vec<u8> {
             atom(rt::COLOR_SCHEME, 1, &scheme),
             master_style(0, &pf_bytes(1, false), &cf_bytes(true, 0, 44, [0x11, 0x22, 0x33])),
             master_style(1, &pf_bytes(0, true), &cf_bytes(false, 0, 28, [0, 0, 0])),
-            drawing(Some(solid_background(0x0000_00FF)), &[vec![decoration], shapes.to_vec()].concat()),
+            drawing(Some(solid_background(0x0000_00FF)), &[vec![decoration], extra.to_vec()].concat()),
         ],
     )
 }
