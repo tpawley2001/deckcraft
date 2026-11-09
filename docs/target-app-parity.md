@@ -290,6 +290,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | trivial | D0202: 2-D column, bar, line and area charts with automatic layout give the room of hidden axis labels (`tickLblPos none`, deleted axis) to the plot area. Scores unchanged |
 | 2026-11-06 | trivial | D0150: Wingdings 0x6C (round) bullets, when the font is not installed, draw as a filled disc 0.566 em of the bullet size across, its centre 0.375 em above the baseline, as PowerPoint's PDF exports show, instead of a smaller look-alike glyph. Scores unchanged |
 | 2026-11-06 | trivial | D0141: Wingdings 0xA8 and Wingdings 2 0xA4 bullets, when the font is not installed, draw as square frames standing on the baseline (0.718 em across with a 0.072 em stroke; 0.728 em across with a 0.192 em frame), as PowerPoint's PDF exports show. Scores unchanged |
 | 2026-11-05 | trivial | Charts: a bubble chart's automatic axes widen so the bubbles fit, as PowerPoint scales them: each bubble reaches 0.2 × √(size ratio) × `c:bubbleScale`/100 of the axis' largest centre past its centre, the x axis may go below zero, the y axis keeps the zero rule and 5 % headroom; the bubble x axis allows one major interval per 3.5 label heights. Scatter charts and file-given limits unchanged. Scores unchanged |

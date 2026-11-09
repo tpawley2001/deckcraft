@@ -161,6 +161,8 @@ mod tests_metafile_webdings_disc;
 #[cfg(test)]
 mod tests_chart_bubble_legend;
 #[cfg(test)]
+mod tests_chart_hidden_axis_plot;
+#[cfg(test)]
 mod tests_chart_style_legend_pie;
 #[cfg(test)]
 mod tests_chart_style_shadow;
