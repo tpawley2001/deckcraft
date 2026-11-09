@@ -258,3 +258,7 @@ mod view;
 #[path = "tests_pp9_doc.rs"]
 #[allow(clippy::op_ref)] // `&*m.data == PNG` compares slices; kept as written.
 mod pp9_doc;
+/// Main-master ___PPT9: master picture bullets and numbering.
+#[path = "tests_pp9_master.rs"]
+#[allow(clippy::op_ref)]
+mod pp9_master;
