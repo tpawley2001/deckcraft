@@ -166,6 +166,13 @@ pub fn measured_advance(family: &str, bold: bool, ch: char) -> Option<u16> {
     t.binary_search_by_key(&ch, |e| e.0).ok().and_then(|i| t.get(i)).map(|e| e.1)
 }
 
+/// PowerPoint's advance of `ch` in `family` for the bold/italic style, in 1/1000 em.
+/// Acceptance-test stub: to be implemented.
+pub fn measured_advance_styled(family: &str, bold: bool, italic: bool, ch: char) -> Option<u16> {
+    let _ = (family, bold, italic, ch);
+    todo!("measured_advance_styled")
+}
+
 /// Does `family` have a measured width table?
 pub fn has_measured_widths(family: &str) -> bool {
     table(family, false).is_some()
@@ -205,6 +212,13 @@ impl MeasuredWidths {
         }
         let ratio = if have > 0.0 && want > 0.0 { want / have } else { 1.0 };
         Some(Self { table, ratio, upem })
+    }
+
+    /// The widths for `family` in the bold/italic style drawn with `face`.
+    /// Acceptance-test stub: to be implemented.
+    pub fn for_face_styled(family: &str, bold: bool, italic: bool, face: &FontFace) -> Option<Self> {
+        let _ = (family, bold, italic, face);
+        todo!("for_face_styled")
     }
 
     /// The advance of `ch`, in the face's font units, where the substitute face advances it by
