@@ -151,3 +151,7 @@ fn actions_play_their_sound() {
     let d = click(3).unwrap();
     assert_eq!((d.action, d.sound), (Action::NextSlide, None));
 }
+
+/// Build sounds ([MS-PPT] 2.13.4 AnimationInfoAtom soundIdRef).
+#[path = "tests_build_sound.rs"]
+mod build_sound;

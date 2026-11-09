@@ -402,7 +402,7 @@ impl<'a> Ctx<'a> {
         let builds = std::mem::take(&mut self.builds);
         let mut animations = crate::pp10::animations(&s.rec, &std::mem::take(&mut self.pp10_spids), &shapes);
         if animations.is_empty() {
-            animations = crate::anim::animations(builds, &shapes, &scheme);
+            animations = crate::anim::animations(builds, &shapes, &scheme, &self.sounds);
         }
         let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
         let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
