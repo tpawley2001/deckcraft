@@ -240,6 +240,54 @@ struct MasterInfo {
     builds: Arc<[(u8, crate::anim::Build)]>,
 }
 
+/// A text inset stored in EMU ([MS-ODRAW] 2.3.21.2-5), in points; never negative.
+fn inset_pt(v: u32) -> f64 {
+    (f64::from(v as i32) / EMU).max(0.0)
+}
+
+/// The vertical anchor of an `AnchorText` value (MSOANCHOR, [MS-ODRAW] 2.4.1).
+fn text_anchor(v: u32) -> TextAnchor {
+    match v {
+        // middle, middle centred
+        1 | 4 => TextAnchor::Middle,
+        // bottom, bottom centred, and their baseline forms
+        2 | 5 | 7 | 9 => TextAnchor::Bottom,
+        _ => TextAnchor::Top,
+    }
+}
+
+/// Whether an `AnchorText` value centres the text horizontally.
+fn anchor_centred(v: u32) -> bool {
+    matches!(v, 3 | 4 | 5 | 8 | 9)
+}
+
+/// Overrides `body` with the text-box properties a shape's own FOPT stores, mapped as
+/// `Ctx::text_body` maps them; a property the shape does not store keeps `body`'s value.
+fn stored_body_props(props: &Props, body: &mut BodyProps) {
+    if props.flag(prop::TEXT_BOOLS, 3) == Some(true) {
+        // fAutoTextMargin: the default margins, whatever is stored.
+        (body.inset_l, body.inset_t, body.inset_r, body.inset_b) = (Some(7.2), Some(3.6), Some(7.2), Some(3.6));
+    } else {
+        for (id, inset) in [
+            (prop::TEXT_LEFT, &mut body.inset_l),
+            (prop::TEXT_TOP, &mut body.inset_t),
+            (prop::TEXT_RIGHT, &mut body.inset_r),
+            (prop::TEXT_BOTTOM, &mut body.inset_b),
+        ] {
+            if let Some(v) = props.get(id) {
+                *inset = Some(inset_pt(v));
+            }
+        }
+    }
+    if let Some(v) = props.get(prop::ANCHOR_TEXT) {
+        body.anchor = Some(text_anchor(v));
+        body.anchor_ctr = Some(anchor_centred(v));
+    }
+    if let Some(v) = props.get(prop::WRAP_TEXT) {
+        body.wrap = Some(v != 2);
+    }
+}
+
 impl<'a> Ctx<'a> {
     fn alloc(&mut self) -> Option<u32> {
         self.p.alloc_id()
@@ -269,6 +317,12 @@ impl<'a> Ctx<'a> {
                 {
                     s.xfrm = Some(x);
                 }
+                if let Some(kind) = ph_type(ph.kind)
+                    && let Some(s) = master.shapes.iter_mut().find(|s| s.ph_type().is_some_and(|t| same_family(t, kind)))
+                    && let Some(text) = s.text.as_mut()
+                {
+                    stored_body_props(&raw.props, &mut text.body);
+                }
                 continue;
             }
             if let Some(s) = self.shape(raw, &scope, 0, TOP) {
@@ -279,10 +333,21 @@ impl<'a> Ctx<'a> {
         // The layouts' date, footer, slide number and header placeholders follow the master's, so
         // slides (whose footers carry no xfrm of their own) sit where the deck's master puts them.
         let footers: Vec<(PhType, Xfrm)> = master.shapes.iter().filter_map(|s| s.ph_type().filter(|t| is_footer_family(*t)).zip(s.xfrm)).collect();
+        // So do the text-box properties (anchor, insets, wrap) the master's own footers store.
+        let stored: Vec<(PhType, &Props<'a>)> = drawing
+            .shapes
+            .iter()
+            .filter_map(|r| Some((r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?, &r.props)))
+            .collect();
         for layout in &mut master.layouts {
             for s in &mut layout.shapes {
                 if let Some(x) = s.ph_type().and_then(|t| footers.iter().find(|(k, _)| same_family(*k, t))).map(|(_, x)| *x) {
                     s.xfrm = Some(x);
+                }
+                if let Some((_, props)) = s.ph_type().and_then(|t| stored.iter().find(|(k, _)| same_family(*k, t)))
+                    && let Some(text) = s.text.as_mut()
+                {
+                    stored_body_props(props, &mut text.body);
                 }
             }
         }
@@ -316,20 +381,26 @@ impl<'a> Ctx<'a> {
             .map(|l| l.shapes.clone())
             .unwrap_or_default();
         // Its own date, footer, slide number and header anchors win over the main master's.
-        let own: Vec<(PhType, Xfrm)> = drawing
+        let own: Vec<(PhType, Option<Xfrm>, &Props<'a>)> = drawing
             .shapes
             .iter()
             .filter_map(|r| {
                 let kind = r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?;
-                Some((kind, xfrm(&r.anchor?, TOP, 0.0, false, false)))
+                Some((kind, r.anchor.map(|a| xfrm(&a, TOP, 0.0, false, false)), &r.props))
             })
             .collect();
         let mut placeholders = Vec::with_capacity(base.len());
         for mut s in base {
             let Some(id) = self.alloc() else { break };
             s.id = ShapeId(id);
-            if let Some(x) = s.ph_type().and_then(|t| own.iter().find(|(k, _)| same_family(*k, t))).map(|(_, x)| *x) {
+            if let Some(x) = s.ph_type().and_then(|t| own.iter().find(|(k, x, _)| x.is_some() && same_family(*k, t))).and_then(|(_, x, _)| *x) {
                 s.xfrm = Some(x);
+            }
+            // And so do the text-box properties they store themselves.
+            if let Some((_, _, props)) = s.ph_type().and_then(|t| own.iter().find(|(k, _, _)| same_family(*k, t)))
+                && let Some(text) = s.text.as_mut()
+            {
+                stored_body_props(props, &mut text.body);
             }
             placeholders.push(s);
         }
@@ -974,7 +1045,7 @@ impl<'a> Ctx<'a> {
         // Text Boolean Properties ([MS-ODRAW] 2.3.21.13): fAutoTextMargin ignores the stored insets.
         let auto_margin = props.flag(prop::TEXT_BOOLS, 3) == Some(true);
         let fit_shape = props.flag(prop::TEXT_BOOLS, 1) == Some(true);
-        let inset = |id, d: f64| if auto_margin { d } else { props.get(id).map_or(d, |v| f64::from(v as i32) / EMU).max(0.0) };
+        let inset = |id, d: f64| if auto_margin { d } else { props.get(id).map_or(d, inset_pt) };
         // txflTextFlow (MSOTXFL) to ST_TextVerticalType.
         let vert = match props.get(prop::TEXT_FLOW) {
             Some(1) => Some(TextDir::Vertical),
@@ -987,14 +1058,8 @@ impl<'a> Ctx<'a> {
             inset_t: Some(inset(prop::TEXT_TOP, 3.6)),
             inset_r: Some(inset(prop::TEXT_RIGHT, 7.2)),
             inset_b: Some(inset(prop::TEXT_BOTTOM, 3.6)),
-            anchor: Some(match props.get(prop::ANCHOR_TEXT).unwrap_or(0) {
-                // middle, middle centred
-                1 | 4 => TextAnchor::Middle,
-                // bottom, bottom centred, and their baseline forms
-                2 | 5 | 7 | 9 => TextAnchor::Bottom,
-                _ => TextAnchor::Top,
-            }),
-            anchor_ctr: Some(matches!(props.get(prop::ANCHOR_TEXT), Some(3 | 4 | 5 | 8 | 9))),
+            anchor: Some(text_anchor(props.get(prop::ANCHOR_TEXT).unwrap_or(0))),
+            anchor_ctr: Some(props.get(prop::ANCHOR_TEXT).is_some_and(anchor_centred)),
             wrap: Some(props.get(prop::WRAP_TEXT) != Some(2)),
             autofit: Some(if fit_shape { AutoFit::Shape } else { AutoFit::None }),
             vert,
