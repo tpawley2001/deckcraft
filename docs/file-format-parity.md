@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0197: `.ppt` pictures keep brightness and contrast, including Washout, from `pictureBrightness` / `pictureContrast` ([MS-ODRAW] 2.3.23). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0194: `.ppt` timing-tree effects keep animate text by word / by letter (`TimeIterateDataAtom`) and Hide after animation (`TimeSubEffectContainer`). Scores unchanged.)
@@ -230,6 +231,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0197: `.ppt` pictures keep brightness and contrast: `pictureBrightness` (signed, 32768 = full) and `pictureContrast` (16.16 fixed point, 1.0 = unchanged) of [MS-ODRAW] 2.3.23 become `a:lum bright/contrast`, so Washout watermarks import faded. Tests `crates/ppt/src/tests_picture_adjust.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-08 | minor | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-08 | minor | D0194: `.ppt` effects from the PowerPoint 2002+ timing tree keep animate text by word / by letter with its delay (`TimeIterateDataAtom`, seconds or percent, backwards when flagged) and Hide after animation (a `TimeSubEffectContainer` after-effect setting `style.visibility` to `hidden`). Motion paths, dim colours, hide on next click and sounds from the tree not read. Tests `crates/ppt/src/tests_pp10_after.rs`. Scores unchanged |
