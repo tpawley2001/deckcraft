@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0194: `.ppt` timing-tree effects keep animate text by word / by letter (`TimeIterateDataAtom`) and Hide after animation (`TimeSubEffectContainer`). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0192: `.ppt` date, footer and slide number placeholders sit where the master puts them on every layout and slide. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0190: `.ppt` numbered paragraphs (1. 2. 3., a) b), I. II.) keep their numbering scheme and start number from `StyleTextProp9Atom` instead of becoming bullets. Scores unchanged.)
@@ -227,6 +228,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0194: `.ppt` effects from the PowerPoint 2002+ timing tree keep animate text by word / by letter with its delay (`TimeIterateDataAtom`, seconds or percent, backwards when flagged) and Hide after animation (a `TimeSubEffectContainer` after-effect setting `style.visibility` to `hidden`). Motion paths, dim colours, hide on next click and sounds from the tree not read. Tests `crates/ppt/src/tests_pp10_after.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0193: `.ppt` text shadow imports as a hard black outer shadow at 2.74 pt and 45°, including master text styles. Tests `crates/ppt/src/tests_text_shadow.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0192: `.ppt` layouts (and title masters without their own anchors) take the master's date, footer, slide number and header positions, so slide footers no longer overlap mid-slide. Tests `crates/ppt/src/tests_footer_position.rs` |
 | 2026-11-08 | minor | D0190: `.ppt` numbered paragraphs read `fBulletHasAutoNumber` and `bulletAutoNumberScheme` from the `StyleTextProp9Atom` in a shape's `___PPT9` programmable tag ([MS-PPT]) and import as auto-numbered bullets (schemes 0-15; East Asian schemes fall back to arabic period). Picture bullets and master-level numbering not read. Tests `crates/ppt/src/tests_autonum.rs`. Scores unchanged. |

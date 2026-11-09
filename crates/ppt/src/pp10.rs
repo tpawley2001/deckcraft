@@ -2,9 +2,16 @@
 //! ([MS-PPT] 2.8.15) in a slide's `___PPT10` programmable binary tag, read into
 //! [`deckcraft_model::anim::Animation`] for entrance, emphasis and exit effects.
 //!
-//! Motion paths, media commands, action verbs, sounds and emphasis amounts are not read.
+//! Text animated by word or letter (`TimeIterateDataAtom`) and "Hide after animation"
+//! (a `TimeSubEffectContainer` setting `style.visibility` to `hidden`) are read with the effect.
+//!
+//! Motion paths, media commands, action verbs, sounds, emphasis amounts, dim to a colour and hide
+//! on next click are not read.
 
-use deckcraft_model::anim::{AnimClass, AnimStart, Animation, animation_info, effect_for_preset, fallback_effect, option_from_subtype};
+use deckcraft_model::anim::{
+    AnimClass, AnimStart, Animation, Iterate, IterateDelay, IterateUnit, TextBuild, animation_info, effect_for_preset, fallback_effect,
+    option_from_subtype,
+};
 use deckcraft_model::{Shape, ShapeId, find_shape};
 
 use crate::record::{MAX_DEPTH, Rec, Records};
@@ -31,6 +38,16 @@ const CONDITION_CONTAINER: u16 = 0xF125;
 const CONDITION: u16 = 0xF128;
 /// `RT_TimeClientVisualElement`.
 const VISUAL_ELEMENT: u16 = 0xF13C;
+/// `RT_TimeIterateData`.
+const ITERATE: u16 = 0xF140;
+/// `RT_TimeSubEffectContainer`.
+const SUB_EFFECT: u16 = 0xF145;
+/// `RT_TimeSetBehaviorContainer`.
+const SET_BEHAVIOR_CONTAINER: u16 = 0xF131;
+/// `RT_TimeBehaviorContainer`.
+const BEHAVIOR_CONTAINER: u16 = 0xF12A;
+/// `RT_TimeStringListContainer`.
+const STRING_LIST: u16 = 0xF13E;
 /// `RT_VisualShapeAtom`.
 const VISUAL_SHAPE: u16 = 0x2AFB;
 
@@ -160,6 +177,16 @@ impl Cx<'_> {
         let preset_subtype = p.dir.and_then(|v| u32::try_from(v).ok());
         let paragraph = if target.u32(0) == Some(2) { target.i32(12).and_then(|c| self.paragraph(shape, c)) } else { None };
         let duration_ms = behaviour_end(node, 0).unwrap_or_else(|| animation_info(effect, class).map_or(500, |i| i.4));
+        let has_text = find_shape(self.shapes, shape).is_some_and(|s| s.text.is_some());
+        let iterate = node.child(ITERATE).and_then(|a| iterate(&a)).filter(|_| has_text);
+        // Like the down-level builds: one paragraph's effect iterates inside it, a whole shape's
+        // effect builds its text by word or letter.
+        let text_build = match iterate.map(|i| i.unit) {
+            Some(IterateUnit::Word) if paragraph.is_none() => TextBuild::ByWord,
+            Some(IterateUnit::Letter) if paragraph.is_none() => TextBuild::ByLetter,
+            _ => TextBuild::AsOne,
+        };
+        let after = node.children_of(SUB_EFFECT).any(|s| hides_after(&s)).then(|| "hide".to_string());
         Some(Animation {
             shape,
             class,
@@ -172,6 +199,9 @@ impl Cx<'_> {
             trigger,
             preset_id,
             preset_subtype,
+            iterate,
+            text_build,
+            after,
             ..Default::default()
         })
     }
@@ -190,6 +220,68 @@ impl Cx<'_> {
         }
         None
     }
+}
+
+/// A `TimeIterateDataAtom`: interval (f32), type, direction, interval type and the flags saying
+/// which of them are used. All at once (type 0) and unused types iterate nothing.
+fn iterate(a: &Rec) -> Option<Iterate> {
+    if a.data.len() < 20 {
+        return None;
+    }
+    let flags = a.u32(16)?;
+    if flags & 0x02 == 0 {
+        return None;
+    }
+    let unit = match a.u32(4)? {
+        1 => IterateUnit::Word,
+        2 => IterateUnit::Letter,
+        _ => return None,
+    };
+    let backwards = flags & 0x01 != 0 && a.u32(8)? == 1;
+    let interval = f64::from(f32::from_bits(a.u32(0)?));
+    let delay = if flags & 0x0C == 0x0C && interval.is_finite() && interval >= 0.0 {
+        match a.u32(12)? {
+            0 => IterateDelay::Ms(seconds_to_ms(interval)),
+            1 => IterateDelay::Percent(interval),
+            _ => IterateDelay::Percent(10.0),
+        }
+    } else {
+        IterateDelay::Percent(10.0)
+    };
+    Some(Iterate { unit, backwards, delay })
+}
+
+/// Whole milliseconds of a finite, non-negative number of seconds, capped at an hour.
+fn seconds_to_ms(s: f64) -> u32 {
+    let ms = (s * 1000.0).round().clamp(0.0, 3_600_000.0);
+    // In range after the clamp: the cast cannot truncate.
+    ms as u32
+}
+
+/// Whether a `TimeSubEffectContainer` is "Hide after animation": an after-effect setting
+/// `style.visibility` to `hidden`.
+fn hides_after(sub: &Rec) -> bool {
+    if !props(sub).after_effect {
+        return false;
+    }
+    sub.children_of(SET_BEHAVIOR_CONTAINER).any(|set| {
+        let to = set.children_of(VARIANT).find(|v| v.instance == 1).and_then(|v| string_variant(&v));
+        let lists =
+            set.children_of(STRING_LIST).chain(set.children_of(BEHAVIOR_CONTAINER).flat_map(|b| b.children_of(STRING_LIST).collect::<Vec<_>>()));
+        let names: Vec<String> =
+            lists.filter(|l| l.instance == 1).flat_map(|l| l.children_of(VARIANT).filter_map(|v| string_variant(&v)).collect::<Vec<_>>()).collect();
+        to.as_deref() == Some("hidden") && names.len() == 1 && names.iter().all(|n| n == "style.visibility")
+    })
+}
+
+/// The text of a string `TimeVariant` (type 3, UTF-16 up to a terminator), at most 64 units.
+fn string_variant(v: &Rec) -> Option<String> {
+    if v.u8(0)? != 3 {
+        return None;
+    }
+    let body = v.data.get(1..)?;
+    let units: Vec<u16> = body.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).take(64).collect();
+    Some(String::from_utf16_lossy(&units))
 }
 
 /// A node's begin conditions, in order.
@@ -219,7 +311,7 @@ fn target<'a>(node: &Rec<'a>, depth: usize) -> Option<Rec<'a>> {
         return None;
     }
     for child in node.children() {
-        if child.kind == CONDITION_CONTAINER {
+        if child.kind == CONDITION_CONTAINER || child.kind == SUB_EFFECT {
             continue;
         }
         if child.kind == VISUAL_ELEMENT {
