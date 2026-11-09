@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0208: `.ppt` arcs with the default angles span their whole anchor, as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0206: `.ppt` gradient back colours given as the fill colour darkened or lightened keep their two tones. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0204: `.ppt` paragraphs inherit numbering from the masters' `TextMasterStyle9Atom` and show picture bullets from the document's `BlipCollection9Container`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0203: chart titles, axis labels, legend entries and data labels are in the PDF text layer, searchable and selectable as in PowerPoint's PDF. Scores unchanged.)
@@ -238,6 +239,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0208: `.ppt` arcs (`msosptArc`, [MS-ODRAW] 2.4.24) with no `adjustValue` / `adjust2Value` import as custom geometry spanning the whole anchor: the quarter ellipse runs from the anchor's top-left to its bottom-right corner, centred at the bottom-left corner, instead of a half-size arc in the corner. Non-default angles keep the `arc` preset. Tests `crates/ppt/src/tests_legacy_arc.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0206: `.ppt` system colour indices 0xF0-0xF7 apply their darken (1) and lighten (2) modification with its parameter ([MS-ODRAW] 2.2.2 OfficeArtCOLORREF), so master background gradients from the fill colour to it darkened or lightened keep both tones instead of a flat colour; other modifications not applied. Tests `crates/ppt/src/tests_sys_color_mods.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0203: chart text (title, axis and category labels, legend, data labels) is placed text from `place_slide`, laid out where the chart draws it, so it is in the PDF text layer. Tests `crates/render/src/tests_chart_placed_text.rs` |
 | 2026-11-09 | minor | D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged. |

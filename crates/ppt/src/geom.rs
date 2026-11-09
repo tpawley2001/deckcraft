@@ -1,6 +1,7 @@
 //! Shape geometry: OfficeArt shape types (`MSOSPT`, [MS-ODRAW] §2.4.24) as DrawingML preset
 //! names, and freeform paths from the vertices and segment properties (§2.3.6).
 
+use deckcraft_geom::preset::FillMode;
 use deckcraft_model::{CustomPath, Geom};
 
 use crate::draw::{Props, prop};
@@ -168,10 +169,33 @@ pub fn is_connector(shape_type: u16) -> bool {
 /// The geometry of a shape of size `w` x `h` (any unit, only the ratio matters): its preset with
 /// its OfficeArt adjust values mapped to DrawingML's, else its freeform path, else a rectangle.
 pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
+    // A legacy arc with the default angles spans its whole anchor; only non-default angles keep
+    // the preset mapping.
+    if shape_type == 19 && props.get(prop::ADJUST_VALUE).is_none() && props.get(prop::ADJUST2_VALUE).is_none() {
+        return legacy_arc(w, h);
+    }
     if let Some(name) = preset_name(shape_type).filter(|n| deckcraft_geom::preset::build(n, 100.0, 100.0, &[]).is_some()) {
         return Geom::Preset { name: name.into(), adj: adjust(shape_type, props, w, h) };
     }
     custom_path(props).map(Geom::custom).unwrap_or_default()
+}
+
+/// The circle-to-cubic constant: a quarter circle's control points sit this fraction of the radius
+/// from its ends.
+const KAPPA: f64 = 0.552_284_749_8;
+
+/// A legacy arc (`msosptArc`, [MS-ODRAW] 2.4.24) with the default angles: the anchor is the quarter
+/// of the ellipse itself, running from its top-left corner to its bottom-right corner on an ellipse
+/// centred at its bottom-left corner with radii (w, h), as PowerPoint draws it. Two sub-paths, like
+/// DrawingML's `arc` preset: the pie wedge (fill only) and the open arc (stroke only).
+fn legacy_arc(w: f64, h: f64) -> Geom {
+    let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
+    let (kx, ky) = (KAPPA * w, h - KAPPA * h);
+    let arc = format!("C {kx} 0 {w} {ky} {w} {h}");
+    Geom::custom(vec![
+        CustomPath { w, h, d: format!("M 0 {h} L 0 0 {arc} Z"), fill: FillMode::Norm, stroke: false },
+        CustomPath { w, h, d: format!("M 0 0 {arc}"), fill: FillMode::None, stroke: true },
+    ])
 }
 
 /// The OfficeArt geometry space's side.
