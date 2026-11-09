@@ -458,7 +458,7 @@ fn motion_path(node: &Rec) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{EXT_TIME_NODE, MAX_DEPTH, ROTATION_ATOM, ROTATION_BEHAVIOUR, Rec, SUB_EFFECT, behaviour_amount};
     use crate::record::build::{atom, container};
 
     #[test]

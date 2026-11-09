@@ -194,7 +194,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
   build animations from each shape's `AnimationInfoAtom`, slide comments, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations) but leaves out
   media commands, build sounds,
-  colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
+  chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
   pictures show their bitmaps and QuickTime JPEGs, but vector-only PICTs don't. The document's header and footer settings are read, but the automatic date
   format (`formatId`) is not mapped to `datetimeN`, and a per-slide `PerSlideHeadersFootersContainer`
