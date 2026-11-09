@@ -5,6 +5,7 @@
 > **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0199: .ppt date fields keep their format; scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0205: `.ppt` octagons, plaques, bevels, donuts, cubes, pentagons and chevrons keep their adjust values. Scores unchanged.)
+> **Last updated:** 2026-11-08 · **Change:** minor (D0198: `.ppt` triangles, parallelograms, hexagons and right/left/up/down block arrows keep their adjust values (`adjustValue`, `adjust2Value`, [MS-ODRAW] 2.3.6), with OfficeArt defaults when absent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0197: `.ppt` pictures keep brightness and contrast, including Washout, from `pictureBrightness` / `pictureContrast` ([MS-ODRAW] 2.3.23). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
