@@ -33,6 +33,8 @@ mod table;
 const MU: f64 = 8.0;
 /// EMUs per point.
 const EMU: f64 = 12700.0;
+/// Largest picture bullet read from the document's collection.
+const MAX_BULLET_PICTURE: usize = 64 << 20;
 
 /// The eight colours of a `.ppt` colour scheme: background, text, shadow, title text, fill,
 /// accent, accent and hyperlink, accent and followed hyperlink.
@@ -96,6 +98,10 @@ struct Ctx<'a> {
     ole_media: HashMap<u32, Option<MediaId>>,
     /// The new ids of the shapes converted since the drawing began, by OfficeArt shape id.
     spids: HashMap<u32, ShapeId>,
+    /// The document's `___PPT9` data: master numbering and picture bullets.
+    pp9: crate::pp9::DocPp9<'a>,
+    /// Picture bullets added as media, by index in the document's collection.
+    bullet_media: HashMap<usize, Option<MediaId>>,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -126,6 +132,8 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         embeds: crate::ole::embeds(d),
         ole_media: HashMap::new(),
         spids: HashMap::new(),
+        pp9: crate::pp9::doc_ppt9(&d.document),
+        bullet_media: HashMap::new(),
     };
     for s in crate::sound::sounds(&d.document) {
         if let Some(id) = cx.p.add_media(&s.name, s.content_type, s.data) {
@@ -950,7 +958,7 @@ impl<'a> Ctx<'a> {
         Some(block)
     }
 
-    fn text_body(&self, block: &TextBlock, scope: &Scope, props: &Props) -> TextBody {
+    fn text_body(&mut self, block: &TextBlock, scope: &Scope, props: &Props) -> TextBody {
         // Text Boolean Properties ([MS-ODRAW] 2.3.21.13): fAutoTextMargin ignores the stored insets.
         let auto_margin = props.flag(prop::TEXT_BOOLS, 3) == Some(true);
         let fit_shape = props.flag(prop::TEXT_BOOLS, 1) == Some(true);
@@ -983,7 +991,7 @@ impl<'a> Ctx<'a> {
         TextBody { body, paragraphs: self.paragraphs(block, scope), ..Default::default() }
     }
 
-    fn paragraphs(&self, block: &TextBlock, scope: &Scope) -> Vec<Paragraph> {
+    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope) -> Vec<Paragraph> {
         let chars = &block.chars;
         let total = chars.len();
         let fields: HashMap<usize, FieldKind> = block.fields.iter().map(|(p, k)| (*p as usize, *k)).collect();
@@ -1043,8 +1051,14 @@ impl<'a> Ctx<'a> {
                 cf
             };
             let first = self.run_props(&cf_at(start), &scope.scheme);
-            let pf9 = run.and_then(|i| block.pp9.get(i)).copied().unwrap_or_default();
-            let mut para = Paragraph { level, props: self.para_props(&pf, &pf9, &scope.scheme, first.size.unwrap_or(18.0)), ..Default::default() };
+            let shape9 = run.and_then(|i| block.pp9.get(i)).copied().unwrap_or_default();
+            let pf9 = shape9.or(self.pp9.master(block.text_type, level));
+            let picture = if pf.has_bullet == Some(true) { pf9.blip_index().and_then(|i| self.bullet_picture(i)) } else { None };
+            let mut para_props = self.para_props(&pf, &pf9, &scope.scheme, first.size.unwrap_or(18.0));
+            if let Some(media) = picture {
+                para_props.bullet = Some(Bullet::Picture { media });
+            }
+            let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
                 let mut props = self.run_props(&cf_at(i), &scope.scheme);
@@ -1096,6 +1110,17 @@ impl<'a> Ctx<'a> {
             start = end + 1;
         }
         out
+    }
+
+    /// The picture bullet at `index` of the document's collection, added to the media once.
+    fn bullet_picture(&mut self, index: usize) -> Option<MediaId> {
+        if let Some(m) = self.bullet_media.get(&index) {
+            return *m;
+        }
+        let pic = self.pp9.blips.get(index).copied().flatten().and_then(|b| crate::blip::decode(&b, MAX_BULLET_PICTURE));
+        let id = pic.and_then(|pic| self.p.add_media(&format!("bullet{}.{}", index.saturating_add(1), pic.ext), pic.content_type, pic.data));
+        self.bullet_media.insert(index, id);
+        id
     }
 
     fn run_props(&self, cf: &Cf, scheme: &Scheme) -> RunProps {
