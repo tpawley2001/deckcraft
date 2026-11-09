@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-09 · **Change:** trivial (D0215: a line a few hundredths of a point too wide for its box stays on one line. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-09 · **Change:** trivial (D0220: Tahoma and Arial Narrow join Comic Sans MS as measured-width families: without the fonts, text takes PowerPoint's advance widths. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-04 · **Change:** trivial (D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
@@ -290,6 +290,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | trivial | D0220: Measured-width families (`crates/fonts/src/core_widths.rs`): Comic Sans MS, Tahoma, Arial Narrow. Without the fonts, their text keeps the substitute's outlines but PowerPoint's advance widths, so lines break and centre as in PowerPoint. Scores unchanged |
 | 2026-11-09 | trivial | D0215: Text: a line up to 1/16 pt wider than its box stays on one line instead of wrapping (9 pt bold "2003", 20.02 pt, in a 20 pt box no longer splits into "200"/"3"), as in PowerPoint. Scores unchanged |
 | 2026-11-09 | trivial | D0202: 2-D column, bar, line and area charts with automatic layout give the room of hidden axis labels (`tickLblPos none`, deleted axis) to the plot area. Scores unchanged |
 | 2026-11-06 | trivial | D0150: Wingdings 0x6C (round) bullets, when the font is not installed, draw as a filled disc 0.566 em of the bullet size across, its centre 0.375 em above the baseline, as PowerPoint's PDF exports show, instead of a smaller look-alike glyph. Scores unchanged |
