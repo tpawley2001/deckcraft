@@ -445,6 +445,8 @@ fn the_app_opens_a_ppt_and_save_asks_for_a_new_name() {
     assert!(err.contains("Locked.ppt is password-protected"), "{err}");
 }
 
+#[path = "tests_date_fields.rs"]
+mod tests_date_fields;
 #[path = "tests_actions.rs"]
 mod tests_actions;
 #[path = "tests_adjust.rs"]
