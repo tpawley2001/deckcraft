@@ -1,12 +1,13 @@
 //! Custom animation from the PowerPoint 2002+ timing tree: the `ExtTimeNodeContainer`
 //! ([MS-PPT] 2.8.15) in a slide's `___PPT10` programmable binary tag, read into
-//! [`deckcraft_model::anim::Animation`] for entrance, emphasis and exit effects.
+//! [`deckcraft_model::anim::Animation`] for entrance, emphasis, exit and motion-path effects.
 //!
 //! Text animated by word or letter (`TimeIterateDataAtom`) and "Hide after animation"
 //! (a `TimeSubEffectContainer` setting `style.visibility` to `hidden`) are read with the effect.
+//! Motion paths retain their stored path.
 //!
-//! Motion paths, media commands, action verbs, sounds, emphasis amounts, dim to a colour and hide
-//! on next click are not read.
+//! Media commands, action verbs, sounds, emphasis amounts, dim to a colour and hide on next click
+//! are not read.
 
 use deckcraft_model::anim::{
     AnimClass, AnimStart, Animation, Iterate, IterateDelay, IterateUnit, TextBuild, animation_info, effect_for_preset, fallback_effect,
@@ -30,6 +31,8 @@ const EXT_TIME_NODE: u16 = 0xF144;
 const TIME_NODE: u16 = 0xF127;
 /// `RT_TimePropertyList`.
 const PROPERTY_LIST: u16 = 0xF13D;
+/// `TimeMotionBehaviorContainer` ([MS-PPT] 2.8.41).
+const MOTION_BEHAVIOUR: u16 = 0xF12E;
 /// `RT_TimeVariant`.
 const VARIANT: u16 = 0xF142;
 /// `RT_TimeConditionContainer`.
@@ -163,8 +166,10 @@ impl Cx<'_> {
             1 => AnimClass::Entrance,
             2 => AnimClass::Exit,
             3 => AnimClass::Emphasis,
+            4 => AnimClass::Path,
             _ => return None,
         };
+        let path = if class == AnimClass::Path { Some(motion_path(node)?) } else { None };
         let start = match p.node_type? {
             2 => AnimStart::WithPrevious,
             3 => AnimStart::AfterPrevious,
@@ -202,6 +207,7 @@ impl Cx<'_> {
             iterate,
             text_build,
             after,
+            path,
             ..Default::default()
         })
     }
@@ -349,4 +355,39 @@ fn behaviour_end(node: &Rec, depth: usize) -> Option<u32> {
         }
     }
     end
+}
+
+/// Read varPath from the first motion behaviour, without changing its path syntax.
+fn motion_path(node: &Rec) -> Option<String> {
+    fn first_motion<'a>(node: &Rec<'a>, depth: usize) -> Option<Rec<'a>> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        for child in node.children() {
+            if child.kind == MOTION_BEHAVIOUR && child.is_container() {
+                return Some(child);
+            }
+            if child.kind == EXT_TIME_NODE
+                && let Some(motion) = first_motion(&child, depth + 1)
+            {
+                return Some(motion);
+            }
+        }
+        None
+    }
+
+    let motion = first_motion(node, 0)?;
+    let variant = motion.children_of(VARIANT).find(|v| v.instance == 1)?;
+    if variant.u8(0) != Some(3) {
+        return None;
+    }
+    let bytes = variant.data.get(1..)?;
+    // Bound allocation before decoding hostile input; reject incomplete UTF-16 units.
+    if bytes.len() > 65_536 * 2 || !bytes.len().is_multiple_of(2) {
+        return None;
+    }
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+    let mut path = String::from_utf16(&units).ok()?;
+    path.truncate(path.trim_end_matches('\0').len());
+    Some(path)
 }
