@@ -5,11 +5,12 @@
 //!
 //! Widths are in 1/1000 em, read from the font `Widths` arrays of PDFs PowerPoint exported
 //! (observed behaviour; no font data is copied). Families with italic tables (Garamond, Georgia,
-//! Book Antiqua, Century Gothic, Trebuchet MS, Aptos) advance italic text by them; a style without
-//! its own table (every italic of the other families) has the upright widths, as in those PDFs.
-//! Families covered: Comic Sans MS, Verdana, Arial Black, Tahoma (no italic), Arial Narrow,
-//! Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Aptos Display and
-//! Arial Rounded MT Bold.
+//! Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Palatino Linotype, Bookman Old Style) advance
+//! italic text by them; a style without its own table (every italic of the other families) has the
+//! upright widths, as in those PDFs. Families covered: Comic Sans MS, Verdana, Arial Black, Tahoma
+//! (no italic), Arial Narrow, Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos,
+//! Aptos Display, Arial Rounded MT Bold, Palatino Linotype, Bookman Old Style, Monotype Corsiva and
+//! Microsoft Sans Serif.
 
 use crate::FontFace;
 
@@ -49,6 +50,22 @@ const FAMILIES: &[Family] = &[
     Family { name: "Aptos", regular: APTOS_REGULAR, bold: APTOS_BOLD, italic: Some(APTOS_ITALIC), bold_italic: None },
     Family { name: "Aptos Display", regular: APTOS_DISPLAY, bold: APTOS_DISPLAY, italic: None, bold_italic: None },
     Family { name: "Arial Rounded MT Bold", regular: ARIAL_ROUNDED_BOLD, bold: ARIAL_ROUNDED_BOLD, italic: None, bold_italic: None },
+    Family {
+        name: "Palatino Linotype",
+        regular: PALATINO_REGULAR,
+        bold: PALATINO_BOLD,
+        italic: Some(PALATINO_ITALIC),
+        bold_italic: Some(PALATINO_BOLD_ITALIC),
+    },
+    Family {
+        name: "Bookman Old Style",
+        regular: BOOKMAN_REGULAR,
+        bold: BOOKMAN_BOLD,
+        italic: Some(BOOKMAN_ITALIC),
+        bold_italic: Some(BOOKMAN_BOLD_ITALIC),
+    },
+    Family { name: "Monotype Corsiva", regular: MONOTYPE_CORSIVA, bold: MONOTYPE_CORSIVA, italic: None, bold_italic: None },
+    Family { name: "Microsoft Sans Serif", regular: MICROSOFT_SANS_SERIF, bold: MICROSOFT_SANS_SERIF, italic: None, bold_italic: None },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -435,6 +452,106 @@ const ARIAL_ROUNDED_BOLD: &[(char, u16)] = &[
     ('k', 573), ('l', 271), ('m', 885), ('n', 604), ('o', 604), ('p', 625), ('q', 625), ('r', 438), ('s', 542), ('t', 354),
     ('u', 604), ('v', 542), ('w', 813), ('x', 521), ('y', 542), ('z', 521), ('{', 385), ('|', 281), ('}', 385), ('~', 583),
     ('±', 583), ('½', 854),
+];
+
+/// Palatino Linotype, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const PALATINO_REGULAR: &[(char, u16)] = &[
+    (' ', 250), ('!', 278), ('%', 840), ('&', 778), ('\'', 208), ('(', 333), (')', 333), ('+', 500), (',', 250), ('-', 333),
+    ('.', 250), ('/', 320), ('0', 500), ('1', 500), ('2', 500), ('3', 500), ('4', 500), ('5', 500), ('6', 500), ('7', 500),
+    ('8', 500), ('9', 500), (':', 250), (';', 250), ('<', 500), ('=', 500), ('?', 444), ('@', 683), ('A', 778), ('B', 611),
+    ('C', 709), ('D', 774), ('E', 611), ('F', 556), ('G', 763), ('H', 832), ('I', 337), ('J', 333), ('K', 726), ('L', 611),
+    ('M', 946), ('N', 831), ('O', 786), ('P', 604), ('Q', 786), ('R', 668), ('S', 525), ('T', 613), ('U', 778), ('V', 722),
+    ('W', 1000), ('X', 667), ('Z', 667), ('[', 333), (']', 333), ('_', 500), ('a', 500), ('b', 553), ('c', 444), ('d', 611),
+    ('e', 479), ('f', 333), ('g', 556), ('h', 582), ('i', 291), ('j', 234), ('k', 556), ('l', 291), ('m', 883), ('n', 582),
+    ('o', 546), ('p', 601), ('q', 560), ('r', 395), ('s', 424), ('t', 326), ('u', 603), ('v', 565), ('w', 834), ('x', 516),
+    ('y', 556), ('z', 500), ('~', 500),
+];
+
+/// Palatino Linotype Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const PALATINO_BOLD: &[(char, u16)] = &[
+    (' ', 250), ('!', 278), ('&', 833), ('(', 333), (')', 333), (',', 250), ('-', 333), ('.', 250), ('/', 296), ('0', 500),
+    ('2', 500), ('3', 500), ('4', 500), (':', 250), ('D', 831), ('E', 606), ('F', 558), ('H', 833), ('K', 770), ('L', 606),
+    ('M', 1000), ('N', 833), ('P', 610), ('R', 714), ('S', 611), ('V', 778), ('W', 1000), ('Z', 667), ('a', 500), ('b', 611),
+    ('c', 444), ('d', 611), ('e', 500), ('f', 389), ('g', 556), ('h', 611), ('i', 333), ('j', 333), ('k', 611), ('l', 333),
+    ('m', 889), ('n', 611), ('o', 556), ('p', 611), ('q', 611), ('r', 389), ('s', 444), ('t', 333), ('u', 611), ('v', 556),
+    ('w', 833), ('x', 500), ('y', 556),
+];
+
+/// Palatino Linotype Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const PALATINO_ITALIC: &[(char, u16)] = &[
+    (' ', 250), ('!', 333), ('$', 500), ('%', 889), ('&', 778), ('(', 333), (')', 333), (',', 250), ('-', 333), ('.', 250),
+    ('/', 296), ('0', 500), ('1', 500), ('2', 500), ('3', 500), ('4', 500), ('5', 500), ('6', 500), ('7', 500), ('8', 500),
+    ('9', 500), (':', 250), (';', 250), ('<', 500), ('=', 500), ('>', 500), ('A', 722), ('B', 611), ('C', 667), ('D', 778),
+    ('E', 611), ('F', 556), ('G', 722), ('H', 778), ('I', 333), ('J', 333), ('K', 667), ('L', 556), ('M', 944), ('N', 778),
+    ('O', 778), ('P', 611), ('R', 667), ('S', 556), ('T', 611), ('U', 778), ('V', 658), ('W', 944), ('X', 722), ('Y', 667),
+    ('Z', 667), ('a', 444), ('b', 463), ('c', 407), ('d', 500), ('e', 389), ('f', 278), ('g', 500), ('h', 500), ('i', 278),
+    ('j', 278), ('k', 444), ('l', 278), ('m', 778), ('n', 556), ('o', 444), ('p', 500), ('q', 463), ('r', 389), ('s', 389),
+    ('t', 333), ('u', 556), ('v', 500), ('w', 722), ('x', 500), ('y', 500), ('z', 444), ('~', 500),
+];
+
+/// Palatino Linotype Bold Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const PALATINO_BOLD_ITALIC: &[(char, u16)] = &[
+    (' ', 250), ('-', 389), ('B', 667), ('M', 944), ('a', 556), ('b', 537), ('c', 444), ('d', 556), ('e', 444), ('f', 333),
+    ('g', 500), ('h', 556), ('i', 333), ('l', 333), ('m', 833), ('n', 556), ('o', 556), ('p', 556), ('q', 537), ('r', 389),
+    ('s', 444), ('t', 389), ('u', 556), ('v', 556), ('w', 833), ('y', 556),
+];
+
+/// Bookman Old Style, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOKMAN_REGULAR: &[(char, u16)] = &[
+    ('e', 520), ('f', 320), ('i', 300), ('r', 440),
+];
+
+/// Bookman Old Style Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOKMAN_BOLD: &[(char, u16)] = &[
+    (' ', 340), ('A', 720), ('C', 740), ('E', 720), ('H', 820), ('J', 640), ('L', 640), ('M', 940), ('O', 800), ('P', 660),
+    ('R', 780), ('S', 660), ('T', 700), ('U', 740), ('a', 580), ('b', 600), ('c', 580), ('d', 640), ('e', 580), ('f', 380),
+    ('g', 580), ('h', 680), ('i', 360), ('l', 340), ('m', 1000), ('n', 680), ('o', 620), ('p', 640), ('r', 460), ('s', 520),
+    ('t', 460), ('u', 660), ('v', 600), ('w', 800),
+];
+
+/// Bookman Old Style Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOKMAN_ITALIC: &[(char, u16)] = &[
+    ('a', 620), ('b', 600), ('e', 540), ('h', 620), ('k', 600), ('l', 280), ('n', 620), ('o', 540), ('r', 400), ('v', 540),
+    ('y', 600),
+];
+
+/// Bookman Old Style Bold Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOKMAN_BOLD_ITALIC: &[(char, u16)] = &[
+    (' ', 340), ('-', 280), ('A', 720), ('L', 640), ('M', 860), ('S', 700), ('a', 680), ('b', 600), ('c', 560), ('d', 680),
+    ('e', 560), ('f', 420), ('h', 700), ('i', 380), ('k', 700), ('l', 380), ('m', 960), ('n', 680), ('o', 600), ('r', 500),
+    ('s', 540), ('u', 680), ('v', 540), ('w', 860), ('y', 600),
+];
+
+/// Monotype Corsiva (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const MONOTYPE_CORSIVA: &[(char, u16)] = &[
+    (' ', 220), ('$', 440), ('\'', 160), ('(', 260), (')', 220), ('*', 420), ('+', 520), (',', 220), ('-', 280), ('.', 220),
+    ('/', 340), ('0', 440), ('1', 440), ('2', 440), ('3', 440), ('4', 440), ('6', 440), ('7', 440), ('8', 440), ('9', 440),
+    (':', 260), ('=', 520), ('A', 620), ('B', 600), ('C', 520), ('D', 700), ('E', 620), ('F', 580), ('H', 680), ('I', 380),
+    ('J', 400), ('K', 660), ('L', 580), ('M', 840), ('N', 700), ('O', 600), ('P', 540), ('Q', 600), ('R', 600), ('S', 460),
+    ('T', 500), ('U', 740), ('W', 880), ('Y', 560), ('a', 420), ('b', 420), ('c', 340), ('d', 440), ('e', 340), ('f', 320),
+    ('g', 400), ('h', 440), ('i', 240), ('k', 440), ('l', 240), ('m', 620), ('n', 460), ('o', 400), ('p', 440), ('r', 300),
+    ('s', 320), ('t', 320), ('u', 460), ('v', 440), ('w', 680), ('x', 420), ('y', 400), ('z', 440),
+];
+
+/// Microsoft Sans Serif (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const MICROSOFT_SANS_SERIF: &[(char, u16)] = &[
+    (' ', 266), ('(', 333), (')', 333), ('+', 584), (',', 278), ('-', 333), ('.', 278), ('0', 556), ('1', 556), ('2', 556),
+    ('3', 556), ('4', 556), ('5', 556), ('6', 556), ('7', 556), ('8', 556), ('9', 556), (':', 278), ('=', 584), ('A', 667),
+    ('B', 667), ('C', 722), ('D', 722), ('E', 667), ('F', 611), ('G', 778), ('H', 722), ('K', 667), ('L', 556), ('M', 833),
+    ('N', 722), ('O', 778), ('P', 667), ('R', 722), ('S', 667), ('U', 722), ('V', 667), ('W', 944), ('a', 556), ('b', 556),
+    ('c', 500), ('d', 556), ('e', 556), ('f', 278), ('g', 556), ('h', 556), ('i', 228), ('k', 500), ('l', 228), ('m', 833),
+    ('n', 556), ('o', 556), ('p', 556), ('q', 556), ('r', 333), ('s', 500), ('t', 278), ('u', 556), ('v', 500), ('w', 722),
+    ('x', 500), ('y', 500), ('z', 500),
 ];
 
 /// The table for `family` in the bold/italic style: an italic style without its own table shares
