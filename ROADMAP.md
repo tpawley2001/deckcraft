@@ -1,9 +1,9 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged.)
-> **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
 > **Last updated:** 2026-11-06 · **Change:** minor (D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged.)
@@ -210,10 +210,10 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-08 | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-08 | D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged. |
 | 2026-11-08 | D0188: `.ppt` build sounds resolve to the document’s imported media; missing sounds keep their builds silent |
 | 2026-11-08 | D0186: `.ppt` Set Up Slide Show keeps its explicit RGB or master-scheme pen colour |
-| 2026-11-08 | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-08 | D0179: `.ppt` text keeps its ruler tab stops and default tab size (`TextRulerAtom`), so tabbed columns line up as in PowerPoint |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree (with / after previous, delays, durations, order, paragraph targets, triggers), replacing the down-level builds when present |
@@ -473,7 +473,6 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-08 | minor | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-06 | minor | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |
 | 2026-11-06 | minor | D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged. |
 | 2026-11-06 | minor | D0154: charts with a date axis (`c:dateAx`) and date-serial categories place points by date on a time scale (day, month or year slots) with labels every automatic or file-given major unit; scores unchanged. |

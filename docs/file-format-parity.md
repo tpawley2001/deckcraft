@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0194: `.ppt` timing-tree effects keep animate text by word / by letter (`TimeIterateDataAtom`) and Hide after animation (`TimeSubEffectContainer`). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0192: `.ppt` date, footer and slide number placeholders sit where the master puts them on every layout and slide. Scores unchanged.)
@@ -9,7 +10,6 @@
 > **Last updated:** 2026-11-08 · **Change:** minor (D0187: `.ppt` slide placeholders whose build follows the master (`animBuildType` 0xFE) play the matching master placeholder's build. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color, from Blip Boolean Properties `fPictureGray` / `fPictureBiLevel` and `pictureTransparent` ([MS-ODRAW] 2.3.23). Scores unchanged.)
-> **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0184: `.ppt` connectors stay glued to the shapes they join (`OfficeArtFConnectorRule`, [MS-ODRAW] 2.2.36). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0179: `.ppt` text keeps its ruler tab stops and default tab size from `TextRulerAtom` ([MS-PPT] 2.9.x), so tabbed columns line up. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged.)
@@ -89,8 +89,6 @@ PowerPoint opens and saves; Viewer = opens only).
 | Animated GIF of the deck | export | n/a | yes (`file.export` format `gif`, Export…, `deckcraft-cli`, MCP `export`) | One frame per slide from the slide renderer; size small/medium/large/extra large or 16–3840 px wide, 0.1–600 s per slide, loop forever or play once, slide range, hidden slides skipped; a 256-colour palette per frame (exact, or NeuQuant above 256 colours). Transitions and build animations are not animated | `crates/engine/src/gif_export.rs` tests (decoded frames, size, delay, loop, hidden slides, hostile params), MCP, CLI and export dialog tests |
 | MP4 / MOV video of the deck | export | n/a | no | Needs timeline render + H.264 encode | none |
 | Print | yes | n/a | no | PR #66 (browser) open | none |
-
-Legacy `.ppt` placeholders wrap text unless they turn wrapping off themselves (including an inherited master shape setting); the drawing defaults' `WrapText` applies to new shapes only.
 
 ## Pictures and media inside decks
 
@@ -231,6 +229,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-08 | minor | D0194: `.ppt` effects from the PowerPoint 2002+ timing tree keep animate text by word / by letter with its delay (`TimeIterateDataAtom`, seconds or percent, backwards when flagged) and Hide after animation (a `TimeSubEffectContainer` after-effect setting `style.visibility` to `hidden`). Motion paths, dim colours, hide on next click and sounds from the tree not read. Tests `crates/ppt/src/tests_pp10_after.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0193: `.ppt` text shadow imports as a hard black outer shadow at 2.74 pt and 45°, including master text styles. Tests `crates/ppt/src/tests_text_shadow.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0192: `.ppt` layouts (and title masters without their own anchors) take the master's date, footer, slide number and header positions, so slide footers no longer overlap mid-slide. Tests `crates/ppt/src/tests_footer_position.rs` |
@@ -240,7 +239,6 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | 2026-11-08 | minor | D0187: `.ppt` slide placeholders whose `AnimationInfoAtom.animBuildType` is 0xFE (follow master, [MS-PPT] 2.13.4) take the build of the matching main-master placeholder (2.13.21), at the slide build's own position in the order. Tests `crates/ppt/src/tests_anim_follow.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep their colour mode and transparent colour: `fPictureGray` and `fPictureBiLevel` (Blip Boolean Properties, [MS-ODRAW] 2.3.23) become `a:grayscl` / `a:biLevel thresh="50000"` (black and white wins when both are set), and `pictureTransparent` becomes a colour change to full transparency. Tests `crates/ppt/src/tests_picture_modes.rs`. Scores unchanged. |
-| 2026-11-08 | minor | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
 | 2026-11-08 | minor | D0184: `.ppt` connectors keep the shapes and connection sites they join, from the drawing's `OfficeArtFConnectorRule` records ([MS-ODRAW] 2.2.36), and save to `.pptx` as `a:stCxn` / `a:endCxn`. Tests `crates/ppt/src/tests_connectors.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0179: `.ppt` text keeps its ruler tab stops and default tab size (`TextRulerAtom`, [MS-PPT] 2.9.x): they apply to every paragraph of the block, over the master style and under the paragraph's own exception; negative stops are dropped. Tests `crates/ppt/src/tests_ruler.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
