@@ -1,9 +1,8 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0187: `.ppt` slide placeholders whose build follows the master (`animBuildType` 0xFE) play the matching master placeholder's build. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged.)
-> **Last updated:** 2026-11-08 · **Change:** minor (D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color, from Blip Boolean Properties `fPictureGray` / `fPictureBiLevel` and `pictureTransparent` ([MS-ODRAW] 2.3.23). Scores unchanged.)
-> **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color, from Blip Boolean Properties `fPictureGray` / `fPictureBiLevel` and `pictureTransparent` ([MS-ODRAW] 2.3.23). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0184: `.ppt` connectors stay glued to the shapes they join (`OfficeArtFConnectorRule`, [MS-ODRAW] 2.2.36). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0179: `.ppt` text keeps its ruler tab stops and default tab size from `TextRulerAtom` ([MS-PPT] 2.9.x), so tabbed columns line up. Scores unchanged.)
@@ -224,10 +223,9 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0187: `.ppt` slide placeholders whose `AnimationInfoAtom.animBuildType` is 0xFE (follow master, [MS-PPT] 2.13.4) take the build of the matching main-master placeholder (2.13.21), at the slide build's own position in the order. Tests `crates/ppt/src/tests_anim_follow.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
-| 2026-11-08 | minor | D0183: `.ppt` pictures keep their colour mode and transparent colour: `fPictureGray` and `fPictureBiLevel` (Blip Boolean Properties, [MS-ODRAW] 2.3.23) become `a:grayscl` / `a:biLevel thresh="50000"` (black and white wins when both are set), and `pictureTransparent` becomes a colour change to full transparency. Tests `crates/ppt/src/tests_picture_modes.rs`. Scores unchanged. |
-| 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep their colour mode and transparent colour: `fPictureGray` and `fPictureBiLevel` (Blip Boolean Properties, [MS-ODRAW] 2.3.23) become `a:grayscl` / `a:biLevel thresh="50000"` (black and white wins when both are set), and `pictureTransparent` becomes a colour change to full transparency. Tests `crates/ppt/src/tests_picture_modes.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0184: `.ppt` connectors keep the shapes and connection sites they join, from the drawing's `OfficeArtFConnectorRule` records ([MS-ODRAW] 2.2.36), and save to `.pptx` as `a:stCxn` / `a:endCxn`. Tests `crates/ppt/src/tests_connectors.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0179: `.ppt` text keeps its ruler tab stops and default tab size (`TextRulerAtom`, [MS-PPT] 2.9.x): they apply to every paragraph of the block, over the master style and under the paragraph's own exception; negative stops are dropped. Tests `crates/ppt/src/tests_ruler.rs`. Scores unchanged |
