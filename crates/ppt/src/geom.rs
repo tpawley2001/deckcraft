@@ -165,27 +165,60 @@ pub fn is_connector(shape_type: u16) -> bool {
     (32..=40).contains(&shape_type)
 }
 
-/// The geometry of a shape of size `w` x `h` (only the ratio matters), its adjust values mapped to
-/// DrawingML's. Stub: to be implemented.
-pub fn geometry_in(shape_type: u16, props: &Props, _w: f64, _h: f64) -> Geom {
-    geometry(shape_type, props)
+/// The geometry of a shape: its preset (checked against the presets DeckCraft draws), else its
+/// freeform path, else a rectangle. Adjust values are mapped as for a square shape.
+pub fn geometry(shape_type: u16, props: &Props) -> Geom {
+    geometry_in(shape_type, props, 1.0, 1.0)
 }
 
-/// The geometry of a shape: its preset (checked against the presets DeckCraft draws, with a
-/// rounded rectangle's corner carried over), else its freeform path, else a rectangle.
-pub fn geometry(shape_type: u16, props: &Props) -> Geom {
+/// The geometry of a shape of size `w` x `h` (any unit, only the ratio matters): its preset with
+/// its OfficeArt adjust values mapped to DrawingML's, else its freeform path, else a rectangle.
+pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
     if let Some(name) = preset_name(shape_type).filter(|n| deckcraft_geom::preset::build(n, 100.0, 100.0, &[]).is_some()) {
-        let mut adj = vec![];
-        // A rounded rectangle's corner: a 21600 coordinate in OfficeArt, a 100000 fraction of the
-        // shorter side in DrawingML.
-        if shape_type == 2
-            && let Some(v) = props.get(prop::ADJUST_VALUE)
-        {
-            adj.push(f64::from(v as i32).clamp(0.0, 10800.0) / 21600.0 * 100_000.0);
-        }
-        return Geom::Preset { name: name.into(), adj };
+        return Geom::Preset { name: name.into(), adj: adjust(shape_type, props, w, h) };
     }
     custom_path(props).map(Geom::custom).unwrap_or_default()
+}
+
+/// The OfficeArt geometry space's side.
+const SPACE: f64 = 21600.0;
+/// DrawingML's 100% for adjust values.
+const FULL: f64 = 100_000.0;
+
+/// DrawingML adjust values (ECMA-376 §20.1.10.56) for the OfficeArt adjust values of a shape of
+/// size `w` x `h`; empty for shapes whose mapping is not known.
+fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
+    // OfficeArt adjust values are signed 21600-space coordinates; absent ones take the shape
+    // type's own default.
+    let a = |id: u16, default: f64| props.get(id).map_or(default, |v| f64::from(v as i32));
+    let a1 = |default| a(prop::ADJUST_VALUE, default);
+    let a2 = |default| a(prop::ADJUST2_VALUE, default);
+    // A degenerate or non-finite size is treated as square.
+    let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
+    let ss = w.min(h);
+    let (wr, hr) = (w / ss, h / ss);
+    let pin = |v: f64, max: f64| if v.is_finite() { v.clamp(0.0, max) } else { 0.0 };
+    // A block arrow's shaft thickness from the shaft's top (or left) edge.
+    let shaft = |edge: f64| pin((SPACE - 2.0 * edge) / SPACE * FULL, FULL);
+    match shape_type {
+        // Rounded rectangle: the corner radius, a fraction of the shorter side.
+        2 => props.get(prop::ADJUST_VALUE).map(|v| vec![f64::from(v as i32).clamp(0.0, 10800.0) / SPACE * FULL]).unwrap_or_default(),
+        // Triangle: the apex's x.
+        5 => vec![pin(a1(10800.0) / SPACE * FULL, FULL)],
+        // Parallelogram: the top-left vertex's x offset.
+        7 => vec![pin(a1(5400.0) / SPACE * wr * FULL, FULL * wr)],
+        // Hexagon: the top vertices' x offset.
+        9 => vec![pin(a1(5400.0) / SPACE * wr * FULL, FULL / 2.0 * wr)],
+        // Right arrow: the head starts at x = a1, the shaft's top edge at y = a2.
+        13 => vec![shaft(a2(5400.0)), pin((SPACE - a1(16200.0)) / SPACE * wr * FULL, FULL * wr)],
+        // Left arrow: the head ends at x = a1.
+        66 => vec![shaft(a2(5400.0)), pin(a1(5400.0) / SPACE * wr * FULL, FULL * wr)],
+        // Down arrow: the head starts at y = a1, the shaft's left edge at x = a2.
+        67 => vec![shaft(a2(5400.0)), pin((SPACE - a1(16200.0)) / SPACE * hr * FULL, FULL * hr)],
+        // Up arrow: the head ends at y = a1.
+        68 => vec![shaft(a2(5400.0)), pin(a1(5400.0) / SPACE * hr * FULL, FULL * hr)],
+        _ => vec![],
+    }
 }
 
 /// Segments followed at most in one path.
