@@ -592,6 +592,15 @@ impl<'a> Ctx<'a> {
         props
     }
 
+    /// The shape's wrap mode (`WrapText`, [MS-ODRAW] 2.3.21.4) from its own properties, then its
+    /// master shape's. The drawing defaults describe newly drawn shapes: PowerPoint wraps the text
+    /// of a stored shape without its own wrap mode even when the defaults say `msowrapNone`.
+    fn own_wrap_mode(&self, raw: &RawShape<'a>) -> Option<u32> {
+        raw.props
+            .get(prop::WRAP_TEXT)
+            .or_else(|| raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).and_then(|m| m.get(prop::WRAP_TEXT)))
+    }
+
     fn shape(&mut self, raw: &RawShape<'a>, scope: &Scope, depth: usize, map: Map) -> Option<Shape> {
         if raw.deleted || depth > MAX_DEPTH {
             return None;
@@ -693,7 +702,9 @@ impl<'a> Ctx<'a> {
             body.body.wrap = Some(false);
             s.text = Some(TextBody { body: body.body, paragraphs, ..Default::default() });
         } else if let Some(block) = self.text_block(raw, scope) {
-            s.text = Some(self.text_body(&block, scope, &props));
+            let mut body = self.text_body(&block, scope, &props);
+            body.body.wrap = Some(self.own_wrap_mode(raw) != Some(2));
+            s.text = Some(body);
         } else if ph.is_some() {
             // An empty placeholder draws nothing (its prompt shows only while editing).
             s.text = Some(TextBody::default());

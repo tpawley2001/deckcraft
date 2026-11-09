@@ -527,3 +527,6 @@ mod tests_sys_color_mods;
 
 #[path = "tests_legacy_arc.rs"]
 mod tests_legacy_arc;
+
+#[path = "tests_default_wrap.rs"]
+mod tests_default_wrap;
