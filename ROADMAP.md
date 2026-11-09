@@ -1,5 +1,6 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0205: .ppt octagons, donuts, bevels, cubes, pentagons and chevrons keep their proportions; scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0199: .ppt date fields keep their format; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged.)
@@ -213,6 +214,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-09 | D0205: `.ppt` octagons, plaques, bevels, donuts, cubes, pentagons and chevrons keep their adjust values. Scores unchanged. |
 | 2026-11-09 | D0203: chart titles, axis labels, legends and data labels are searchable, selectable text in exported PDFs. Scores unchanged. |
 | 2026-11-09 | D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged. |
 | 2026-11-08 | D0199: `.ppt` date fields keep their explicit format; generic dates use the effective slide header/footer format. Scores unchanged. |
