@@ -3,6 +3,7 @@
 //! 0x00FF) as a text body with the matching preset warp.
 #![allow(clippy::unwrap_used)]
 
+use deckcraft_model::text::Align;
 use deckcraft_model::{ColorRef, Fill, Presentation, Rgba, ShapeKind};
 
 use super::super::{MASTER_ID, anchor, drawing, fsp, slide_atom, streams_with_slide, text_box, utf16};
@@ -126,4 +127,37 @@ fn plain_shapes_are_untouched() {
     assert_eq!(s.text.as_ref().unwrap().text(), "Box");
     assert_eq!(s.text.as_ref().unwrap().body.warp, None);
     assert_ne!(s.fill, Some(Fill::None));
+}
+
+/// `gtextAlign` ([MS-ODRAW] 2.3.22, 0x00C2): absent means centre, so every WordArt line is centred
+/// in its box as PowerPoint draws it.
+const GTEXT_ALIGN: u16 = 0x00C2;
+
+#[test]
+fn word_art_lines_are_centred_by_default() {
+    let p = import(word_art(136, "US\rParticle\rAccelerator\rSchool", Some("Arial Black"), Some(14), HAS_GTEXT | ITALIC, vec![]));
+    let body = only_shape(&p).text.as_ref().expect("text");
+    assert_eq!(body.paragraphs.len(), 4);
+    for (i, para) in body.paragraphs.iter().enumerate() {
+        assert_eq!(para.props.align, Some(Align::Center), "line {i}");
+    }
+}
+
+#[test]
+fn gtext_align_maps_to_paragraph_alignment() {
+    for (value, want) in [(1u32, Align::Center), (2, Align::Left), (3, Align::Right)] {
+        let p = import(two_lines_with(GTEXT_ALIGN, value));
+        let body = only_shape(&p).text.as_ref().expect("text");
+        for para in &body.paragraphs {
+            assert_eq!(para.props.align, Some(want), "gtextAlign {value}");
+        }
+    }
+}
+
+/// A plain-text WordArt saying "A" and "B" on two lines, with one more simple property.
+fn two_lines_with(id: u16, value: u32) -> Vec<u8> {
+    let t = z16("A\rB");
+    let entries = vec![(GTEXT_UNICODE | COMPLEX, t.len() as u32), (GTEXT_BOOLS, HAS_GTEXT), (id, value)];
+    let kids = vec![fsp(136, 2050, 0xA00), fopt_complex(&entries, &t), anchor(800, 800, 4000, 2400)];
+    container(rt::SP_CONTAINER, 0, &kids)
 }
