@@ -31,7 +31,7 @@ fn import() -> deckcraft_model::Presentation {
         master_ph(1031, 0x09, (4100, 3500, 5400, 4250)),
         master_ph(1032, 0x08, (4100, 5450, 5700, 4250)),
     ]);
-    let (cu, doc, pics) = streams_with_master(0xE391_C05F, master, slide(), &[hf()], &[]);
+    let (cu, doc, pics) = streams_with_master(0xE391_C05F, master, slide(), &[hf()]);
     let bytes = crate::cfb::build(&[("Current User", &cu), ("PowerPoint Document", &doc), ("Pictures", &pics)]);
     crate::import(&bytes).unwrap()
 }

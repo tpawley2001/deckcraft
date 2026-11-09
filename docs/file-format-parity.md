@@ -1,11 +1,11 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0192: `.ppt` date, footer and slide number placeholders sit where the master puts them on every layout and slide. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0190: `.ppt` numbered paragraphs (1. 2. 3., a) b), I. II.) keep their numbering scheme and start number from `StyleTextProp9Atom` instead of becoming bullets. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0189: `.ppt` decks keep their notes master and handout master (placeholders, background, colours), read from the `DocumentAtom` persist references ([MS-PPT] 2.4.2, 2.5.6, 2.5.8). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0187: `.ppt` slide placeholders whose build follows the master (`animBuildType` 0xFE) play the matching master placeholder's build. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged.)
-> **Last updated:** 2026-11-08 · **Change:** minor (D0192: `.ppt` date, footer and slide number placeholders sit where the master puts them on every layout and slide. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color, from Blip Boolean Properties `fPictureGray` / `fPictureBiLevel` and `pictureTransparent` ([MS-ODRAW] 2.3.23). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0184: `.ppt` connectors stay glued to the shapes they join (`OfficeArtFConnectorRule`, [MS-ODRAW] 2.2.36). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0179: `.ppt` text keeps its ruler tab stops and default tab size from `TextRulerAtom` ([MS-PPT] 2.9.x), so tabbed columns line up. Scores unchanged.)
@@ -226,12 +226,12 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0192: `.ppt` layouts (and title masters without their own anchors) take the master's date, footer, slide number and header positions, so slide footers no longer overlap mid-slide. Tests `crates/ppt/src/tests_footer_position.rs` |
 | 2026-11-08 | minor | D0190: `.ppt` numbered paragraphs read `fBulletHasAutoNumber` and `bulletAutoNumberScheme` from the `StyleTextProp9Atom` in a shape's `___PPT9` programmable tag ([MS-PPT]) and import as auto-numbered bullets (schemes 0-15; East Asian schemes fall back to arabic period). Picture bullets and master-level numbering not read. Tests `crates/ppt/src/tests_autonum.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0189: `.ppt` notes master and handout master (`DocumentAtom.notesMasterPersistIdRef` / `handoutMasterPersistIdRef`, [MS-PPT] 2.4.2; `NotesContainer` 2.5.6, `HandoutContainer` 2.5.8) are read with their placeholders, background and colour scheme, and save to `.pptx`. Tests `crates/ppt/src/tests_notes_master.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0187: `.ppt` slide placeholders whose `AnimationInfoAtom.animBuildType` is 0xFE (follow master, [MS-PPT] 2.13.4) take the build of the matching main-master placeholder (2.13.21), at the slide build's own position in the order. Tests `crates/ppt/src/tests_anim_follow.rs`. Scores unchanged |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
-| 2026-11-08 | minor | D0192: `.ppt` layouts (and title masters without their own anchors) take the master's date, footer, slide number and header positions, so slide footers no longer overlap mid-slide. Tests `crates/ppt/src/tests_footer_position.rs` |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep their colour mode and transparent colour: `fPictureGray` and `fPictureBiLevel` (Blip Boolean Properties, [MS-ODRAW] 2.3.23) become `a:grayscl` / `a:biLevel thresh="50000"` (black and white wins when both are set), and `pictureTransparent` becomes a colour change to full transparency. Tests `crates/ppt/src/tests_picture_modes.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0184: `.ppt` connectors keep the shapes and connection sites they join, from the drawing's `OfficeArtFConnectorRule` records ([MS-ODRAW] 2.2.36), and save to `.pptx` as `a:stCxn` / `a:endCxn`. Tests `crates/ppt/src/tests_connectors.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0179: `.ppt` text keeps its ruler tab stops and default tab size (`TextRulerAtom`, [MS-PPT] 2.9.x): they apply to every paragraph of the block, over the master style and under the paragraph's own exception; negative stops are dropped. Tests `crates/ppt/src/tests_ruler.rs`. Scores unchanged |
