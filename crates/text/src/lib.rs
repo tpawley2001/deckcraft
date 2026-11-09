@@ -554,3 +554,5 @@ pub fn fit_width(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: 
 mod tests;
 #[cfg(test)]
 mod tests_autofit_exact;
+#[cfg(test)]
+mod tests_fit_slack;
