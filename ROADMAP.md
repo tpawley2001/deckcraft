@@ -214,6 +214,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-08 | D0179: `.ppt` text keeps its ruler tab stops and default tab size (`TextRulerAtom`), so tabbed columns line up as in PowerPoint |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | D0188: `.ppt` build sounds resolve to the document’s imported media; missing sounds keep their builds silent |
+| 2026-11-08 | D0179: `.ppt` text keeps its ruler tab stops and default tab size (`TextRulerAtom`), so tabbed columns line up as in PowerPoint |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | D0178: `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree (with / after previous, delays, durations, order, paragraph targets, triggers), replacing the down-level builds when present |
 | 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
