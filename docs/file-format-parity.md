@@ -155,7 +155,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Part / feature | Read | Write | Notes |
 |---|---|---|---|
-| DrawingML colour transforms | yes | yes | RGB channel transforms and inversion use linear light; gray uses Rec.709 weights on sRGB; saturation may exceed 100% before RGB clipping (`ooxml_transform_spaces.rs`) |
+| DrawingML colour transforms | yes | yes | RGB channel transforms and inversion use linear light; gray uses Rec.709 weights on sRGB; saturation may exceed 100% before RGB clipping (`ooxml_transform_spaces.rs`); grey-base saturation uses signed, unclamped values and an unwrapped blue ramp to match measured warm/blue tints (`achromatic_saturation.rs`, D0201) |
 | DrawingML scRGB and HSL colours | typed integer coordinates | original colour kind and coordinates | Signed scRGB channels retained without clipping; resolution retains the previous RGB conversion and transform order. Synthetic XML tests (`colour_space_identity.rs`) do not establish rendering parity |
 | DrawingML luminance transforms | yes | yes | Consecutive `lumMod`/`lumOff` steps keep full HSL precision, clamping luminance after each step; 21 Lighter 80/60/40% theme samples match PowerPoint within one RGB level (`crates/color/tests/chained_lum_transforms.rs`) |
 | OPC package, content types, relationships | yes | yes | Content types found anywhere in the zip (#19); zip bombs capped; relationship cycles bounded |

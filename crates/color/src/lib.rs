@@ -561,9 +561,18 @@ fn apply_one(c: Rgba, t: ColorTransform) -> Rgba {
 }
 
 // DrawingML saturation may exceed 100%; clip the resulting RGB channels instead.
-// Keep the existing achromatic-colour behaviour outside this correction.
 fn from_hsl_saturation(h: f64, s: f64, l: f64, c: Rgba) -> Rgba {
-    if s <= 1.0 || (c.r == c.g && c.g == c.b) {
+    if c.r == c.g && c.g == c.b {
+        if s == 0.0 {
+            return c;
+        }
+        // Grey bases use hue zero with an unwrapped blue ramp in PowerPoint.
+        // Keep signed, unbounded saturation until the RGB channels are clipped.
+        let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+        let p = 2.0 * l - q;
+        return Rgba::from_f64(q, p, 3.0 * p - 2.0 * q, c.a as f64 / 255.0);
+    }
+    if s <= 1.0 {
         return Rgba::from_hsl(h, s, l, c.a);
     }
     let chroma = (1.0 - (2.0 * l - 1.0).abs()) * s.max(0.0);
@@ -1044,8 +1053,14 @@ mod tests {
         for value in [0, 128, 255] {
             let base = Rgba::rgba(value, value, value, 73);
             let (h, s, l) = base.to_hsl();
-            assert_eq!(apply(base, &[ColorTransform::Sat(200_000)]), Rgba::from_hsl(h, 2.0, l, base.a));
-            assert_eq!(apply(base, &[ColorTransform::SatOff(200_000)]), Rgba::from_hsl(h, s + 2.0, l, base.a));
+            assert_eq!(
+                apply(base, &[ColorTransform::Sat(200_000)]),
+                if value == 128 { Rgba::rgba(255, 0, 0, 73) } else { Rgba::from_hsl(h, 2.0, l, base.a) }
+            );
+            assert_eq!(
+                apply(base, &[ColorTransform::SatOff(200_000)]),
+                if value == 128 { Rgba::rgba(255, 0, 0, 73) } else { Rgba::from_hsl(h, s + 2.0, l, base.a) }
+            );
             assert_eq!(apply(base, &[ColorTransform::SatMod(200_000)]), base);
         }
     }
