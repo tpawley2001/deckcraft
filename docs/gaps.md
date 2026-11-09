@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0210: Comic Sans MS without the font takes PowerPoint's measured advance widths; new entry for the other Windows core fonts. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0209: `.ppt` shapes and text boxes without their own (or master shape's) wrap mode wrap their text, ignoring the drawing defaults' `msowrapNone`. Tests `crates/ppt/src/tests_default_wrap.rs`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0199: .ppt date fields keep their format; scores unchanged.)
@@ -240,6 +241,17 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   published as metric-compatible. `crates/text/tests/table_cambria_word_widths.rs` pins both cases.
 - **Impact:** Cambria paragraphs and table cells wrap later than in PowerPoint and rows come out shorter.
 - **Estimate:** 1–2 h in craft-fonts (swap in the metric-compatible Caladea), then update the test.
+
+### Windows core fonts we can't ship lay out by measured widths, Comic Sans MS only so far
+- **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
+  metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
+  titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
+  advance widths measured from PowerPoint's PDF export (1/1000 em, regular and bold; italic shares
+  them). Text in such a family keeps the substitute's outlines, centred in PowerPoint's advance, so
+  breaking, alignment, tabs, autofit and carets use PowerPoint's widths. Comic Sans MS (39
+  govdocs/POI decks) is the first family covered; `crates/text/tests/comic_sans_widths.rs` pins it.
+- **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
+- **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
 
 ## Features
 
@@ -496,6 +508,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
+| 2026-11-09 | minor | D0210: Comic Sans MS without the font lays out with PowerPoint's measured advance widths; new entry for the measured-width approach to missing Windows core fonts. Scores unchanged. |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | minor | D0178: legacy `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree; the entry now lists its motion paths, media commands and emphasis amounts as left out. Scores unchanged. |
 | 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
