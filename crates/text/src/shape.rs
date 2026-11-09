@@ -445,7 +445,7 @@ fn shape_item(
         let e = lig.entry(h).or_insert((g.gid, 0));
         e.1 += 1;
     }
-    // A family PowerPoint always has but we draw with a substitute (Comic Sans MS in Carlito)
+    // A family PowerPoint always has but we draw with a substitute (Comic Sans MS or Verdana in a substitute)
     // advances by PowerPoint's measured widths. Each glyph is centred in its wider (or narrower)
     // cell: unlike scaling, that keeps the substitute's letter shapes, and unlike drawing at the
     // cell's start, the gaps between letters stay even. No kerning: these widths are the plain sums.
