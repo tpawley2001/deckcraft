@@ -10,8 +10,7 @@ use deckcraft_model::{Presentation, Shape, Slide};
 use deckcraft_text::{NoFields, Opts, TextLayout, layout};
 
 fn lay_out(text: &str, family: &str, size: f64, bold: bool, italic: bool, width: f64) -> TextLayout {
-    let mut p = Presentation::default();
-    p.slides = vec![std::sync::Arc::new(Slide::default())];
+    let p = Presentation { slides: vec![std::sync::Arc::new(Slide::default())], ..Default::default() };
     let props = RunProps { font: Some(family.into()), size: Some(size), bold: Some(bold), italic: Some(italic), ..Default::default() };
     let mut para = Paragraph::default();
     para.props.bullet = Some(Bullet::None);
