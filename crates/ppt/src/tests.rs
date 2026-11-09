@@ -209,6 +209,29 @@ fn streams_full(
     doc_extra: &[Vec<u8>],
     outline: &[Vec<u8>],
 ) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_full_dgg(token, master_record, slide_record, doc_extra, outline, &[])
+}
+
+/// [`streams_with_outline`] with extra records appended to the `DggContainer` (e.g. drawing defaults).
+fn streams_with_dgg(
+    token: u32,
+    slide_record: Vec<u8>,
+    doc_extra: &[Vec<u8>],
+    outline: &[Vec<u8>],
+    dgg_extra: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_full_dgg(token, master(), slide_record, doc_extra, outline, dgg_extra)
+}
+
+/// [`streams_full`] with extra records appended to the `DggContainer`.
+fn streams_full_dgg(
+    token: u32,
+    master_record: Vec<u8>,
+    slide_record: Vec<u8>,
+    doc_extra: &[Vec<u8>],
+    outline: &[Vec<u8>],
+    dgg_extra: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
