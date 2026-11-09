@@ -2,6 +2,8 @@
 //! its own properties rather than in a client text box. DeckCraft shows it as a text body with the
 //! matching preset text warp (ECMA-376 `ST_TextShapeType`).
 
+use deckcraft_model::text::Align;
+
 use crate::draw::{Props, prop};
 
 /// What a WordArt shape's geometry text says.
@@ -18,6 +20,8 @@ pub struct WordArt {
     pub italic: Option<bool>,
     pub underline: Option<bool>,
     pub strike: Option<bool>,
+    /// How every line sits in the box (`gtextAlign`).
+    pub align: Align,
 }
 
 /// Preset warps for shape types 136 (`msosptTextPlainText`) to 175 (`msosptTextCanDown`).
@@ -88,7 +92,20 @@ pub fn word_art(shape_type: u16, props: &Props) -> Option<WordArt> {
         italic: props.flag(prop::GTEXT_BOOLS, 4),
         underline: props.flag(prop::GTEXT_BOOLS, 3),
         strike: props.flag(prop::GTEXT_BOOLS, 0),
+        align: align_of(props.get(prop::GTEXT_ALIGN)),
     })
+}
+
+/// The paragraph alignment of a `gtextAlign` value (an MSOTXALIGN); absent or invalid is centre.
+fn align_of(value: Option<u32>) -> Align {
+    match value {
+        Some(2) => Align::Left,
+        Some(3) => Align::Right,
+        Some(4) => Align::Distributed,
+        Some(5) => Align::Justify,
+        // 0 (stretch), 1 (centre), absent and anything else.
+        _ => Align::Center,
+    }
 }
 
 #[cfg(test)]
@@ -110,5 +127,17 @@ mod tests {
         let mut p = Props::default();
         p.set(prop::GTEXT_SIZE, 40 << 16);
         assert_eq!(word_art(136, &p), None);
+    }
+
+    #[test]
+    fn gtext_align_values() {
+        assert_eq!(align_of(None), Align::Center);
+        assert_eq!(align_of(Some(0)), Align::Center);
+        assert_eq!(align_of(Some(1)), Align::Center);
+        assert_eq!(align_of(Some(2)), Align::Left);
+        assert_eq!(align_of(Some(3)), Align::Right);
+        assert_eq!(align_of(Some(4)), Align::Distributed);
+        assert_eq!(align_of(Some(5)), Align::Justify);
+        assert_eq!(align_of(Some(u32::MAX)), Align::Center);
     }
 }

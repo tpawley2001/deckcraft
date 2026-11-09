@@ -766,7 +766,16 @@ impl<'a> Ctx<'a> {
                 outline: s.line.replace(Line::none()),
                 ..Default::default()
             };
-            let paragraphs = art.lines.into_iter().map(|t| Paragraph { runs: vec![Run::with(t, letters.clone())], ..Default::default() }).collect();
+            let align = Some(art.align);
+            let paragraphs = art
+                .lines
+                .into_iter()
+                .map(|t| {
+                    let mut para = Paragraph { runs: vec![Run::with(t, letters.clone())], ..Default::default() };
+                    para.props.align = align;
+                    para
+                })
+                .collect();
             let mut body = self.text_body(&TextBlock::default(), scope, &props);
             body.body.warp = Some(art.warp.into());
             body.body.from_word_art = Some(true);
