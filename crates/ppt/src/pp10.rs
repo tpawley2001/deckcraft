@@ -4,9 +4,10 @@
 //!
 //! Text animated by word or letter (`TimeIterateDataAtom`) and "Hide after animation"
 //! (a `TimeSubEffectContainer` setting `style.visibility` to `hidden`) are read with the effect.
-//! Motion paths retain their stored path.
+//! Motion paths retain their stored path; rotation and scale amounts and RGB dim after-effects
+//! are read alongside the effect.
 //!
-//! Media commands, action verbs, sounds, emphasis amounts, dim to a colour and hide on next click
+//! Media commands, action verbs, sounds and hide on next click
 //! are not read.
 
 use deckcraft_model::anim::{
@@ -33,6 +34,13 @@ const TIME_NODE: u16 = 0xF127;
 const PROPERTY_LIST: u16 = 0xF13D;
 /// `TimeMotionBehaviorContainer` ([MS-PPT] 2.8.41).
 const MOTION_BEHAVIOUR: u16 = 0xF12E;
+/// Rotation, scale and colour behaviours and their atoms ([MS-PPT] 2.8.52–2.8.61).
+const ROTATION_BEHAVIOUR: u16 = 0xF12F;
+const ROTATION_ATOM: u16 = 0xF138;
+const SCALE_BEHAVIOUR: u16 = 0xF130;
+const SCALE_ATOM: u16 = 0xF139;
+const COLOR_BEHAVIOUR: u16 = 0xF12C;
+const COLOR_ATOM: u16 = 0xF135;
 /// `RT_TimeVariant`.
 const VARIANT: u16 = 0xF142;
 /// `RT_TimeConditionContainer`.
@@ -191,12 +199,23 @@ impl Cx<'_> {
             Some(IterateUnit::Letter) if paragraph.is_none() => TextBuild::ByLetter,
             _ => TextBuild::AsOne,
         };
-        let after = node.children_of(SUB_EFFECT).any(|s| hides_after(&s)).then(|| "hide".to_string());
+        let after = if node.children_of(SUB_EFFECT).any(|s| hides_after(&s)) {
+            Some("hide".to_string())
+        } else {
+            node.children_of(SUB_EFFECT).find_map(|s| dim_after(&s))
+        };
+        let amount = behaviour_amount(node, 0, ROTATION_BEHAVIOUR, ROTATION_ATOM, 20)
+            .or_else(|| behaviour_amount(node, 0, SCALE_BEHAVIOUR, SCALE_ATOM, 32).map(|v| v / 100.0));
+        let mut option = preset_subtype.map(|s| option_from_subtype(effect, s)).unwrap_or_default();
+        if effect == "spin" && amount.is_some_and(|v| v < 0.0) {
+            option = "counterClockwise".into();
+        }
         Some(Animation {
             shape,
             class,
             effect: effect.to_string(),
-            option: preset_subtype.map(|s| option_from_subtype(effect, s)).unwrap_or_default(),
+            option,
+            amount,
             start,
             duration_ms,
             delay_ms: begin_delay(node),
@@ -277,6 +296,51 @@ fn hides_after(sub: &Rec) -> bool {
         let names: Vec<String> =
             lists.filter(|l| l.instance == 1).flat_map(|l| l.children_of(VARIANT).filter_map(|v| string_variant(&v)).collect::<Vec<_>>()).collect();
         to.as_deref() == Some("hidden") && names.len() == 1 && names.iter().all(|n| n == "style.visibility")
+    })
+}
+
+/// First usable "by" value in depth-first behaviour order. Only time nodes are traversed:
+/// sub-effects must never supply the parent effect's amount.
+fn behaviour_amount(node: &Rec, depth: usize, container: u16, atom: u16, min_len: usize) -> Option<f64> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    for child in node.children() {
+        if child.kind == container {
+            let value = child.child(atom).filter(|a| a.data.len() >= min_len).and_then(|a| {
+                if a.u32(0)? & 1 == 0 {
+                    return None;
+                }
+                let by = f64::from(f32::from_bits(a.u32(4)?));
+                by.is_finite().then_some(by)
+            });
+            if value.is_some() {
+                return value;
+            }
+        } else if child.kind == EXT_TIME_NODE
+            && let Some(value) = behaviour_amount(&child, depth + 1, container, atom, min_len)
+        {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// RGB "to" colour of an after-effect. Other colour models require information this reader
+/// cannot resolve, so leave them unset rather than inventing an RGB value.
+fn dim_after(sub: &Rec) -> Option<String> {
+    if !props(sub).after_effect {
+        return None;
+    }
+    sub.children_of(COLOR_BEHAVIOUR).find_map(|color| {
+        let a = color.child(COLOR_ATOM)?;
+        if a.data.len() < 60 || a.u32(0)? & 4 == 0 || a.u32(44)? != 0 {
+            return None;
+        }
+        let r = u8::try_from(a.i32(48)?).ok()?;
+        let g = u8::try_from(a.i32(52)?).ok()?;
+        let b = u8::try_from(a.i32(56)?).ok()?;
+        Some(format!("{r:02X}{g:02X}{b:02X}"))
     })
 }
 
@@ -390,4 +454,32 @@ fn motion_path(node: &Rec) -> Option<String> {
     let mut path = String::from_utf16(&units).ok()?;
     path.truncate(path.trim_end_matches('\0').len());
     Some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EXT_TIME_NODE, MAX_DEPTH, ROTATION_ATOM, ROTATION_BEHAVIOUR, Rec, SUB_EFFECT, behaviour_amount};
+    use crate::record::build::{atom, container};
+
+    #[test]
+    fn amount_search_is_depth_first_and_bounded() {
+        let rotation = |value: f32| {
+            let mut bytes = 1u32.to_le_bytes().to_vec();
+            bytes.extend_from_slice(&value.to_le_bytes());
+            bytes.resize(20, 0);
+            container(ROTATION_BEHAVIOUR, 0, &[atom(ROTATION_ATOM, 0, &bytes)])
+        };
+        let read = |bytes: &[u8]| Rec::at(bytes, 0).and_then(|r| behaviour_amount(&r, 0, ROTATION_BEHAVIOUR, ROTATION_ATOM, 20));
+        let bytes = container(
+            EXT_TIME_NODE,
+            0,
+            &[container(SUB_EFFECT, 0, &[rotation(10.0)]), container(EXT_TIME_NODE, 0, &[rotation(f32::INFINITY), rotation(90.0)]), rotation(180.0)],
+        );
+        assert_eq!(read(&bytes), Some(90.0));
+        let mut nested = rotation(45.0);
+        for _ in 0..MAX_DEPTH + 2 {
+            nested = container(EXT_TIME_NODE, 0, &[nested]);
+        }
+        assert_eq!(read(&nested), None);
+    }
 }

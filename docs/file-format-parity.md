@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0199: .ppt date fields keep their format; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0198: `.ppt` triangles, parallelograms, hexagons and right/left/up/down block arrows keep their adjust values (`adjustValue`, `adjust2Value`, [MS-ODRAW] 2.3.6), with OfficeArt defaults when absent. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0197: `.ppt` pictures keep brightness and contrast, including Washout, from `pictureBrightness` / `pictureContrast` ([MS-ODRAW] 2.3.23). Scores unchanged.)
@@ -233,6 +234,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged. |
 | 2026-11-08 | minor | D0199: .ppt date fields keep their format: explicit text date indices and generic dates using the effective slide header/footer settings. Scores unchanged. |
 | 2026-11-08 | minor | D0198: `.ppt` triangle apex, parallelogram and hexagon offsets and block-arrow shaft and head sizes map from OfficeArt `adjustValue` / `adjust2Value` (or the shape type's OfficeArt defaults) to DrawingML `avLst` values for the shape's aspect ratio, so arrow heads are no longer drawn twice as long. Tests `crates/ppt/src/tests_adjust.rs` |
 | 2026-11-08 | minor | D0197: `.ppt` pictures keep brightness and contrast: `pictureBrightness` (signed, 32768 = full) and `pictureContrast` (16.16 fixed point, 1.0 = unchanged) of [MS-ODRAW] 2.3.23 become `a:lum bright/contrast`, so Washout watermarks import faded. Tests `crates/ppt/src/tests_picture_adjust.rs`. Scores unchanged. |

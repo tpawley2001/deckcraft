@@ -402,3 +402,7 @@ fn hostile_trees_never_panic() {
 mod after;
 #[path = "tests_pp10_motion.rs"]
 mod motion;
+/// Emphasis amounts and "dim to colour" after animation.
+#[rustfmt::skip]
+#[path = "tests_pp10_amounts.rs"]
+mod amounts;
