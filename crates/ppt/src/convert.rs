@@ -630,7 +630,7 @@ impl<'a> Ctx<'a> {
                 None => block.text_type == ty::NOTES,
             };
             if is_notes {
-                let mut body = self.text_body(&block, &scope, &raw.props);
+                let mut body = self.text_body(&block, &scope, &raw.props, true);
                 body.body = BodyProps::default();
                 return body;
             }
@@ -672,6 +672,17 @@ impl<'a> Ctx<'a> {
             .or_else(|| raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).and_then(|m| m.get(prop::WRAP_TEXT)))
     }
 
+    /// Whether a slide placeholder takes its text anchor from the drawing defaults. It does not:
+    /// those describe newly drawn shapes, and a placeholder without an `AnchorText` of its own or
+    /// from its master shape keeps its master placeholder's anchor.
+    fn anchor_from_defaults(&self, raw: &RawShape<'a>) -> bool {
+        if raw.placeholder.is_none_or(|p| p.kind == 0) {
+            return true;
+        }
+        raw.props.get(prop::ANCHOR_TEXT).is_some()
+            || raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).is_some_and(|m| m.get(prop::ANCHOR_TEXT).is_some())
+    }
+
     fn shape(&mut self, raw: &RawShape<'a>, scope: &Scope, depth: usize, map: Map) -> Option<Shape> {
         if raw.deleted || depth > MAX_DEPTH {
             return None;
@@ -679,6 +690,7 @@ impl<'a> Ctx<'a> {
         let ph = raw.placeholder.filter(|p| p.kind != 0);
         let text_box = raw.shape_type == 202;
         let props = self.props_of(raw, ph.is_some() || text_box);
+        let anchor_from_defaults = self.anchor_from_defaults(raw);
         let rot = props.fixed(prop::ROTATION).unwrap_or(0.0);
         let anchor = raw.anchor?;
         let mut s = Shape {
@@ -776,13 +788,13 @@ impl<'a> Ctx<'a> {
                     para
                 })
                 .collect();
-            let mut body = self.text_body(&TextBlock::default(), scope, &props);
+            let mut body = self.text_body(&TextBlock::default(), scope, &props, anchor_from_defaults);
             body.body.warp = Some(art.warp.into());
             body.body.from_word_art = Some(true);
             body.body.wrap = Some(false);
             s.text = Some(TextBody { body: body.body, paragraphs, ..Default::default() });
         } else if let Some(block) = self.text_block(raw, scope) {
-            let mut body = self.text_body(&block, scope, &props);
+            let mut body = self.text_body(&block, scope, &props, anchor_from_defaults);
             body.body.wrap = Some(self.own_wrap_mode(raw) != Some(2));
             s.text = Some(body);
         } else if ph.is_some() {
@@ -1050,7 +1062,9 @@ impl<'a> Ctx<'a> {
         Some(block)
     }
 
-    fn text_body(&mut self, block: &TextBlock, scope: &Scope, props: &Props) -> TextBody {
+    /// `anchor_from_defaults` is false for a slide placeholder that stores no `AnchorText` of its
+    /// own or from its master shape: its anchor stays unset and comes from its master placeholder.
+    fn text_body(&mut self, block: &TextBlock, scope: &Scope, props: &Props, anchor_from_defaults: bool) -> TextBody {
         // Text Boolean Properties ([MS-ODRAW] 2.3.21.13): fAutoTextMargin ignores the stored insets.
         let auto_margin = props.flag(prop::TEXT_BOOLS, 3) == Some(true);
         let fit_shape = props.flag(prop::TEXT_BOOLS, 1) == Some(true);
@@ -1067,8 +1081,8 @@ impl<'a> Ctx<'a> {
             inset_t: Some(inset(prop::TEXT_TOP, 3.6)),
             inset_r: Some(inset(prop::TEXT_RIGHT, 7.2)),
             inset_b: Some(inset(prop::TEXT_BOTTOM, 3.6)),
-            anchor: Some(text_anchor(props.get(prop::ANCHOR_TEXT).unwrap_or(0))),
-            anchor_ctr: Some(props.get(prop::ANCHOR_TEXT).is_some_and(anchor_centred)),
+            anchor: anchor_from_defaults.then(|| text_anchor(props.get(prop::ANCHOR_TEXT).unwrap_or(0))),
+            anchor_ctr: anchor_from_defaults.then(|| props.get(prop::ANCHOR_TEXT).is_some_and(anchor_centred)),
             wrap: Some(props.get(prop::WRAP_TEXT) != Some(2)),
             autofit: Some(if fit_shape { AutoFit::Shape } else { AutoFit::None }),
             vert,

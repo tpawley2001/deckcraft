@@ -536,3 +536,9 @@ mod master_ph_body;
 mod master_ph_props;
 #[path = "tests_default_wrap.rs"]
 mod tests_default_wrap;
+
+/// .ppt placeholders keep their master placeholder's text anchor, not the drawing defaults' ([MS-ODRAW] 2.3.21.2).
+/// Kept as committed (a protected acceptance test), so rustfmt leaves it alone.
+#[rustfmt::skip]
+#[path = "tests_ph_anchor.rs"]
+mod tests_ph_anchor;
