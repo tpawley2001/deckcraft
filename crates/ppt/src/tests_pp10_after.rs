@@ -111,11 +111,7 @@ fn hide_after_animation_sub_effect() {
 /// Sub-effects that aren't a visibility hide, or aren't after-effects, are ignored.
 #[test]
 fn other_sub_effects_are_ignored() {
-    for sub in [
-        sub_effect(3107, false, "style.visibility", "hidden"),
-        sub_effect(3107, true, "style.visibility", "visible"),
-        sub_effect(3107, true, "style.color", "hidden"),
-    ] {
+    for sub in [sub_effect(3107, false, "style.visibility", "hidden"), sub_effect(3107, true, "style.visibility", "visible"), sub_effect(3107, true, "style.color", "hidden")] {
         let p = import_one(3107, vec![sub]);
         let a = &p.slides[0].animations;
         assert_eq!(a.len(), 1, "{a:?}");

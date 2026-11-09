@@ -396,5 +396,7 @@ fn hostile_trees_never_panic() {
     }
 }
 
+// Kept exactly as written (one long `for` line), so rustfmt leaves it alone.
+#[rustfmt::skip]
 #[path = "tests_pp10_after.rs"]
 mod after;
