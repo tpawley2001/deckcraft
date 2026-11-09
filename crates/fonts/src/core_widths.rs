@@ -5,7 +5,7 @@
 //!
 //! Widths are in 1/1000 em, read from the font `Widths` arrays of PDFs PowerPoint exported
 //! (observed behaviour; no font data is copied). Italic has the upright widths in those PDFs.
-//! Families covered: Comic Sans MS and Verdana.
+//! Families covered: Comic Sans MS, Verdana and Arial Black.
 
 use crate::FontFace;
 
@@ -19,6 +19,7 @@ struct Family {
 const FAMILIES: &[Family] = &[
     Family { name: "Comic Sans MS", regular: COMIC_SANS_REGULAR, bold: COMIC_SANS_BOLD },
     Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD },
+    Family { name: "Arial Black", regular: ARIAL_BLACK, bold: ARIAL_BLACK },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -76,6 +77,20 @@ const VERDANA_BOLD: &[(char, u16)] = &[
     ('f', 422), ('g', 699), ('h', 712), ('i', 342), ('j', 403), ('k', 671), ('l', 342), ('m', 1058), ('n', 712), ('o', 687),
     ('p', 699), ('q', 699), ('r', 497), ('s', 593), ('t', 456), ('u', 712), ('v', 650), ('w', 980), ('x', 669), ('y', 651),
     ('z', 597), ('®', 964),
+];
+
+/// Arial Black (every style: PowerPoint embeds only the regular face), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const ARIAL_BLACK: &[(char, u16)] = &[
+    (' ', 333), ('!', 333), ('#', 660), ('%', 1000), ('(', 389), (')', 389), ('*', 556), ('+', 660), (',', 333), ('-', 333),
+    ('.', 333), ('/', 278), ('0', 667), ('1', 667), ('2', 667), ('3', 667), ('4', 667), ('5', 667), ('6', 667), ('7', 667),
+    ('8', 667), ('9', 667), (':', 333), (';', 333), ('<', 660), ('=', 660), ('>', 660), ('?', 611), ('A', 778), ('B', 778),
+    ('C', 778), ('D', 778), ('E', 722), ('F', 667), ('G', 833), ('H', 833), ('I', 389), ('J', 667), ('K', 833), ('L', 667),
+    ('M', 944), ('N', 833), ('O', 833), ('P', 722), ('Q', 833), ('R', 778), ('S', 722), ('T', 722), ('U', 833), ('V', 778),
+    ('W', 1000), ('X', 778), ('Y', 778), ('Z', 722), ('_', 500), ('a', 667), ('b', 667), ('c', 667), ('d', 667), ('e', 667),
+    ('f', 389), ('g', 667), ('h', 667), ('i', 333), ('j', 333), ('k', 667), ('l', 333), ('m', 1000), ('n', 667), ('o', 667),
+    ('p', 667), ('q', 667), ('r', 444), ('s', 611), ('t', 444), ('u', 667), ('v', 611), ('w', 944), ('x', 667), ('y', 611),
+    ('z', 556), ('®', 800), ('é', 667),
 ];
 
 fn table(family: &str, bold: bool) -> Option<&'static [(char, u16)]> {
