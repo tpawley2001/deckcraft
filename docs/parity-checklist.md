@@ -1,5 +1,6 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged.)
@@ -95,7 +96,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Open PowerPoint .pptx | P0 | D |
 | Files | Save as PowerPoint .pptx | P0 | D |
 | Files | Open/save .potx/.ppsx/.pptm variants (.potx/.ppsx open and save; .pptm/.ppsm/.potm engine saves retain VBA and write their content types; Save As file-type list pending) | P2 | P |
-| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion-path animations; import remains partial) | P2 | P |
+| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion paths, rotation/scale amounts and RGB dim after-effects; import remains partial) | P2 | P |
 | Files | Save as template | P1 | D |
 | Files | Autosave and crash recovery | P0 | D |
 | Files | Document properties | P2 | D |
@@ -278,6 +279,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged. |
 | 2026-11-08 | minor | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | minor | D0175: legacy `.ppt` slides and notes pages show their footer row, including per-slide overrides and automatic date formats. Scores unchanged. |
