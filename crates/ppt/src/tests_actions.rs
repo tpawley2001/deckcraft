@@ -256,4 +256,5 @@ mod view;
 /// Document-level ___PPT9: master numbering and picture bullets.
 #[rustfmt::skip]
 #[path = "tests_pp9_doc.rs"]
+#[allow(clippy::op_ref)] // `&*m.data == PNG` compares slices; kept as written.
 mod pp9_doc;

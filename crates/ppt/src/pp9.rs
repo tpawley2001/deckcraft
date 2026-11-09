@@ -4,10 +4,10 @@
 //! - per shape, in its client data (or client text box): `ShapeProgTagsContainer` >
 //!   `ShapeProgBinaryTagContainer` > `BinaryTagDataBlob` > `StyleTextProp9Atom`, one entry per
 //!   paragraph run;
-//! - per document, in `DocInfoListContainer` > `DocProgTagsContainer` > `DocProgBinaryTagContainer`
-//!   > `BinaryTagDataBlob`: the masters' `TextMasterStyle9Atom`s (numbering of each text type and
-//!   level, inherited by paragraphs whose shape entry leaves a field unset) and the
-//!   `BlipCollection9Container` that `bulletBlipRef` indexes for picture bullets.
+//! - per document, in `DocInfoListContainer` > `DocProgTagsContainer` >
+//!   `DocProgBinaryTagContainer` > `BinaryTagDataBlob`: the masters' `TextMasterStyle9Atom`s
+//!   (numbering of each text type and level, inherited by paragraphs whose shape entry leaves a
+//!   field unset) and the `BlipCollection9Container` that `bulletBlipRef` indexes for picture bullets.
 
 use crate::doc::rt;
 use crate::record::{Cursor, Rec, Records};
@@ -144,7 +144,7 @@ pub fn doc_ppt9<'a>(document: &Rec<'a>) -> DocPp9<'a> {
 /// A `BlipEntityAtom`: `winBlipType` (1 byte), an unused byte, then the BLIP record.
 fn blip_entity<'a>(e: &Rec<'a>) -> Option<Rec<'a>> {
     let r = Rec::at(e.data, 2)?;
-    matches!(r.kind, 0xF01D | 0xF01E | 0xF01F).then_some(r)
+    matches!(r.kind, 0xF01D..=0xF01F).then_some(r)
 }
 
 /// The levels of a `TextMasterStyle9Atom` with text type `instance`; a truncated or unreadable
