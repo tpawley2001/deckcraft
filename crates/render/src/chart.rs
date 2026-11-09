@@ -357,14 +357,36 @@ pub(crate) fn label_with_axis(
         );
         m * Affine::translate(pivot.to_vec2()) * Affine::rotate(angle.to_radians()) * Affine::translate(-pivot.to_vec2())
     };
-    crate::draw_text(
-        ctx,
-        rctx,
-        &tmp,
-        &body,
-        m,
-        &deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: angle != 0.0 },
-    );
+    let opts = deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: angle != 0.0 };
+    let layout = deckcraft_text::layout(rctx, &tmp, &body, &opts);
+    let transform = crate::text_transform(m, r, layout.rotation);
+    let unplaced = TEXT_SINK.with(|sink| match sink.try_borrow_mut().as_deref_mut() {
+        Ok(Some(texts)) => {
+            texts.push(crate::PlacedText { layout, transform, body });
+            None
+        }
+        _ => Some(layout),
+    });
+    if let Some(layout) = unplaced {
+        crate::draw_layout(ctx, &layout, r, m);
+    }
+}
+
+thread_local! {
+    /// While [`placed_text`] runs, every chart label is recorded here instead of being drawn.
+    static TEXT_SINK: std::cell::RefCell<Option<Vec<crate::PlacedText>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Every piece of text chart `c` draws in shape-local → slide `m` (frame `w`×`h`), laid out
+/// exactly as [`draw`] lays it out, without drawing anything: for the PDF text layer and other
+/// consumers of placed text. Only a 1×1 scratch context is used.
+pub(crate) fn placed_text(rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) -> Vec<crate::PlacedText> {
+    // A nested call (not expected) keeps the outer collection intact.
+    let outer = TEXT_SINK.with(|sink| sink.try_borrow_mut().ok().map(|mut s| s.replace(Vec::new())));
+    let Some(outer) = outer else { return Vec::new() };
+    let mut scratch = RenderContext::new(1, 1);
+    draw(&mut scratch, rctx, c, m, w, h);
+    TEXT_SINK.with(|sink| sink.try_borrow_mut().ok().map(|mut s| std::mem::replace(&mut *s, outer))).flatten().unwrap_or_default()
 }
 
 fn label_angle(axis: &deckcraft_model::chart::AxisLabelText) -> f64 {
