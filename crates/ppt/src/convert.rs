@@ -748,6 +748,16 @@ impl<'a> Ctx<'a> {
             grayscale: gray && !bilevel,
             bilevel: bilevel.then_some(0.5),
             clear_color: props.get(prop::PICTURE_TRANSPARENT).map(|v| self.color(v, props, scope, 0)),
+            // [MS-ODRAW] 2.3.23: brightness is signed with 32768 as full; contrast is 16.16 fixed point
+            // with 1.0 as unchanged. Washout is stored as exactly these two values.
+            brightness: props
+                .get(prop::PICTURE_BRIGHTNESS)
+                .map_or(0.0, |v| (f64::from(i32::from_le_bytes(v.to_le_bytes())) / 32768.0).clamp(-1.0, 1.0)),
+            contrast: props.get(prop::PICTURE_CONTRAST).map_or(0.0, |v| {
+                let c = f64::from(v) / 65536.0;
+                let k = if c <= 1.0 { c - 1.0 } else { 1.0 - 1.0 / c };
+                k.clamp(-1.0, 1.0)
+            }),
             ..Default::default()
         }
     }

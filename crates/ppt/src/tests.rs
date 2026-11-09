@@ -511,3 +511,6 @@ mod ph_wrap;
 /// .ppt picture brightness and contrast ([MS-ODRAW] 2.3.23).
 #[path = "tests_picture_adjust.rs"]
 mod picture_adjust;
+/// .ppt picture colour modes and transparent colour ([MS-ODRAW] 2.3.23).
+#[path = "tests_picture_modes.rs"]
+mod picture_modes;
