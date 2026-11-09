@@ -312,7 +312,8 @@ impl StyleSheet {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldKind {
     SlideNumber,
-    DateTime,
+    /// Explicit dialog index, or the effective header/footer format for a generic date.
+    DateTime(Option<u8>),
 }
 
 /// A `TextRulerAtom`: the text box's ruler. Lengths are in master units (576 per inch).
@@ -381,7 +382,8 @@ pub fn read_block<'a>(records: impl Iterator<Item = Rec<'a>>) -> Option<TextBloc
             rt::TEXT_RULER => b.ruler = read_ruler(&r),
             rt::OUTLINE_TEXT_REF => b.outline_ref = r.u32(0),
             rt::SLIDE_NUMBER_MC => b.fields.extend(r.u32(0).map(|p| (p, FieldKind::SlideNumber))),
-            rt::DATETIME_MC | rt::GENERIC_DATE_MC => b.fields.extend(r.u32(0).map(|p| (p, FieldKind::DateTime))),
+            rt::DATETIME_MC => b.fields.extend(r.u32(0).map(|p| (p, FieldKind::DateTime(Some(r.u8(4).unwrap_or(0)))))),
+            rt::GENERIC_DATE_MC => b.fields.extend(r.u32(0).map(|p| (p, FieldKind::DateTime(None)))),
             rt::INTERACTIVE_INFO => {
                 if let Some(slot) = info.get_mut(usize::from(r.instance)) {
                     *slot = Some(r);

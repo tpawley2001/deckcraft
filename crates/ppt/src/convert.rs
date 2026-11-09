@@ -65,6 +65,7 @@ struct Scope<'s, 'a> {
     /// The slide list's outline text, for placeholders that point at it.
     outline: &'s [crate::record::Records<'a>],
     master: bool,
+    date_kind: Option<String>,
 }
 
 struct Ctx<'a> {
@@ -244,7 +245,7 @@ impl<'a> Ctx<'a> {
         self.p.next_id = next;
         let drawing = draw::drawing(&m.rec);
         self.remember_master_props(&drawing.shapes, 0);
-        let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true };
+        let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true, date_kind: None };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         if let Some(name) = crate::names::slide_name(&m.rec) {
             master.name = name;
@@ -293,7 +294,7 @@ impl<'a> Ctx<'a> {
         let Some(id) = self.alloc() else { return };
         let drawing = draw::drawing(&m.rec);
         self.remember_master_props(&drawing.shapes, 0);
-        let scope = Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true };
+        let scope = Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true, date_kind: None };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         let mut shapes: Vec<Shape> =
             drawing.shapes.iter().filter(|r| r.placeholder.is_none_or(|p| p.kind == 0)).filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -373,7 +374,7 @@ impl<'a> Ctx<'a> {
         let theme = self.theme(&scheme, &styles);
         let id = MasterId(self.alloc()?);
         let drawing = draw::drawing(rec);
-        let scope = Scope { scheme, styles: &styles, outline: &[], master: false };
+        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         self.builds.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -452,7 +453,9 @@ impl<'a> Ctx<'a> {
             m.layouts.iter().find(|l| l.kind == kind).or_else(|| m.layouts.first()).map(|l| l.id)
         })?;
         let drawing = draw::drawing(&s.rec);
-        let scope = Scope { scheme, styles: &styles, outline: &s.outline, master: false };
+        let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3));
+        let scope =
+            Scope { scheme, styles: &styles, outline: &s.outline, master: false, date_kind: header_footer.as_ref().map(|hf| hf.atom.date_kind()) };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         self.builds.clear();
         self.master_builds = info.as_ref().map_or_else(|| Arc::new([]) as Arc<[_]>, |m| m.builds.clone());
@@ -470,8 +473,8 @@ impl<'a> Ctx<'a> {
         let notes_page = d.notes.iter().find(|n| n.rec.kind == rt::NOTES && n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u32(0)) == Some(s.slide_id));
         let notes = notes_page.map(|n| self.notes(n, &styles, scheme)).unwrap_or_default();
         let number = self.p.first_slide_number.saturating_add(u32::try_from(self.p.slides.len()).unwrap_or(u32::MAX));
-        if let Some(hf) = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)) {
-            self.footer_shapes(&mut shapes, &hf, number, Some(index));
+        if let Some(hf) = &header_footer {
+            self.footer_shapes(&mut shapes, hf, number, Some(index));
         }
         let mut notes_shapes = Vec::new();
         if notes_page.is_some()
@@ -539,7 +542,7 @@ impl<'a> Ctx<'a> {
     /// The text of a notes page's notes placeholder.
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
-        let scope = Scope { scheme, styles, outline: &n.outline, master: false };
+        let scope = Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None };
         for raw in &drawing.shapes {
             let Some(block) = self.text_block(raw, &scope) else { continue };
             // The notes body placeholder; a slide number or header placeholder on the page isn't notes.
@@ -1050,13 +1053,17 @@ impl<'a> Ctx<'a> {
                 let c = chars.get(i).copied().unwrap_or(0);
                 if let Some(k) = fields.get(&i) {
                     let field = match k {
-                        FieldKind::SlideNumber => "slidenum",
-                        FieldKind::DateTime => "datetime1",
+                        FieldKind::SlideNumber => "slidenum".into(),
+                        FieldKind::DateTime(Some(index)) => {
+                            let number = if *index <= 12 { u16::from(*index) + 1 } else { 1 };
+                            format!("datetime{number}")
+                        }
+                        FieldKind::DateTime(None) => scope.date_kind.clone().unwrap_or_else(|| "datetime1".into()),
                     };
                     para.runs.push(Run {
                         text: if *k == FieldKind::SlideNumber { "‹#›".into() } else { String::new() },
                         props,
-                        kind: RunKind::Field { field: field.into() },
+                        kind: RunKind::Field { field },
                         field_id: None,
                         field_ppr: None,
                     });

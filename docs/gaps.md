@@ -2,6 +2,8 @@
 
 > **Last updated:** 2026-11-08 · **Change:** minor (D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged.)
+> **Last updated:** 2026-11-08 · **Change:** minor (D0199: .ppt date fields keep their format; scores unchanged.)
+
 > **Last updated:** 2026-11-08 · **Change:** minor (D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0189: `.ppt` decks keep their notes master and handout master; the legacy `.ppt` entry lists them as read. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
@@ -194,9 +196,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   media commands and emphasis amounts, build sounds, dim
   colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
-  pictures show their bitmaps and QuickTime JPEGs, but vector-only PICTs don't. The document's header and footer settings are read, but the automatic date
-  format (`formatId`) is not mapped to `datetimeN`, and a per-slide `PerSlideHeadersFootersContainer`
-  override is ignored. Only checked against decks built in tests and one outside lecture deck.
+  pictures show their bitmaps and QuickTime JPEGs, but vector-only PICTs don't. Header/footer overrides and automatic date formats are read; text date fields keep their explicit format or use the effective slide header/footer format. Only checked against decks built in tests and one outside lecture deck.
 - **Impact:** old decks open and read correctly but lose some motion.
 - **Estimate:** 6–12 h (extended timing, a corpus).
 
@@ -485,6 +485,7 @@ Detail in [localization-parity.md](localization-parity.md).
 |---|---|---|
 | 2026-11-08 | minor | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-08 | minor | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
+| 2026-11-08 | minor | D0199: .ppt date fields keep their format: explicit text date indices and generic dates using the effective slide header/footer settings. Scores unchanged. |
 | 2026-11-08 | minor | D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged. |
 | 2026-11-08 | minor | D0189: `.ppt` notes master and handout master are read (placeholders, background, colours); listed as read in the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
