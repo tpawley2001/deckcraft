@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-08 · **Change:** minor (D0192: `.ppt` date, footer and slide number placeholders sit where the master puts them on every layout and slide. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0190: `.ppt` numbered paragraphs (1. 2. 3., a) b), I. II.) keep their numbering scheme and start number from `StyleTextProp9Atom` instead of becoming bullets. Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0189: `.ppt` decks keep their notes master and handout master (placeholders, background, colours), read from the `DocumentAtom` persist references ([MS-PPT] 2.4.2, 2.5.6, 2.5.8). Scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged.)
@@ -225,6 +226,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-08 | minor | D0192: `.ppt` layouts (and title masters without their own anchors) take the master's date, footer, slide number and header positions, so slide footers no longer overlap mid-slide. Tests `crates/ppt/src/tests_footer_position.rs` |
 | 2026-11-08 | minor | D0190: `.ppt` numbered paragraphs read `fBulletHasAutoNumber` and `bulletAutoNumberScheme` from the `StyleTextProp9Atom` in a shape's `___PPT9` programmable tag ([MS-PPT]) and import as auto-numbered bullets (schemes 0-15; East Asian schemes fall back to arabic period). Picture bullets and master-level numbering not read. Tests `crates/ppt/src/tests_autonum.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0189: `.ppt` notes master and handout master (`DocumentAtom.notesMasterPersistIdRef` / `handoutMasterPersistIdRef`, [MS-PPT] 2.4.2; `NotesContainer` 2.5.6, `HandoutContainer` 2.5.8) are read with their placeholders, background and colour scheme, and save to `.pptx`. Tests `crates/ppt/src/tests_notes_master.rs`. Scores unchanged. |
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |

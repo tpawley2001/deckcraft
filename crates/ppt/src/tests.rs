@@ -473,3 +473,7 @@ mod tests_notes_master_pptx;
 #[rustfmt::skip]
 #[path = "tests_bool_props.rs"]
 mod tests_bool_props;
+/// .ppt master date / footer / slide number placeholder positions on layouts and slides.
+#[rustfmt::skip]
+#[path = "tests_footer_position.rs"]
+mod tests_footer_position;
