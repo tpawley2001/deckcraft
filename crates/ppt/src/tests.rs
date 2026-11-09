@@ -514,5 +514,8 @@ mod ph_wrap;
 #[path = "tests_picture_adjust.rs"]
 mod picture_adjust;
 
+/// .ppt adjust values for octagon, plaque, bevel, donut, cube, homePlate and chevron.
+#[path = "tests_adjust2.rs"]
+mod adjust2;
 #[path = "tests_date_fields.rs"]
 mod tests_date_fields;

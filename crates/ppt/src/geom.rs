@@ -211,6 +211,16 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         67 => vec![shaft(a2(5400.0)), pin((SPACE - a1(16200.0)) / SPACE * hr * FULL, FULL * hr)],
         // Up arrow: the head ends at y = a1.
         68 => vec![shaft(a2(5400.0)), pin(a1(5400.0) / SPACE * hr * FULL, FULL * hr)],
+        // Octagon, plaque, bevel and donut: the corner cut, inset, bevel width or ring thickness.
+        // OfficeArt scales it by width and height separately; DrawingML uses the shorter side.
+        10 => vec![pin(a1(6326.0) / SPACE * FULL, FULL / 2.0)],
+        21 => vec![pin(a1(3600.0) / SPACE * FULL, FULL / 2.0)],
+        84 => vec![pin(a1(2700.0) / SPACE * FULL, FULL / 2.0)],
+        23 => vec![pin(a1(5400.0) / SPACE * FULL, FULL / 2.0)],
+        // Cube: the depth.
+        16 => vec![pin(a1(5400.0) / SPACE * FULL, FULL)],
+        // Pentagon (home plate) and chevron: the point starts at x = a1.
+        15 | 55 => vec![pin((SPACE - a1(16200.0)) / SPACE * wr * FULL, FULL * wr)],
         _ => vec![],
     }
 }
