@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0221: Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Aptos Display and Arial Rounded MT Bold without the fonts take PowerPoint's measured advance widths, with italic tables where they differ. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0218: Verdana without the font takes PowerPoint's measured advance widths, like Comic Sans MS. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0219: Arial Black without the font takes PowerPoint's measured advance widths. Scores unchanged.)
@@ -247,7 +248,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** Cambria paragraphs and table cells wrap later than in PowerPoint and rows come out shorter.
 - **Estimate:** 1–2 h in craft-fonts (swap in the metric-compatible Caladea), then update the test.
 
-### Windows core fonts we can't ship lay out by measured widths, thirteen families so far
+### Windows core fonts we can't ship lay out by measured widths, seventeen families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -260,7 +261,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   reference PDFs; drawn in Liberation Sans, ~1.5 % off before) and Arial Narrow (31; drawn in the
   generic fallback, far wider before), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`, and
   Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS and Aptos (with italic tables),
-  Aptos Display and Arial Rounded MT Bold, pinned by `crates/fonts/tests/serif_modern_widths.rs`.
+  Aptos Display and Arial Rounded MT Bold, pinned by `crates/fonts/tests/serif_modern_widths.rs`,
+  and Palatino Linotype and Bookman Old Style (with italic tables), Monotype Corsiva and Microsoft
+  Sans Serif (one table for every style), pinned by `crates/fonts/tests/palatino_bookman_widths.rs`.
   Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
 - **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
@@ -521,6 +524,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
+| 2026-11-09 | minor | D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts lay out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0218: Verdana without the font lays out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0219: Arial Black without the font lays out with PowerPoint's measured advance widths (one table for every style). Scores unchanged. |
 | 2026-11-09 | minor | D0220: Tahoma and Arial Narrow without the fonts lay out with PowerPoint's measured advance widths. Scores unchanged. |
