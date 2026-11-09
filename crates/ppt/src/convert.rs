@@ -228,6 +228,19 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
     cx.p
 }
 
+/// Which of date, footer and slide number a slide that follows the title master `master_id` may
+/// show: none when the deck omits them on title slides (`DocumentAtom.fOmitTitlePlace`), otherwise
+/// those the title master has a placeholder for (PlaceholderEnum 0x07, 0x09, 0x08).
+fn title_footer_kinds(d: &Doc, master_id: u32) -> [bool; 3] {
+    if d.document_atom().is_some_and(|a| a.omit_title_place) {
+        return [false; 3];
+    }
+    let Some(master) = d.masters.iter().find(|m| m.slide_id == master_id) else { return [true; 3] };
+    let drawing = draw::drawing(&master.rec);
+    let has = |kind: u8| drawing.shapes.iter().any(|s| !s.deleted && s.placeholder.is_some_and(|p| p.kind == kind));
+    [has(0x07), has(0x09), has(0x08)]
+}
+
 /// A converted master: where it went and what its slides inherit.
 #[derive(Clone)]
 struct MasterInfo {
@@ -553,13 +566,14 @@ impl<'a> Ctx<'a> {
         let notes = notes_page.map(|n| self.notes(n, &styles, scheme)).unwrap_or_default();
         let number = self.p.first_slide_number.saturating_add(u32::try_from(self.p.slides.len()).unwrap_or(u32::MAX));
         if let Some(hf) = &header_footer {
-            self.footer_shapes(&mut shapes, hf, number, Some(index));
+            let allowed = if title_layout.is_some() { title_footer_kinds(d, atom.master_id) } else { [true; 3] };
+            self.footer_shapes(&mut shapes, hf, number, Some(index), allowed);
         }
         let mut notes_shapes = Vec::new();
         if notes_page.is_some()
             && let Some(hf) = doc::headers_footers(d, 4)
         {
-            self.footer_shapes(&mut notes_shapes, &hf, number, None);
+            self.footer_shapes(&mut notes_shapes, &hf, number, None, [true; 3]);
         }
         Some(Slide {
             id,
@@ -579,11 +593,13 @@ impl<'a> Ctx<'a> {
     }
 
     /// Slides inherit geometry from their model master; notes use the page's default positions.
-    fn footer_shapes(&mut self, shapes: &mut Vec<Shape>, hf: &doc::HeadersFooters, number: u32, master: Option<usize>) {
+    /// `allowed` says whether the date, footer and slide number may appear at all.
+    fn footer_shapes(&mut self, shapes: &mut Vec<Shape>, hf: &doc::HeadersFooters, number: u32, master: Option<usize>, allowed: [bool; 3]) {
+        let [date, footer, slide_number] = allowed;
         for (idx, kind, enabled) in [
-            (0, PhType::Date, hf.atom.has_date()),
-            (1, PhType::Footer, hf.atom.has_footer()),
-            (2, PhType::SlideNum, hf.atom.has_slide_number()),
+            (0, PhType::Date, date && hf.atom.has_date()),
+            (1, PhType::Footer, footer && hf.atom.has_footer()),
+            (2, PhType::SlideNum, slide_number && hf.atom.has_slide_number()),
             (3, PhType::Header, master.is_none() && hf.atom.has_header()),
         ] {
             if !enabled || shapes.iter().any(|s| s.ph_type() == Some(kind)) {

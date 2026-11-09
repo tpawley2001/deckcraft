@@ -245,6 +245,8 @@ pub struct DocumentAtom {
     pub notes_w: i32,
     pub notes_h: i32,
     pub first_slide_number: u16,
+    /// `fOmitTitlePlace`: no date, footer or slide number on slides that follow a title master.
+    pub omit_title_place: bool,
 }
 
 impl<'a> Doc<'a> {
@@ -261,6 +263,7 @@ impl<'a> Doc<'a> {
             notes_w: a.i32(8)?,
             notes_h: a.i32(12)?,
             first_slide_number: a.u16(32).unwrap_or(1),
+            omit_title_place: a.u8(37).is_some_and(|b| b != 0),
         })
     }
 }
