@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0217: Wingdings character bullets take Wingdings' own advance width when deciding whether they fit a hanging indent, so the first line starts at the margin as in PowerPoint. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0214: `.ppt` main and title master placeholders keep the text anchor, insets and wrap they store, so footers and slide numbers sit at the bottom of their box. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0209: `.ppt` shapes and text boxes without their own (or master shape's) wrap mode wrap their text, ignoring the drawing defaults' `msowrapNone`. Tests `crates/ppt/src/tests_default_wrap.rs`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0208: `.ppt` arcs with the default angles span their whole anchor, as PowerPoint draws them. Scores unchanged.)
@@ -242,6 +243,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0217: a Wingdings character bullet (`a:buFont typeface="Wingdings"` + `a:buChar`, or the same from a legacy `.ppt`) is measured with Wingdings' own advance width (em widths measured from PowerPoint's PDF export) when the layout checks whether it fits the hanging indent (`marL` > 0, `indent` < 0), instead of the wider Unicode look-alike drawn when Wingdings isn't installed. A bullet that fits keeps the first line's text at the margin, as PowerPoint draws it. Tests `crates/text/src/tests_symbol_bullet_width.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0209: `.ppt` shapes and text boxes without their own (or master shape's) wrap mode wrap their text, ignoring the drawing defaults' `msowrapNone`. Tests `crates/ppt/src/tests_default_wrap.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0208: `.ppt` arcs (`msosptArc`, [MS-ODRAW] 2.4.24) with no `adjustValue` / `adjust2Value` import as custom geometry spanning the whole anchor: the quarter ellipse runs from the anchor's top-left to its bottom-right corner, centred at the bottom-left corner, instead of a half-size arc in the corner. Non-default angles keep the `arc` preset. Tests `crates/ppt/src/tests_legacy_arc.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0206: `.ppt` system colour indices 0xF0-0xF7 apply their darken (1) and lighten (2) modification with its parameter ([MS-ODRAW] 2.2.2 OfficeArtCOLORREF), so master background gradients from the fill colour to it darkened or lightened keep both tones instead of a flat colour; other modifications not applied. Tests `crates/ppt/src/tests_sys_color_mods.rs`. Scores unchanged. |

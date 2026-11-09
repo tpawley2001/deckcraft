@@ -107,6 +107,9 @@ pub(crate) struct ParaShaped {
     pub(crate) end_size: f64,
     pub(crate) end_face: Arc<FontFace>,
     pub(crate) bullet: Option<(String, Style)>,
+    /// The bullet's advance width in em of its own font (Wingdings' glyph, not the look-alike
+    /// drawn when the font isn't installed), when known.
+    pub(crate) bullet_advance: Option<f64>,
     /// The bullet is drawn as a shape (Wingdings 3's arrowhead, a Wingdings square, with the
     /// font not installed) rather than its look-alike glyph, which still sets its width.
     pub(crate) bullet_shape: Option<crate::symbol::VectorBullet>,

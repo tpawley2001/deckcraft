@@ -60,7 +60,7 @@ use style::Cell;
 pub use style::{Fields, NoFields, Opts};
 #[cfg(test)]
 use symbol::{covers_symbol, is_symbol_font, symbol_font_char, symbol_font_draw, symbol_unicode, symbol_unicode_alts};
-pub use symbol::{map_symbol_bullet, symbol_char};
+pub use symbol::{map_symbol_bullet, symbol_char, wingdings_advance};
 
 #[derive(Clone, Debug, Default)]
 pub struct LineInfo {
