@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! Comic Sans MS is installed with Windows, so PowerPoint draws it as itself. When it isn't
 //! installed here, its text must still take PowerPoint's advance widths, so lines break and centre
 //! where PowerPoint puts them. Expected widths are sums of the advances in PowerPoint's PDF export
