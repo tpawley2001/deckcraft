@@ -215,6 +215,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 |---|---|
 | 2026-11-08 | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-08 | D0195: `.ppt` placeholders default to wrapping while retaining their own and master wrap modes; other drawing defaults still apply. Scores unchanged. |
+| 2026-11-08 | D0199: `.ppt` date fields keep their explicit format; generic dates use the effective slide header/footer format. Scores unchanged. |
 | 2026-11-08 | D0193: `.ppt` text keeps its hard black shadow, including master text styles. Scores unchanged. |
 | 2026-11-08 | D0188: `.ppt` build sounds resolve to the document’s imported media; missing sounds keep their builds silent |
 | 2026-11-08 | D0186: `.ppt` Set Up Slide Show keeps its explicit RGB or master-scheme pen colour |
