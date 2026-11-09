@@ -544,3 +544,7 @@ pub(crate) mod tests {
         assert_eq!((pf.align, cf.size), (Some(0), Some(32)));
     }
 }
+
+#[cfg(test)]
+#[path = "tests_master_level_cascade.rs"]
+mod tests_master_level_cascade;
