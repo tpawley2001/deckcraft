@@ -38,6 +38,7 @@ pub mod prop {
     pub const VERTICES: u16 = 0x0145;
     pub const SEGMENT_INFO: u16 = 0x0146;
     pub const ADJUST_VALUE: u16 = 0x0147;
+    pub const ADJUST2_VALUE: u16 = 0x0148;
     pub const FILL_TYPE: u16 = 0x0180;
     pub const FILL_COLOR: u16 = 0x0181;
     pub const FILL_OPACITY: u16 = 0x0182;

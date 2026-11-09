@@ -626,7 +626,9 @@ impl<'a> Ctx<'a> {
         {
             s.ph = Some(Placeholder { kind, idx: ph.position, ..Default::default() });
         }
-        s.geom = geom::geometry(raw.shape_type, &props);
+        // The shape's own size (the anchor box is turned for some rotations) sets its adjust values.
+        let (w, h) = s.xfrm.map_or((1.0, 1.0), |x| (x.w, x.h));
+        s.geom = geom::geometry_in(raw.shape_type, &props, w, h);
         if geom::is_connector(raw.shape_type) {
             s.kind = ShapeKind::Connector { start: None, end: None };
         }
