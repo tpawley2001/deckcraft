@@ -284,7 +284,8 @@ impl StyleSheet {
     }
 
     /// The formatting of text type `ty` at outline level `level`: defaults, then the base type's
-    /// level 1 and level, then this type's.
+    /// levels, then this type's. Levels cascade: each type applies its levels 0, 1, ... up to
+    /// `level` in order, so a field a level leaves unset comes from the level above it.
     pub fn resolve(&self, ty: u32, level: u8) -> (Pf, Cf) {
         let (mut pf, mut cf) = (self.default_pf.clone(), self.default_cf.clone());
         let base = match ty {
@@ -294,13 +295,10 @@ impl StyleSheet {
         };
         for t in base.into_iter().chain(std::iter::once(ty)) {
             let Some(Some(st)) = self.types.get(t as usize) else { continue };
-            for l in [0usize, usize::from(level)] {
+            for l in 0..=usize::from(level) {
                 if let Some((p, c)) = st.levels.get(l) {
                     pf.apply(p);
                     cf.apply(c);
-                }
-                if level == 0 {
-                    break;
                 }
             }
         }
@@ -544,3 +542,7 @@ pub(crate) mod tests {
         assert_eq!((pf.align, cf.size), (Some(0), Some(32)));
     }
 }
+
+#[cfg(test)]
+#[path = "tests_master_level_cascade.rs"]
+mod tests_master_level_cascade;
