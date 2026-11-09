@@ -206,6 +206,8 @@ pub struct RawShape<'a> {
     pub hover: Option<Rec<'a>>,
     /// The `exObjId` of the client data's `ExObjRefAtom`: the external object the shape shows.
     pub ex_obj_ref: Option<u32>,
+    /// The `StyleTextProp9` entries (numbering) of the client data or client text box.
+    pub pp9: Vec<crate::pp9::Pf9>,
 }
 
 /// The top-level shapes and the background shape of a `DrawingContainer`.
@@ -300,6 +302,7 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
         click: None,
         hover: None,
         ex_obj_ref: None,
+        pp9: vec![],
     };
     // Tables in specificity order: primary, then secondary and tertiary.
     let mut tables: Vec<Rec> = vec![];
@@ -348,6 +351,10 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
                 }
                 s.anim = crate::anim::build(&r);
                 s.ex_obj_ref = r.child(rt::EX_OBJ_REF_ATOM).and_then(|a| a.u32(0));
+                let pp9 = crate::pp9::style_text_prop9(&r);
+                if !pp9.is_empty() {
+                    s.pp9 = pp9;
+                }
                 for info in r.children_of(rt::INTERACTIVE_INFO) {
                     match info.instance {
                         0 => s.click = s.click.or(Some(info)),
@@ -356,7 +363,12 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
                     }
                 }
             }
-            rt::CLIENT_TEXTBOX => s.text = Some(r),
+            rt::CLIENT_TEXTBOX => {
+                s.text = Some(r);
+                if s.pp9.is_empty() {
+                    s.pp9 = crate::pp9::style_text_prop9(&r);
+                }
+            }
             _ => {}
         }
     }
