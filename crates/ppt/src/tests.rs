@@ -542,3 +542,8 @@ mod tests_default_wrap;
 #[rustfmt::skip]
 #[path = "tests_ph_anchor.rs"]
 mod tests_ph_anchor;
+
+/// .ppt title slides: fOmitTitlePlace and title masters without footer placeholders.
+#[rustfmt::skip]
+#[path = "tests_title_footers.rs"]
+mod tests_title_footers;
