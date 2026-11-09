@@ -142,7 +142,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
     let italic = r.italic.unwrap_or(false);
     let face = FontDb::global().document_face(&family, style_name(bold, italic));
     let fake_bold = bold && face.weight < 550.0;
-    let measured = deckcraft_fonts::MeasuredWidths::for_face(&family, bold, &face);
+    let measured = deckcraft_fonts::MeasuredWidths::for_face_styled(&family, bold, italic, &face);
     let fake_italic = italic && !face.italic;
     let base = r.size.unwrap_or(18.0);
     let size = scaled_size(base, scale);
