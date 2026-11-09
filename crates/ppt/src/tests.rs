@@ -445,8 +445,6 @@ fn the_app_opens_a_ppt_and_save_asks_for_a_new_name() {
     assert!(err.contains("Locked.ppt is password-protected"), "{err}");
 }
 
-#[path = "tests_date_fields.rs"]
-mod tests_date_fields;
 #[path = "tests_actions.rs"]
 mod tests_actions;
 #[path = "tests_adjust.rs"]
@@ -515,3 +513,6 @@ mod ph_wrap;
 /// .ppt picture brightness and contrast ([MS-ODRAW] 2.3.23).
 #[path = "tests_picture_adjust.rs"]
 mod picture_adjust;
+
+#[path = "tests_date_fields.rs"]
+mod tests_date_fields;
