@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0221: Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Aptos Display and Arial Rounded MT Bold without the fonts take PowerPoint's measured advance widths, with italic tables where they differ. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0218: Verdana without the font takes PowerPoint's measured advance widths, like Comic Sans MS. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0219: Arial Black without the font takes PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged.)
@@ -246,18 +247,21 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** Cambria paragraphs and table cells wrap later than in PowerPoint and rows come out shorter.
 - **Estimate:** 1–2 h in craft-fonts (swap in the metric-compatible Caladea), then update the test.
 
-### Windows core fonts we can't ship lay out by measured widths, five families so far
+### Windows core fonts we can't ship lay out by measured widths, thirteen families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
-  advance widths measured from PowerPoint's PDF export (1/1000 em, regular and bold; italic shares
-  them). Text in such a family keeps the substitute's outlines, centred in PowerPoint's advance, so
+  advance widths measured from PowerPoint's PDF export (1/1000 em, regular and bold, plus italic
+  tables where PowerPoint's italic widths differ; other italics share the upright widths). Text in such a family keeps the substitute's outlines, centred in PowerPoint's advance, so
   breaking, alignment, tabs, autofit and carets use PowerPoint's widths. Covered: Comic Sans MS
   (39 govdocs/POI decks; `crates/text/tests/comic_sans_widths.rs`), Verdana (44 decks;
   `crates/fonts/tests/verdana_widths.rs`), Arial Black (48 decks; one table for every style, as
   PowerPoint embeds only the regular face; `crates/fonts/tests/arial_black_widths.rs`), Tahoma (78
   reference PDFs; drawn in Liberation Sans, ~1.5 % off before) and Arial Narrow (31; drawn in the
-  generic fallback, far wider before), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`.
+  generic fallback, far wider before), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`, and
+  Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS and Aptos (with italic tables),
+  Aptos Display and Arial Rounded MT Bold, pinned by `crates/fonts/tests/serif_modern_widths.rs`.
+  Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
 - **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
 

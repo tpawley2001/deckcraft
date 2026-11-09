@@ -4,24 +4,51 @@
 //! break, centre and wrap where PowerPoint puts them.
 //!
 //! Widths are in 1/1000 em, read from the font `Widths` arrays of PDFs PowerPoint exported
-//! (observed behaviour; no font data is copied). Italic has the upright widths in those PDFs.
-//! Families covered: Comic Sans MS, Verdana, Arial Black, Tahoma (no italic) and Arial Narrow.
+//! (observed behaviour; no font data is copied). Families with italic tables (Garamond, Georgia,
+//! Book Antiqua, Century Gothic, Trebuchet MS, Aptos) advance italic text by them; a style without
+//! its own table (every italic of the other families) has the upright widths, as in those PDFs.
+//! Families covered: Comic Sans MS, Verdana, Arial Black, Tahoma (no italic), Arial Narrow,
+//! Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Aptos Display and
+//! Arial Rounded MT Bold.
 
 use crate::FontFace;
 
-/// One family's measured widths: sorted `(char, advance)` pairs for the upright and bold styles.
+/// One family's measured widths: sorted `(char, advance)` pairs per style. Italic styles without
+/// their own table share the upright widths (italic -> regular, bold italic -> bold).
 struct Family {
     name: &'static str,
     regular: &'static [(char, u16)],
     bold: &'static [(char, u16)],
+    italic: Option<&'static [(char, u16)]>,
+    bold_italic: Option<&'static [(char, u16)]>,
 }
 
 const FAMILIES: &[Family] = &[
-    Family { name: "Comic Sans MS", regular: COMIC_SANS_REGULAR, bold: COMIC_SANS_BOLD },
-    Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD },
-    Family { name: "Arial Black", regular: ARIAL_BLACK, bold: ARIAL_BLACK },
-    Family { name: "Tahoma", regular: TAHOMA_REGULAR, bold: TAHOMA_BOLD },
-    Family { name: "Arial Narrow", regular: ARIAL_NARROW_REGULAR, bold: ARIAL_NARROW_BOLD },
+    Family { name: "Comic Sans MS", regular: COMIC_SANS_REGULAR, bold: COMIC_SANS_BOLD, italic: None, bold_italic: None },
+    Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD, italic: None, bold_italic: None },
+    Family { name: "Arial Black", regular: ARIAL_BLACK, bold: ARIAL_BLACK, italic: None, bold_italic: None },
+    Family { name: "Tahoma", regular: TAHOMA_REGULAR, bold: TAHOMA_BOLD, italic: None, bold_italic: None },
+    Family { name: "Arial Narrow", regular: ARIAL_NARROW_REGULAR, bold: ARIAL_NARROW_BOLD, italic: None, bold_italic: None },
+    Family { name: "Garamond", regular: GARAMOND_REGULAR, bold: GARAMOND_BOLD, italic: Some(GARAMOND_ITALIC), bold_italic: None },
+    Family { name: "Georgia", regular: GEORGIA_REGULAR, bold: GEORGIA_BOLD, italic: Some(GEORGIA_ITALIC), bold_italic: Some(GEORGIA_BOLD_ITALIC) },
+    Family {
+        name: "Book Antiqua",
+        regular: BOOK_ANTIQUA_REGULAR,
+        bold: BOOK_ANTIQUA_BOLD,
+        italic: Some(BOOK_ANTIQUA_ITALIC),
+        bold_italic: Some(BOOK_ANTIQUA_BOLD_ITALIC),
+    },
+    Family {
+        name: "Century Gothic",
+        regular: CENTURY_GOTHIC_REGULAR,
+        bold: CENTURY_GOTHIC_BOLD,
+        italic: Some(CENTURY_GOTHIC_ITALIC),
+        bold_italic: Some(CENTURY_GOTHIC_BOLD_ITALIC),
+    },
+    Family { name: "Trebuchet MS", regular: TREBUCHET_REGULAR, bold: TREBUCHET_BOLD, italic: Some(TREBUCHET_ITALIC), bold_italic: None },
+    Family { name: "Aptos", regular: APTOS_REGULAR, bold: APTOS_BOLD, italic: Some(APTOS_ITALIC), bold_italic: None },
+    Family { name: "Aptos Display", regular: APTOS_DISPLAY, bold: APTOS_DISPLAY, italic: None, bold_italic: None },
+    Family { name: "Arial Rounded MT Bold", regular: ARIAL_ROUNDED_BOLD, bold: ARIAL_ROUNDED_BOLD, italic: None, bold_italic: None },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -154,28 +181,294 @@ const ARIAL_NARROW_BOLD: &[(char, u16)] = &[
     ('z', 410), ('ü', 501),
 ];
 
-fn table(family: &str, bold: bool) -> Option<&'static [(char, u16)]> {
+/// Garamond, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GARAMOND_REGULAR: &[(char, u16)] = &[
+    (' ', 250), ('!', 219), ('"', 406), ('#', 667), ('$', 448), ('%', 823), ('&', 729), ('\'', 177), ('(', 292), (')', 292),
+    ('*', 427), ('+', 667), (',', 219), ('-', 313), ('.', 219), ('/', 500), ('0', 469), ('1', 469), ('2', 469), ('3', 469),
+    ('4', 469), ('5', 469), ('6', 469), ('7', 469), ('8', 469), ('9', 469), (':', 219), (';', 219), ('<', 667), ('=', 667),
+    ('>', 667), ('?', 365), ('@', 917), ('A', 677), ('B', 615), ('C', 635), ('D', 771), ('E', 656), ('F', 563), ('G', 771),
+    ('H', 760), ('I', 354), ('J', 333), ('K', 740), ('L', 573), ('M', 833), ('N', 771), ('O', 781), ('P', 563), ('Q', 771),
+    ('R', 625), ('S', 479), ('T', 615), ('U', 708), ('V', 677), ('W', 885), ('X', 698), ('Y', 656), ('_', 500), ('a', 406),
+    ('b', 510), ('c', 417), ('d', 500), ('e', 417), ('f', 323), ('g', 448), ('h', 510), ('i', 229), ('j', 229), ('k', 469),
+    ('l', 229), ('m', 771), ('n', 510), ('o', 510), ('p', 510), ('q', 490), ('r', 333), ('s', 365), ('t', 292), ('u', 490),
+    ('v', 469), ('w', 667), ('x', 458), ('y', 417), ('z', 427), ('~', 667), ('µ', 500), ('½', 813), ('é', 417),
+];
+
+/// Garamond Bold (also bold italic), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GARAMOND_BOLD: &[(char, u16)] = &[
+    (' ', 250), ('!', 260), ('&', 802), ('\'', 281), ('(', 354), (')', 354), (',', 260), ('-', 333), ('.', 260), ('/', 552),
+    ('0', 469), ('1', 396), ('2', 469), ('3', 469), ('4', 469), ('5', 469), ('6', 469), ('7', 469), ('8', 469), ('9', 469),
+    (':', 260), ('?', 417), ('A', 656), ('B', 677), ('C', 677), ('D', 781), ('E', 708), ('F', 615), ('G', 729), ('H', 865),
+    ('I', 396), ('J', 375), ('L', 635), ('M', 917), ('N', 844), ('O', 792), ('P', 615), ('Q', 792), ('R', 698), ('S', 510),
+    ('T', 688), ('U', 760), ('V', 667), ('W', 896), ('X', 688), ('Y', 656), ('a', 479), ('b', 552), ('c', 469), ('d', 552),
+    ('e', 469), ('f', 302), ('g', 542), ('h', 552), ('i', 281), ('j', 260), ('k', 531), ('l', 260), ('m', 844), ('n', 552),
+    ('o', 521), ('p', 552), ('q', 552), ('r', 344), ('s', 417), ('t', 313), ('u', 552), ('v', 458), ('w', 708), ('x', 500),
+    ('y', 469), ('z', 469),
+];
+
+/// Garamond Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GARAMOND_ITALIC: &[(char, u16)] = &[
+    (' ', 250), (')', 271), (',', 219), ('-', 260), ('.', 219), ('0', 469), ('1', 469), ('2', 469), ('3', 469), ('4', 469),
+    ('6', 469), ('7', 469), ('8', 469), ('9', 469), (':', 219), ('A', 760), ('B', 563), ('C', 625), ('D', 729), ('E', 688),
+    ('L', 635), ('M', 823), ('O', 677), ('P', 531), ('R', 625), ('S', 500), ('T', 583), ('U', 719), ('V', 802), ('a', 406),
+    ('b', 406), ('c', 271), ('d', 406), ('e', 292), ('f', 219), ('g', 323), ('h', 417), ('i', 229), ('k', 521), ('l', 219),
+    ('m', 625), ('n', 427), ('o', 354), ('p', 406), ('q', 427), ('r', 302), ('s', 292), ('t', 250), ('u', 427), ('v', 344),
+    ('w', 531), ('y', 333),
+];
+
+/// Georgia, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GEORGIA_REGULAR: &[(char, u16)] = &[
+    (' ', 241), ('(', 375), (')', 375), ('+', 643), (',', 270), ('-', 374), ('.', 270), ('/', 469), ('0', 614), ('1', 430),
+    ('2', 559), ('3', 552), ('4', 565), ('5', 528), ('7', 502), ('8', 596), ('9', 566), (':', 313), (';', 313), ('A', 671),
+    ('B', 654), ('C', 642), ('D', 749), ('E', 653), ('F', 599), ('G', 725), ('H', 815), ('I', 390), ('J', 518), ('K', 694),
+    ('L', 604), ('M', 927), ('N', 767), ('O', 744), ('P', 610), ('Q', 744), ('R', 702), ('S', 561), ('T', 619), ('U', 756),
+    ('V', 667), ('W', 976), ('X', 710), ('a', 504), ('b', 560), ('c', 454), ('d', 574), ('e', 483), ('f', 325), ('g', 509),
+    ('h', 582), ('i', 293), ('j', 292), ('k', 536), ('l', 286), ('m', 881), ('n', 591), ('o', 539), ('p', 571), ('q', 560),
+    ('r', 410), ('s', 432), ('t', 345), ('u', 575), ('v', 497), ('w', 737), ('x', 505), ('y', 492), ('»', 581),
+];
+
+/// Georgia Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GEORGIA_BOLD: &[(char, u16)] = &[
+    (' ', 254), ('!', 376), ('(', 447), (')', 447), ('+', 703), (',', 328), ('-', 379), ('.', 328), ('/', 472), ('0', 701),
+    ('1', 490), ('2', 626), ('3', 625), ('4', 649), ('5', 599), ('8', 676), ('9', 648), (':', 367), (';', 367), ('<', 703),
+    ('=', 703), ('>', 703), ('?', 548), ('A', 758), ('B', 757), ('C', 715), ('D', 834), ('E', 721), ('F', 671), ('G', 807),
+    ('H', 913), ('I', 446), ('K', 817), ('L', 686), ('M', 1023), ('N', 839), ('O', 820), ('P', 701), ('Q', 820), ('R', 797),
+    ('S', 649), ('T', 684), ('V', 762), ('X', 809), ('a', 596), ('b', 646), ('c', 531), ('d', 663), ('e', 572), ('f', 393),
+    ('g', 577), ('h', 680), ('i', 354), ('j', 346), ('k', 632), ('l', 344), ('m', 1016), ('n', 690), ('o', 636), ('p', 658),
+    ('q', 648), ('r', 520), ('s', 513), ('t', 397), ('u', 677), ('v', 567), ('w', 863), ('x', 588), ('y', 562), ('z', 525),
+    ('|', 388), ('~', 703),
+];
+
+/// Georgia Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GEORGIA_ITALIC: &[(char, u16)] = &[
+    (' ', 241), (',', 270), ('-', 374), ('3', 552), ('C', 642), ('D', 749), ('T', 619), ('a', 573), ('c', 454), ('d', 575),
+    ('e', 472), ('f', 329), ('g', 573), ('h', 563), ('i', 297), ('k', 528), ('l', 285), ('m', 879), ('n', 590), ('o', 537),
+    ('p', 578), ('r', 461), ('s', 431), ('t', 347), ('u', 575),
+];
+
+/// Georgia Bold Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GEORGIA_BOLD_ITALIC: &[(char, u16)] = &[
+    (' ', 254), ('+', 703), ('.', 328), ('/', 472), ('3', 625), (':', 367), (';', 367), ('=', 703), ('>', 703), ('A', 758),
+    ('C', 715), ('D', 834), ('E', 721), ('H', 913), ('I', 451), ('K', 817), ('L', 686), ('N', 830), ('P', 706), ('R', 797),
+    ('S', 653), ('T', 684), ('a', 660), ('b', 649), ('c', 536), ('d', 663), ('e', 557), ('f', 381), ('g', 649), ('h', 675),
+    ('i', 366), ('l', 354), ('m', 1002), ('n', 690), ('o', 636), ('p', 663), ('q', 650), ('r', 534), ('s', 517), ('t', 417),
+    ('u', 685), ('v', 612), ('w', 934), ('x', 583), ('y', 669),
+];
+
+/// Book Antiqua, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOK_ANTIQUA_REGULAR: &[(char, u16)] = &[
+    (' ', 250), ('!', 278), ('#', 606), ('$', 500), ('%', 840), ('&', 778), ('(', 333), (')', 333), ('*', 389), ('+', 606),
+    (',', 250), ('-', 333), ('.', 250), ('/', 606), ('0', 500), ('1', 500), ('2', 500), ('3', 500), ('4', 500), ('5', 500),
+    ('6', 500), ('7', 500), ('8', 500), ('9', 500), (':', 250), (';', 250), ('<', 606), ('=', 606), ('>', 606), ('?', 444),
+    ('A', 778), ('B', 611), ('C', 709), ('D', 774), ('E', 611), ('F', 556), ('G', 763), ('H', 832), ('I', 337), ('J', 333),
+    ('K', 726), ('L', 611), ('M', 946), ('N', 831), ('O', 786), ('P', 604), ('Q', 786), ('R', 668), ('S', 525), ('T', 613),
+    ('U', 778), ('V', 722), ('W', 1000), ('X', 667), ('Y', 667), ('Z', 667), ('[', 333), (']', 333), ('_', 500), ('a', 500),
+    ('b', 553), ('c', 444), ('d', 611), ('e', 479), ('f', 333), ('g', 556), ('h', 582), ('i', 291), ('j', 234), ('k', 556),
+    ('l', 291), ('m', 883), ('n', 582), ('o', 546), ('p', 601), ('q', 560), ('r', 395), ('s', 424), ('t', 326), ('u', 603),
+    ('v', 565), ('w', 834), ('x', 516), ('y', 556), ('z', 500), ('~', 606),
+];
+
+/// Book Antiqua Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOK_ANTIQUA_BOLD: &[(char, u16)] = &[
+    (' ', 250), ('%', 889), ('(', 333), (')', 333), (',', 250), ('-', 333), ('.', 250), ('/', 296), ('0', 500), ('1', 500),
+    ('2', 500), ('3', 500), ('4', 500), ('5', 500), ('6', 500), ('7', 500), ('8', 500), ('9', 500), (':', 250), ('A', 778),
+    ('B', 667), ('C', 722), ('D', 833), ('E', 611), ('F', 556), ('G', 833), ('H', 833), ('I', 389), ('J', 389), ('K', 778),
+    ('L', 611), ('M', 1000), ('N', 833), ('O', 833), ('P', 611), ('Q', 833), ('R', 722), ('S', 611), ('T', 667), ('W', 1000),
+    ('a', 500), ('b', 611), ('c', 444), ('d', 611), ('e', 500), ('f', 389), ('g', 556), ('h', 611), ('i', 333), ('j', 333),
+    ('k', 611), ('l', 333), ('m', 889), ('n', 611), ('o', 556), ('p', 611), ('q', 611), ('r', 389), ('s', 444), ('t', 333),
+    ('u', 611), ('v', 556), ('w', 833), ('x', 500), ('y', 556), ('±', 549),
+];
+
+/// Book Antiqua Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOK_ANTIQUA_ITALIC: &[(char, u16)] = &[
+    (' ', 250), ('#', 606), ('$', 500), ('&', 778), ('(', 333), (')', 333), (',', 250), ('.', 250), ('/', 296), ('1', 500),
+    ('2', 500), (':', 250), ('A', 722), ('B', 611), ('C', 667), ('D', 778), ('E', 611), ('F', 556), ('G', 722), ('H', 778),
+    ('I', 333), ('K', 667), ('L', 556), ('M', 944), ('N', 778), ('O', 778), ('P', 611), ('Q', 778), ('R', 667), ('S', 556),
+    ('T', 611), ('U', 778), ('V', 722), ('X', 722), ('Y', 667), ('_', 500), ('a', 444), ('b', 463), ('c', 407), ('d', 500),
+    ('e', 389), ('f', 278), ('g', 500), ('h', 500), ('i', 278), ('k', 444), ('l', 278), ('m', 778), ('n', 556), ('o', 444),
+    ('p', 500), ('q', 463), ('r', 389), ('s', 389), ('t', 333), ('u', 556), ('v', 500), ('x', 500), ('y', 500),
+];
+
+/// Book Antiqua Bold Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BOOK_ANTIQUA_BOLD_ITALIC: &[(char, u16)] = &[
+    (' ', 250), ('-', 389), ('/', 315), ('1', 500), ('2', 500), ('6', 500), ('8', 500), ('9', 500), ('@', 833), ('A', 722),
+    ('B', 667), ('E', 611), ('L', 611), ('N', 778), ('O', 833), ('P', 667), ('R', 722), ('V', 667), ('a', 556), ('c', 444),
+    ('e', 444), ('f', 333), ('g', 500), ('i', 333), ('k', 556), ('l', 333), ('n', 556), ('o', 556), ('p', 556), ('q', 537),
+    ('r', 389), ('s', 444), ('t', 389), ('u', 556), ('v', 556), ('w', 833), ('y', 556),
+];
+
+/// Aptos, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const APTOS_REGULAR: &[(char, u16)] = &[
+    (' ', 203), ('%', 826), ('+', 534), (',', 286), ('-', 340), ('.', 286), ('/', 339), ('0', 534), ('1', 534), ('2', 534),
+    ('3', 534), ('4', 534), ('5', 534), ('6', 534), ('7', 534), ('8', 534), ('9', 534), (':', 286), ('A', 589), ('B', 604),
+    ('C', 692), ('D', 686), ('E', 556), ('F', 524), ('G', 708), ('H', 707), ('I', 260), ('L', 500), ('M', 790), ('N', 706),
+    ('O', 732), ('P', 577), ('Q', 732), ('R', 606), ('S', 566), ('T', 479), ('U', 681), ('V', 585), ('W', 892), ('X', 553),
+    ('Y', 540), ('a', 531), ('b', 561), ('c', 525), ('d', 561), ('e', 527), ('f', 301), ('g', 484), ('h', 551), ('i', 239),
+    ('k', 487), ('l', 260), ('m', 853), ('n', 551), ('o', 552), ('p', 561), ('q', 561), ('r', 334), ('s', 486), ('t', 323),
+    ('u', 559), ('v', 452), ('w', 721), ('x', 442), ('y', 452), ('z', 438),
+];
+
+/// Aptos Bold (also bold italic), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const APTOS_BOLD: &[(char, u16)] = &[
+    (' ', 203), ('0', 534), ('1', 534), ('2', 534), ('3', 534), ('4', 534), ('5', 534), ('6', 534), ('8', 534), ('9', 534),
+    ('B', 619), ('T', 505), ('d', 586), ('e', 556), ('l', 296), ('o', 573), ('t', 355), ('x', 495),
+];
+
+/// Aptos Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const APTOS_ITALIC: &[(char, u16)] = &[
+    ('a', 532), ('c', 530), ('i', 231), ('l', 260), ('t', 313),
+];
+
+/// Aptos Display (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const APTOS_DISPLAY: &[(char, u16)] = &[
+    (' ', 193), ('B', 583), ('H', 662), ('I', 235), ('S', 546), ('T', 477), ('W', 886), ('a', 489), ('c', 493), ('d', 519),
+    ('e', 494), ('g', 439), ('h', 506), ('i', 210), ('k', 447), ('l', 244), ('m', 800), ('n', 506), ('o', 513), ('r', 310),
+    ('s', 463), ('t', 304), ('w', 716),
+];
+
+/// Century Gothic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY_GOTHIC_REGULAR: &[(char, u16)] = &[
+    (' ', 277), ('$', 554), ('%', 775), ('\'', 198), ('(', 369), (')', 369), (',', 277), ('-', 332), ('.', 277), ('/', 437),
+    ('0', 554), ('1', 554), ('2', 554), ('3', 554), ('4', 554), ('5', 554), ('6', 554), ('7', 554), ('8', 554), ('9', 554),
+    (':', 277), (';', 277), ('?', 591), ('@', 867), ('A', 740), ('B', 574), ('C', 813), ('D', 744), ('E', 536), ('F', 485),
+    ('G', 872), ('H', 683), ('I', 226), ('J', 482), ('L', 462), ('M', 919), ('N', 740), ('O', 869), ('P', 592), ('Q', 871),
+    ('R', 607), ('S', 498), ('T', 426), ('U', 655), ('V', 702), ('W', 960), ('Y', 592), ('a', 683), ('b', 682), ('c', 647),
+    ('d', 685), ('e', 650), ('f', 314), ('g', 673), ('h', 610), ('i', 200), ('j', 203), ('k', 502), ('l', 200), ('m', 938),
+    ('n', 610), ('o', 655), ('p', 682), ('q', 682), ('r', 301), ('s', 388), ('t', 339), ('u', 608), ('v', 554), ('w', 831),
+    ('x', 480), ('y', 536), ('z', 425), ('~', 606),
+];
+
+/// Century Gothic Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY_GOTHIC_BOLD: &[(char, u16)] = &[
+    (' ', 280), ('#', 600), ('(', 380), (')', 380), ('*', 440), (',', 280), ('-', 420), ('.', 280), ('/', 460), ('0', 560),
+    ('1', 560), ('2', 560), ('3', 560), ('4', 560), ('5', 560), ('6', 560), ('7', 560), ('8', 560), ('9', 560), (':', 280),
+    ('?', 560), ('@', 740), ('A', 740), ('B', 580), ('C', 780), ('D', 700), ('E', 520), ('F', 480), ('G', 840), ('H', 680),
+    ('I', 280), ('L', 440), ('M', 900), ('N', 740), ('O', 840), ('P', 560), ('Q', 840), ('R', 580), ('S', 520), ('T', 420),
+    ('U', 640), ('W', 900), ('Y', 620), ('_', 500), ('a', 660), ('b', 660), ('c', 640), ('d', 660), ('e', 640), ('f', 280),
+    ('g', 660), ('h', 600), ('i', 240), ('j', 260), ('k', 580), ('l', 240), ('m', 940), ('n', 600), ('o', 640), ('p', 660),
+    ('q', 660), ('r', 320), ('s', 440), ('t', 300), ('u', 600), ('v', 560), ('w', 800), ('x', 560), ('y', 580), ('z', 460),
+];
+
+/// Century Gothic Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY_GOTHIC_ITALIC: &[(char, u16)] = &[
+    (' ', 277), ('+', 606), (',', 277), ('-', 332), ('.', 277), ('/', 437), ('0', 554), ('1', 554), ('2', 554), ('3', 554),
+    ('4', 554), ('6', 554), (':', 277), ('=', 606), ('A', 740), ('B', 574), ('C', 813), ('D', 744), ('E', 536), ('F', 485),
+    ('G', 872), ('H', 683), ('I', 226), ('M', 919), ('P', 592), ('R', 607), ('S', 498), ('T', 426), ('U', 655), ('V', 702),
+    ('W', 960), ('Y', 592), ('Z', 480), ('a', 683), ('b', 682), ('c', 647), ('d', 685), ('e', 650), ('f', 314), ('g', 673),
+    ('h', 610), ('i', 200), ('k', 502), ('l', 200), ('m', 938), ('n', 610), ('o', 655), ('p', 682), ('r', 301), ('s', 388),
+    ('t', 339), ('u', 608), ('v', 554), ('w', 831), ('x', 480), ('y', 536),
+];
+
+/// Century Gothic Bold Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY_GOTHIC_BOLD_ITALIC: &[(char, u16)] = &[
+    (' ', 280), ('(', 380), (')', 380), (',', 280), ('-', 420), ('.', 280), ('/', 460), (':', 280), ('A', 740), ('C', 780),
+    ('D', 700), ('E', 520), ('H', 680), ('I', 280), ('M', 900), ('P', 560), ('Q', 840), ('R', 580), ('S', 520), ('T', 420),
+    ('U', 640), ('W', 900), ('Y', 620), ('a', 660), ('b', 660), ('c', 640), ('d', 660), ('e', 640), ('f', 280), ('g', 660),
+    ('h', 600), ('i', 240), ('j', 260), ('k', 580), ('l', 240), ('m', 940), ('n', 600), ('o', 640), ('p', 660), ('q', 660),
+    ('r', 320), ('s', 440), ('t', 300), ('u', 600), ('v', 560), ('w', 800), ('x', 560), ('y', 580),
+];
+
+/// Trebuchet MS, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const TREBUCHET_REGULAR: &[(char, u16)] = &[
+    (' ', 301), ('!', 367), ('$', 524), ('%', 600), ('&', 706), ('\'', 160), ('(', 367), (')', 367), ('*', 367), ('+', 524),
+    (',', 367), ('-', 367), ('.', 367), ('/', 524), ('0', 524), ('1', 524), ('2', 524), ('3', 524), ('4', 524), ('5', 524),
+    ('6', 524), ('7', 524), ('8', 524), ('9', 524), (':', 367), (';', 367), ('<', 524), ('>', 524), ('?', 367), ('@', 771),
+    ('A', 590), ('B', 566), ('C', 598), ('D', 613), ('E', 536), ('F', 525), ('G', 676), ('H', 654), ('I', 278), ('J', 477),
+    ('L', 506), ('M', 709), ('N', 638), ('O', 674), ('P', 558), ('Q', 676), ('R', 582), ('S', 481), ('T', 581), ('U', 648),
+    ('V', 587), ('W', 852), ('X', 557), ('Y', 570), ('Z', 550), ('a', 525), ('b', 557), ('c', 495), ('d', 557), ('e', 545),
+    ('f', 370), ('g', 502), ('h', 546), ('i', 285), ('j', 367), ('k', 504), ('l', 295), ('m', 830), ('n', 546), ('o', 537),
+    ('p', 557), ('q', 557), ('r', 389), ('s', 405), ('t', 396), ('u', 546), ('v', 490), ('w', 744), ('x', 501), ('y', 493),
+    ('z', 475),
+];
+
+/// Trebuchet MS Bold (also bold italic), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const TREBUCHET_BOLD: &[(char, u16)] = &[
+    (' ', 301), ('$', 586), ('(', 367), (')', 367), (',', 367), ('-', 367), ('.', 367), ('0', 586), ('1', 586), ('2', 586),
+    ('3', 586), ('4', 586), ('5', 586), ('6', 586), ('7', 586), ('8', 586), ('9', 586), (':', 367), ('?', 438), ('A', 633),
+    ('B', 595), ('C', 612), ('D', 643), ('E', 569), ('F', 583), ('G', 671), ('H', 684), ('I', 278), ('J', 533), ('K', 617),
+    ('L', 553), ('M', 745), ('N', 667), ('O', 703), ('P', 587), ('Q', 709), ('R', 611), ('S', 511), ('T', 612), ('U', 678),
+    ('V', 622), ('W', 884), ('Y', 613), ('a', 533), ('b', 582), ('c', 512), ('d', 581), ('e', 575), ('f', 370), ('g', 502),
+    ('h', 593), ('i', 298), ('k', 548), ('l', 295), ('m', 859), ('n', 590), ('o', 566), ('p', 583), ('q', 584), ('r', 427),
+    ('s', 431), ('t', 396), ('u', 591), ('v', 527), ('w', 784), ('x', 552), ('y', 534), ('z', 528),
+];
+
+/// Trebuchet MS Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const TREBUCHET_ITALIC: &[(char, u16)] = &[
+    (' ', 301), ('-', 367), ('.', 367), ('2', 524), ('5', 524), ('8', 524), ('C', 598), ('E', 536), ('G', 676), ('P', 543),
+    ('S', 481), ('W', 852), ('a', 525), ('b', 557), ('c', 460), ('d', 557), ('e', 537), ('f', 401), ('g', 502), ('h', 557),
+    ('i', 307), ('j', 367), ('l', 320), ('m', 830), ('n', 546), ('o', 537), ('p', 557), ('r', 417), ('s', 405), ('t', 420),
+    ('u', 557), ('v', 490), ('w', 744), ('x', 501), ('y', 493),
+];
+
+/// Arial Rounded MT Bold (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const ARIAL_ROUNDED_BOLD: &[(char, u16)] = &[
+    (' ', 250), ('!', 333), ('"', 479), ('#', 552), ('%', 854), ('&', 760), ('\'', 240), ('(', 354), (')', 354), ('*', 438),
+    ('+', 583), (',', 313), ('-', 333), ('.', 313), ('/', 281), ('0', 594), ('1', 594), ('2', 594), ('3', 594), ('4', 594),
+    ('5', 594), ('6', 594), ('7', 594), ('8', 594), ('9', 594), (':', 313), (';', 313), ('<', 583), ('=', 583), ('>', 583),
+    ('?', 573), ('@', 979), ('A', 719), ('B', 719), ('C', 740), ('D', 740), ('E', 667), ('F', 604), ('G', 792), ('H', 760),
+    ('I', 313), ('J', 573), ('K', 740), ('L', 604), ('M', 833), ('N', 760), ('O', 792), ('P', 667), ('Q', 792), ('R', 719),
+    ('S', 667), ('T', 625), ('U', 760), ('V', 688), ('W', 938), ('X', 604), ('Y', 625), ('Z', 646), ('\\', 281), ('_', 500),
+    ('a', 594), ('b', 625), ('c', 594), ('d', 625), ('e', 594), ('f', 333), ('g', 625), ('h', 604), ('i', 271), ('j', 271),
+    ('k', 573), ('l', 271), ('m', 885), ('n', 604), ('o', 604), ('p', 625), ('q', 625), ('r', 438), ('s', 542), ('t', 354),
+    ('u', 604), ('v', 542), ('w', 813), ('x', 521), ('y', 542), ('z', 521), ('{', 385), ('|', 281), ('}', 385), ('~', 583),
+    ('±', 583), ('½', 854),
+];
+
+/// The table for `family` in the bold/italic style: an italic style without its own table shares
+/// the upright one (bold italic -> bold, italic -> regular).
+fn table(family: &str, bold: bool, italic: bool) -> Option<&'static [(char, u16)]> {
     let f = FAMILIES.iter().find(|f| f.name.eq_ignore_ascii_case(family.trim()))?;
-    Some(if bold { f.bold } else { f.regular })
+    Some(match (bold, italic) {
+        (true, true) => f.bold_italic.unwrap_or(f.bold),
+        (false, true) => f.italic.unwrap_or(f.regular),
+        (true, false) => f.bold,
+        (false, false) => f.regular,
+    })
 }
 
 /// PowerPoint's advance of `ch` in `family` (bold or not; italic shares the upright widths), in
 /// 1/1000 em, when the family has a measured table and the table has the character.
 pub fn measured_advance(family: &str, bold: bool, ch: char) -> Option<u16> {
-    let t = table(family, bold)?;
-    t.binary_search_by_key(&ch, |e| e.0).ok().and_then(|i| t.get(i)).map(|e| e.1)
+    measured_advance_styled(family, bold, false, ch)
 }
 
-/// PowerPoint's advance of `ch` in `family` for the bold/italic style, in 1/1000 em.
-/// Acceptance-test stub: to be implemented.
+/// PowerPoint's advance of `ch` in `family` for the bold/italic style, in 1/1000 em, when the
+/// family has a measured table and the table has the character. Italic uses the family's italic
+/// table when it has one, else the upright widths.
 pub fn measured_advance_styled(family: &str, bold: bool, italic: bool, ch: char) -> Option<u16> {
-    let _ = (family, bold, italic, ch);
-    todo!("measured_advance_styled")
+    lookup(table(family, bold, italic)?, ch)
+}
+
+fn lookup(t: &[(char, u16)], ch: char) -> Option<u16> {
+    t.binary_search_by_key(&ch, |e| e.0).ok().and_then(|i| t.get(i)).map(|e| e.1)
 }
 
 /// Does `family` have a measured width table?
 pub fn has_measured_widths(family: &str) -> bool {
-    table(family, false).is_some()
+    table(family, false, false).is_some()
 }
 
 /// Advances for text in a measured family drawn with a substitute face.
@@ -192,14 +485,20 @@ impl MeasuredWidths {
     /// The widths for `family` drawn with `face`, or none when the family has no table or `face`
     /// is the family itself (it is installed, so its own advances are right).
     pub fn for_face(family: &str, bold: bool, face: &FontFace) -> Option<Self> {
+        Self::for_face_styled(family, bold, false, face)
+    }
+
+    /// The widths for `family` in the bold/italic style drawn with `face` (the italic table when
+    /// the family has one, else the upright widths), or none as for [`Self::for_face`].
+    pub fn for_face_styled(family: &str, bold: bool, italic: bool, face: &FontFace) -> Option<Self> {
         if face.family.eq_ignore_ascii_case(family.trim()) {
             return None;
         }
-        let table = table(family, bold)?;
+        let table = table(family, bold, italic)?;
         let upem = if face.upem.is_finite() && face.upem > 0.0 { face.upem } else { 1000.0 };
         let (mut want, mut have) = (0.0, 0.0);
         for c in ('a'..='z').chain('A'..='Z') {
-            let Some(w) = measured_advance(family, bold, c) else { continue };
+            let Some(w) = lookup(table, c) else { continue };
             let g = face.glyph_for(c);
             if g == 0 {
                 continue;
@@ -212,13 +511,6 @@ impl MeasuredWidths {
         }
         let ratio = if have > 0.0 && want > 0.0 { want / have } else { 1.0 };
         Some(Self { table, ratio, upem })
-    }
-
-    /// The widths for `family` in the bold/italic style drawn with `face`.
-    /// Acceptance-test stub: to be implemented.
-    pub fn for_face_styled(family: &str, bold: bool, italic: bool, face: &FontFace) -> Option<Self> {
-        let _ = (family, bold, italic, face);
-        todo!("for_face_styled")
     }
 
     /// The advance of `ch`, in the face's font units, where the substitute face advances it by
@@ -258,7 +550,7 @@ mod tests {
     #[test]
     fn tables_are_sorted_for_lookup() {
         for f in FAMILIES {
-            for t in [f.regular, f.bold] {
+            for t in [Some(f.regular), Some(f.bold), f.italic, f.bold_italic].into_iter().flatten() {
                 assert!(t.windows(2).all(|w| w[0].0 < w[1].0), "{}", f.name);
             }
         }
