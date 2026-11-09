@@ -165,6 +165,12 @@ pub fn is_connector(shape_type: u16) -> bool {
     (32..=40).contains(&shape_type)
 }
 
+/// The geometry of a shape of size `w` x `h` (only the ratio matters), its adjust values mapped to
+/// DrawingML's. Stub: to be implemented.
+pub fn geometry_in(shape_type: u16, props: &Props, _w: f64, _h: f64) -> Geom {
+    geometry(shape_type, props)
+}
+
 /// The geometry of a shape: its preset (checked against the presets DeckCraft draws, with a
 /// rounded rectangle's corner carried over), else its freeform path, else a rectangle.
 pub fn geometry(shape_type: u16, props: &Props) -> Geom {
