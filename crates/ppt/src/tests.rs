@@ -513,3 +513,6 @@ mod ph_wrap;
 /// .ppt picture brightness and contrast ([MS-ODRAW] 2.3.23).
 #[path = "tests_picture_adjust.rs"]
 mod picture_adjust;
+
+#[path = "tests_date_fields.rs"]
+mod tests_date_fields;
