@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0224: missing families with measured widths draw in the closest-width stand-in instead of Carlito. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0223: Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact and Franklin Gothic Medium without the fonts take PowerPoint's measured advance widths, with italic tables for Segoe UI and Lucida Sans. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0221: Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Aptos Display and Arial Rounded MT Bold without the fonts take PowerPoint's measured advance widths, with italic tables where they differ. Scores unchanged.)
@@ -268,6 +269,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   and Segoe UI and Lucida Sans (with italic tables), Lucida Sans Unicode, Impact and Franklin Gothic
   Medium (one table for every style), pinned by `crates/fonts/tests/segoe_lucida_widths.rs`.
   Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
+  A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
+  Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana
+  and Comic Sans MS no longer look letter-spaced (`crates/fonts/tests/measured_stand_in.rs`).
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
 - **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
 
@@ -517,6 +521,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-09 | minor | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; `AnchorText` comes from the shape or its `hspMaster`, not the drawing defaults, so bulleted bodies are top-anchored as PowerPoint draws them. Scores unchanged. |
+| 2026-11-09 | minor | D0224: missing families with measured PowerPoint widths draw in the closest-width stand-in instead of Carlito. Scores unchanged. |
 | 2026-11-09 | minor | D0209: `.ppt` shapes and text boxes without their own (or master shape's) wrap mode wrap their text, ignoring the drawing defaults' `msowrapNone`. Tests `crates/ppt/src/tests_default_wrap.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged. |
 | 2026-11-08 | minor | D0199: .ppt date fields keep their format: explicit text date indices and generic dates using the effective slide header/footer settings. Scores unchanged. |
