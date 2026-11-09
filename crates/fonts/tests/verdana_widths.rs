@@ -34,9 +34,8 @@ fn unmeasured_characters_have_no_entry() {
 
 #[test]
 fn string_widths_sum_to_powerpoints() {
-    let sum = |bold: bool, s: &str| -> u32 {
-        s.chars().map(|c| u32::from(measured_advance("Verdana", bold, c).unwrap_or_else(|| panic!("{c:?}")))).sum()
-    };
+    let sum =
+        |bold: bool, s: &str| -> u32 { s.chars().map(|c| u32::from(measured_advance("Verdana", bold, c).unwrap_or_else(|| panic!("{c:?}")))).sum() };
     assert_eq!(sum(false, "Quarterly Report 2003"), 11319);
     assert_eq!(sum(true, "Quarterly Report 2003"), 12650);
 }
