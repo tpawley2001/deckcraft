@@ -519,3 +519,8 @@ mod picture_adjust;
 mod adjust2;
 #[path = "tests_date_fields.rs"]
 mod tests_date_fields;
+
+// Kept exactly as written (a protected acceptance test), so rustfmt leaves it alone.
+#[rustfmt::skip]
+#[path = "tests_sys_color_mods.rs"]
+mod tests_sys_color_mods;

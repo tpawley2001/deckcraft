@@ -798,8 +798,9 @@ impl<'a> Ctx<'a> {
                 0xF3 => Some(prop::FILL_BACK_COLOR),
                 _ => None,
             };
+            // Byte 1 may ask for that colour darkened or lightened by the amount in byte 2.
             return match other.and_then(|id| props.get(id)) {
-                Some(o) if depth < 2 => self.color(o, props, scope, depth + 1),
+                Some(o) if depth < 2 => modify_sys_color(self.color(o, props, scope, depth + 1), g, b),
                 _ => Rgba::BLACK,
             };
         }
@@ -1236,6 +1237,23 @@ fn drop_dangling_jumps(shapes: &mut [Shape], kept: &std::collections::HashSet<Sl
             drop_dangling_jumps(children, kept, depth + 1);
         }
     }
+}
+
+/// Applies an OfficeArt system-colour modification ([MS-ODRAW] 2.2.2): `op` 1 darkens each channel
+/// to `param`/255 of itself, 2 lightens it towards white by (255 - `param`)/255. Other operations
+/// leave the colour as it is.
+fn modify_sys_color(c: Rgba, op: u8, param: u8) -> Rgba {
+    let p = f64::from(param);
+    let f = |v: u8| -> u8 {
+        let v = f64::from(v);
+        let out = match op {
+            1 => v * p / 255.0,
+            2 => v + (255.0 - v) * (255.0 - p) / 255.0,
+            _ => v,
+        };
+        out.round().clamp(0.0, 255.0) as u8
+    };
+    Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
 }
 
 fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {
