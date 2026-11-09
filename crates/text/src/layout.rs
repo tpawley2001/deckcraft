@@ -315,7 +315,9 @@ fn place_paragraph(p: &ParaShaped, pi: usize, g: &BoxGeom, spacing: (f64, bool),
     let margin = props.margin_left.unwrap_or(0.0).max(0.0);
     let indent = props.indent.unwrap_or(0.0);
     let mr = props.margin_right.unwrap_or(0.0).max(0.0);
-    let bullet_w = p.bullet.as_ref().map(|(s, st)| measure_str(&st.face, st.size, s).0).unwrap_or(0.0);
+    // A Wingdings bullet takes Wingdings' own advance, not the wider look-alike we draw for it.
+    let bullet_w =
+        p.bullet.as_ref().map(|(s, st)| p.bullet_advance.map_or_else(|| measure_str(&st.face, st.size, s).0, |em| em * st.size)).unwrap_or(0.0);
     let first_x = first_line_start(p.bullet.is_some(), margin, indent, bullet_w);
     let rest_x = margin;
     let tabs = tabs_of(props);

@@ -1,7 +1,7 @@
 use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, Style, face_chain, make_style};
-use super::symbol::{covers_symbol, is_symbol_font, map_symbol_bullet, symbol_font_char, symbol_map_char, vector_bullet};
+use super::symbol::{covers_symbol, is_symbol_font, map_symbol_bullet, symbol_font_char, symbol_map_char, vector_bullet, wingdings_advance};
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
     UnicodeSegmentation, bidi, resolve, script,
@@ -31,6 +31,7 @@ pub(crate) fn shape_para(
             end_size: 18.0,
             end_face: face,
             bullet: None,
+            bullet_advance: None,
             bullet_shape: None,
             level: 0,
             rtl: false,
@@ -67,8 +68,10 @@ pub(crate) fn shape_para(
     let (end_size, end_face) = (end_style.size, end_style.face.clone());
     // Bullet.
     let mut bullet_shape = None;
+    let mut bullet_advance = None;
     let bullet = match &props.bullet {
         Some(Bullet::Char { char }) => {
+            bullet_advance = wingdings_advance(props.bullet_font.as_deref(), char);
             let mut rp = lead.clone();
             if let Some(f) = &props.bullet_font {
                 rp.font = Some(f.clone());
@@ -119,7 +122,7 @@ pub(crate) fn shape_para(
         }
         _ => None,
     };
-    ParaShaped { cells, styles, faces, props, lead_size, lead_face, end_size, end_face, bullet, bullet_shape, level: para.level, rtl }
+    ParaShaped { cells, styles, faces, props, lead_size, lead_face, end_size, end_face, bullet, bullet_advance, bullet_shape, level: para.level, rtl }
 }
 
 /// A bullet's size in points before the layout's `scale`: `buSzPts` as it is, or `buSzPct` of the

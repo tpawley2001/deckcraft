@@ -310,6 +310,33 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
     }
 }
 
+/// The advance width, in em, of Wingdings' own glyph for bullet `c` in `font`, when `font` is
+/// exactly Wingdings (not Wingdings 2 or 3, whose glyphs differ) and the code is one we measured
+/// from PowerPoint's PDF export (the embedded font's `/W` array). `None` otherwise: the bullet is
+/// then measured from the glyph we draw. The code is the character's low byte, for both the plain
+/// (U+0020–U+00FF) and the private-use (U+F020–U+F0FF) forms.
+pub fn wingdings_advance(font: Option<&str>, c: &str) -> Option<f64> {
+    if !font?.trim().eq_ignore_ascii_case("wingdings") {
+        return None;
+    }
+    let cp = c.chars().next()? as u32;
+    if !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    Some(match cp & 0xff {
+        0x6c | 0x6e => 0.747,
+        0x71 | 0x76 | 0x6f | 0x70 | 0xac | 0xae | 0xdc | 0xde | 0xa8 => 0.891,
+        0x77 => 0.578,
+        0xa7 | 0x9f => 0.458,
+        0xd8 => 0.794,
+        0xdf => 0.979,
+        0xfc => 0.786,
+        0xf3 | 0x78 => 1.060,
+        0xe7 => 1.067,
+        _ => return None,
+    })
+}
+
 /// The Unicode bullet for a symbol-font bullet character (Wingdings, Symbol), or the character.
 pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     let f = font.unwrap_or("").to_ascii_lowercase();

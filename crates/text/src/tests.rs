@@ -2096,3 +2096,6 @@ fn wingdings_6c_bullet_draws_as_a_disc_above_the_baseline() {
     let l = lay(&p, &sh, 600.0, 300.0);
     assert!(l.decos.iter().all(|d| d.line != DecoLine::Disc));
 }
+
+#[path = "tests_symbol_bullet_width.rs"]
+mod symbol_bullet_width;
