@@ -4,6 +4,7 @@
 > **Last updated:** 2026-11-09 · **Change:** minor (D0219: Arial Black without the font takes PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0210: Comic Sans MS without the font takes PowerPoint's measured advance widths; new entry for the other Windows core fonts. Scores unchanged.)
+> **Last updated:** 2026-11-09 · **Change:** minor (D0220: Tahoma and Arial Narrow without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0209: `.ppt` shapes and text boxes without their own (or master shape's) wrap mode wrap their text, ignoring the drawing defaults' `msowrapNone`. Tests `crates/ppt/src/tests_default_wrap.rs`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
 > **Last updated:** 2026-11-08 · **Change:** minor (D0199: .ppt date fields keep their format; scores unchanged.)
@@ -245,16 +246,18 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** Cambria paragraphs and table cells wrap later than in PowerPoint and rows come out shorter.
 - **Estimate:** 1–2 h in craft-fonts (swap in the metric-compatible Caladea), then update the test.
 
-### Windows core fonts we can't ship lay out by measured widths, Comic Sans MS, Verdana and Arial Black so far
+### Windows core fonts we can't ship lay out by measured widths, five families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
   advance widths measured from PowerPoint's PDF export (1/1000 em, regular and bold; italic shares
   them). Text in such a family keeps the substitute's outlines, centred in PowerPoint's advance, so
-  breaking, alignment, tabs, autofit and carets use PowerPoint's widths. Comic Sans MS (39
-  govdocs/POI decks), Verdana (44 decks) and Arial Black (48 decks; one table for every style, as
-  PowerPoint embeds only the regular face) are covered; `crates/text/tests/comic_sans_widths.rs`,
-  `crates/fonts/tests/verdana_widths.rs` and `crates/fonts/tests/arial_black_widths.rs` pin them.
+  breaking, alignment, tabs, autofit and carets use PowerPoint's widths. Covered: Comic Sans MS
+  (39 govdocs/POI decks; `crates/text/tests/comic_sans_widths.rs`), Verdana (44 decks;
+  `crates/fonts/tests/verdana_widths.rs`), Arial Black (48 decks; one table for every style, as
+  PowerPoint embeds only the regular face; `crates/fonts/tests/arial_black_widths.rs`), Tahoma (78
+  reference PDFs; drawn in Liberation Sans, ~1.5 % off before) and Arial Narrow (31; drawn in the
+  generic fallback, far wider before), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`.
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
 - **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
 
@@ -516,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
 | 2026-11-09 | minor | D0218: Verdana without the font lays out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0219: Arial Black without the font lays out with PowerPoint's measured advance widths (one table for every style). Scores unchanged. |
+| 2026-11-09 | minor | D0220: Tahoma and Arial Narrow without the fonts lay out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0210: Comic Sans MS without the font lays out with PowerPoint's measured advance widths; new entry for the measured-width approach to missing Windows core fonts. Scores unchanged. |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |
 | 2026-11-08 | minor | D0178: legacy `.ppt` entrance, emphasis and exit effects are read from the PowerPoint 2002+ timing tree; the entry now lists its motion paths, media commands and emphasis amounts as left out. Scores unchanged. |
