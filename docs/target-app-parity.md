@@ -1,5 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-10 · **Change:** trivial (D0255: circular arrows with an author's adjust values draw like PowerPoint, from the Annex D guide construction. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-09 · **Change:** trivial (D0220: Tahoma and Arial Narrow join Comic Sans MS as measured-width families: without the fonts, text takes PowerPoint's advance widths. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-04 · **Change:** trivial (D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
@@ -290,6 +291,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | trivial | D0255: Shapes: circular arrows (`circularArrow`, `leftCircularArrow`, `leftRightCircularArrow`) are built from ECMA-376 Annex D's guide construction: the head sweep is limited where its base would miss the band's inner edge, and the head's wings are where its base meets the band edges when the band is wider. With an author's adjusts they draw as PowerPoint does (a zero-thickness two-headed arrow is a thin arc, not a filled ellipse) and scale with the box. Scores unchanged |
 | 2026-11-09 | trivial | D0220: Measured-width families (`crates/fonts/src/core_widths.rs`): Comic Sans MS, Tahoma, Arial Narrow. Without the fonts, their text keeps the substitute's outlines but PowerPoint's advance widths, so lines break and centre as in PowerPoint. Scores unchanged |
 | 2026-11-09 | trivial | D0215: Text: a line up to 1/16 pt wider than its box stays on one line instead of wrapping (9 pt bold "2003", 20.02 pt, in a 20 pt box no longer splits into "200"/"3"), as in PowerPoint. Scores unchanged |
 | 2026-11-09 | trivial | D0202: 2-D column, bar, line and area charts with automatic layout give the room of hidden axis labels (`tickLblPos none`, deleted axis) to the plot area. Scores unchanged |
