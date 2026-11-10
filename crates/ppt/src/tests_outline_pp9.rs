@@ -117,3 +117,7 @@ fn shape_own_entries_win() {
     let p = import(&[outline9(1, SLIDE_ID, 1, &[prop9(1, 3, 3)])], &[prop9(1, 7, 1)]);
     assert_eq!(body_bullets(&p), vec![auto("romanUcPeriod", 1), auto("romanUcPeriod", 1)]);
 }
+
+#[rustfmt::skip]
+#[path = "tests_outline_pp9_multi.rs"]
+mod multi;
