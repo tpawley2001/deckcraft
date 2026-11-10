@@ -688,11 +688,10 @@ impl<'a> Ctx<'a> {
         Some(Background::fill(fill))
     }
 
-    /// The shape's properties with what it inherits: its master shape's, then (for placeholders,
-    /// text boxes and picture frames) no fill and no line, then the drawing defaults.
     /// The shape's properties with what it inherits: its master shape's, then (for placeholders
     /// and text boxes) no fill and no line, then the drawing defaults (except the text anchor of a
-    /// text box, which is top unless the box or its master shape stores one).
+    /// text box, which is top unless the box or its master shape stores one, and the fill colour of
+    /// a background or text box, which is white unless the shape or its master shape stores one).
     fn props_of(&self, raw: &RawShape<'a>, unfilled: bool) -> Props<'a> {
         let mut props = raw.props.clone();
         if let Some(m) = props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)) {
@@ -721,6 +720,13 @@ impl<'a> Ctx<'a> {
             // A stored text box without an anchor of its own or from its master shape is
             // top-anchored, whatever anchor the drawing defaults give newly drawn shapes.
             props.set(prop::ANCHOR_TEXT, 0);
+        }
+        let text_box = raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0);
+        if (raw.background || text_box) && props.get(prop::FILL_COLOR).is_none() {
+            // A stored background or text box without a `fillColor` of its own or from its master
+            // shape is filled in that property's default, white ([MS-ODRAW] 2.3.7.2), whatever fill
+            // colour the drawing defaults give newly drawn shapes.
+            props.set(prop::FILL_COLOR, 0x00FF_FFFF);
         }
         props.inherit(&self.defaults);
         props
