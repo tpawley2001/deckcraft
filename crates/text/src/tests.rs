@@ -2099,3 +2099,27 @@ fn wingdings_6c_bullet_draws_as_a_disc_above_the_baseline() {
 
 #[path = "tests_symbol_bullet_width.rs"]
 mod symbol_bullet_width;
+
+#[test]
+fn rtl_centred_line_is_centred_on_its_visible_text() {
+    // In an RTL line the trailing spaces sit at the visual left (rule L1), so the visible text
+    // must still be centred on the box, and trailing spaces must not move it.
+    let text = "שלום עולם";
+    for (with, without) in [(format!("{text}  "), text.to_string()), (format!("{text} "), text.to_string())] {
+        let (p, sh) = bidi_setup(vec![Run::new(&with)], 400.0, true, Align::Center);
+        let l = lay(&p, &sh, 400.0, 300.0);
+        let line = &l.lines[0];
+        let n = without.chars().count();
+        let vis = (
+            line.edges[0..n].iter().map(|e| e.0).fold(f64::INFINITY, f64::min),
+            line.edges[0..n].iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max),
+        );
+        let centre = (vis.0 + vis.1) / 2.0;
+        let box_centre = (l.inner.x0 + l.inner.x1) / 2.0;
+        assert!((centre - box_centre).abs() < 0.01, "{with:?}: visible centre {centre} vs box centre {box_centre}");
+        let (p, sh) = bidi_setup(vec![Run::new(&without)], 400.0, true, Align::Center);
+        let l2 = lay(&p, &sh, 400.0, 300.0);
+        let (a, b) = (line.edges[0].0, l2.lines[0].edges[0].0);
+        assert!((a - b).abs() < 0.01, "{with:?}: first glyph at {a}, without trailing spaces at {b}");
+    }
+}

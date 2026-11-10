@@ -555,8 +555,15 @@ fn place_line(env: &ParaEnv, pi: usize, rl: &RawLine, li: usize, is_last: bool, 
     // right one (S = W - rIns) for RTL paragraphs.
     let (box_l, box_r) = if p.rtl { (env.mr, g.col_w - x0) } else { (x0, g.col_w - env.mr) };
     // Centred lines are centred on their visible text: trailing spaces (before a line break or
-    // at the end of the paragraph) don't count, as PowerPoint draws them.
-    let centre_w = if align == Align::Center { line_w - trailing_space_w(line_cells, &adv) } else { line_w };
+    // at the end of the paragraph) don't count, as PowerPoint draws them. In an RTL line they sit
+    // at the visual left, so the visible text starts `t` past `left` and the width to centre is
+    // `line_w + t` (left = box_l + (W - line_w - t) / 2).
+    let centre_w = if align == Align::Center {
+        let t = trailing_space_w(line_cells, &adv);
+        if p.rtl { line_w + t } else { line_w - t }
+    } else {
+        line_w
+    };
     let left = line_left(align, filled, p.rtl, (box_l, box_r), centre_w, slack, n);
     // Distance from the box's start edge to the text (bullets move with centred or
     // end-aligned text).
