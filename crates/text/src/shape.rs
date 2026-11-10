@@ -471,6 +471,41 @@ fn shape_item(
         }
         width.insert(h, new);
     }
+    // Complex-script letters of a family with measured widths for them (Hebrew in Arial) advance
+    // by those widths whichever face draws them: the run's family has no such letters in its
+    // substitute, so a fallback face draws them. Centred in the new cell like the pass above.
+    for (hi, &h) in heads.iter().enumerate() {
+        let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);
+        let Some(cell) = cells.get(h) else { continue };
+        let Some((family, bold, italic)) = styles.get(cell.style).and_then(|st| st.cs_measured.as_ref()) else { continue };
+        let Some(&old) = width.get(&h) else { continue };
+        let Some(head) = deckcraft_fonts::measured_cs_advance(family, *bold, *italic, cell.ch) else { continue };
+        // The rest of the cluster may only be marks (points), which add no advance.
+        let mut milli = u32::from(head);
+        let mut ok = true;
+        for c in cells.get(h + 1..end).unwrap_or(&[]) {
+            match deckcraft_fonts::measured_cs_advance(family, *bold, *italic, c.ch) {
+                Some(w) => milli = milli.saturating_add(u32::from(w)),
+                None if is_hebrew_mark(c.ch) => {}
+                None => ok = false,
+            }
+        }
+        let s = scale_of(cell);
+        if !ok || s <= 0.0 || !s.is_finite() {
+            continue;
+        }
+        let new = f64::from(milli) / 1000.0 * s * upem;
+        if !new.is_finite() {
+            continue;
+        }
+        let shift = (new - old) / 2.0;
+        if let Some(cell) = cells.get_mut(h) {
+            for g in &mut cell.glyphs {
+                g.1 += shift;
+            }
+        }
+        width.insert(h, new);
+    }
     for (hi, &h) in heads.iter().enumerate() {
         let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);
         let w = width.get(&h).copied().unwrap_or(0.0);
@@ -514,4 +549,10 @@ fn shape_item(
             c.adv += sp;
         }
     }
+}
+
+/// A Hebrew point or cantillation mark (combining, no advance of its own), not a punctuation sign
+/// of the block (maqaf, paseq, sof pasuq, nun hafukha).
+fn is_hebrew_mark(c: char) -> bool {
+    matches!(c, '\u{0591}'..='\u{05C7}') && !matches!(c, '\u{05BE}' | '\u{05C0}' | '\u{05C3}' | '\u{05C6}')
 }

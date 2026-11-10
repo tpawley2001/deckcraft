@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0252: Hebrew letters in a run whose complex-script font (`a:cs`, else the theme's `+mn-cs`/`+mj-cs`, else the Latin font) is Arial advance by PowerPoint's measured Arial Hebrew widths, whichever face draws them, so Hebrew lines wrap where PowerPoint wraps them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0237: `.ppt` text runs and master text styles are pair-kerned at 12 pt and above, as PowerPoint draws them, so titles wrap where PowerPoint wraps them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0236: action buttons ForwardNext, BackPrevious and Home draw their icons over 3/4 of the shorter side as PowerPoint does (were 0.6); forward, back, help and the house's roof are shaded darker than its walls, and Help draws a question mark (was a circle).)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0239: `.ppt` backgrounds and text boxes that turn their fill on without a `fillColor` of their own (or master shape's) are white, not the drawing defaults' fill colour. Scores unchanged.)
