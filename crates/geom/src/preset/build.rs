@@ -630,8 +630,24 @@ fn bracket_and_arrow_shapes(c: &Ctx) -> Option<Geometry> {
                 .arc(r, r, 270.0, -90.0)
                 .l(w - r, h - r)
                 .arc(r, r, 0.0, 90.0);
-            let f = corner_rect(w, h, [Corner::Round(r); 4]);
-            Geometry { paths: vec![fill_only(f), stroke_only(l.take())], text_rect: full.inset(-r * 1.2), handles: vec![], sites: mid_sites(w, h) }
+            // Filled only between the braces: the left brace bottom to top, then the right one
+            // top to bottom, closed (presetShapeDefinitions' unstroked path).
+            let mut f = Pb::new();
+            f.m(2.0 * r, h).arc(r, r, 90.0, 90.0).l(r, h / 2.0 + r).arc(r, r, 0.0, -90.0).arc(r, r, 90.0, -90.0).l(r, r).arc(r, r, 180.0, 90.0);
+            f.l(w - 2.0 * r, 0.0)
+                .arc(r, r, 270.0, 90.0)
+                .l(w - r, h / 2.0 - r)
+                .arc(r, r, 180.0, -90.0)
+                .arc(r, r, 270.0, -90.0)
+                .l(w - r, h - r)
+                .arc(r, r, 0.0, 90.0)
+                .z();
+            Geometry {
+                paths: vec![fill_only(f.take()), stroke_only(l.take())],
+                text_rect: full.inset(-r * 1.2),
+                handles: vec![],
+                sites: mid_sites(w, h),
+            }
         }
         "leftBracket" | "rightBracket" => {
             let r = (ss * a(0).clamp(0.0, 50000.0 * h / ss.max(1e-9)) / 1e5).min(h / 2.0);
