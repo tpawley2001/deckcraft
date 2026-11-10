@@ -14,6 +14,7 @@ mod blip;
 mod cfb;
 mod comments;
 mod convert;
+pub mod crypt;
 mod doc;
 mod draw;
 mod geom;
@@ -42,6 +43,8 @@ pub enum PptError {
     NotPpt,
     #[error("the presentation is password-protected")]
     Encrypted,
+    #[error("the password is incorrect")]
+    WrongPassword,
     #[error("the presentation was made by PowerPoint 95 or earlier")]
     TooOld,
     #[error("the presentation is damaged: {0}")]
@@ -52,6 +55,11 @@ pub enum PptError {
 /// stream)?
 pub fn sniff(bytes: &[u8]) -> bool {
     cfb::sniff(bytes) && cfb::CompoundFile::open(bytes).is_ok_and(|f| f.root_names().iter().any(|n| n.eq_ignore_ascii_case(DOCUMENT_STREAM)))
+}
+
+/// Read a password-protected `.ppt` / `.pot` / `.pps` file (stub: to be implemented).
+pub fn import_with_password(_bytes: &[u8], _password: &str) -> Result<Presentation, PptError> {
+    Err(PptError::Encrypted)
 }
 
 /// Read a `.ppt` / `.pot` / `.pps` file.
