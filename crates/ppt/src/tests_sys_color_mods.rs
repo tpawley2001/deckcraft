@@ -34,7 +34,8 @@ fn hex(c: deckcraft_color::Rgba) -> String {
     format!("{:02x}{:02x}{:02x}", c.r, c.g, c.b)
 }
 
-/// The resolved stop colours of the only shape's linear gradient fill (fill type 7, focus 0).
+/// The resolved stop colours of the only shape's linear gradient fill (fill type 7, focus 0: from
+/// the back colour at the top to the fill colour at the bottom, as PowerPoint draws it).
 fn gradient_stops(fill: u32, back: u32) -> Vec<String> {
     let p = import(&[(prop::FILL_TYPE, 7), (prop::FILL_COLOR, fill), (prop::FILL_BACK_COLOR, back)]);
     let scheme = p.masters[0].scheme();
@@ -53,19 +54,19 @@ fn unmodified_index_is_the_fill_colour() {
 fn darken_scales_the_fill_colour() {
     // Navy master background: PowerPoint draws #000058 -> #000099.
     let stops = gradient_stops(rgb(0x00, 0x00, 0x99), fill_mod(1, 147));
-    assert_eq!(stops, ["000099", "000058"]);
+    assert_eq!(stops, ["000058", "000099"]);
 }
 
 #[test]
 fn lighten_zero_is_white() {
     let stops = gradient_stops(rgb(0x66, 0x99, 0xFF), fill_mod(2, 0));
-    assert_eq!(stops, ["6699ff", "ffffff"]);
+    assert_eq!(stops, ["ffffff", "6699ff"]);
 }
 
 #[test]
 fn lighten_partial() {
     let stops = gradient_stops(rgb(0x00, 0x66, 0x66), fill_mod(2, 162));
-    assert_eq!(stops, ["006666", "5d9e9e"]);
+    assert_eq!(stops, ["5d9e9e", "006666"]);
 }
 
 #[test]
