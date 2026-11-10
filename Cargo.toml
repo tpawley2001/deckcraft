@@ -69,6 +69,7 @@ i_overlay = "9"
 quick-xml = "0.41"
 zip = { version = "3", default-features = false, features = ["deflate"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+sha1 = { version = "0.10", default-features = false }
 
 # ui
 egui = { version = "0.37", default-features = false }

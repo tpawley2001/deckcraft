@@ -127,13 +127,32 @@ fn report(r: Result<(), String>) -> ExitCode {
     }
 }
 
-fn open(s: &mut Session, input: Option<&str>, sample: bool) -> Result<(), String> {
+/// `args` without `--password PW`, and that password (for a password-protected `.ppt`).
+fn split_password(args: &[String]) -> Result<(Vec<String>, Option<String>), String> {
+    let mut rest = Vec::with_capacity(args.len());
+    let mut password = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--password" {
+            password = Some(it.next().cloned().ok_or("--password needs the file's password")?);
+        } else {
+            rest.push(a.clone());
+        }
+    }
+    Ok((rest, password))
+}
+
+fn open(s: &mut Session, input: Option<&str>, sample: bool, password: Option<&str>) -> Result<(), String> {
     if sample {
         return deckcraft_engine::sample::open_sample(s).map_err(|e| e.to_string());
     }
     match input {
         Some(p) => {
-            let opened = s.execute("file.open", &json!({"path": p})).map_err(|e| e.to_string())?;
+            let mut params = json!({"path": p});
+            if let Some(pw) = password {
+                params["password"] = json!(pw);
+            }
+            let opened = s.execute("file.open", &params).map_err(|e| e.to_string())?;
             warn_if_damaged(p, &opened);
             Ok(())
         }
@@ -204,7 +223,7 @@ fn bench(args: &[String]) -> Result<(), String> {
     let (name, bytes) = match &input {
         Some(p) => (p.clone(), std::fs::read(p).map_err(|e| format!("{p}: {e}"))?),
         None => {
-            open(&mut s, None, true)?;
+            open(&mut s, None, true, None)?;
             let doc = &s.doc().map_err(|e| e.to_string())?.doc;
             ("sample.deckcraft".to_string(), save_bytes(doc, "deckcraft").map_err(|e| e.to_string())?)
         }
@@ -264,19 +283,23 @@ fn bench(args: &[String]) -> Result<(), String> {
 }
 
 fn info(args: &[String]) -> Result<(), String> {
+    let (args, password) = split_password(args)?;
+    let args = args.as_slice();
     if args.first().is_some_and(|a| is_help(a)) {
         outln!("{}", help_page("info"));
         return Ok(());
     }
     let path = args.first().ok_or("info needs a FILE")?;
     let mut s = Session::new();
-    open(&mut s, Some(path), false)?;
+    open(&mut s, Some(path), false, password.as_deref())?;
     let v = s.execute("document.inspect", &json!({})).map_err(|e| e.to_string())?;
     outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
     Ok(())
 }
 
 fn render(args: &[String]) -> Result<(), String> {
+    let (args, password) = split_password(args)?;
+    let args = args.as_slice();
     let mut input = None;
     let mut sample = false;
     let mut slide: Option<usize> = None;
@@ -314,7 +337,7 @@ fn render(args: &[String]) -> Result<(), String> {
     }
     let out = out.ok_or("render needs an output path")?;
     let mut s = Session::new();
-    open(&mut s, input.as_deref(), sample)?;
+    open(&mut s, input.as_deref(), sample, password.as_deref())?;
     let st = s.doc().map_err(|e| e.to_string())?;
     let n = st.doc.slides.len();
     let list = slide_indices(n, all, slide)?;
@@ -359,6 +382,8 @@ fn missing_slide(i: usize, n: usize) -> String {
 /// Frames of slide N's transition (0-based N; from slide N-1, or black for the first slide) at
 /// the given progress values. With several values, OUT gets `-t<value>` before its extension.
 fn render_transition(args: &[String]) -> Result<(), String> {
+    let (args, password) = split_password(args)?;
+    let args = args.as_slice();
     use deckcraft_engine::render;
     let mut input = None;
     let mut slide: Option<usize> = None;
@@ -394,7 +419,7 @@ fn render_transition(args: &[String]) -> Result<(), String> {
     }
     let paths = frame_paths(&out, &ts)?;
     let mut s = Session::new();
-    open(&mut s, Some(&input), false)?;
+    open(&mut s, Some(&input), false, password.as_deref())?;
     let st = s.doc().map_err(|e| e.to_string())?;
     let doc = &st.doc;
     let n = doc.slides.len();
@@ -443,6 +468,8 @@ fn frame_paths(out: &str, ts: &[f64]) -> Result<Vec<String>, String> {
 }
 
 fn convert(args: &[String]) -> Result<(), String> {
+    let (args, password) = split_password(args)?;
+    let args = args.as_slice();
     if args.first().is_some_and(|a| is_help(a)) {
         outln!("{}", help_page("convert"));
         return Ok(());
@@ -450,7 +477,7 @@ fn convert(args: &[String]) -> Result<(), String> {
     let (Some(input), Some(out)) = (args.first(), args.get(1)) else { return Err("convert needs IN and OUT".into()) };
     let fmt = output_format(out)?;
     let mut s = Session::new();
-    open(&mut s, Some(input), false)?;
+    open(&mut s, Some(input), false, password.as_deref())?;
     let r = if matches!(fmt, "png" | "jpeg") {
         s.execute("file.export", &json!({"path": out, "slide": 0}))
     } else if fmt == "gif" {
@@ -537,6 +564,8 @@ fn run_command_file(s: &mut Session, path: &str, print: bool) -> Result<(), Stri
 }
 
 fn run(args: &[String]) -> Result<(), String> {
+    let (args, password) = split_password(args)?;
+    let args = args.as_slice();
     let mut input = None;
     let mut sample = false;
     let mut cmds = vec![];
@@ -572,7 +601,7 @@ fn run(args: &[String]) -> Result<(), String> {
         output_format(p)?;
     }
     let mut s = Session::new();
-    open(&mut s, input.as_deref(), sample)?;
+    open(&mut s, input.as_deref(), sample, password.as_deref())?;
     for source in cmds {
         match source {
             CommandSource::Inline(command) => run_command(&mut s, &command, print)?,

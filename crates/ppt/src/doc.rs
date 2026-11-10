@@ -96,7 +96,7 @@ pub mod rt {
 }
 
 /// `headerToken` of a `CurrentUserAtom` for an encrypted document.
-const ENCRYPTED_TOKEN: u32 = 0xF3D1_C4DF;
+pub(crate) const ENCRYPTED_TOKEN: u32 = 0xF3D1_C4DF;
 /// `headerToken` of an unencrypted PowerPoint 97+ document.
 const PLAIN_TOKEN: u32 = 0xE391_C05F;
 /// Edits followed at most along the `offsetLastEdit` chain.
@@ -131,24 +131,57 @@ pub struct Doc<'a> {
 
 /// Read the structure from the `Current User` and `PowerPoint Document` streams.
 pub fn read<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'a>, PptError> {
-    let damaged = |s: &str| PptError::Damaged(s.to_string());
+    read_with(current_user, stream, false)
+}
+
+/// [`read`] over streams that `crate::crypt` has already decrypted: the encryption marks (the
+/// current user's token, `encryptSessionPersistIdRef`, the `CryptSession10Container`) are
+/// expected then rather than refused.
+pub fn read_decrypted<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'a>, PptError> {
+    read_with(current_user, stream, true)
+}
+
+/// The newest `UserEditAtom`'s offset, from the current user (falling back to the last edit in the
+/// stream), and whether the current user marks the document as encrypted.
+pub fn current_edit(current_user: &[u8], stream: &[u8]) -> Result<(usize, bool), PptError> {
+    let mut edit_at = None;
+    let mut encrypted = false;
     // The current user names the newest edit; without it (some writers omit the stream), scan
     // for the last UserEditAtom in the stream.
-    let mut edit_at = None;
     if let Some(cu) = Rec::at(current_user, 0).filter(|r| r.kind == rt::CURRENT_USER) {
         match cu.u32(4) {
-            Some(ENCRYPTED_TOKEN) => return Err(PptError::Encrypted),
-            Some(PLAIN_TOKEN) => edit_at = cu.u32(8).map(|v| v as usize),
+            Some(ENCRYPTED_TOKEN) => encrypted = true,
+            Some(PLAIN_TOKEN) => {}
             _ => return Err(PptError::TooOld),
         }
+        edit_at = cu.u32(8).map(|v| v as usize);
     }
     let edit_at = match edit_at.filter(|&at| Rec::at(stream, at).is_some_and(|r| r.kind == rt::USER_EDIT)) {
         Some(at) => at,
-        None => Records::new(stream).filter(|r| r.kind == rt::USER_EDIT).last().map(|r| r.offset).ok_or_else(|| damaged("no edit record"))?,
+        None => Records::new(stream)
+            .filter(|r| r.kind == rt::USER_EDIT)
+            .last()
+            .map(|r| r.offset)
+            .ok_or_else(|| if encrypted { PptError::Encrypted } else { PptError::Damaged("no edit record".to_string()) })?,
     };
-    // Walk the edits newest first; the first entry seen for a persist id wins.
+    Ok((edit_at, encrypted))
+}
+
+/// What the chain of edits says: the persist object directory (newest entry per id wins), the
+/// document's persist id and the newest edit's `encryptSessionPersistIdRef`.
+pub struct Edits {
+    pub persist: HashMap<u32, usize>,
+    pub doc_ref: Option<u32>,
+    pub crypt_ref: Option<u32>,
+}
+
+/// Walk the edits from the one at `edit_at`, newest first. `UserEditAtom` and
+/// `PersistDirectoryAtom` records are never encrypted ([MS-PPT] 2.3.7.1).
+pub fn edits(stream: &[u8], edit_at: usize) -> Edits {
     let mut persist: HashMap<u32, usize> = HashMap::new();
     let mut doc_ref = None;
+    let mut crypt_ref = None;
+    let mut first = true;
     let mut seen = HashSet::new();
     // Many edits may name one persist directory; it is read once (its first reading wins anyway).
     let mut dirs_seen = HashSet::new();
@@ -158,12 +191,11 @@ pub fn read<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'a>, PptErr
             break;
         }
         let Some(edit) = Rec::at(stream, at).filter(|r| r.kind == rt::USER_EDIT) else { break };
-        if doc_ref.is_none() {
+        if first {
+            first = false;
             doc_ref = edit.u32(16);
             // An encryptSessionPersistIdRef follows only in encrypted documents.
-            if edit.data.len() >= 32 {
-                return Err(PptError::Encrypted);
-            }
+            crypt_ref = edit.u32(28);
         }
         if let Some(dir) =
             edit.u32(12).filter(|&o| dirs_seen.insert(o)).and_then(|o| Rec::at(stream, o as usize)).filter(|r| r.kind == rt::PERSIST_DIRECTORY)
@@ -175,9 +207,22 @@ pub fn read<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'a>, PptErr
             Some(prev) => at = prev as usize,
         }
     }
+    Edits { persist, doc_ref, crypt_ref }
+}
+
+fn read_with<'a>(current_user: &[u8], stream: &'a [u8], decrypted: bool) -> Result<Doc<'a>, PptError> {
+    let damaged = |s: &str| PptError::Damaged(s.to_string());
+    let (edit_at, encrypted) = current_edit(current_user, stream)?;
+    if encrypted && !decrypted {
+        return Err(PptError::Encrypted);
+    }
+    let Edits { persist, doc_ref, crypt_ref } = edits(stream, edit_at);
+    if crypt_ref.is_some() && !decrypted {
+        return Err(PptError::Encrypted);
+    }
     let lookup = |id: u32| persist.get(&id).and_then(|&o| Rec::at(stream, o));
     let document = doc_ref.and_then(lookup).filter(|r| r.kind == rt::DOCUMENT).ok_or_else(|| damaged("no document container"))?;
-    if lookup_kind(&persist, stream, rt::CRYPT_SESSION) {
+    if !decrypted && lookup_kind(&persist, stream, rt::CRYPT_SESSION) {
         return Err(PptError::Encrypted);
     }
     // The notes and handout masters are named by persist id from the DocumentAtom ([MS-PPT]
