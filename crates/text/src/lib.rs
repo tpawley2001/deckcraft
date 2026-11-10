@@ -573,3 +573,5 @@ mod tests_quote_space_paren;
 #[cfg(test)]
 #[rustfmt::skip]
 mod tests_vert_insets;
+#[cfg(test)]
+mod tests_picture_bullet;
