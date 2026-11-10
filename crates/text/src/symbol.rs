@@ -30,6 +30,17 @@ pub(crate) fn symbol_map_char(face: &FontFace, ch: char, sym: Option<&str>) -> O
     symbol_font_draw(face, code)
 }
 
+/// The character a Symbol-font run's character `ch` draws as when no Symbol face is installed:
+/// U+0020–U+00FF are the font's codes, drawn as their Unicode equivalents ("a" as α, "-" as the
+/// minus sign); codes with no entry, and other characters, draw as themselves.
+pub(crate) fn symbol_code_char(ch: char) -> char {
+    let code = ch as u32;
+    if !(0x20..=0xFF).contains(&code) {
+        return ch;
+    }
+    symbol_unicode(code).and_then(char::from_u32).unwrap_or(ch)
+}
+
 /// The real-Unicode character the Symbol font's code `code` (0x00–0xFF) maps to, in the Adobe
 /// Symbol encoding (Unicode, Inc.'s `MAPPINGS/VENDORS/ADOBE/symbol.txt`; Apple's Mac OS Symbol
 /// shares this layout, with a few alternative Unicode choices — see `symbol_unicode_alts`): the

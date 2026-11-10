@@ -58,6 +58,9 @@ pub(crate) struct Style {
     /// The `a:sym` family: private-use characters (U+F000–U+F0FF, as PowerPoint stores symbol-font
     /// characters) are drawn in it.
     pub(crate) sym: Option<String>,
+    /// The run's font is "Symbol" and no face of that name is installed: its characters
+    /// U+0020–U+00FF are the Symbol font's codes and draw as their Unicode equivalents ("a" as α).
+    pub(crate) symbol_codes: bool,
     /// Heading font (`+mj-…`): the theme's major font set applies.
     major: bool,
     /// Pair kerning on: `a:rPr/@kern` is set and the size reaches it.
@@ -208,6 +211,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         ea,
         cs,
         sym: r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty()),
+        symbol_codes: family.trim().eq_ignore_ascii_case("symbol") && !FontDb::global().has_family(&family),
         major,
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
         measured,
