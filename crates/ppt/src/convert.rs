@@ -70,6 +70,8 @@ struct Scope<'s, 'a> {
     date_kind: Option<String>,
     /// The `TextMasterStyle9Atom`s of the drawing's master's own `___PPT9` tag.
     pp9: &'s crate::pp9::MasterPp9,
+    /// The `SlidePersistAtom` id of the slide, master or notes page whose slide list `outline` is.
+    outline_id: Option<u32>,
 }
 
 struct Ctx<'a> {
@@ -319,7 +321,7 @@ impl<'a> Ctx<'a> {
         self.p.next_id = next;
         let drawing = draw::drawing(&m.rec);
         self.remember_master_props(&drawing.shapes, 0);
-        let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9 };
+        let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9, outline_id: Some(m.slide_id) };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         if let Some(name) = crate::names::slide_name(&m.rec) {
             master.name = name;
@@ -387,7 +389,8 @@ impl<'a> Ctx<'a> {
         self.remember_master_props(&drawing.shapes, 0);
         let own9 = crate::pp9::master_ppt9(&m.rec);
         let pp9 = if own9.is_empty() { parent.pp9.clone() } else { Arc::new(own9) };
-        let scope = Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9 };
+        let scope =
+            Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9, outline_id: Some(m.slide_id) };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         let mut shapes: Vec<Shape> =
             drawing.shapes.iter().filter(|r| r.placeholder.is_none_or(|p| p.kind == 0)).filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -474,7 +477,7 @@ impl<'a> Ctx<'a> {
         let id = MasterId(self.alloc()?);
         let drawing = draw::drawing(rec);
         let pp9 = crate::pp9::master_ppt9(rec);
-        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None, pp9: &pp9 };
+        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None, pp9: &pp9, outline_id: None };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         self.builds.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -561,6 +564,7 @@ impl<'a> Ctx<'a> {
             master: false,
             date_kind: header_footer.as_ref().map(|hf| hf.atom.date_kind()),
             pp9: &pp9,
+            outline_id: Some(s.slide_id),
         };
         let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
         self.builds.clear();
@@ -652,7 +656,7 @@ impl<'a> Ctx<'a> {
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
         let pp9 = crate::pp9::MasterPp9::default();
-        let scope = Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None, pp9: &pp9 };
+        let scope = Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None, pp9: &pp9, outline_id: Some(n.slide_id) };
         for raw in &drawing.shapes {
             let Some(block) = self.text_block(raw, &scope) else { continue };
             // The notes body placeholder; a slide number or header placeholder on the page isn't notes.
@@ -1102,11 +1106,17 @@ impl<'a> Ctx<'a> {
     fn text_block(&self, raw: &RawShape<'a>, scope: &Scope) -> Option<TextBlock> {
         let tb = raw.text?;
         let own = text::read_block(tb.children())?;
-        let mut block = match own.outline_ref {
-            Some(i) if own.chars.is_empty() => scope.outline.get(i as usize).and_then(|r| text::read_block(r.clone())).unwrap_or(own),
-            _ => own,
+        let from_outline = own.outline_ref.filter(|_| own.chars.is_empty());
+        let mut block = match from_outline {
+            Some(i) => scope.outline.get(i as usize).and_then(|r| text::read_block(r.clone())).unwrap_or(own),
+            None => own,
         };
         block.pp9.clone_from(&raw.pp9);
+        // Slide-list text keeps its StyleTextProp9 in the document's "___PPT9" tag
+        // (`OutlineTextProps9Container`); the shape's own entries win when present.
+        if let (true, Some(i), Some(id)) = (block.pp9.is_empty(), from_outline, scope.outline_id) {
+            block.pp9 = self.pp9.outline(id, i).to_vec();
+        }
         Some(block)
     }
 

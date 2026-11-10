@@ -7,9 +7,13 @@
 //! - per document, in `DocInfoListContainer` > `DocProgTagsContainer` >
 //!   `DocProgBinaryTagContainer` > `BinaryTagDataBlob`: the masters' `TextMasterStyle9Atom`s
 //!   (numbering of each text type and level, inherited by paragraphs whose shape entry leaves a
-//!   field unset) and the `BlipCollection9Container` that `bulletBlipRef` indexes for picture bullets;
+//!   field unset), the `BlipCollection9Container` that `bulletBlipRef` indexes for picture bullets,
+//!   and the `OutlineTextProps9Container`s holding the `StyleTextProp9Atom` of text kept in a
+//!   slide's (or master's) slide list, keyed by slide id and text block index;
 //! - per master, in the main (or title, notes) master's own `ProgTags`: that master's
 //!   `TextMasterStyle9Atom`s, which win over the document's for the text types they cover.
+
+use std::collections::HashMap;
 
 use crate::doc::rt;
 use crate::record::{Cursor, Rec, Records};
@@ -21,6 +25,8 @@ const STYLE_TEXT_PROP9: u16 = 0x0FAC;
 const TEXT_MASTER_STYLE9: u16 = 0x0FAD;
 const BLIP_COLLECTION9: u16 = 0x07F8;
 const BLIP_ENTITY9: u16 = 0x07F9;
+const OUTLINE_TEXT_PROPS9: u16 = 0x0FAE;
+const OUTLINE_TEXT_PROPS_HEADER_EX: u16 = 0x0FAF;
 /// At most this many entries are read from one atom (each is at least 12 bytes).
 const MAX_ENTRIES: usize = 4096;
 
@@ -142,6 +148,9 @@ pub struct DocPp9<'a> {
     masters: MasterPp9,
     /// The `BlipEntityAtom` BLIP records, in order; `None` for an entity that can't be read.
     pub blips: Vec<Option<Rec<'a>>>,
+    /// `OutlineTextProps9Container` entries: the `StyleTextProp9` entries of slide-list text
+    /// block (`OutlineTextPropsHeaderExAtom` `slideIdRef`, `rh.recInstance`).
+    outline: HashMap<(u32, u16), Vec<Pf9>>,
 }
 
 impl DocPp9<'_> {
@@ -153,6 +162,12 @@ impl DocPp9<'_> {
     /// The PF9 for `text_type` at `level` from `own` (the master's tag), else from the document's.
     pub fn master_in(&self, own: &MasterPp9, text_type: u32, level: u8) -> Pf9 {
         own.level(text_type, level).unwrap_or_else(|| self.master(text_type, level))
+    }
+
+    /// The `StyleTextProp9` entries of text block `index` in the slide list of the slide (or
+    /// master) whose `SlidePersistAtom` id is `slide_id`; empty when the document has none.
+    pub fn outline(&self, slide_id: u32, index: u32) -> &[Pf9] {
+        u16::try_from(index).ok().and_then(|i| self.outline.get(&(slide_id, i))).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -166,10 +181,24 @@ pub fn doc_ppt9<'a>(document: &Rec<'a>) -> DocPp9<'a> {
             BLIP_COLLECTION9 if out.blips.is_empty() => {
                 out.blips = r.children_of(BLIP_ENTITY9).take(MAX_ENTRIES).map(|e| blip_entity(&e)).collect();
             }
+            OUTLINE_TEXT_PROPS9 if out.outline.len() < MAX_ENTRIES => {
+                if let Some((key, props)) = outline_props9(&r) {
+                    out.outline.entry(key).or_insert(props);
+                }
+            }
             _ => {}
         }
     }
     out
+}
+
+/// An `OutlineTextProps9Container`: ((slide id, text block index), entries); `None` without a
+/// readable header atom.
+fn outline_props9(r: &Rec) -> Option<((u32, u16), Vec<Pf9>)> {
+    let head = r.child(OUTLINE_TEXT_PROPS_HEADER_EX)?;
+    let slide_id = head.u32(0)?;
+    let props = r.child(STYLE_TEXT_PROP9).map(|a| entries(a.data)).unwrap_or_default();
+    Some(((slide_id, head.instance), props))
 }
 
 /// A `BlipEntityAtom`: `winBlipType` (1 byte), an unused byte, then the BLIP record.
@@ -326,7 +355,7 @@ mod tests {
             d.extend_from_slice(&u16::try_from(i).unwrap().to_le_bytes());
             d.extend_from_slice(&level(a));
         }
-        let m = DocPp9 { masters: MasterPp9 { masters: vec![(5, master_levels(&d, 5))] }, blips: vec![] };
+        let m = DocPp9 { masters: MasterPp9 { masters: vec![(5, master_levels(&d, 5))] }, blips: vec![], outline: HashMap::new() };
         assert_eq!(m.master(5, 0).has_auto_number, Some(true));
         assert_eq!(m.master(5, 1).has_auto_number, Some(false));
         assert_eq!(m.master(5, 4).has_auto_number, Some(true), "missing level falls back to the first");
