@@ -194,7 +194,10 @@ pub fn doc_ppt9<'a>(document: &Rec<'a>) -> DocPp9<'a> {
                 out.blips = r.children_of(BLIP_ENTITY9).take(MAX_ENTRIES).map(|e| blip_entity(&e)).collect();
             }
             OUTLINE_TEXT_PROPS9 if out.outline.len() < MAX_ENTRIES => {
-                if let Some((key, props)) = outline_props9(&r) {
+                for (key, props) in outline_props9(&r) {
+                    if out.outline.len() >= MAX_ENTRIES {
+                        break;
+                    }
                     out.outline.entry(key).or_insert(props);
                 }
             }
@@ -204,13 +207,29 @@ pub fn doc_ppt9<'a>(document: &Rec<'a>) -> DocPp9<'a> {
     out
 }
 
-/// An `OutlineTextProps9Container`: ((slide id, text block index), entries); `None` without a
-/// readable header atom.
-fn outline_props9(r: &Rec) -> Option<((u32, u16), Vec<Pf9>)> {
-    let head = r.child(OUTLINE_TEXT_PROPS_HEADER_EX)?;
-    let slide_id = head.u32(0)?;
-    let props = r.child(STYLE_TEXT_PROP9).map(|a| entries(a.data)).unwrap_or_default();
-    Some(((slide_id, head.instance), props))
+/// The entries of an `OutlineTextProps9Container`: `rgOutlineTextProps9Entry`, each an
+/// `OutlineTextPropsHeaderExAtom` followed by its `StyleTextProp9Atom` (none -> empty entries).
+/// A header without a readable `slideIdRef` is skipped; a props atom before any header is ignored.
+fn outline_props9(r: &Rec) -> Vec<((u32, u16), Vec<Pf9>)> {
+    let mut out: Vec<((u32, u16), Vec<Pf9>)> = vec![];
+    for child in r.children() {
+        match child.kind {
+            OUTLINE_TEXT_PROPS_HEADER_EX => {
+                if let Some(slide_id) = child.u32(0) {
+                    out.push(((slide_id, child.instance), vec![]));
+                }
+            }
+            STYLE_TEXT_PROP9 => {
+                if let Some((_, props)) = out.last_mut() {
+                    if props.is_empty() {
+                        *props = entries(child.data);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// A `BlipEntityAtom`: `winBlipType` (1 byte), an unused byte, then the BLIP record.
