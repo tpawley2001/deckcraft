@@ -586,3 +586,7 @@ mod tests_title_footers;
 #[rustfmt::skip]
 #[path = "tests_default_fill_colour.rs"]
 mod tests_default_fill_colour;
+
+#[rustfmt::skip]
+#[path = "tests_default_line_colour.rs"]
+mod default_line_colour;

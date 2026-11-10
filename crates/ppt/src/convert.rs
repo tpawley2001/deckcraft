@@ -746,6 +746,14 @@ impl<'a> Ctx<'a> {
             .or_else(|| raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).and_then(|m| m.get(prop::WRAP_TEXT)))
     }
 
+    /// The shape's line colour (`lineColor`, [MS-ODRAW] 2.3.8.1) from its own properties, then its
+    /// master shape's, ignoring the drawing defaults.
+    fn own_line_colour(&self, raw: &RawShape<'a>) -> Option<u32> {
+        raw.props
+            .get(prop::LINE_COLOR)
+            .or_else(|| raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).and_then(|m| m.get(prop::LINE_COLOR)))
+    }
+
     /// Whether a slide placeholder takes its text anchor from the drawing defaults. It does not:
     /// those describe newly drawn shapes, and a placeholder without an `AnchorText` of its own or
     /// from its master shape keeps its master placeholder's anchor.
@@ -763,7 +771,13 @@ impl<'a> Ctx<'a> {
         }
         let ph = raw.placeholder.filter(|p| p.kind != 0);
         let text_box = raw.shape_type == 202;
-        let props = self.props_of(raw, ph.is_some() || text_box);
+        let mut props = self.props_of(raw, ph.is_some() || text_box);
+        if raw.shape_type == LINE_SHAPE && self.own_line_colour(raw).is_none() {
+            // PowerPoint draws a stored straight line without a line colour of its own (or from its
+            // master shape) in `lineColor`'s default, black ([MS-ODRAW] 2.3.8.1), not in the colour
+            // the drawing defaults give newly drawn shapes.
+            props.set(prop::LINE_COLOR, 0);
+        }
         let anchor_from_defaults = self.anchor_from_defaults(raw);
         let rot = props.fixed(prop::ROTATION).unwrap_or(0.0);
         let anchor = raw.anchor?;
@@ -1506,6 +1520,8 @@ fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {
 
 /// The FSP shape type of a picture frame (`msosptPictureFrame`).
 const PICTURE_FRAME: u16 = 75;
+/// The FSP shape type of a straight line (`msosptLine`).
+const LINE_SHAPE: u16 = 20;
 
 fn no_fill_no_line<'a>() -> Props<'a> {
     let mut p = Props::default();
