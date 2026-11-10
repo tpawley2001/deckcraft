@@ -235,10 +235,6 @@ fn master_levels(data: &[u8], instance: u16) -> Vec<Pf9> {
     out
 }
 
-fn is_ppt9(data: &[u8]) -> bool {
-    cstring_is(data, "___PPT9")
-}
-
 /// Whether a `CString` body is `name`, up to its terminator.
 fn cstring_is(data: &[u8], name: &str) -> bool {
     let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).take(16).collect();
