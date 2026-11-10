@@ -1278,6 +1278,9 @@ impl<'a> Ctx<'a> {
                 align: String::new(),
                 rotate_with_shape: false,
             }),
+            // An explicit "shadow off" ([MS-PPT] 2.9.13: mask bit set, fontStyle bit 4 clear) is an
+            // own, empty effect list, so a master style's shadow is not inherited. No mask bit inherits.
+            effects_own: (cf.shadow == Some(false)).then_some(true),
             baseline: cf.position.filter(|p| *p != 0).map(|p| f64::from(p) / 100.0),
             fill: cf.color.map(|c| Fill::solid(ColorRef::rgb(text_color(c, scheme)))),
             ..Default::default()
