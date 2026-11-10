@@ -524,6 +524,10 @@ mod tests_date_fields;
 #[rustfmt::skip]
 #[path = "tests_sys_color_mods.rs"]
 mod tests_sys_color_mods;
+/// .ppt linear gradient stop order by fillFocus ([MS-ODRAW] 0x018C), measured from PowerPoint.
+#[rustfmt::skip]
+#[path = "tests_fill_focus.rs"]
+mod tests_fill_focus;
 
 #[path = "tests_legacy_arc.rs"]
 mod tests_legacy_arc;
