@@ -83,6 +83,24 @@ pub struct PropVal<'a> {
     pub complex: Option<&'a [u8]>,
 }
 
+/// Array (`IMsoArray`, [MS-ODRAW] 2.2.8) properties: pVertices, pSegmentInfo, pConnectionSites,
+/// pConnectionSitesDir, pAdjustHandles, pGuides, pInscribe.
+const ARRAY_PROPS: [u16; 7] = [0x0145, 0x0146, 0x0151, 0x0152, 0x0155, 0x0156, 0x0157];
+
+/// The bytes a complex property occupies. PowerPoint writes some arrays' `op` as just the element
+/// bytes (`nElems * elementSize`), leaving out the 6-byte header; such an array takes `op + 6`.
+fn complex_len(data: &[u8], at: usize, pid: u16, op: u32) -> usize {
+    let len = usize::try_from(op).unwrap_or(usize::MAX);
+    if len == 0 || !ARRAY_PROPS.contains(&pid) {
+        return len;
+    }
+    let (Some(n), Some(size)) = (crate::cfb::u16_at(data, at), crate::cfb::u16_at(data, at.saturating_add(4))) else {
+        return len;
+    };
+    let size = if size == 0xFFF0 { 4 } else { usize::from(size) };
+    if usize::from(n).saturating_mul(size) == len { len.saturating_add(6) } else { len }
+}
+
 /// A shape's merged property tables (primary first; secondary and tertiary fill gaps).
 #[derive(Clone, Debug, Default)]
 pub struct Props<'a> {
@@ -100,7 +118,7 @@ impl<'a> Props<'a> {
             let is_complex = id & 0x8000 != 0;
             let pid = id & 0x3FFF;
             let complex = if is_complex {
-                let len = op as usize;
+                let len = complex_len(r.data, complex_at, pid, op);
                 let data = r.data.get(complex_at..complex_at.saturating_add(len).min(r.data.len()));
                 complex_at = complex_at.saturating_add(len);
                 data
