@@ -99,7 +99,8 @@ fn is_word_char(c: char) -> bool {
 /// Break opportunities: allowed[i] = a line may start at char i. Unicode line breaking, then
 /// PowerPoint's differences: without `latinLnBrk` a word doesn't break after `/`, `\`, `?`, `!`, `}`
 /// or `+` inside a word (measured in PowerPoint 2016 for Windows; before an ideograph or a space
-/// the Unicode break stays), and Korean breaks only between words.
+/// the Unicode break stays), Korean breaks only between words, and a tab wraps together with the
+/// word directly after it (a line may start at a tab, never between a tab and a following word).
 pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, Vec<bool>) {
     let n = text.chars().count();
     let mut allowed = vec![false; n + 1];
@@ -135,6 +136,21 @@ pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, 
             && let Some(a) = allowed.get_mut(i + 1)
         {
             *a = false;
+        }
+        // PowerPoint glues a tab to the word right after it (UAX #14 would break after the tab,
+        // class BA): a line may start at the tab, but not between the tab and that word. A tab
+        // followed by spaces keeps the break after the spaces.
+        if prev == '\t'
+            && !next.is_whitespace()
+            && !mandatory.get(i + 1).copied().unwrap_or(false)
+            && let Some(a) = allowed.get_mut(i + 1)
+        {
+            *a = false;
+        }
+        if next == '\t'
+            && let Some(a) = allowed.get_mut(i + 1)
+        {
+            *a = true;
         }
     }
     (allowed, mandatory)
@@ -174,6 +190,7 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
         let x0 = if lines.is_empty() { x0_first } else { x0_rest };
         let mut x = 0.0;
         let mut last_break: Option<usize> = None;
+        let mut glue_until: Option<usize> = None;
         let mut i = start;
         let mut end = n;
         let mut next = n;
@@ -209,7 +226,13 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
                 }
                 break;
             }
-            if wrap && x + adv > avail + FIT_SLACK && !c.is_whitespace() && i > start {
+            // A line that starts with a tab carries the word glued to it whole, even past the end,
+            // as long as that word alone would fit the line (else it breaks mid-word as usual).
+            if wrap && glue_until.is_none() && x + adv > avail + FIT_SLACK && !c.is_whitespace() && i > start && last_break.is_none_or(|b| b <= start)
+            {
+                glue_until = glued_word_end(p, &allowed, start, i, avail);
+            }
+            if wrap && glue_until.is_none_or(|g| i >= g) && x + adv > avail + FIT_SLACK && !c.is_whitespace() && i > start {
                 // Break at the last opportunity, or force mid-word (between clusters).
                 let b = last_break
                     .filter(|b| *b > start)
@@ -248,6 +271,24 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
         }
     }
     lines
+}
+
+/// End of the word glued to the tab(s) a line starts with, when the line from `start` is only
+/// tabs and one word that overflows at `i`, and that word alone fits `avail`: the line keeps the
+/// whole word rather than splitting it after its tab moved down. `None` otherwise.
+fn glued_word_end(p: &ParaShaped, allowed: &[bool], start: usize, i: usize, avail: f64) -> Option<usize> {
+    let cells = p.cells.get(start..)?;
+    let tabs = cells.iter().take_while(|c| c.ch == '\t').count();
+    let word = start.checked_add(tabs)?;
+    if tabs == 0 || word > i {
+        return None;
+    }
+    let mut end = i;
+    while end < p.cells.len() && !allowed.get(end).copied().unwrap_or(true) {
+        end += 1;
+    }
+    let w: f64 = p.cells.get(word..end)?.iter().filter(|c| !c.ch.is_whitespace()).map(|c| c.adv).sum();
+    (w <= avail + FIT_SLACK).then_some(end)
 }
 
 /// How a tab stop aligns the text after it (`a:tab/@algn`).

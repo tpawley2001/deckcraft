@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0249: a tab directly followed by a word wraps together with that word, so the word starts the next line at its first tab stop, not at the margin. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0253: `.ppt` placeholder text stored in the slide list keeps the shape's own `TextRulerAtom` margins, indents, default tab and tab stops instead of the master's text style margins. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0243: `.ppt` picture and texture fills with `fRecolorFillAsPicture` ([MS-ODRAW] 0x01BF bit 6) and `pictureRecolor` (0x011A) draw as a duotone from that colour to white, and a `fillBlip` with a non-zero high word uses its low 16 bits as the picture index. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0246: `.ppt` speech-bubble callouts (rectangle, rounded rectangle, ellipse, cloud) keep their tail position: `adjustValue` / `adjust2Value` map to DrawingML `adj1` / `adj2`. Scores unchanged.)
@@ -261,6 +262,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0249: line breaking glues a tab to the non-space text right after it (no break between them, a break before every tab): when that word does not fit, the tab starts the next line and the word sits at that line's first tab stop, as PowerPoint wraps; a tab followed by spaces still breaks after the spaces. Applies to every text body. Tests `crates/text/src/tests_tab_word_wrap.rs`. Scores unchanged. |
 | 2026-11-10 | minor | D0253: `.ppt` placeholder text kept in the slide list (`OutlineTextRefAtom`, [MS-PPT] 2.9.78) keeps the shape's own `TextRulerAtom` ([MS-PPT] 2.9.42): its per-level left margins and indents, default tab size and tab stops apply to the resolved block, and fields it leaves unset still come from the master's text style. A paragraph's own `TextPFException` still wins. Tests `crates/ppt/src/tests_outline_ruler.rs`. Scores unchanged. |
 | 2026-11-10 | minor | D0246: `.ppt` speech-bubble callouts (shape types 61, 62, 63, 106) keep their tail position: the tip's `adjustValue` / `adjust2Value` ([MS-ODRAW] 2.3.6, defaults 1350 / 25920) map to the preset's `adj1` / `adj2` offset from the centre, unpinned. Balloon (type 17) is unchanged. Tests `crates/ppt/src/tests_adjust_callouts.rs`. Scores unchanged. |
 | 2026-11-10 | minor | D0239: `.ppt` background shapes (fBackground) and non-placeholder text boxes (`msosptTextBox`) with fFilled but no `fillColor` ([MS-ODRAW] 2.3.7.2) of their own or from their `hspMaster` fill white, the property's default, instead of the drawing defaults' `fillColor`. Tests `crates/ppt/src/tests_default_fill_colour.rs`. Scores unchanged. |
