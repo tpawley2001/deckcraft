@@ -1,6 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
 > **Last updated:** 2026-11-10 · **Change:** minor (D0253: `.ppt` slide-list placeholder text keeps the shape's own ruler margins, indents and tabs. Scores unchanged.)
+> **Last updated:** 2026-11-10 · **Change:** trivial (D0257: a closing quote and spaces before an opening bracket allow a line break, as in PowerPoint and UAX #14 15.1 LB15a/b. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0244: Arial Unicode MS without the font draws in the Arial stand-in, as PowerPoint draws it, instead of Carlito. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0250: centred lines are centred on their visible text, without trailing spaces before a line break or at the paragraph end, as PowerPoint draws them, in left-to-right and right-to-left paragraphs. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0232: RC4 CryptoAPI password-protected `.ppt` files open with their password from `file.open` and the CLI; no prompt in the app yet. Scores unchanged.)
@@ -526,6 +527,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-10 | minor | D0253: `.ppt` placeholder text stored in the slide list (`OutlineTextRefAtom`) keeps the shape's own `TextRulerAtom` ([MS-PPT] 2.9.42) margins, indents, default tab and tab stops, so bullet levels sit where PowerPoint draws them instead of at the master's text style margins. Tests `crates/ppt/src/tests_outline_ruler.rs`. Scores unchanged |
+| 2026-11-10 | trivial | D0257: a closing (or ASCII) quote followed by spaces no longer glues the next opening bracket to it, so `“Resiliency”   (Nassif: 3246A)` wraps at the `(` as in PowerPoint (UAX #14 15.1 LB15a/b), not mid-word. Scores unchanged. |
 | 2026-11-10 | minor | D0244: Arial Unicode MS without the font draws in the Arial stand-in (Liberation Sans), as PowerPoint draws it in Arial. Scores unchanged. |
 | 2026-11-10 | trivial | D0250: centred lines are centred on their width without trailing spaces (before a line break or at the paragraph end), as PowerPoint's PDF exports show; no-break spaces and tabs still count, right-to-left centred lines are centred on their visible text too (their trailing spaces sit at the visual left), and left, right and justified lines are unchanged. Tests `crates/text/src/tests_center_trailing_space.rs` and `rtl_centred_line_is_centred_on_its_visible_text`. Scores unchanged |
 | 2026-11-10 | trivial | D0238: Wingdings bullets 0x74, 0x75, 0xE0, 0xE8, 0xAC, 0x6F and 0x70, when the font is not installed, draw as the diamonds, arrows, six-pointed star and hollow squares PowerPoint's PDF exports show (⧫ ◆ → ➔ ✶ □), not round dots. Scores unchanged |

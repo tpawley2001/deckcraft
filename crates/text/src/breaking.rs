@@ -123,6 +123,7 @@ pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, 
         }
     }
     let chars: Vec<char> = text.chars().collect();
+    allow_closing_quote_space_open(&chars, &mut allowed);
     for (i, w) in chars.windows(2).enumerate() {
         let (prev, next) = (w[0], w[1]);
         // PowerPoint never breaks after a zero-width space, nor before an em dash (only after it).
@@ -154,6 +155,35 @@ pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, 
         }
     }
     (allowed, mandatory)
+}
+
+/// Opening quotation marks (general category Pi).
+const OPENING_QUOTES: [char; 12] =
+    ['\u{AB}', '\u{2018}', '\u{201B}', '\u{201C}', '\u{201F}', '\u{2039}', '\u{2E02}', '\u{2E04}', '\u{2E09}', '\u{2E0C}', '\u{2E1C}', '\u{2E20}'];
+
+/// A line may start at an opening bracket after a closing (or ASCII) quotation mark and spaces.
+/// `unicode-linebreak` implements UAX #14 15.0, whose LB15 `QU SP* × OP` glues them together;
+/// 15.1 narrowed it to opening quotes (LB15a/LB15b), which matches PowerPoint: it starts
+/// `“Resiliency”   (Nassif: 3246A)` on a new line at the `(`, not mid-word.
+fn allow_closing_quote_space_open(chars: &[char], allowed: &mut [bool]) {
+    use unicode_linebreak::BreakClass::{OpenPunctuation, Quotation};
+    // The last non-space char seen so far.
+    let mut before_spaces: Option<char> = None;
+    for (i, w) in chars.windows(2).enumerate() {
+        let (c, next) = (w[0], w[1]);
+        if c != ' ' {
+            before_spaces = Some(c);
+            continue;
+        }
+        if unicode_linebreak::break_property(next as u32) == OpenPunctuation
+            && let Some(q) = before_spaces
+            && unicode_linebreak::break_property(q as u32) == Quotation
+            && !OPENING_QUOTES.contains(&q)
+            && let Some(a) = allowed.get_mut(i + 1)
+        {
+            *a = true;
+        }
+    }
 }
 
 pub(crate) struct RawLine {
