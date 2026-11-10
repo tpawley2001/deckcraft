@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0263: `.ppt` slides show no date or footer when their main master stores no date or footer placeholder, as PowerPoint draws them; the slide number still shows. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0259: rotated text keeps the `bodyPr` insets on the shape's own sides, as PowerPoint draws it. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0258: Wingdings 0x76 bullets draw as PowerPoint-sized four diamonds on the baseline. Scores unchanged)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0253: `.ppt` slide-list placeholder text keeps the shape's own ruler margins, indents and tabs. Scores unchanged.)

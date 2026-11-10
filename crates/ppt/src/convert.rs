@@ -419,6 +419,21 @@ impl<'a> Ctx<'a> {
             }
         }
         self.glue_connectors(&mut master.shapes, &drawing.rules);
+        // A date, footer or slide number placeholder the master does not store (PlaceholderEnum
+        // 0x07, 0x09, 0x08; a deleted shape counts as absent) is not on its slides either.
+        let stored_kinds: Vec<PhType> = drawing
+            .shapes
+            .iter()
+            .filter(|r| !r.deleted)
+            .filter_map(|r| r.placeholder.and_then(|p| ph_type(p.kind)))
+            .filter(|t| matches!(t, PhType::Date | PhType::Footer | PhType::SlideNum))
+            .collect();
+        let absent =
+            |s: &Shape| s.ph_type().is_some_and(|t| matches!(t, PhType::Date | PhType::Footer | PhType::SlideNum) && !stored_kinds.contains(&t));
+        master.shapes.retain(|s| !absent(s));
+        for layout in &mut master.layouts {
+            layout.shapes.retain(|s| !absent(s));
+        }
         // The layouts' date, footer, slide number and header placeholders follow the master's, so
         // slides (whose footers carry no xfrm of their own) sit where the deck's master puts them.
         let footers: Vec<(PhType, Xfrm)> = master.shapes.iter().filter_map(|s| s.ph_type().filter(|t| is_footer_family(*t)).zip(s.xfrm)).collect();

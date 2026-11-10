@@ -5,7 +5,9 @@
 #![allow(clippy::unwrap_used)]
 
 use super::{HAS_DATE, HAS_FOOTER, HAS_SLIDE_NUMBER, HAS_USER_DATE, hf, import, slide, streams_with};
-use crate::record::build::atom;
+use crate::doc::rt;
+use crate::record::build::{atom, container};
+use crate::tests::{anchor, fsp, master_with, placeholder, streams_with_master, text_box};
 use deckcraft_model::text::RunKind;
 use deckcraft_model::{PhType, Presentation, Shape};
 
@@ -22,6 +24,23 @@ fn with_child(mut rec: Vec<u8>, child: &[u8]) -> Vec<u8> {
 
 fn import_slide(slide_record: Vec<u8>, doc_extra: &[Vec<u8>]) -> Presentation {
     let (cu, doc, pics) = streams_with(0xE391_C05F, slide_record, doc_extra);
+    let bytes = crate::cfb::build(&[("Current User", &cu), ("PowerPoint Document", &doc), ("Pictures", &pics)]);
+    crate::import(&bytes).unwrap()
+}
+
+/// A main master placeholder of PlaceholderEnum `kind` ([MS-PPT] 2.13.21).
+fn master_ph(spid: u32, kind: u8, a: (i16, i16, i16, i16)) -> Vec<u8> {
+    container(rt::SP_CONTAINER, 0, &[fsp(1, spid, 0xA00), anchor(a.0, a.1, a.2, a.3), placeholder(kind), text_box(4, "*", &[])])
+}
+
+/// [`import_slide`] with a main master storing the date, footer and slide number placeholders.
+fn import_slide_with_footer_master(slide_record: Vec<u8>, doc_extra: &[Vec<u8>]) -> Presentation {
+    let master = master_with(&[
+        master_ph(1030, 0x07, (4100, 300, 1500, 4250)),
+        master_ph(1031, 0x09, (4100, 3500, 5400, 4250)),
+        master_ph(1032, 0x08, (4100, 5450, 5700, 4250)),
+    ]);
+    let (cu, doc, pics) = streams_with_master(0xE391_C05F, master, slide_record, doc_extra);
     let bytes = crate::cfb::build(&[("Current User", &cu), ("PowerPoint Document", &doc), ("Pictures", &pics)]);
     crate::import(&bytes).unwrap()
 }
@@ -66,7 +85,10 @@ fn without_records_slides_and_notes_get_no_footer_row() {
 /// The document's settings put date, footer and slide number placeholders on the slide, positioned by the master.
 #[test]
 fn document_settings_show_on_the_slide() {
-    let p = import(&[hf(3, HAS_DATE | HAS_USER_DATE | HAS_SLIDE_NUMBER | HAS_FOOTER, Some("Quarterly review"), Some("1 March 2001"))]);
+    let p = import_slide_with_footer_master(
+        slide(),
+        &[hf(3, HAS_DATE | HAS_USER_DATE | HAS_SLIDE_NUMBER | HAS_FOOTER, Some("Quarterly review"), Some("1 March 2001"))],
+    );
     let s = &p.slides[0];
     assert_eq!(footer_kinds(&s.shapes), vec![PhType::Date, PhType::Footer, PhType::SlideNum]);
     let footer = find(&s.shapes, PhType::Footer).unwrap();
@@ -85,7 +107,7 @@ fn document_settings_show_on_the_slide() {
 /// An automatic date is a date field; flags that are off add nothing.
 #[test]
 fn automatic_date_only() {
-    let p = import(&[hf(3, HAS_DATE, Some("unused"), Some("2 April 2002"))]);
+    let p = import_slide_with_footer_master(slide(), &[hf(3, HAS_DATE, Some("unused"), Some("2 April 2002"))]);
     let s = &p.slides[0];
     assert_eq!(footer_kinds(&s.shapes), vec![PhType::Date]);
     assert_eq!(field(find(&s.shapes, PhType::Date).unwrap()).as_deref(), Some("datetime1"));
@@ -95,7 +117,7 @@ fn automatic_date_only() {
 #[test]
 fn a_single_slide_keeps_its_own_settings() {
     let own = hf(0, HAS_FOOTER, Some("Only this slide"), None);
-    let p = import_slide(with_child(slide(), &own), &[hf(3, HAS_SLIDE_NUMBER | HAS_FOOTER, Some("Every slide"), None)]);
+    let p = import_slide_with_footer_master(with_child(slide(), &own), &[hf(3, HAS_SLIDE_NUMBER | HAS_FOOTER, Some("Every slide"), None)]);
     let s = &p.slides[0];
     assert_eq!(footer_kinds(&s.shapes), vec![PhType::Footer]);
     assert_eq!(text(find(&s.shapes, PhType::Footer).unwrap()), "Only this slide");
@@ -146,7 +168,7 @@ fn automatic_date_format_is_mapped() {
         (5, false, "datetime1"),
     ] {
         let flags = HAS_DATE | if today { HAS_TODAY_DATE } else { 0 };
-        let p = import(&[hf_format(3, format_id, flags)]);
+        let p = import_slide_with_footer_master(slide(), &[hf_format(3, format_id, flags)]);
         assert_eq!(p.header_footer.date_format, want, "formatId {format_id} today {today}");
         assert_eq!(field(find(&p.slides[0].shapes, PhType::Date).unwrap()).as_deref(), Some(want), "formatId {format_id}");
     }

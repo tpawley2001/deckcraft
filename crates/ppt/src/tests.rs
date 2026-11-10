@@ -614,3 +614,8 @@ mod tests_wordart_spacing;
 
 #[path = "tests_blip_win_copy.rs"]
 mod blip_win_copy;
+
+/// .ppt main masters without date / footer placeholders give their slides none.
+#[rustfmt::skip]
+#[path = "tests_master_footer_kinds.rs"]
+mod tests_master_footer_kinds;
