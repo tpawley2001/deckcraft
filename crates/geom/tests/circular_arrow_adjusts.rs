@@ -89,7 +89,7 @@ fn zero_thickness_left_right_circular_arrow_is_a_thin_arc() {
         assert!(f < 0.12, "leftRightCircularArrow {LR:?} at {sz}: fills {f:.3} of the box, PowerPoint inks 0.068");
         for s in &g.paths {
             for el in s.path.elements() {
-                for p in el.end_point() {
+                if let Some(p) = el.end_point() {
                     assert!(p.x.is_finite() && p.y.is_finite(), "non-finite point {p:?} at {sz}");
                 }
             }
