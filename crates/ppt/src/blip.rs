@@ -3,7 +3,8 @@
 //! by its 1-based index in the store.
 
 use crate::doc::rt;
-use crate::record::Rec;
+use crate::record::{Rec, Records};
+use std::collections::HashMap;
 
 /// Largest picture inflated from a compressed metafile.
 const MAX_INFLATED: usize = 64 << 20;
@@ -27,8 +28,10 @@ pub struct Store<'a> {
 
 impl<'a> Store<'a> {
     pub fn new(dgg: Option<Rec<'a>>, pictures_stream: &'a [u8]) -> Self {
+        // The Pictures stream's blips by type and first UID, built at most once, on first need.
+        let mut index: Option<HashMap<(u16, [u8; 16]), Rec<'a>>> = None;
         let entries = match dgg.and_then(|d| d.child(rt::BSTORE)) {
-            Some(bstore) => bstore.children().map(|r| if r.kind == rt::FBSE { fbse(&r, pictures_stream) } else { None }).collect(),
+            Some(bstore) => bstore.children().map(|r| if r.kind == rt::FBSE { fbse(&r, pictures_stream, &mut index) } else { None }).collect(),
             None => vec![],
         };
         Store { entries, budget: MAX_TOTAL }
@@ -44,7 +47,7 @@ impl<'a> Store<'a> {
     }
 }
 
-fn fbse<'a>(r: &Rec<'a>, pictures: &'a [u8]) -> Option<Rec<'a>> {
+fn fbse<'a>(r: &Rec<'a>, pictures: &'a [u8], index: &mut Option<HashMap<(u16, [u8; 16]), Rec<'a>>>) -> Option<Rec<'a>> {
     // btWin32, btMacOS, rgbUid[16], tag, size, cRef, foDelay, unused, cbName, unused, unused.
     let size = r.u32(20)? as usize;
     let offset = r.u32(28)? as usize;
@@ -53,7 +56,46 @@ fn fbse<'a>(r: &Rec<'a>, pictures: &'a [u8]) -> Option<Rec<'a>> {
         return None;
     }
     let embedded_at = 36usize.checked_add(name_len)?;
-    if r.data.len() > embedded_at { Rec::at(r.data, embedded_at) } else { Rec::at(pictures, offset) }
+    let blip = if r.data.len() > embedded_at { Rec::at(r.data, embedded_at) } else { Rec::at(pictures, offset) }?;
+    // A file saved on both platforms keeps a picture twice and `foDelay` may point at the
+    // Macintosh copy; the Windows copy is the blip of type `btWin32` with the entry's `rgbUid`.
+    let Some(want) = blip_record_type(r.u8(0)?) else { return Some(blip) };
+    if blip.kind == want {
+        return Some(blip);
+    }
+    let uid = uid_of(r.data.get(2..18)?)?;
+    let index = index.get_or_insert_with(|| uid_index(pictures));
+    Some(index.get(&(want, uid)).copied().unwrap_or(blip))
+}
+
+/// The blip record type a BLIPTYPE value names ([MS-ODRAW] 2.4.1).
+fn blip_record_type(bt: u8) -> Option<u16> {
+    Some(match bt {
+        2 => 0xF01A,
+        3 => 0xF01B,
+        4 => 0xF01C,
+        5 => 0xF01D,
+        6 => 0xF01E,
+        7 => 0xF01F,
+        0x11 => 0xF02A,
+        0x12 => 0xF029,
+        _ => return None,
+    })
+}
+
+fn uid_of(bytes: &[u8]) -> Option<[u8; 16]> {
+    bytes.get(..16)?.try_into().ok()
+}
+
+/// The top-level blips of the Pictures stream by record type and first UID (the first one wins).
+fn uid_index(pictures: &[u8]) -> HashMap<(u16, [u8; 16]), Rec<'_>> {
+    let mut index = HashMap::new();
+    for rec in Records::new(pictures) {
+        if let Some(uid) = uid_of(rec.data) {
+            index.entry((rec.kind, uid)).or_insert(rec);
+        }
+    }
+    index
 }
 
 /// Decode one blip record into at most `limit` bytes.
