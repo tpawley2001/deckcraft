@@ -384,6 +384,12 @@ pub struct HeadersFooters {
     pub header: String,
     /// `FooterAtom`: the footer text.
     pub footer: String,
+    /// Whether a `UserDateAtom` is present. Without one, a fixed date shows the main master's
+    /// date placeholder text.
+    pub has_user_date_atom: bool,
+    /// Whether a `FooterAtom` is present (even empty). Without one, the footer shows the main
+    /// master's footer placeholder text.
+    pub has_footer_atom: bool,
 }
 
 /// A `CString` record's text: UTF-16LE up to the first NUL, at most 255 units.
@@ -403,12 +409,15 @@ pub fn headers_footers_in(parent: &Rec, instance: u16) -> Option<HeadersFooters>
     let c = parent.children_of(rt::HEADERS_FOOTERS).find(|r| r.instance == instance)?;
     let a = c.child(rt::HEADERS_FOOTERS_ATOM)?;
     let flags = a.u16(2).unwrap_or(0);
-    let text = |instance: u16| c.children_of(rt::CSTRING).find(|r| r.instance == instance).map(|r| cstring(&r)).unwrap_or_default();
+    let atom = |instance: u16| c.children_of(rt::CSTRING).find(|r| r.instance == instance);
+    let text = |instance: u16| atom(instance).map(|r| cstring(&r)).unwrap_or_default();
     Some(HeadersFooters {
         atom: HeadersFootersAtom { flags, format_id: a.i16(0).unwrap_or(0) },
         user_date: text(0),
         header: text(1),
         footer: text(2),
+        has_user_date_atom: atom(0).is_some(),
+        has_footer_atom: atom(2).is_some(),
     })
 }
 
