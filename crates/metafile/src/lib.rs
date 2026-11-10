@@ -29,6 +29,8 @@ mod wmf;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_wmf_player_mode;
 
 use std::collections::HashMap;
 use std::sync::Arc;
