@@ -675,8 +675,8 @@ impl<'a> Ctx<'a> {
         Some(Background::fill(fill))
     }
 
-    /// The shape's properties with what it inherits: its master shape's, then (for placeholders
-    /// and text boxes) no fill and no line, then the drawing defaults.
+    /// The shape's properties with what it inherits: its master shape's, then (for placeholders,
+    /// text boxes and picture frames) no fill and no line, then the drawing defaults.
     fn props_of(&self, raw: &RawShape<'a>, unfilled: bool) -> Props<'a> {
         let mut props = raw.props.clone();
         if let Some(m) = props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)) {
@@ -684,6 +684,17 @@ impl<'a> Ctx<'a> {
         }
         if unfilled {
             props.inherit(&no_fill_no_line());
+        } else if raw.shape_type == PICTURE_FRAME {
+            // The drawing defaults describe newly drawn autoshapes. A picture frame that turns
+            // neither its fill nor its line on itself (or through its master shape) has neither.
+            let mut none = Props::default();
+            if props.flag(prop::FILL_BOOLS, 4).is_none() {
+                none.set(prop::FILL_BOOLS, 0x0010_0000);
+            }
+            if props.flag(prop::LINE_BOOLS, 3).is_none() {
+                none.set(prop::LINE_BOOLS, 0x0008_0000);
+            }
+            props.inherit(&none);
         }
         if raw.placeholder.is_some_and(|p| p.kind != 0) && props.get(prop::WRAP_TEXT).is_none() {
             // Drawing defaults describe newly drawn shapes, not placeholders. Keep the
@@ -1398,6 +1409,9 @@ fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {
         TextColor::Scheme(i) => scheme.get(usize::from(i)).copied().unwrap_or(Rgba::BLACK),
     }
 }
+
+/// The FSP shape type of a picture frame (`msosptPictureFrame`).
+const PICTURE_FRAME: u16 = 75;
 
 fn no_fill_no_line<'a>() -> Props<'a> {
     let mut p = Props::default();

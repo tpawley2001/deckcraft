@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0229: `.ppt` picture frames (FSP shape type 75) that set neither `fFilled` nor `fLine` themselves or through their master shape get no fill and no outline, instead of the drawing defaults' scheme fill and black line. Tests `crates/ppt/src/tests_picture_frame_defaults.rs`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0231: `.ppt` linear gradient fills and backgrounds put the fill and back colours in PowerPoint's order for `fillFocus` ([MS-ODRAW] 0x018C), so shaded backgrounds no longer draw upside down. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0217: Wingdings character bullets take Wingdings' own advance width when deciding whether they fit a hanging indent, so the first line starts at the margin as in PowerPoint. Scores unchanged.)
@@ -246,6 +247,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0229: `.ppt` picture frames (FSP shape type 75, `msosptPictureFrame`) that store no `fFilled` / `fLine` of their own or from their `hspMaster` have no fill and no outline: the drawing defaults' `FillStyleBooleanProperties` / `LineStyleBooleanProperties` booleans ([MS-ODRAW] 2.3.7.43 / 2.3.8.38) no longer give them the scheme fill and a black frame. A picture that turns fill or line on keeps it, and other shapes still take the defaults. Tests `crates/ppt/src/tests_picture_frame_defaults.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0231: `.ppt` linear gradient fills and backgrounds map `fillFocus` ([MS-ODRAW] 0x018C) to stops as PowerPoint draws them: focus 0 runs from the back colour to the fill colour, 100 from the fill colour to the back colour, a positive focus between puts the back colour at that point with the fill colour at both ends, and a negative one the other way. Tests `crates/ppt/src/tests_fill_focus.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor. `AnchorText` ([MS-ODRAW] 2.3.21.2) is read from the shape's own properties or its `hspMaster`, not from the drawing defaults, so a bulleted body is top-anchored as PowerPoint draws it; other shapes still take the default. Tests `crates/ppt/src/tests_ph_anchor.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0216: `.ppt` slides that follow a title master show no date, footer or slide number when `DocumentAtom.fOmitTitlePlace` is set ([MS-PPT] 2.4.2), and otherwise only those the title master has a placeholder for. Tests `crates/ppt/src/tests_title_footers.rs`. Scores unchanged. |
