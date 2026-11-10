@@ -1,7 +1,9 @@
 use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, Style, face_chain, make_style};
-use super::symbol::{covers_symbol, is_symbol_font, map_symbol_bullet, symbol_font_char, symbol_map_char, vector_bullet, wingdings_advance};
+use super::symbol::{
+    covers_symbol, is_symbol_font, map_symbol_bullet, symbol_code_char, symbol_font_char, symbol_map_char, vector_bullet, wingdings_advance,
+};
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
     UnicodeSegmentation, bidi, resolve, script,
@@ -181,6 +183,16 @@ fn shape_cells(
     let rtl_lang: Vec<bool> = char_style.iter().map(|&si| style_rtl.get(si).copied().unwrap_or(false)).collect();
     let levels = bidi::levels_lang(text, &chars, rtl, &rtl_lang);
     let scripts = script::resolve(&chars);
+    // The characters as drawn: a run in an absent Symbol font draws its codes as their Unicode
+    // equivalents, so faces are chosen for those (the paragraph's text is unchanged).
+    let drawn: Vec<char> = chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let sc = styles.get(char_style.get(i).copied().unwrap_or(0)).is_some_and(|st| st.symbol_codes);
+            if sc { symbol_code_char(c) } else { c }
+        })
+        .collect();
     let mut boundary = vec![false; n];
     let mut graphemes: Vec<(usize, usize)> = Vec::new();
     for (b, g) in text.grapheme_indices(true) {
@@ -202,7 +214,7 @@ fn shape_cells(
     let mut chains: HashMap<(usize, FontSlot, Option<ScriptTag>), Vec<Arc<FontFace>>> = HashMap::new();
     let mut prev: Option<Arc<FontFace>> = None;
     for &(a, b) in &graphemes {
-        let Some(cluster) = chars.get(a..b) else { continue };
+        let Some(cluster) = drawn.get(a..b) else { continue };
         let si = char_style.get(a).copied().unwrap_or(0);
         let Some(st) = styles.get(si) else { continue };
         let (sc, slot) = scripts.get(a).copied().unwrap_or((None, FontSlot::Latin));
@@ -273,7 +285,9 @@ fn shape_cells(
     let lang = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.lang.as_deref());
     let kern = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).is_some_and(|st| st.kern);
     let up = |i: usize| cells.get(i).is_some_and(|c| c.upright);
-    let key = |i: usize| (levels.get(i).copied(), char_face.get(i).copied(), scripts.get(i).map(|s| s.0), upper(i), lang(i), kern(i), up(i));
+    let codes = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).is_some_and(|st| st.symbol_codes);
+    let key =
+        |i: usize| (levels.get(i).copied(), char_face.get(i).copied(), scripts.get(i).map(|s| s.0), upper(i), lang(i), kern(i), up(i), codes(i));
     let mut items: Vec<(usize, usize)> = Vec::new();
     let mut a = 0;
     while a < n {
@@ -411,8 +425,10 @@ fn shape_item(
     let features = shaping_features(cells.get(range.clone()).unwrap_or(&[]), styles, script);
     let params = ShapeParams { features: &features, rtl, script, language: lang };
     let sym = styles.get(first.style).and_then(|st| st.sym.as_deref());
+    let codes = styles.get(first.style).is_some_and(|st| st.symbol_codes);
     let glyphs = deckcraft_fonts::shape_range(face, text, b0..b1, &params, |ch| {
         let ch = if upper { caps_char(ch) } else { ch };
+        let ch = if codes { symbol_code_char(ch) } else { ch };
         symbol_map_char(face, ch, sym).unwrap_or(ch)
     });
     let upem = face.upem.max(1.0);
