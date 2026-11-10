@@ -608,3 +608,6 @@ mod default_line_colour;
 /// .ppt WordArt letter spacing (gtextSpacing).
 #[path = "tests_wordart_spacing.rs"]
 mod tests_wordart_spacing;
+/// The master's footer / fixed-date text when the deck stores no FooterAtom / UserDateAtom.
+#[path = "tests_master_footer_text.rs"]
+mod tests_master_footer_text;
