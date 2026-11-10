@@ -554,6 +554,9 @@ mod tests_default_wrap;
 #[rustfmt::skip]
 #[path = "tests_crypt.rs"]
 mod tests_crypt;
+/// Encrypted .ppt: pictures, 40-bit keys, unsupported encryptions and hostile input.
+#[path = "tests_crypt_more.rs"]
+mod tests_crypt_more;
 #[path = "tests_ph_anchor.rs"]
 mod tests_ph_anchor;
 

@@ -1,5 +1,6 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0205: .ppt octagons, donuts, bevels, cubes, pentagons and chevrons keep their proportions; scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged.)
@@ -215,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-09 | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. |
 | 2026-11-09 | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; the drawing defaults' `AnchorText` no longer centres bulleted bodies. Scores unchanged. |
 | 2026-11-09 | D0205: `.ppt` octagons, plaques, bevels, donuts, cubes, pentagons and chevrons keep their adjust values. Scores unchanged. |
 | 2026-11-09 | D0203: chart titles, axis labels, legends and data labels are searchable, selectable text in exported PDFs. Scores unchanged. |

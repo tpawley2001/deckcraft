@@ -22,7 +22,7 @@ pub fn specs() -> Vec<CommandSpec> {
             new
         ),
         cmd!(query "file.templates", "Starter Templates", [], None, "{} → [{name, summary, theme, slides}]", always, templates),
-        cmd!(noundo "file.open", "Open…", ["File"], Some("Cmd+O"), "{path}", always, open),
+        cmd!(noundo "file.open", "Open…", ["File"], Some("Cmd+O"), "{path, password?: opens a password-protected .ppt}", always, open),
         cmd!(
             noundo "file.adopt",
             "Open",
@@ -149,14 +149,19 @@ impl Damage {
 
 /// [`open_presentation`], plus what the file had lost or damaged.
 pub fn open_checked(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> {
+    open_checked_with_password(name, bytes, None)
+}
+
+/// [`open_checked`] with the `password` of a password-protected `.ppt`.
+pub fn open_checked_with_password(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Damage)> {
     if deckcraft_format::sniff(bytes) {
         let (p, media) = deckcraft_format::load_checked(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         return Ok((p, Damage { media, slides: vec![] }));
     }
-    open_other(name, bytes).map(|(p, slides)| (p, Damage { media: vec![], slides }))
+    open_other(name, bytes, password).map(|(p, slides)| (p, Damage { media: vec![], slides }))
 }
 
-fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
+fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Vec<String>)> {
     if deckcraft_pptx::sniff(bytes) {
         let (mut p, lost_slides) = deckcraft_pptx::import_checked(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         deckcraft_format::repair(&mut p);
@@ -167,7 +172,14 @@ fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
         return Err(EngineError::Other(format!("{name} is password-protected. Broadside can't open password-protected presentations yet.")));
     }
     if deckcraft_ppt::sniff(bytes) {
-        let mut p = deckcraft_ppt::import(bytes).map_err(|e| match e {
+        let imported = match password {
+            Some(pw) => deckcraft_ppt::import_with_password(bytes, pw),
+            None => deckcraft_ppt::import(bytes),
+        };
+        let mut p = imported.map_err(|e| match e {
+            deckcraft_ppt::PptError::Encrypted if password.is_none() => {
+                EngineError::Other(format!("{name} is password-protected: open it with its password"))
+            }
             deckcraft_ppt::PptError::Encrypted => {
                 EngineError::Other(format!("{name} is password-protected. Broadside can't open password-protected presentations yet."))
             }
@@ -262,8 +274,16 @@ pub struct LoadedFile {
 /// Read and parse the presentation at `path`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_presentation_file(path: &str) -> Result<LoadedFile> {
+    read_presentation_file_with_password(path, None)
+}
+
+/// [`read_presentation_file`] with the `password` of a password-protected `.ppt`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_presentation_file_with_password(path: &str, password: Option<&str>) -> Result<LoadedFile> {
     let bytes = crate::io::read_file(path).map_err(EngineError::Other)?;
-    loaded_file(path, &bytes)
+    let (doc, damaged) = open_checked_with_password(path, &bytes, password)?;
+    let native = deckcraft_format::sniff(&bytes) || deckcraft_pptx::sniff(&bytes);
+    Ok(LoadedFile { path: path.to_string(), doc, native, damaged })
 }
 
 /// Parse `bytes` as the presentation file `path`, as [`read_presentation_file`] does after
@@ -293,7 +313,7 @@ fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
 #[cfg(not(target_arch = "wasm32"))]
 fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.open", "missing `path`"))?;
-    adopt_loaded(s, read_presentation_file(path)?)
+    adopt_loaded(s, read_presentation_file_with_password(path, str_param(p, "password"))?)
 }
 
 /// `file.adopt {path, token?}`: add the presentation a host read in the background and staged

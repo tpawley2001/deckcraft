@@ -8,10 +8,11 @@ pub struct Subcommand {
 pub const SUBCOMMANDS: &[Subcommand] = &[
     Subcommand {
         name: "info",
-        usage: "info FILE",
+        usage: "info FILE [--password PW]",
         summary: "print a presentation's slides, layouts and theme as JSON",
         details: "Prints FILE (.deckcraft or .pptx) as JSON: its slides (index, id, title, layout, how many shapes,
 notes, transition), its layouts, theme fonts, sections and slide size.
+--password PW opens a password-protected .ppt FILE.
 
 The shapes of one slide, with their ids, boxes and text, come from the slide.inspect command:
 
@@ -19,7 +20,7 @@ The shapes of one slide, with their ids, boxes and text, come from the slide.ins
     },
     Subcommand {
         name: "render",
-        usage: "render (FILE | --sample) [--slide N | --all] [--scale S] [--edit] [--transparent] OUT",
+        usage: "render (FILE | --sample) [--slide N | --all] [--scale S] [--edit] [--transparent] [--password PW] OUT",
         summary: "draw slides as PNG images",
         details: "Draws slides of FILE, or of the sample presentation with --sample, as PNG images. FILE comes first;
 OUT is the image to write. With --all, OUT is a folder that gets one slide-01.png, slide-02.png… per
@@ -29,12 +30,13 @@ slide. Prints each image's path and size.
   --scale S        pixels per point, 2 by default: a 960×540 slide becomes 1920×1080
   --edit           draw what the editor shows: placeholder prompts and their dashed outlines
   --transparent    leave the slide background out, so only what is on the slide is drawn
+  --password PW    the password that opens a password-protected .ppt FILE
 
   deckcraft-cli render deck.deckcraft --slide 2 slide-3.png",
     },
     Subcommand {
         name: "render-transition",
-        usage: "render-transition FILE --slide N --t T[,T...] [--width PX] OUT.png",
+        usage: "render-transition FILE --slide N --t T[,T...] [--width PX] [--password PW] OUT.png",
         summary: "draw frames of the transition into a slide as PNG images",
         details: "Draws the transition into slide N of FILE at each time T, from 0 (the slide before) to 1 (slide N),
 as PNG images. With one T, OUT.png is the image; with several, each frame is written next to it as
@@ -43,22 +45,24 @@ OUT-t0.250.png and so on. Prints each image's path, size, transition and time.
   --slide N    the slide the transition leads into; indices start at 0
   --t T,T...   the times to draw, comma-separated
   --width PX   the image width in pixels, twice the slide width in points by default
+  --password PW  the password that opens a password-protected .ppt FILE
 
   deckcraft-cli render-transition deck.deckcraft --slide 1 --t 0.25,0.5,0.75 fade.png",
     },
     Subcommand {
         name: "convert",
-        usage: "convert IN OUT",
+        usage: "convert IN OUT [--password PW]",
         summary: "save a presentation in the format OUT's extension names",
         details: "Opens IN (.deckcraft or .pptx) and writes it to OUT, in the format OUT's extension names:
 .deckcraft, .pptx, .pdf, .txt or .md for the outline, .png or .jpg for the first slide, .gif for an
 animated GIF with one frame per slide. Other extensions are refused. Prints OUT.
+--password PW opens a password-protected .ppt IN.
 
   deckcraft-cli convert deck.deckcraft deck.pptx",
     },
     Subcommand {
         name: "run",
-        usage: "run [--in FILE | --sample] [--cmd COMMAND[=PARAMS] | --cmd-file FILE]... [--save OUT] [--export OUT [--export-params JSON]] [--print]",
+        usage: "run [--in FILE [--password PW] | --sample] [--cmd COMMAND[=PARAMS] | --cmd-file FILE]... [--save OUT] [--export OUT [--export-params JSON]] [--print]",
         summary: "run commands on a presentation, then save or export it",
         details: "Runs commands, in order, on one presentation: FILE with --in, the sample presentation with --sample,
 else a new one with an empty title slide. Then --save writes the presentation: .deckcraft keeps
@@ -76,6 +80,7 @@ and command-line length limits. Each line can be up to 16 MiB, including command
 media data. Blank lines and full-line # comments are ignored, as is surrounding whitespace. CRLF
 line endings and an optional UTF-8 BOM at the start of the file are accepted.
 Repeat --cmd-file or mix it with --cmd: commands execute in the order those options appear.
+--password PW opens a password-protected .ppt given with --in.
 File errors name the path; line-reading, JSON and command errors also name the line number.
 
   deckcraft-cli run --cmd-file commands.txt --cmd slide.next --save result.deckcraft

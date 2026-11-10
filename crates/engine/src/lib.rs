@@ -731,7 +731,12 @@ impl Session {
             }
         }
         if spec.journal && outer {
-            self.journal.push((id.to_string(), params.clone()));
+            // A document password is a secret: the journal (recorded, exported, replayed) never keeps it.
+            let mut kept = params.clone();
+            if let Some(o) = kept.as_object_mut() {
+                o.remove("password");
+            }
+            self.journal.push((id.to_string(), kept));
             if self.journal.len() > 10_000 {
                 self.journal.drain(..1000);
             }

@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0232: RC4 CryptoAPI password-protected `.ppt` files open with their password from `file.open` and the CLI; no prompt in the app yet. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0225: `.ppt` paragraphs take picture bullets and numbering from their master's own `___PPT9` tag (`TextMasterStyle9Atom`), falling back to the document's. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0224: missing families with measured widths draw in the closest-width stand-in instead of Carlito. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0223: Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact and Franklin Gothic Medium without the fonts take PowerPoint's measured advance widths, with italic tables for Segoe UI and Lucida Sans. Scores unchanged.)
@@ -441,7 +442,7 @@ Zoom: live thumbnails, the zoom-in animation and the native `p166:sldZm` element
 artistic effects (3–6 h for the other 15 of 22; 7 approximated; all imported imgLayer effects and opaque originals round-tripped), remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
 audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each revision, or all (#850; per-object accept and reject, markers on the slide: 2–4 h), password protection (4–6 h, ECMA-376
-agile encryption), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
+agile encryption and an open-password prompt; RC4 CryptoAPI `.ppt` files already open given the password), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
 (6–10 h; Insert › Icons places a Lucide stroke set).
 
 ## UI/UX
@@ -521,6 +522,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. |
 | 2026-11-09 | trivial | D0226: `.ppt` array properties (freeform vertices, segments, connection sites, handles, guides) whose FOPT length leaves out the 6-byte array header are read whole, so old masters keep their freeform frame and bevel lines. Scores unchanged |
 | 2026-11-09 | minor | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; `AnchorText` comes from the shape or its `hspMaster`, not the drawing defaults, so bulleted bodies are top-anchored as PowerPoint draws them. Scores unchanged. |
 | 2026-11-09 | minor | D0224: missing families with measured PowerPoint widths draw in the closest-width stand-in instead of Carlito. Scores unchanged. |
