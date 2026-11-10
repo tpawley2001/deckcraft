@@ -1,0 +1,59 @@
+//! Direction of `.ppt` linear gradient fills ([MS-ODRAW] 2.3.7: fillType 7, fillAngle 0x018B as
+//! signed 16.16 degrees). Measured from PowerPoint's PDF export of a real deck: fillAngle -90 with
+//! fillFocus 100 draws the fill colour at the left and the back colour at the right, so OfficeArt
+//! angles turn the same way as DrawingML `a:lin` angles: DrawingML = (90 + fillAngle) mod 360.
+#![allow(clippy::unwrap_used)]
+
+use deckcraft_model::style::{Fill, GradientShape};
+
+use super::{MASTER_ID, anchor, drawing, fopt, fsp, slide_atom, streams_with_slide};
+use crate::doc::rt;
+use crate::draw::prop;
+use crate::record::build::container;
+
+fn lin_angle(fill_angle: Option<i32>) -> f64 {
+    let mut props = vec![
+        (prop::FILL_BOOLS, 0x0010_0010),
+        (prop::FILL_TYPE, 7),
+        (prop::FILL_COLOR, 0x00CC_3333),
+        (prop::FILL_BACK_COLOR, 0x00FF_00CC),
+        (prop::FILL_FOCUS, 100),
+    ];
+    if let Some(a) = fill_angle {
+        props.push((prop::FILL_ANGLE, (a << 16) as u32));
+    }
+    let shape = container(rt::SP_CONTAINER, 0, &[fsp(1, 2050, 0xA00), fopt(&props), anchor(800, 800, 4000, 2400)]);
+    let slide = container(rt::SLIDE, 0, &[slide_atom(1, MASTER_ID, 0x7), drawing(None, &[shape])]);
+    let (cu, doc, pics) = streams_with_slide(0xE391_C05F, slide);
+    let bytes = crate::cfb::build(&[("Current User", &cu), ("PowerPoint Document", &doc), ("Pictures", &pics)]);
+    let p = crate::import(&bytes).unwrap();
+    let shape = p.slides[0].shapes.iter().find(|s| s.fill.is_some()).expect("the rectangle imports with a fill");
+    let Some(Fill::Gradient(g)) = &shape.fill else { panic!("not a gradient: {:?}", shape.fill) };
+    let GradientShape::Linear { angle, .. } = g.shape else { panic!("not linear: {:?}", g.shape) };
+    angle
+}
+
+#[track_caller]
+fn check(fill_angle: Option<i32>, want: f64) {
+    let got = lin_angle(fill_angle);
+    assert!((got - want).abs() < 1e-6, "fillAngle {fill_angle:?}: lin angle {got}, want {want}");
+}
+
+#[test]
+fn no_angle_is_top_to_bottom() {
+    check(None, 90.0);
+    check(Some(0), 90.0);
+}
+
+/// The measured case: -90 runs left to right (fill colour at the left).
+#[test]
+fn minus_ninety_runs_left_to_right() {
+    check(Some(-90), 0.0);
+}
+
+#[test]
+fn other_angles_turn_the_same_way() {
+    check(Some(90), 180.0);
+    check(Some(-45), 45.0);
+    check(Some(180), 270.0);
+}
