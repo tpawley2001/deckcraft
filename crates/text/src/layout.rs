@@ -67,6 +67,39 @@ pub fn layout(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &Opts) -> TextLay
     l
 }
 
+/// Rotation of the text's layout box: the text direction's quarter turn plus `bodyPr rot`.
+pub(crate) fn text_rotation(bp: &BodyProps) -> f64 {
+    let turn = match bp.vert.unwrap_or(TextDir::Horizontal) {
+        TextDir::Vertical | TextDir::EaVertical | TextDir::Stacked | TextDir::StackedRtl | TextDir::MongolianVertical => 90.0,
+        TextDir::Vertical270 => 270.0,
+        TextDir::Horizontal => 0.0,
+    };
+    turn + bp.rot.unwrap_or(0.0)
+}
+
+/// Whether text at `rotation` is laid out in a box with the shape's width and height swapped.
+fn is_quarter_turn(rotation: f64) -> bool {
+    (rotation - 90.0).abs() < 1e-6 || (rotation - 270.0).abs() < 1e-6
+}
+
+/// The body's insets (`lIns`, `rIns`, `tIns`, `bIns`, defaults 7.2/7.2/3.6/3.6 pt) on the sides of
+/// the layout box, as (left, right, top, bottom). The file's insets belong to the shape's own sides
+/// (ECMA-376 §21.1.2.1.1) whatever the text direction, as PowerPoint draws them, so a quarter-turned
+/// box takes them from the sides it is turned onto: at 90° the line starts at the shape's top and
+/// the first line sits on its right; at 270° the line starts at the bottom, the first line on the left.
+pub(crate) fn layout_insets(bp: &BodyProps) -> (f64, f64, f64, f64) {
+    let (l, r) = (bp.inset_l.unwrap_or(7.2), bp.inset_r.unwrap_or(7.2));
+    let (t, b) = (bp.inset_t.unwrap_or(3.6), bp.inset_b.unwrap_or(3.6));
+    let rotation = text_rotation(bp);
+    if (rotation - 90.0).abs() < 1e-6 {
+        (t, b, r, l)
+    } else if (rotation - 270.0).abs() < 1e-6 {
+        (b, t, l, r)
+    } else {
+        (l, r, t, b)
+    }
+}
+
 /// Geometry of the text box shared by every line: rotation, inner rectangle, wrapping and columns.
 struct BoxGeom {
     vert: TextDir,
@@ -82,21 +115,16 @@ struct BoxGeom {
 impl BoxGeom {
     fn new(shape: &Shape, bp: &BodyProps, text_rect: Rect) -> Self {
         let vert = bp.vert.unwrap_or(TextDir::Horizontal);
-        let rotation = match vert {
-            TextDir::Vertical | TextDir::EaVertical | TextDir::Stacked | TextDir::StackedRtl | TextDir::MongolianVertical => 90.0,
-            TextDir::Vertical270 => 270.0,
-            TextDir::Horizontal => 0.0,
-        } + bp.rot.unwrap_or(0.0);
+        let rotation = text_rotation(bp);
         // For vertical text, lay out in a box with swapped dimensions centred on the text rect.
-        let r = if (rotation - 90.0).abs() < 1e-6 || (rotation - 270.0).abs() < 1e-6 {
+        let r = if is_quarter_turn(rotation) {
             let c = text_rect.center();
             Rect::new(c.x - text_rect.height() / 2.0, c.y - text_rect.width() / 2.0, c.x + text_rect.height() / 2.0, c.y + text_rect.width() / 2.0)
         } else {
             text_rect
         };
         // Insets wider than the shape scale down proportionally to fit inside it (#1632).
-        let (mut ins_l, mut ins_r) = (bp.inset_l.unwrap_or(7.2), bp.inset_r.unwrap_or(7.2));
-        let (mut ins_t, mut ins_b) = (bp.inset_t.unwrap_or(3.6), bp.inset_b.unwrap_or(3.6));
+        let (mut ins_l, mut ins_r, mut ins_t, mut ins_b) = layout_insets(bp);
         let w = r.width().max(0.0);
         let total_x = ins_l + ins_r;
         // A text rect with no width left between its insets (a thick frame's rect collapses to
