@@ -624,3 +624,7 @@ mod tests_master_footer_kinds;
 #[rustfmt::skip]
 #[path = "tests_default_back_colour.rs"]
 mod tests_default_back_colour;
+
+/// .ppt linear gradient direction (fillAngle).
+#[path = "tests_fill_angle.rs"]
+mod tests_fill_angle;
