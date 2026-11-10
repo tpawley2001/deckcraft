@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0231: `.ppt` linear gradient fills and backgrounds put the fill and back colours in PowerPoint's order for `fillFocus` ([MS-ODRAW] 0x018C), so shaded backgrounds no longer draw upside down. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0217: Wingdings character bullets take Wingdings' own advance width when deciding whether they fit a hanging indent, so the first line starts at the margin as in PowerPoint. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0214: `.ppt` main and title master placeholders keep the text anchor, insets and wrap they store, so footers and slide numbers sit at the bottom of their box. Scores unchanged.)
@@ -244,6 +245,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-09 | minor | D0231: `.ppt` linear gradient fills and backgrounds map `fillFocus` ([MS-ODRAW] 0x018C) to stops as PowerPoint draws them: focus 0 runs from the back colour to the fill colour, 100 from the fill colour to the back colour, a positive focus between puts the back colour at that point with the fill colour at both ends, and a negative one the other way. Tests `crates/ppt/src/tests_fill_focus.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor. `AnchorText` ([MS-ODRAW] 2.3.21.2) is read from the shape's own properties or its `hspMaster`, not from the drawing defaults, so a bulleted body is top-anchored as PowerPoint draws it; other shapes still take the default. Tests `crates/ppt/src/tests_ph_anchor.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0216: `.ppt` slides that follow a title master show no date, footer or slide number when `DocumentAtom.fOmitTitlePlace` is set ([MS-PPT] 2.4.2), and otherwise only those the title master has a placeholder for. Tests `crates/ppt/src/tests_title_footers.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0217: a Wingdings character bullet (`a:buFont typeface="Wingdings"` + `a:buChar`, or the same from a legacy `.ppt`) is measured with Wingdings' own advance width (em widths measured from PowerPoint's PDF export) when the layout checks whether it fits the hanging indent (`marL` > 0, `indent` < 0), instead of the wider Unicode look-alike drawn when Wingdings isn't installed. A bullet that fits keeps the first line's text at the margin, as PowerPoint draws it. Tests `crates/text/src/tests_symbol_bullet_width.rs`. Scores unchanged. |

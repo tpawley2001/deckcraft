@@ -975,14 +975,20 @@ impl<'a> Ctx<'a> {
             t @ 4..=8 => {
                 use deckcraft_model::style::{Gradient, GradientShape, GradientStop};
                 let focus = props.get(prop::FILL_FOCUS).map_or(0, |v| v as i32).clamp(-100, 100);
-                // Focus 0 runs from the fill colour to the back colour, ±100 the other way; in
-                // between, the fill colour sits at that point with the back colour at both ends.
+                // Focus 0 runs from the back colour to the fill colour. A positive focus puts the
+                // back colour at that point with the fill colour at both ends (100 is fill to
+                // back); a negative one the other way round.
                 let stop = |pos: f64, c: &ColorRef| GradientStop { pos, color: c.clone() };
                 let stops = match focus {
-                    0 => vec![stop(0.0, &fg), stop(1.0, &bg)],
-                    100 | -100 => vec![stop(0.0, &bg), stop(1.0, &fg)],
+                    0 => vec![stop(0.0, &bg), stop(1.0, &fg)],
+                    100 => vec![stop(0.0, &fg), stop(1.0, &bg)],
+                    -100 => vec![stop(0.0, &bg), stop(1.0, &fg)],
+                    f if f > 0 => {
+                        let mid = f64::from(f) / 100.0;
+                        vec![stop(0.0, &fg), stop(mid, &bg), stop(1.0, &fg)]
+                    }
                     f => {
-                        let mid = f64::from(f.abs()) / 100.0;
+                        let mid = f64::from(-f) / 100.0;
                         vec![stop(0.0, &bg), stop(mid, &fg), stop(1.0, &bg)]
                     }
                 };
