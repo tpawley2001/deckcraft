@@ -521,6 +521,10 @@ mod picture_adjust;
 #[rustfmt::skip]
 #[path = "tests_picture_frame_defaults.rs"]
 mod picture_frame_defaults;
+/// .ppt master date, footer and slide number placeholders' own run formatting ([MS-PPT] 2.9.13).
+#[rustfmt::skip]
+#[path = "tests_master_footer_runs.rs"]
+mod master_footer_runs;
 
 /// .ppt adjust values for octagon, plaque, bevel, donut, cube, homePlate and chevron.
 #[path = "tests_adjust2.rs"]
