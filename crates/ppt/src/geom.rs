@@ -245,6 +245,14 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         16 => vec![pin(a1(5400.0) / SPACE * FULL, FULL)],
         // Pentagon (home plate) and chevron: the point starts at x = a1.
         15 | 55 => vec![pin((SPACE - a1(16200.0)) / SPACE * wr * FULL, FULL * wr)],
+        // Speech-bubble callouts (rectangle, rounded rectangle, ellipse, cloud): the tail tip at
+        // (a1, a2), which DrawingML gives as an offset from the centre in fractions of the width
+        // and height. Not pinned: the tip may lie far outside the shape. The rounded rectangle's
+        // corner keeps the preset default, which matches OfficeArt's fixed 3600.
+        61 | 62 | 63 | 106 => {
+            let off = |v: f64| if v.is_finite() { (v - SPACE / 2.0) / SPACE * FULL } else { 0.0 };
+            vec![off(a1(1350.0)), off(a2(25920.0))]
+        }
         _ => vec![],
     }
 }

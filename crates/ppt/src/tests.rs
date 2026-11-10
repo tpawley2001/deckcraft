@@ -533,6 +533,9 @@ mod master_footer_runs;
 /// .ppt adjust values for octagon, plaque, bevel, donut, cube, homePlate and chevron.
 #[path = "tests_adjust2.rs"]
 mod adjust2;
+/// .ppt speech-bubble callout tail positions.
+#[path = "tests_adjust_callouts.rs"]
+mod adjust_callouts;
 #[path = "tests_date_fields.rs"]
 mod tests_date_fields;
 

@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0246: `.ppt` speech-bubble callouts (rectangle, rounded rectangle, ellipse, cloud) keep their tail position: `adjustValue` / `adjust2Value` map to DrawingML `adj1` / `adj2`. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0242: stored `.ppt` straight lines (`msosptLine`) without a line colour of their own or from their master shape are black, as PowerPoint draws them, not the drawing defaults' colour. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0240: `.ppt` numbered paragraphs take their `StyleTextProp9` entry from their text run's `pp9rt` ([MS-PPT] 2.9.13), not the paragraph run index, so lists number 1. 2. 3. 4. as in PowerPoint. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0241: `.ppt` import reads the slide grid spacing (`GridSpacing10Atom` in the document's `___PPT10` tag) into `p:gridSpacing`, so a `.ppt` saved as `.pptx` keeps its Grid and Guides spacing. Scores unchanged.)
@@ -258,6 +259,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0246: `.ppt` speech-bubble callouts (shape types 61, 62, 63, 106) keep their tail position: the tip's `adjustValue` / `adjust2Value` ([MS-ODRAW] 2.3.6, defaults 1350 / 25920) map to the preset's `adj1` / `adj2` offset from the centre, unpinned. Balloon (type 17) is unchanged. Tests `crates/ppt/src/tests_adjust_callouts.rs`. Scores unchanged. |
 | 2026-11-10 | minor | D0239: `.ppt` background shapes (fBackground) and non-placeholder text boxes (`msosptTextBox`) with fFilled but no `fillColor` ([MS-ODRAW] 2.3.7.2) of their own or from their `hspMaster` fill white, the property's default, instead of the drawing defaults' `fillColor`. Tests `crates/ppt/src/tests_default_fill_colour.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0234: `.ppt` text boxes (`msosptTextBox`) without an `AnchorText` ([MS-ODRAW] 2.3.21.2) of their own or from their `hspMaster` are top-anchored, as PowerPoint draws them, instead of taking the drawing defaults' anchor; other shapes are unchanged. Tests `crates/ppt/src/tests_textbox_anchor.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. Tests `crates/ppt/src/tests_crypt.rs`, `tests_crypt_more.rs` |
