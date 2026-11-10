@@ -60,27 +60,11 @@ pub fn snap(document: &Rec) -> Option<(bool, bool)> {
     Some((atom.u8(1)? != 0, atom.u8(2)? != 0))
 }
 
-/// The `BinaryTagDataBlob` bodies of the programmable binary tags named `name` in `holder`'s own
-/// `ProgTags` containers.
-fn prog_tag_blobs<'a>(holder: &Rec<'a>, name: &str) -> impl Iterator<Item = &'a [u8]> {
-    holder
-        .children_of(rt::PROG_TAGS)
-        .flat_map(|tags| tags.children_of(rt::PROG_BINARY_TAG).collect::<Vec<_>>())
-        .filter(move |tag| tag.children_of(rt::CSTRING).any(|n| n.instance == 0 && cstring(n.data) == name))
-        .filter_map(|tag| tag.child(rt::BINARY_TAG_DATA_BLOB))
-        .map(|blob| blob.data)
-}
-
-/// A `CString` body as text, up to its terminator.
-fn cstring(data: &[u8]) -> String {
-    let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).take(16).collect();
-    String::from_utf16_lossy(&units)
-}
-
 /// The slide grid spacing `(cx, cy)` in EMU from the document's `___PPT10` tag's
 /// `GridSpacing10Atom`; `None` when there is none or it is unusable.
 pub fn grid_spacing(document: &Rec) -> Option<(i64, i64)> {
-    let atom = prog_tag_blobs(document, "___PPT10").find_map(|blob| Records::new(blob).find(|r| r.kind == GRID_SPACING10))?;
+    let blob = crate::pp9::doc_ppt10_blob(document)?;
+    let atom = Records::new(blob).find(|r| r.kind == GRID_SPACING10)?;
     let (x, y) = (atom.i32(0)?, atom.i32(4)?);
     if x <= 0 || y <= 0 {
         return None;

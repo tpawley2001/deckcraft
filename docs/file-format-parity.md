@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0241: `.ppt` import reads the slide grid spacing (`GridSpacing10Atom` in the document's `___PPT10` tag) into `p:gridSpacing`, so a `.ppt` saved as `.pptx` keeps its Grid and Guides spacing. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0237: `.ppt` text runs and master text styles are pair-kerned at 12 pt and above, as PowerPoint draws them, so titles wrap where PowerPoint wraps them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0236: action buttons ForwardNext, BackPrevious and Home draw their icons over 3/4 of the shorter side as PowerPoint does (were 0.6); forward, back, help and the house's roof are shaded darker than its walls, and Help draws a question mark (was a circle).)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0235: `.ppt` multi-colour linear gradients with `fillFocus` 100 draw every stop stored in `fillShadeColors` ([MS-ODRAW] 0x0197), not just the fill and back colours. Scores unchanged.)
@@ -364,7 +365,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | 2026-11-01 | minor | 3-D text: `a:bodyPr` `scene3d` and `sp3d`/`flatTx` kept on save; the text's extrusion sides draw behind its glyphs |
 | 2026-11-01 | trivial | A shape's remembered fill, line and effects for No fill / No line (`a:spPr/a:extLst`) are kept on save (`sp_pr_ext_kept.rs`) |
 | 2026-11-01 | trivial | View settings (last view, zoom, pane sizes, grid spacing) are kept on save (`view_props_kept.rs`) |
-| 2026-11-10 | trivial | `.ppt` import reads the slide grid spacing (`GridSpacing10Atom` in the document's `___PPT10` tag) into `p:gridSpacing`, so a `.ppt` saved as `.pptx` keeps its Grid and Guides spacing (`tests_grid_spacing.rs`) |
+| 2026-11-10 | minor | D0241: `.ppt` import reads the slide grid spacing (`GridSpacing10Atom` in the document's `___PPT10` tag) into `p:gridSpacing`, so a `.ppt` saved as `.pptx` keeps its Grid and Guides spacing. Tests `crates/ppt/src/tests_grid_spacing.rs`. Scores unchanged. |
 | 2026-11-01 | trivial | Presentation properties DeckCraft doesn't edit (web and print options, recent colours, image size and quality) are kept on save (`pres_props_kept.rs`) |
 | 2026-11-01 | minor | Scatter charts draw connecting lines with series colour, width and smoothing; marker-only defaults, explicit no-fill lines and hidden markers survive chart rebuilds (D0020). |
 | 2026-11-01 | minor | Custom geometry keeps its text rectangle and connection sites: text sits in it, connectors glue to them, and saving writes them |

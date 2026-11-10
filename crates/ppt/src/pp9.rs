@@ -94,13 +94,25 @@ pub fn style_text_prop9(client: &Rec) -> Vec<Pf9> {
 
 /// The `BinaryTagData` bodies of the "___PPT9" tags in `holder`'s own `ProgTags` containers.
 fn ppt9_blobs<'a>(holder: &Rec<'a>) -> impl Iterator<Item = &'a [u8]> {
+    prog_tag_blobs(holder, "___PPT9")
+}
+
+/// The `BinaryTagData` bodies of the programmable binary tags named `name` in `holder`'s own
+/// `ProgTags` containers.
+pub fn prog_tag_blobs<'a>(holder: &Rec<'a>, name: &'static str) -> impl Iterator<Item = &'a [u8]> {
     holder
         .children()
         .filter(|r| r.kind == PROG_TAGS)
         .flat_map(|tags| tags.children().filter(|r| r.kind == PROG_BINARY_TAG))
-        .filter(|tag| tag.children_of(rt::CSTRING).any(|n| n.instance == 0 && is_ppt9(n.data)))
+        .filter(move |tag| tag.children_of(rt::CSTRING).any(|n| n.instance == 0 && cstring_is(n.data, name)))
         .filter_map(|tag| tag.child(BINARY_TAG_DATA))
         .map(|blob| blob.data)
+}
+
+/// The document's `___PPT10` tag ([MS-PPT] `PP10DocBinaryTagExtension`): the `BinaryTagData` body
+/// of the tag named `___PPT10` in the `DocProgTagsContainer` of the document's list.
+pub fn doc_ppt10_blob<'a>(document: &Rec<'a>) -> Option<&'a [u8]> {
+    prog_tag_blobs(document, "___PPT10").next().or_else(|| document.children_of(rt::LIST).find_map(|list| prog_tag_blobs(&list, "___PPT10").next()))
 }
 
 /// `TextMasterStyle9Atom` levels by text type (record instance), as one master's (or the
@@ -224,8 +236,13 @@ fn master_levels(data: &[u8], instance: u16) -> Vec<Pf9> {
 }
 
 fn is_ppt9(data: &[u8]) -> bool {
+    cstring_is(data, "___PPT9")
+}
+
+/// Whether a `CString` body is `name`, up to its terminator.
+fn cstring_is(data: &[u8], name: &str) -> bool {
     let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).take(16).collect();
-    String::from_utf16_lossy(&units) == "___PPT9"
+    String::from_utf16_lossy(&units) == name
 }
 
 /// Reads entries until the data ends; a truncated or unreadable entry ends the walk.
