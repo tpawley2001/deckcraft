@@ -523,6 +523,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0244: Arial Unicode MS without the font draws in the Arial stand-in (Liberation Sans), as PowerPoint draws it in Arial. Scores unchanged. |
 | 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. |
 | 2026-11-09 | trivial | D0226: `.ppt` array properties (freeform vertices, segments, connection sites, handles, guides) whose FOPT length leaves out the 6-byte array header are read whole, so old masters keep their freeform frame and bevel lines. Scores unchanged |
 | 2026-11-09 | minor | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; `AnchorText` comes from the shape or its `hspMaster`, not the drawing defaults, so bulleted bodies are top-anchored as PowerPoint draws them. Scores unchanged. |
@@ -537,7 +538,6 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
-| 2026-11-10 | minor | D0244: Arial Unicode MS without the font draws in the Arial stand-in (Liberation Sans), as PowerPoint draws it in Arial. Scores unchanged. |
 | 2026-11-09 | minor | D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts lay out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0218: Verdana without the font lays out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0219: Arial Black without the font lays out with PowerPoint's measured advance widths (one table for every style). Scores unchanged. |
