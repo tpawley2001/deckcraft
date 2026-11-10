@@ -464,6 +464,21 @@ fn line_left(align: Align, filled: bool, rtl: bool, bx: (f64, f64), line_w: f64,
     }
 }
 
+/// Width of the spaces at the end of a line, past a line-break cell if the line ends with one.
+/// No-break spaces and tabs are not trailing whitespace here.
+fn trailing_space_w(cells: &[Cell], adv: &[f64]) -> f64 {
+    let mut k = cells.len();
+    if k > 0 && cells.get(k - 1).is_some_and(|c| c.ch == '\u{b}') {
+        k -= 1;
+    }
+    let mut w = 0.0;
+    while k > 0 && cells.get(k - 1).is_some_and(|c| c.ch == ' ') {
+        w += adv.get(k - 1).copied().unwrap_or(0.0);
+        k -= 1;
+    }
+    w
+}
+
 /// Visual boxes of each cell and the caret x for every boundary, from the visual order and widths.
 fn edges_and_carets(order: &[usize], levels: &[u8], adv: &[f64], left: f64, rtl: bool, line_w: f64) -> (Vec<(f64, f64)>, Vec<f64>) {
     let n = adv.len();
@@ -539,7 +554,17 @@ fn place_line(env: &ParaEnv, pi: usize, rl: &RawLine, li: usize, is_last: bool, 
     // The line box, in column coordinates: the start edge is the left one for LTR and the
     // right one (S = W - rIns) for RTL paragraphs.
     let (box_l, box_r) = if p.rtl { (env.mr, g.col_w - x0) } else { (x0, g.col_w - env.mr) };
-    let left = line_left(align, filled, p.rtl, (box_l, box_r), line_w, slack, n);
+    // Centred lines are centred on their visible text: trailing spaces (before a line break or
+    // at the end of the paragraph) don't count, as PowerPoint draws them. In an RTL line they sit
+    // at the visual left, so the visible text starts `t` past `left` and the width to centre is
+    // `line_w + t` (left = box_l + (W - line_w - t) / 2).
+    let centre_w = if align == Align::Center {
+        let t = trailing_space_w(line_cells, &adv);
+        if p.rtl { line_w + t } else { line_w - t }
+    } else {
+        line_w
+    };
+    let left = line_left(align, filled, p.rtl, (box_l, box_r), centre_w, slack, n);
     // Distance from the box's start edge to the text (bullets move with centred or
     // end-aligned text).
     let content_shift = if p.rtl { box_r - (left + line_w) } else { left - box_l };
