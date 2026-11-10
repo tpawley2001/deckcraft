@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0244: Arial Unicode MS without the font draws in the Arial stand-in, as PowerPoint draws it, instead of Carlito. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0232: RC4 CryptoAPI password-protected `.ppt` files open with their password from `file.open` and the CLI; no prompt in the app yet. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0225: `.ppt` paragraphs take picture bullets and numbering from their master's own `___PPT9` tag (`TextMasterStyle9Atom`), falling back to the document's. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0224: missing families with measured widths draw in the closest-width stand-in instead of Carlito. Scores unchanged.)
@@ -536,6 +537,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
+| 2026-11-10 | minor | D0244: Arial Unicode MS without the font draws in the Arial stand-in (Liberation Sans), as PowerPoint draws it in Arial. Scores unchanged. |
 | 2026-11-09 | minor | D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts lay out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0218: Verdana without the font lays out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0219: Arial Black without the font lays out with PowerPoint's measured advance widths (one table for every style). Scores unchanged. |

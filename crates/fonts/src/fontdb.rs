@@ -37,7 +37,9 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
     match f.as_str() {
         "calibri" | "calibri light" => &["Carlito", "Liberation Sans", "Arial", "Inter"],
         "cambria" | "cambria math" => &["Caladea", "Liberation Serif", "Times New Roman", "Merriweather"],
-        "arial" | "helvetica" | "helvetica neue" | "arial nova" => &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"],
+        "arial" | "arial unicode ms" | "helvetica" | "helvetica neue" | "arial nova" => {
+            &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"]
+        }
         "times new roman" | "times" => &["Liberation Serif", "Times New Roman", "Times", "Merriweather"],
         "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" | "verdana" => {
             &["Inter", "Helvetica Neue", "Arial", "Liberation Sans"]
@@ -133,11 +135,12 @@ fn has_metric_twin(family: &str) -> bool {
 /// The installed family PowerPoint draws a missing `family` with instead of Calibri: Liberation
 /// Sans and Serif as Arial and Times New Roman (observed in PowerPoint; Liberation Mono, Carlito,
 /// Caladea, Arimo and Tinos are not mapped and draw in Calibri), and Windows' standard font
-/// substitutes (Arial CE, Times New Roman CYR…).
+/// substitutes (Arial CE, Times New Roman CYR…). Arial Unicode MS, which current Office no longer
+/// ships, draws in Arial (observed in PowerPoint's PDF export).
 fn office_twin(family: &str) -> Option<&'static str> {
     let f = family.to_ascii_lowercase();
     Some(match f.as_str() {
-        "liberation sans" | "helvetica" | "helv" => "Arial",
+        "liberation sans" | "helvetica" | "helv" | "arial unicode ms" => "Arial",
         "liberation serif" | "times" | "tms rmn" => "Times New Roman",
         _ => {
             let base = f
