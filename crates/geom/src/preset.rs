@@ -26,3 +26,6 @@ mod tests;
 #[cfg(test)]
 #[path = "preset/tests_action_buttons.rs"]
 mod tests_action_buttons;
+#[cfg(test)]
+#[path = "preset/tests_action_icons.rs"]
+mod tests_action_icons;
