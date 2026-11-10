@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-09 · **Change:** minor (D0225: `.ppt` paragraphs take picture bullets and numbering from their master's own `___PPT9` tag (`TextMasterStyle9Atom`), falling back to the document's. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0224: missing families with measured widths draw in the closest-width stand-in instead of Carlito. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0223: Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact and Franklin Gothic Medium without the fonts take PowerPoint's measured advance widths, with italic tables for Segoe UI and Lucida Sans. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
