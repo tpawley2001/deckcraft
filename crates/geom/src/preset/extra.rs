@@ -371,7 +371,7 @@ fn sweep_acw(a: f64, b: f64) -> f64 {
 fn circular_arrow(name: &str, w: f64, h: f64, a: [f64; 5]) -> Geometry {
     let ss = w.min(h);
     let full = Rect::new(0.0, 0.0, w, h);
-    if !(ss > 0.0) {
+    if ss.is_nan() || ss <= 0.0 {
         return simple(corner_rect(w, h, [Corner::Square; 4]), full, w, h);
     }
     let fin = |v: f64| if v.is_finite() { v } else { 0.0 };
