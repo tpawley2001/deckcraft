@@ -477,6 +477,10 @@ mod tests_dual_storage;
 #[rustfmt::skip]
 #[path = "tests_outline_text.rs"]
 mod tests_outline_text;
+/// StyleTextProp9 of slide-list placeholder text, from the document's "___PPT9" tag (OutlineTextProps9Container).
+#[rustfmt::skip]
+#[path = "tests_outline_pp9.rs"]
+mod tests_outline_pp9;
 /// .ppt text flow, fit-shape-to-text and automatic margins ([MS-ODRAW] 2.3.21).
 #[path = "tests_text_flow.rs"]
 mod text_flow;
