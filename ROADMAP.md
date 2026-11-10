@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-10 | D0253: `.ppt` placeholder text stored in the slide list keeps the shape's own `TextRulerAtom` margins, indents, default tab and tab stops, as PowerPoint draws it, instead of the master's text style margins. Scores unchanged. |
 | 2026-11-09 | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. |
 | 2026-11-09 | D0230: `.ppt` dates, footers and slide numbers keep the typeface, size, colour, bold, italic and alignment their master placeholder's own text stores. Scores unchanged. |
 | 2026-11-09 | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; the drawing defaults' `AnchorText` no longer centres bulleted bodies. Scores unchanged. |

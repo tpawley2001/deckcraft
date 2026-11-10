@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0253: `.ppt` placeholder text stored in the slide list keeps the shape's own `TextRulerAtom` margins, indents, default tab and tab stops instead of the master's text style margins. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0237: `.ppt` text runs and master text styles are pair-kerned at 12 pt and above, as PowerPoint draws them, so titles wrap where PowerPoint wraps them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0236: action buttons ForwardNext, BackPrevious and Home draw their icons over 3/4 of the shorter side as PowerPoint does (were 0.6); forward, back, help and the house's roof are shaded darker than its walls, and Help draws a question mark (was a circle).)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0239: `.ppt` backgrounds and text boxes that turn their fill on without a `fillColor` of their own (or master shape's) are white, not the drawing defaults' fill colour. Scores unchanged.)
@@ -255,6 +256,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0253: `.ppt` placeholder text kept in the slide list (`OutlineTextRefAtom`, [MS-PPT] 2.9.78) keeps the shape's own `TextRulerAtom` ([MS-PPT] 2.9.42): its per-level left margins and indents, default tab size and tab stops apply to the resolved block, and fields it leaves unset still come from the master's text style. A paragraph's own `TextPFException` still wins. Tests `crates/ppt/src/tests_outline_ruler.rs`. Scores unchanged. |
 | 2026-11-10 | minor | D0239: `.ppt` background shapes (fBackground) and non-placeholder text boxes (`msosptTextBox`) with fFilled but no `fillColor` ([MS-ODRAW] 2.3.7.2) of their own or from their `hspMaster` fill white, the property's default, instead of the drawing defaults' `fillColor`. Tests `crates/ppt/src/tests_default_fill_colour.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0234: `.ppt` text boxes (`msosptTextBox`) without an `AnchorText` ([MS-ODRAW] 2.3.21.2) of their own or from their `hspMaster` are top-anchored, as PowerPoint draws them, instead of taking the drawing defaults' anchor; other shapes are unchanged. Tests `crates/ppt/src/tests_textbox_anchor.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. Tests `crates/ppt/src/tests_crypt.rs`, `tests_crypt_more.rs` |
