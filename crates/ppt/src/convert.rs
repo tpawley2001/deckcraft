@@ -809,6 +809,12 @@ impl<'a> Ctx<'a> {
             // colour the drawing defaults give newly drawn shapes.
             props.set(prop::FILL_COLOR, 0x00FF_FFFF);
         }
+        if props.get(prop::FILL_BACK_COLOR).is_none() {
+            // A stored shape without a `fillBackColor` of its own or from its master shape uses
+            // that property's default, white ([MS-ODRAW] 2.3.7.4), so a gradient ends in white
+            // whatever back colour the drawing defaults give newly drawn shapes.
+            props.set(prop::FILL_BACK_COLOR, 0x00FF_FFFF);
+        }
         props.inherit(&self.defaults);
         props
     }
