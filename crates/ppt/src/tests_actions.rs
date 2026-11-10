@@ -238,6 +238,9 @@ mod autonum;
 /// Grid spacing from the document's ___PPT10 tag (GridSpacing10Atom).
 #[path = "tests_grid_spacing.rs"]
 mod grid_spacing;
+/// Numbering entry chosen by the text run's pp9rt ([MS-PPT] 2.9.13 CFStyle).
+#[path = "tests_autonum_pp9rt.rs"]
+mod autonum_pp9rt;
 /// Linked movies and sounds ([MS-PPT] 2.10.4-2.10.33).
 #[path = "tests_media.rs"]
 mod media;
