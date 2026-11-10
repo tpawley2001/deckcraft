@@ -74,9 +74,12 @@ fn box_body_pr(xml: &str) -> String {
 fn text_3d_survives_save() {
     let out = deckcraft_pptx::export(&deck(THREE_D)).expect("export");
     let body = box_body_pr(&slide_xml(&out));
-    assert!(body.contains("<a:scene3d>") && body.contains("lat=\"1800000\""), "{body}");
+    // A kept element may repeat the `a:` declaration (`<a:scene3d xmlns:a="...">`): valid XML.
+    assert!(body.contains("<a:scene3d") && body.contains("lat=\"1800000\""), "{body}");
     assert!(
-        body.contains("<a:sp3d extrusionH=\"127000\">") && body.contains("<a:extrusionClr><a:srgbClr val=\"C0504D\"/></a:extrusionClr>"),
+        body.contains("<a:sp3d")
+            && body.contains("extrusionH=\"127000\"")
+            && body.contains("<a:extrusionClr><a:srgbClr val=\"C0504D\"/></a:extrusionClr>"),
         "{body}"
     );
     // Schema order: any autofit element, then scene3d, then sp3d.
@@ -85,7 +88,7 @@ fn text_3d_survives_save() {
     assert!(fit.is_none_or(|f| f < scene) && scene < sp, "{body}");
     let again = deckcraft_pptx::export(&deckcraft_pptx::import(&out).expect("reimport")).expect("export again");
     let body = box_body_pr(&slide_xml(&again));
-    assert!(body.contains("<a:scene3d>") && body.contains("extrusionH=\"127000\""), "kept through a second save: {body}");
+    assert!(body.contains("<a:scene3d") && body.contains("extrusionH=\"127000\""), "kept through a second save: {body}");
 }
 
 fn render(p: &Presentation) -> Image {
