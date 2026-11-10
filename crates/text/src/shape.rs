@@ -1,6 +1,6 @@
 use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
-use super::style::{Cell, Opts, ParaShaped, Style, face_chain, make_style};
+use super::style::{Cell, Opts, ParaShaped, PictureBulletShaped, Style, face_chain, make_style, scaled_size};
 use super::symbol::{
     covers_symbol, is_symbol_font, map_symbol_bullet, symbol_code_char, symbol_font_char, symbol_map_char, vector_bullet, wingdings_advance,
 };
@@ -35,6 +35,7 @@ pub(crate) fn shape_para(
             bullet: None,
             bullet_advance: None,
             bullet_shape: None,
+            bullet_picture: None,
             level: 0,
             rtl: false,
         };
@@ -71,6 +72,7 @@ pub(crate) fn shape_para(
     // Bullet.
     let mut bullet_shape = None;
     let mut bullet_advance = None;
+    let mut bullet_picture = None;
     let bullet = match &props.bullet {
         Some(Bullet::Char { char }) => {
             bullet_advance = wingdings_advance(props.bullet_font.as_deref(), char);
@@ -122,9 +124,32 @@ pub(crate) fn shape_para(
             bullet_face(db, &mut st, &label);
             Some((label, st))
         }
+        Some(Bullet::Picture { media }) => {
+            // Sized from the bullet size like a character bullet; the bytes travel with the
+            // layout so the renderer needs no presentation to draw it.
+            let size = scaled_size(bullet_size(&props, lead_size, scale), scale);
+            let data = ctx.pres.media(*media).map(|m| m.data.clone());
+            bullet_picture = Some(PictureBulletShaped { media: *media, data, size });
+            None
+        }
         _ => None,
     };
-    ParaShaped { cells, styles, faces, props, lead_size, lead_face, end_size, end_face, bullet, bullet_advance, bullet_shape, level: para.level, rtl }
+    ParaShaped {
+        cells,
+        styles,
+        faces,
+        props,
+        lead_size,
+        lead_face,
+        end_size,
+        end_face,
+        bullet,
+        bullet_advance,
+        bullet_shape,
+        bullet_picture,
+        level: para.level,
+        rtl,
+    }
 }
 
 /// A bullet's size in points before the layout's `scale`: `buSzPts` as it is, or `buSzPct` of the

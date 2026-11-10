@@ -92,12 +92,29 @@ pub struct LineInfo {
     pub start_offset: f64,
 }
 
+/// A picture bullet placed on its paragraph's first line.
+#[derive(Clone, Debug)]
+pub struct PictureBullet {
+    pub media: deckcraft_model::MediaId,
+    /// The picture's bytes; `None` when the presentation lacks the media (nothing is drawn).
+    pub data: Option<Arc<Vec<u8>>>,
+    /// Where a square picture goes, shape-local: its height is the drawn height and its bottom
+    /// sits just below the baseline. A wider or taller picture keeps this height and the
+    /// paragraph's start edge (`left` for LTR, `right` for RTL) and follows its aspect ratio.
+    pub rect: Rect,
+    /// The paragraph runs right to left: the picture's right edge is its start.
+    pub rtl: bool,
+    pub para: usize,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct TextLayout {
     pub runs: Vec<GlyphRun>,
     /// Empty list markers for the editor only; ordinary rendering and export omit them.
     /// Their space is still reserved so the caret starts where the first character will.
     pub empty_bullets: Vec<GlyphRun>,
+    /// Picture bullets (`a:buBlip`) on the paragraphs' first lines.
+    pub picture_bullets: Vec<PictureBullet>,
     pub decos: Vec<Deco>,
     pub lines: Vec<LineInfo>,
     /// Inner text box (insets applied), shape-local.

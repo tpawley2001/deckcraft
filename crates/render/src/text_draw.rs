@@ -160,6 +160,12 @@ pub fn draw_layout_states(ctx: &mut RenderContext, l: &deckcraft_text::TextLayou
             text_reflection(ctx, l, run, m * Affine::translate(ps.offset), ps.opacity, tr);
         }
     }
+    for pb in &l.picture_bullets {
+        let ps = para(pb.para);
+        if ps.visible && ps.opacity > 0.001 {
+            picture_bullet(ctx, pb, m * Affine::translate(ps.offset), ps.opacity);
+        }
+    }
     for run in &l.runs {
         if (run.alpha <= 0.0 || run.color.a == 0) && run.outline.is_none() {
             continue;
@@ -196,6 +202,38 @@ pub fn draw_layout_states(ctx: &mut RenderContext, l: &deckcraft_text::TextLayou
     }
     for d in l.decos.iter().filter(|d| !d.behind) {
         deco(ctx, d);
+    }
+}
+
+/// Draws a picture bullet at its height, its width following the picture's aspect ratio from
+/// the paragraph's start edge. Missing or undecodable pictures draw nothing.
+fn picture_bullet(ctx: &mut RenderContext, pb: &deckcraft_text::PictureBullet, m: Affine, opacity: f64) {
+    let Some(data) = pb.data.as_ref() else { return };
+    let h = pb.rect.height();
+    if !(h > 0.0 && h.is_finite()) {
+        return;
+    }
+    let want = (h * crate::scale_of(m)).clamp(1.0, 4096.0);
+    let Some(pm) = crate::images::decode_for(data, want, &deckcraft_model::style::PictureAdjust::default()) else { return };
+    let (iw, ih) = (f64::from(pm.width()), f64::from(pm.height()));
+    if iw < 1.0 || ih < 1.0 {
+        return;
+    }
+    let w = h * iw / ih;
+    let x0 = if pb.rtl { pb.rect.x1 - w } else { pb.rect.x0 };
+    let t = m * Affine::translate((x0, pb.rect.y0)) * Affine::scale_non_uniform(w / iw, h / ih);
+    ctx.set_transform(t);
+    let alpha = opacity.clamp(0.0, 1.0);
+    if alpha < 0.999 {
+        ctx.push_layer(None, None, Some(alpha as f32), None, None);
+    }
+    ctx.set_paint(vello_cpu::Image {
+        image: vello_cpu::ImageSource::Pixmap(pm),
+        sampler: peniko::ImageSampler { quality: peniko::ImageQuality::High, ..Default::default() },
+    });
+    ctx.fill_rect(&Rect::new(0.0, 0.0, iw, ih));
+    if alpha < 0.999 {
+        ctx.pop_layer();
     }
 }
 

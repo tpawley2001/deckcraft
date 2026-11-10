@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-10 | D0267: picture bullets (`a:buBlip`, `.ppt` `bulletBlipRef`) are drawn on screen, in thumbnails and in exports: 0.6875 of the bullet size tall at the bullet's place, its bottom 0.055 of the bullet size below the baseline, width following the picture, text still at the margin, as PowerPoint's PDF exports show. Before, picture-bulleted paragraphs showed no bullet |
 | 2026-11-10 | D0255: circular arrows (`circularArrow`, `leftCircularArrow`, `leftRightCircularArrow`) follow ECMA-376 Annex D's guide construction, so an author's adjust values draw as in PowerPoint: a zero-thickness two-headed arrow is a thin arc with two heads, not a filled ellipse, and the outline scales with the box |
 | 2026-11-10 | D0256: `bracePair` fills only the area between its braces, and `verticalScroll`/`horizontalScroll` fill a body inset by the roll width with only the curled ends reaching the box edges, following presetShapeDefinitions. Scores unchanged. |
 | 2026-11-10 | D0253: `.ppt` placeholder text stored in the slide list keeps the shape's own `TextRulerAtom` margins, indents, default tab and tab stops, as PowerPoint draws it, instead of the master's text style margins. Scores unchanged. |
