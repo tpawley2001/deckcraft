@@ -223,7 +223,7 @@ Carried from the 2026-10-07 ROADMAP status and updated with what has landed sinc
 - **Shapes:** ~180 preset geometries with adjustment handles, text boxes, pictures (crop,
   corrections, animated GIFs that play and pause), tables with styles, charts (column, bar, line,
   area, pie, doughnut, scatter and more), basic SmartArt, groups, connectors glued to sites,
-  freeform/curve/scribble, merge shapes, ink, action buttons, WordArt; flipped shapes keep their
+  freeform/curve/scribble, merge shapes, ink, action buttons (all twelve icons at PowerPoint's size and shading, from the standard's guides), WordArt; flipped shapes keep their
   text readable.
 - **Text:** in-place editing with caret, selection, keyboard and mouse; every Home-tab font and
   paragraph control; bullets and numbering (Wingdings 0xA8 and Wingdings 2 0xA4 drawn as PowerPoint-sized squares, Wingdings 0x6C as discs); levels; autofit; columns; vertical text; date fields in
@@ -345,6 +345,7 @@ scored done (16 open issues).
 | 2026-10-14 | trivial | Command count 226 → 227 (Font dialog). Breadth and ready percentages unchanged |
 | 2026-10-13 | minor | Views: Grid Options dialog landed (spacing, snap, display). Remaining in that row: New Window. Percentages unchanged |
 | 2026-10-13 | minor | Shapes shortfall "text warp" narrowed: yellow adjust handles drag; the gallery and command remain |
+| 2026-11-10 | trivial | Shapes blurb: action-button icons (Return, Information, Beginning, End, Document, Sound, Movie) follow the standard's geometry. Percentages unchanged |
 | 2026-10-14 | trivial | Draw and hardware blurbs: pen pressure scales ink width when reported; percentages and hour ranges unchanged |
 | 2026-10-10 | minor | Added the readiness-by-audience table: each number gets its own hours to ~95% (full 340–600, mainstream 150–250, essentials 50–90). The full number stays an additive weighted sum; no change to the percentages |
 | 2026-10-10 | minor | Added the mainstream practitioner (~53%) and essentials user (~62%) numbers with written weights, discounts and user evidence. Features dimension recomputed from written area weights (66% judgement → 62.4% weighted mean), which moves ready for real work from ~56% to ~55%; stage unchanged |

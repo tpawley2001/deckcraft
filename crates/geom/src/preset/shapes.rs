@@ -309,77 +309,101 @@ pub(super) fn action_button(name: &str, w: f64, h: f64) -> Geometry {
     // Every icon spans 3/4 of the shorter side, centred on the button.
     let d = ss * 3.0 / 8.0;
     let mut g = Pb::new();
-    match name {
+    let icons = match name {
         "actionButtonBackPrevious" => {
             g.poly(&[(cx + d, cy - d), (cx + d, cy + d), (cx - d, cy)]);
-            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken)]);
+            vec![shade(g.take(), FillMode::Darken)]
         }
         "actionButtonForwardNext" => {
             g.poly(&[(cx - d, cy - d), (cx - d, cy + d), (cx + d, cy)]);
-            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken)]);
+            vec![shade(g.take(), FillMode::Darken)]
         }
         "actionButtonBeginning" => {
             // A bar at the left edge and a triangle pointing left, both the icon's full height.
-            g.poly(&[(cx + d, cy - d), (cx + d, cy + d), (cx - d * 0.6, cy)]);
-            g.poly(&[(cx - d, cy - d), (cx - d * 0.7, cy - d), (cx - d * 0.7, cy + d), (cx - d, cy + d)]);
+            let (bar, tri) = (d * 0.25, d * 0.5);
+            g.poly(&[(cx - d, cy - d), (cx - d + bar, cy - d), (cx - d + bar, cy + d), (cx - d, cy + d)]);
+            g.poly(&[(cx + d, cy - d), (cx + d, cy + d), (cx - d + tri, cy)]);
+            vec![shade(g.take(), FillMode::Darken)]
         }
         "actionButtonEnd" => {
-            g.poly(&[(cx - d, cy - d), (cx - d, cy + d), (cx + d * 0.6, cy)]);
-            g.poly(&[(cx + d * 0.7, cy - d), (cx + d, cy - d), (cx + d, cy + d), (cx + d * 0.7, cy + d)]);
+            let (bar, tri) = (d * 0.25, d * 0.5);
+            g.poly(&[(cx + d - bar, cy - d), (cx + d, cy - d), (cx + d, cy + d), (cx + d - bar, cy + d)]);
+            g.poly(&[(cx - d, cy - d), (cx - d, cy + d), (cx + d - tri, cy)]);
+            vec![shade(g.take(), FillMode::Darken)]
         }
         "actionButtonHome" => {
             // The roof is shaded darker than the walls below it.
             let mut walls = Pb::new();
             g.poly(&[(cx, cy - d), (cx + d, cy), (cx - d, cy)]);
             walls.poly(&[(cx + d * 0.7, cy), (cx + d * 0.7, cy + d), (cx - d * 0.7, cy + d), (cx - d * 0.7, cy)]);
-            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken), shade(walls.take(), FillMode::DarkenLess)]);
+            vec![shade(g.take(), FillMode::Darken), shade(walls.take(), FillMode::DarkenLess)]
         }
-        "actionButtonHelp" => {
-            return action_icons(body, w, h, question_mark(cx, cy, ss));
-        }
+        "actionButtonHelp" => question_mark(cx, cy, ss),
         "actionButtonInformation" => {
             // A circle with an "i" inside it, the "i" shaded lighter than the circle.
             g.ellipse(cx, cy, d, d);
             let mut i = Pb::new();
             i.ellipse(cx, cy - d * 0.5, d * 0.1, d * 0.1);
             i.poly(&[(cx - d * 0.1, cy - d * 0.2), (cx + d * 0.1, cy - d * 0.2), (cx + d * 0.1, cy + d * 0.5), (cx - d * 0.1, cy + d * 0.5)]);
-            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken), shade(i.take(), FillMode::Lighten)]);
+            vec![shade(g.take(), FillMode::Darken), shade(i.take(), FillMode::Lighten)]
         }
         "actionButtonReturn" => {
-            // A U-turn: the arrowhead's tip at the top right, a shaft down the right, a rounded U
-            // at the bottom and a shaft back up on the left.
-            let (xr, xl) = (cx + d * 0.496, cx - d * 0.496);
-            let (top, bot) = (cy - d, cy + d * 0.35);
-            let r = (xr - xl) / 2.0;
-            let (head, shaft) = (d * 0.3, d * 0.16);
-            let (tip, neck) = (cx + d * 0.186, top + head);
-            g.m(tip, top)
-                .l(xr + head, neck)
-                .l(xr + shaft, neck)
-                .l(xr + shaft, bot - r)
-                .arc(r + shaft, r + shaft, 0.0, 90.0)
-                .l(xl - shaft, bot + r)
-                .arc(r + shaft, r + shaft, 90.0, 90.0)
-                .l(xl - shaft, cy - d * 0.19)
-                .l(xl + shaft, cy - d * 0.19)
-                .l(xl + shaft, bot + r)
-                .arc(r - shaft, r - shaft, 180.0, -90.0)
-                .l(xr - shaft, bot - r)
-                .arc(r - shaft, r - shaft, 0.0, -90.0)
-                .l(xr - shaft, neck)
-                .l(tip, neck)
+            // A U-turn arrow (ECMA-376 guides in eighths of the icon's side `t`): the arrowhead's tip
+            // at the top right of centre, a shaft down the right, a rounded U at the bottom and a
+            // shaft back up on the left.
+            let t = d * 2.0;
+            let (l, top) = (cx - d, cy - d);
+            let (neck, low) = (top + t / 4.0, top + t * 5.0 / 8.0);
+            let (r_in, r_out) = (t / 8.0, t * 3.0 / 8.0);
+            g.m(cx + d, neck)
+                .l(l + t * 3.0 / 4.0, top)
+                .l(cx, neck)
+                .l(l + t * 5.0 / 8.0, neck)
+                .l(l + t * 5.0 / 8.0, low)
+                .arc(r_in, r_in, 0.0, 90.0)
+                .l(l + t * 3.0 / 8.0, top + t * 3.0 / 4.0)
+                .arc(r_in, r_in, 90.0, 90.0)
+                .l(l + t / 4.0, neck)
+                .l(l, neck)
+                .l(l, low)
+                .arc(r_out, r_out, 180.0, -90.0)
+                .l(cx, cy + d)
+                .arc(r_out, r_out, 90.0, -90.0)
+                .l(l + t * 7.0 / 8.0, neck)
                 .z();
-            let _ = (xr, xl);
+            vec![shade(g.take(), FillMode::Darken)]
         }
         "actionButtonMovie" => {
-            // A camera: a body with a lens barrel and a viewfinder on top, and a lens at the front.
-            let (x0, x1) = (cx - d, cx + d * 0.6);
-            let (y0, by1) = (cy - d * 0.19, cy + d * 0.164);
-            let by0 = cy - d * 0.05;
-            g.poly(&[(x0, by0), (x1, by0), (x1, by1), (x0, by1)]);
-            g.poly(&[(cx - d * 0.6, y0), (cx + d * 0.2, y0), (cx + d * 0.2, by0), (cx - d * 0.6, by0)]);
-            g.poly(&[(cx + d * 0.2, cy - d * 0.12), (x1, cy - d * 0.12), (x1, by0), (cx + d * 0.2, by0)]);
-            g.poly(&[(x1, cy - d * 0.1), (cx + d, cy - d * 0.1), (cx + d, cy + d * 0.1), (x1, cy + d * 0.1)]);
+            // A film camera traced through the standard's guides, given in 1/21600 of the icon's side.
+            let t = d * 2.0;
+            let x = |k: f64| cx - d + t * k / 21600.0;
+            let y = |k: f64| cy - d + t * k / 21600.0;
+            let (x1, x2, x3, x4, x5, x6, x7, x8) = (x(1455.0), x(1905.0), x(2325.0), x(16155.0), x(17010.0), x(19335.0), x(19725.0), x(20595.0));
+            let (y1, y2, y3, y4, y5, y6, y7, y8, y9) =
+                (y(5280.0), y(5730.0), y(6630.0), y(7492.0), y(9067.0), y(9555.0), y(13342.0), y(14580.0), y(15592.0));
+            let (l, r) = (cx - d, cx + d);
+            g.poly(&[
+                (l, y1),
+                (l, y6),
+                (x1, y6),
+                (x2, y5),
+                (x3, y5),
+                (x3, y9),
+                (x5, y9),
+                (x5, y7),
+                (x6, y7),
+                (x8, y8),
+                (r, y8),
+                (r, y3),
+                (x8, y3),
+                (x7, y4),
+                (x5, y4),
+                (x5, y3),
+                (x4, y2),
+                (x2, y2),
+                (x1, y1),
+            ]);
+            vec![shade(g.take(), FillMode::Darken)]
         }
         "actionButtonDocument" => {
             // A page with its top-right corner folded over.
@@ -389,23 +413,25 @@ pub(super) fn action_button(name: &str, w: f64, h: f64) -> Geometry {
             g.poly(&[(x0, y0), (x1 - fold, y0), (x1, y0 + fold), (x1, y1), (x0, y1)]);
             let mut corner = Pb::new();
             corner.poly(&[(x1 - fold, y0), (x1, y0 + fold), (x1 - fold, y0 + fold)]);
-            return action_icons(body, w, h, vec![shade(g.take(), FillMode::DarkenLess), shade(corner.take(), FillMode::Darken)]);
+            vec![shade(g.take(), FillMode::DarkenLess), shade(corner.take(), FillMode::Darken)]
         }
         "actionButtonSound" => {
-            // A speaker with two sound lines to its right.
-            let (x0, x1) = (cx - d, cx + d * 0.2);
-            let (y0, y1) = (cy - d * 0.4, cy + d * 0.4);
-            g.poly(&[(x0, y0), (x1, y0), (cx + d * 0.6, cy - d), (cx + d * 0.6, cy + d), (x1, y1), (x0, y1)]);
+            // A speaker and three straight sound lines fanning out to the icon's right edge.
+            let t = d * 2.0;
+            let (l, r, top) = (cx - d, cx + d, cy - d);
+            let (y0, y1) = (top + t * 5.0 / 16.0, top + t * 11.0 / 16.0);
+            g.poly(&[(l, y0), (l, y1), (l + t * 5.0 / 16.0, y1), (l + t * 5.0 / 8.0, cy + d), (l + t * 5.0 / 8.0, top), (l + t * 5.0 / 16.0, y0)]);
+            let x0 = l + t * 3.0 / 4.0;
             let mut lines = Pb::new();
-            for (k, h) in [(0.75, 0.3), (1.0, 0.5)] {
-                let x = cx + d * k;
-                lines.m(x, cy - d * h).q(x + d * 0.2, cy, x, cy + d * h);
-            }
-            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken), stroke_only(lines.take())]);
+            lines.m(x0, y0).l(r, top + t / 8.0);
+            lines.m(x0, cy).l(r, cy);
+            lines.m(x0, y1).l(r, top + t * 7.0 / 8.0);
+            // The lines have no area; they belong to the icon and are stroked with it.
+            vec![shade(g.take(), FillMode::Darken), shade(lines.take(), FillMode::Darken)]
         }
-        _ => {}
-    }
-    action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken)])
+        _ => vec![shade(g.take(), FillMode::Darken)],
+    };
+    action_icons(body, w, h, icons)
 }
 
 /// The button body followed by its shaded icon sub-paths.
