@@ -75,6 +75,9 @@ pub mod rt {
     pub const PLACEHOLDER_ATOM: u16 = 0x0BC3;
     pub const PERSIST_DIRECTORY: u16 = 0x1772;
     pub const CRYPT_SESSION: u16 = 0x2F14;
+    pub const PROG_TAGS: u16 = 0x1388;
+    pub const PROG_BINARY_TAG: u16 = 0x138A;
+    pub const BINARY_TAG_DATA_BLOB: u16 = 0x138B;
 
     pub const DGG_CONTAINER: u16 = 0xF000;
     pub const BSTORE: u16 = 0xF001;

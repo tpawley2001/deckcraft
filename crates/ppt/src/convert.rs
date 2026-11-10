@@ -173,6 +173,11 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         kept.snap_to_grid = Some(grid);
         kept.snap_to_objects = Some(objects);
     }
+    if let Some((x, y)) = crate::view::grid_spacing(&d.document) {
+        let kept = cx.p.view_props_kept.get_or_insert_with(Default::default);
+        kept.grid_spacing =
+            Some(format!("<p:gridSpacing xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" cx=\"{x}\" cy=\"{y}\"/>"));
+    }
 
     // Main masters first, then title masters as layouts of theirs.
     let mut masters: HashMap<u32, MasterInfo> = HashMap::new();
