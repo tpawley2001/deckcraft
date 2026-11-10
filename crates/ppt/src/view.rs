@@ -1,11 +1,13 @@
-//! Drawing guides and snap settings of the slide view ([MS-PPT] §2.4.21): the
+//! Drawing guides, snap settings and grid spacing of the slide view ([MS-PPT] §2.4.21): the
 //! `SlideViewInfoContainer` with instance 0 in the document's `DocInfoListContainer`. The notes
-//! view's container (instance 1) has guides of its own; they are not slide guides.
+//! view's container (instance 1) has guides of its own; they are not slide guides. The grid
+//! spacing is a `GridSpacing10Atom` in the document's `___PPT10` programmable tag
+//! ([MS-PPT] `PP10DocBinaryTagExtension`).
 
 use deckcraft_model::DrawGuide;
 
 use crate::doc::rt;
-use crate::record::Rec;
+use crate::record::{Rec, Records};
 
 /// Master units per point (576 per inch).
 const MU_PER_POINT: f64 = 8.0;
@@ -13,6 +15,12 @@ const MU_PER_POINT: f64 = 8.0;
 const POS_RANGE: std::ops::RangeInclusive<i32> = -15840..=32255;
 /// Guides kept per direction.
 const MAX_PER_DIRECTION: usize = 8;
+/// `RT_GridSpacing10Atom`.
+const GRID_SPACING10: u16 = 0x040D;
+/// Grid spacing units per inch (576 master units x 1024).
+const GRID_UNITS_PER_INCH: i64 = 589_824;
+/// EMU per inch.
+const EMU_PER_INCH: i64 = 914_400;
 
 /// The slide view's `SlideViewInfoContainer`, if any.
 fn slide_view<'a>(document: &Rec<'a>) -> Option<Rec<'a>> {
@@ -50,4 +58,17 @@ pub fn guides(document: &Rec) -> Vec<DrawGuide> {
 pub fn snap(document: &Rec) -> Option<(bool, bool)> {
     let atom = slide_view(document)?.child(rt::SLIDE_VIEW_INFO_ATOM)?;
     Some((atom.u8(1)? != 0, atom.u8(2)? != 0))
+}
+
+/// The slide grid spacing `(cx, cy)` in EMU from the document's `___PPT10` tag's
+/// `GridSpacing10Atom`; `None` when there is none or it is unusable.
+pub fn grid_spacing(document: &Rec) -> Option<(i64, i64)> {
+    let blob = crate::pp9::doc_ppt10_blob(document)?;
+    let atom = Records::new(blob).find(|r| r.kind == GRID_SPACING10)?;
+    let (x, y) = (atom.i32(0)?, atom.i32(4)?);
+    if x <= 0 || y <= 0 {
+        return None;
+    }
+    let emu = |v: i32| (i64::from(v) * EMU_PER_INCH + GRID_UNITS_PER_INCH / 2) / GRID_UNITS_PER_INCH;
+    Some((emu(x), emu(y)))
 }
