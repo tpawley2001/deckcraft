@@ -864,6 +864,7 @@ impl<'a> Ctx<'a> {
                 strike: art.strike.map(|v| if v { Strike::Single } else { Strike::None }),
                 fill: s.fill.replace(Fill::None),
                 outline: s.line.replace(Line::none()),
+                spacing: art.spacing,
                 ..Default::default()
             };
             let align = Some(art.align);

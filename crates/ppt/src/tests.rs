@@ -601,3 +601,6 @@ mod tests_default_fill_colour;
 #[rustfmt::skip]
 #[path = "tests_default_line_colour.rs"]
 mod default_line_colour;
+/// .ppt WordArt letter spacing (gtextSpacing).
+#[path = "tests_wordart_spacing.rs"]
+mod tests_wordart_spacing;
