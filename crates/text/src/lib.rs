@@ -534,7 +534,9 @@ impl TextLayout {
 pub fn fit_height(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: &dyn Fields) -> f64 {
     let bp = resolve::body(ctx, shape);
     let l = layout(ctx, shape, body, &Opts { rect, fields, prompt_color: None, no_shrink: true });
-    l.content_height + bp.inset_t.unwrap_or(3.6) + bp.inset_b.unwrap_or(3.6)
+    // The layout is in the (possibly turned) layout box: add that box's top and bottom insets.
+    let (_, _, ins_t, ins_b) = layout::layout_insets(&bp);
+    l.content_height + ins_t + ins_b
 }
 
 /// Width a non-wrapping text box needs.
@@ -547,7 +549,8 @@ pub fn fit_width(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: 
     }
     let l = layout(ctx, &s2, body, &Opts { rect: wide, fields, prompt_color: None, no_shrink: true });
     let w = l.lines.iter().map(|li| li.start_offset + (li.extent.1 - li.extent.0)).fold(0.0, f64::max);
-    w + bp.inset_l.unwrap_or(7.2) + bp.inset_r.unwrap_or(7.2) + 1.0
+    let (ins_l, ins_r, _, _) = layout::layout_insets(&bp);
+    w + ins_l + ins_r + 1.0
 }
 
 #[cfg(test)]
@@ -566,3 +569,7 @@ mod tests_center_trailing_space;
 #[cfg(test)]
 #[rustfmt::skip]
 mod tests_quote_space_paren;
+// Protected acceptance test: rotated text keeps its insets on the shape's own sides.
+#[cfg(test)]
+#[rustfmt::skip]
+mod tests_vert_insets;

@@ -278,17 +278,9 @@ pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> Text
 pub fn cell_body_with_def(rctx: &Ctx, def: Option<&TableStyleDef>, t: &Table, r: usize, c: usize, cell: &Cell) -> TextBody {
     let lk = look_with_def(rctx, def, t, r, c);
     let mut body = cell.text.clone();
-    let [ml, mr, mt, mb] = cell.margins.unwrap_or([7.2, 7.2, 3.6, 3.6]);
-    // The text engine lays rotated text out in a turned box and applies `inset_*` to that box's
-    // sides. PowerPoint keeps a cell's margins on its physical sides (marT at the top whatever the
-    // text direction), so hand the engine the margins counter-rotated.
-    let [l, r, t_, b] = match cell.vertical {
-        // Turned a quarter clockwise: the line start is the top, the first line's side the right.
-        Some(TextDir::Vertical | TextDir::EaVertical | TextDir::MongolianVertical) => [mt, mb, mr, ml],
-        // Turned a quarter anticlockwise: the line start is the bottom, the first line's side the left.
-        Some(TextDir::Vertical270) => [mb, mt, ml, mr],
-        _ => [ml, mr, mt, mb],
-    };
+    // Physical margins: the text engine keeps them on the cell's own sides whatever the text
+    // direction, as PowerPoint does (marT at the top).
+    let [l, r, t_, b] = cell.margins.unwrap_or([7.2, 7.2, 3.6, 3.6]);
     body.body.inset_l = Some(l);
     body.body.inset_r = Some(r);
     body.body.inset_t = Some(t_);
