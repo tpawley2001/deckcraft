@@ -106,6 +106,9 @@ struct Ctx<'a> {
     pp9: crate::pp9::DocPp9<'a>,
     /// Picture bullets added as media, by index in the document's collection.
     bullet_media: HashMap<usize, Option<MediaId>>,
+    /// The main master's footer and date placeholder text, for header/footer settings that turn
+    /// them on without a `FooterAtom` / `UserDateAtom`.
+    master_hf: MasterHfText,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -138,6 +141,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         spids: HashMap::new(),
         pp9: crate::pp9::doc_ppt9(&d.document),
         bullet_media: HashMap::new(),
+        master_hf: master_hf_text(d),
     };
     for s in crate::sound::sounds(&d.document) {
         if let Some(id) = cx.p.add_media(&s.name, s.content_type, s.data) {
@@ -154,7 +158,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         ids.push(id);
     }
     let environment = d.document.child(rt::ENVIRONMENT);
-    let header_footer = doc::headers_footers(d, 3);
+    let header_footer = doc::headers_footers(d, 3).map(|hf| cx.master_hf.fill(hf));
     if let Some(hf) = &header_footer {
         cx.p.header_footer = HeaderFooter {
             date: hf.atom.has_date(),
@@ -235,6 +239,63 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         }
     }
     cx.p
+}
+
+/// The plain text of the main master's footer (0x09) and date (0x07) placeholders, when they hold any.
+#[derive(Default)]
+struct MasterHfText {
+    footer: Option<String>,
+    date: Option<String>,
+}
+
+impl MasterHfText {
+    /// Settings that turn the footer or a fixed date on without storing its text show the
+    /// master's placeholder text, as PowerPoint draws them.
+    fn fill(&self, mut hf: doc::HeadersFooters) -> doc::HeadersFooters {
+        if !hf.has_footer_atom
+            && let Some(t) = &self.footer
+        {
+            hf.footer.clone_from(t);
+        }
+        if hf.atom.has_user_date()
+            && !hf.has_user_date_atom
+            && let Some(t) = &self.date
+        {
+            hf.user_date.clone_from(t);
+        }
+        hf
+    }
+}
+
+/// Reads the first main master's footer and date placeholder text. Field characters (date, time,
+/// slide number) add no text.
+fn master_hf_text(d: &Doc) -> MasterHfText {
+    let mut out = MasterHfText::default();
+    let Some(m) = d.masters.iter().find(|m| m.rec.kind == rt::MAIN_MASTER) else { return out };
+    for raw in &draw::drawing(&m.rec).shapes {
+        let slot = match raw.placeholder.map(|p| p.kind) {
+            Some(0x09) => &mut out.footer,
+            Some(0x07) => &mut out.date,
+            _ => continue,
+        };
+        if slot.is_some() {
+            continue;
+        }
+        let Some(block) = raw.text.and_then(|tb| text::read_block(tb.children())) else { continue };
+        let units: Vec<u16> = block
+            .chars
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !block.fields.iter().any(|(p, _)| usize::try_from(*p).is_ok_and(|p| p == *i)))
+            .map(|(_, c)| *c)
+            .collect();
+        let t = String::from_utf16_lossy(&units);
+        let t = t.trim_end_matches('\r');
+        if !t.is_empty() {
+            *slot = Some(t.to_string());
+        }
+    }
+    out
 }
 
 /// Which of date, footer and slide number a slide that follows the title master `master_id` may
@@ -570,7 +631,7 @@ impl<'a> Ctx<'a> {
             m.layouts.iter().find(|l| l.kind == kind).or_else(|| m.layouts.first()).map(|l| l.id)
         })?;
         let drawing = draw::drawing(&s.rec);
-        let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3));
+        let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)).map(|hf| self.master_hf.fill(hf));
         let scope = Scope {
             scheme,
             styles: &styles,
