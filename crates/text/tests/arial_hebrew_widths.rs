@@ -67,9 +67,10 @@ fn complex_script_slot_picks_the_family() {
 
 #[test]
 fn hebrew_wraps_where_powerpoint_does() {
-    // 289.78 pt in PowerPoint: one line in a 292 pt column (no insets on a table-cell layout here).
+    // 289.78 pt in PowerPoint: one line in a 292 pt column. The layout's default 7.2 pt left and right
+    // insets apply, so the box is 292 + 2 * 7.2 = 306.4 pt wide.
     let text = "בתפוח האדמה יש אנזים המזרז פירוק מי חמצן.";
-    let l = lay_out(text, "Arial", Some("Arial"), false, false, 292.0);
+    let l = lay_out(text, "Arial", Some("Arial"), false, false, 306.4);
     assert_eq!(l.lines.len(), 1, "lines: {:?}", l.lines.iter().map(|x| (x.start, x.end)).collect::<Vec<_>>());
 }
 
