@@ -220,10 +220,10 @@ fn outline_props9(r: &Rec) -> Vec<((u32, u16), Vec<Pf9>)> {
                 }
             }
             STYLE_TEXT_PROP9 => {
-                if let Some((_, props)) = out.last_mut() {
-                    if props.is_empty() {
-                        *props = entries(child.data);
-                    }
+                if let Some((_, props)) = out.last_mut()
+                    && props.is_empty()
+                {
+                    *props = entries(child.data);
                 }
             }
             _ => {}
