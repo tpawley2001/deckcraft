@@ -31,6 +31,8 @@ pub mod prop {
     pub const PICTURE_TRANSPARENT: u16 = 0x0107;
     pub const PICTURE_CONTRAST: u16 = 0x0108;
     pub const PICTURE_BRIGHTNESS: u16 = 0x0109;
+    /// `pictureRecolor` ([MS-ODRAW] 2.3.23): the colour a recoloured fill picture is drawn in.
+    pub const PICTURE_RECOLOR: u16 = 0x011A;
     pub const BLIP_BOOLS: u16 = 0x013F;
     pub const GEO_LEFT: u16 = 0x0140;
     pub const GEO_TOP: u16 = 0x0141;
@@ -111,7 +113,8 @@ pub struct Props<'a> {
 
 impl<'a> Props<'a> {
     /// Read one `FOPT` body: `count` 6-byte entries then the complex data in entry order. Entries
-    /// already present are kept (the caller adds the most specific table first).
+    /// already present are kept (the caller adds the most specific table first); a bool word merges
+    /// per bit, so a later table fills in the bits the earlier one leaves unset.
     pub fn add_table(&mut self, r: &Rec<'a>) {
         let count = usize::from(r.instance);
         let mut complex_at = count.saturating_mul(6);
@@ -127,7 +130,17 @@ impl<'a> Props<'a> {
             } else {
                 None
             };
-            self.map.entry(pid).or_insert(PropVal { op, complex });
+            self.map
+                .entry(pid)
+                .and_modify(|own| {
+                    if pid & 0x3F == 0x3F && own.complex.is_none() && complex.is_none() {
+                        // Each fUse bit controls inheritance of its matching value bit.
+                        let used = own.op >> 16;
+                        let keep = used | (used << 16);
+                        own.op = (own.op & keep) | (op & !keep);
+                    }
+                })
+                .or_insert(PropVal { op, complex });
         }
     }
 

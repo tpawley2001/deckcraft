@@ -552,6 +552,10 @@ mod tests_fill_focus;
 #[rustfmt::skip]
 #[path = "tests_fill_shade_colors.rs"]
 mod tests_fill_shade_colors;
+/// .ppt picture fills recoloured as PowerPoint draws them (pictureRecolor duotone) and fillBlip high words.
+#[rustfmt::skip]
+#[path = "tests_fill_recolor.rs"]
+mod tests_fill_recolor;
 
 #[path = "tests_legacy_arc.rs"]
 mod tests_legacy_arc;

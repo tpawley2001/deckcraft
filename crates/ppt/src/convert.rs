@@ -1048,14 +1048,23 @@ impl<'a> Ctx<'a> {
         let bg = self.color_ref(prop::FILL_BACK_COLOR, 0x00FF_FFFF, Some(prop::FILL_BACK_OPACITY), props, scope);
         Some(match props.get(prop::FILL_TYPE).unwrap_or(0) {
             // Texture (tiled) and picture (stretched).
-            t @ (2 | 3) => match props.get(prop::FILL_BLIP).and_then(|i| self.media(i as usize)) {
+            // fillBlip is a BStore index; some decks store it with a non-zero high word.
+            t @ (2 | 3) => match props.get(prop::FILL_BLIP).map(|i| i & 0xFFFF).and_then(|i| self.media(i as usize)) {
                 Some(media) => {
                     let mode = if t == 2 {
                         PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, flip: String::new(), align: "tl".into() }
                     } else {
                         PictureMode::default()
                     };
-                    Fill::Picture(PictureFill { media, mode, ..Default::default() })
+                    // fRecolorFillAsPicture draws the picture as a duotone from pictureRecolor to white.
+                    let duotone = props
+                        .flag(prop::FILL_BOOLS, 6)
+                        .unwrap_or(false)
+                        .then(|| props.get(prop::PICTURE_RECOLOR))
+                        .flatten()
+                        .map(|c| (self.color_value(c, None, props, scope), ColorRef::rgb(Rgba::WHITE)));
+                    let adjust = PictureAdjust { duotone, ..Default::default() };
+                    Fill::Picture(PictureFill { media, mode, adjust, ..Default::default() })
                 }
                 None => Fill::solid(fg),
             },
