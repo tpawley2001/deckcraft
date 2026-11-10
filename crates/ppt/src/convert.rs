@@ -1191,7 +1191,14 @@ impl<'a> Ctx<'a> {
         let own = text::read_block(tb.children())?;
         let from_outline = own.outline_ref.filter(|_| own.chars.is_empty());
         let mut block = match from_outline {
-            Some(i) => scope.outline.get(i as usize).and_then(|r| text::read_block(r.clone())).unwrap_or(own),
+            Some(i) => {
+                let ruler = own.ruler.clone();
+                let mut block = scope.outline.get(i as usize).and_then(|r| text::read_block(r.clone())).unwrap_or(own);
+                // The slide-list block carries no ruler: the shape's own `TextRulerAtom` ([MS-PPT]
+                // 2.9.42) supplies the margins, indents, default tab and tab stops it sets.
+                block.ruler = ruler;
+                block
+            }
             None => own,
         };
         block.pp9.clone_from(&raw.pp9);

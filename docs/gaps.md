@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0253: `.ppt` slide-list placeholder text keeps the shape's own ruler margins, indents and tabs. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0244: Arial Unicode MS without the font draws in the Arial stand-in, as PowerPoint draws it, instead of Carlito. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0232: RC4 CryptoAPI password-protected `.ppt` files open with their password from `file.open` and the CLI; no prompt in the app yet. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0225: `.ppt` paragraphs take picture bullets and numbering from their master's own `___PPT9` tag (`TextMasterStyle9Atom`), falling back to the document's. Scores unchanged.)
@@ -523,6 +524,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0253: `.ppt` placeholder text stored in the slide list (`OutlineTextRefAtom`) keeps the shape's own `TextRulerAtom` ([MS-PPT] 2.9.42) margins, indents, default tab and tab stops, so bullet levels sit where PowerPoint draws them instead of at the master's text style margins. Tests `crates/ppt/src/tests_outline_ruler.rs`. Scores unchanged |
 | 2026-11-10 | minor | D0244: Arial Unicode MS without the font draws in the Arial stand-in (Liberation Sans), as PowerPoint draws it in Arial. Scores unchanged. |
 | 2026-11-10 | trivial | D0238: Wingdings bullets 0x74, 0x75, 0xE0, 0xE8, 0xAC, 0x6F and 0x70, when the font is not installed, draw as the diamonds, arrows, six-pointed star and hollow squares PowerPoint's PDF exports show (⧫ ◆ → ➔ ✶ □), not round dots. Scores unchanged |
 | 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. |
