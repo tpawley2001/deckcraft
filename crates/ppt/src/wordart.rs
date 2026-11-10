@@ -22,6 +22,8 @@ pub struct WordArt {
     pub strike: Option<bool>,
     /// How every line sits in the box (`gtextAlign`).
     pub align: Align,
+    /// Extra space after every character in points (`gtextSpacing`); `None` is normal spacing.
+    pub spacing: Option<f64>,
 }
 
 /// Preset warps for shape types 136 (`msosptTextPlainText`) to 175 (`msosptTextCanDown`).
@@ -93,7 +95,19 @@ pub fn word_art(shape_type: u16, props: &Props) -> Option<WordArt> {
         underline: props.flag(prop::GTEXT_BOOLS, 3),
         strike: props.flag(prop::GTEXT_BOOLS, 0),
         align: align_of(props.get(prop::GTEXT_ALIGN)),
+        spacing: spacing_of(props.fixed(prop::GTEXT_SPACING), size),
     })
+}
+
+/// The character spacing in points of a `gtextSpacing` ratio (16.16 fixed, 1.0 = normal) at `size`
+/// points: PowerPoint adds (ratio − 1) × size after every letter. Absent, 1.0 or not finite is
+/// `None`; the ratio is clamped to 0..=5 so damaged values stay bounded.
+fn spacing_of(ratio: Option<f64>, size: f64) -> Option<f64> {
+    let ratio = ratio.filter(|r| r.is_finite())?.clamp(0.0, 5.0);
+    if ratio == 1.0 {
+        return None;
+    }
+    Some(((ratio - 1.0) * size * 100.0).round() / 100.0)
 }
 
 /// The paragraph alignment of a `gtextAlign` value (an MSOTXALIGN); absent or invalid is centre.
@@ -139,5 +153,15 @@ mod tests {
         assert_eq!(align_of(Some(4)), Align::Distributed);
         assert_eq!(align_of(Some(5)), Align::Justify);
         assert_eq!(align_of(Some(u32::MAX)), Align::Center);
+    }
+
+    #[test]
+    fn gtext_spacing_is_clamped() {
+        assert_eq!(spacing_of(None, 24.0), None);
+        assert_eq!(spacing_of(Some(1.0), 24.0), None);
+        assert_eq!(spacing_of(Some(f64::NAN), 24.0), None);
+        assert_eq!(spacing_of(Some(-3.0), 24.0), Some(-24.0));
+        assert_eq!(spacing_of(Some(100.0), 10.0), Some(40.0));
+        assert_eq!(spacing_of(Some(1.2001), 24.0), Some(4.8));
     }
 }
