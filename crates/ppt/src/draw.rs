@@ -51,6 +51,12 @@ pub mod prop {
     pub const FILL_BLIP: u16 = 0x0186;
     pub const FILL_ANGLE: u16 = 0x018B;
     pub const FILL_FOCUS: u16 = 0x018C;
+    /// Focus rectangle of a path gradient ([MS-ODRAW] fillToLeft..fillToBottom): 16.16 fractions of
+    /// the shape, left/right measured from its left edge, top/bottom from its top edge; default 0.
+    pub const FILL_TO_LEFT: u16 = 0x0193;
+    pub const FILL_TO_TOP: u16 = 0x0194;
+    pub const FILL_TO_RIGHT: u16 = 0x0195;
+    pub const FILL_TO_BOTTOM: u16 = 0x0196;
     /// IMsoArray of {colour, 16.16 position} gradient stops ([MS-ODRAW] fillShadeColors).
     pub const FILL_SHADE_COLORS: u16 = 0x0197;
     pub const FILL_BOOLS: u16 = 0x01BF;
