@@ -215,6 +215,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-09 | D0230: `.ppt` dates, footers and slide numbers keep the typeface, size, colour, bold, italic and alignment their master placeholder's own text stores. Scores unchanged. |
 | 2026-11-09 | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; the drawing defaults' `AnchorText` no longer centres bulleted bodies. Scores unchanged. |
 | 2026-11-09 | D0205: `.ppt` octagons, plaques, bevels, donuts, cubes, pentagons and chevrons keep their adjust values. Scores unchanged. |
 | 2026-11-09 | D0203: chart titles, axis labels, legends and data labels are searchable, selectable text in exported PDFs. Scores unchanged. |

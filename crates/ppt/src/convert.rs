@@ -342,6 +342,9 @@ impl<'a> Ctx<'a> {
                     && let Some(text) = s.text.as_mut()
                 {
                     stored_body_props(&raw.props, &mut text.body);
+                    if is_footer_family(kind) {
+                        self.own_footer_format(raw, &scope).apply(&mut text.list_style);
+                    }
                 }
                 continue;
             }
@@ -354,20 +357,25 @@ impl<'a> Ctx<'a> {
         // slides (whose footers carry no xfrm of their own) sit where the deck's master puts them.
         let footers: Vec<(PhType, Xfrm)> = master.shapes.iter().filter_map(|s| s.ph_type().filter(|t| is_footer_family(*t)).zip(s.xfrm)).collect();
         // So do the text-box properties (anchor, insets, wrap) the master's own footers store.
-        let stored: Vec<(PhType, &Props<'a>)> = drawing
+        let stored: Vec<(PhType, &Props<'a>, FooterFormat)> = drawing
             .shapes
             .iter()
-            .filter_map(|r| Some((r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?, &r.props)))
+            .filter_map(|r| {
+                let kind = r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?;
+                Some((kind, &r.props, self.own_footer_format(r, &scope)))
+            })
             .collect();
         for layout in &mut master.layouts {
             for s in &mut layout.shapes {
                 if let Some(x) = s.ph_type().and_then(|t| footers.iter().find(|(k, _)| same_family(*k, t))).map(|(_, x)| *x) {
                     s.xfrm = Some(x);
                 }
-                if let Some((_, props)) = s.ph_type().and_then(|t| stored.iter().find(|(k, _)| same_family(*k, t)))
+                if let Some((_, props, format)) = s.ph_type().and_then(|t| stored.iter().find(|(k, _, _)| same_family(*k, t)))
                     && let Some(text) = s.text.as_mut()
                 {
                     stored_body_props(props, &mut text.body);
+                    // And the text formatting their own first run and paragraph store.
+                    format.apply(&mut text.list_style);
                 }
             }
         }
@@ -404,26 +412,27 @@ impl<'a> Ctx<'a> {
             .map(|l| l.shapes.clone())
             .unwrap_or_default();
         // Its own date, footer, slide number and header anchors win over the main master's.
-        let own: Vec<(PhType, Option<Xfrm>, &Props<'a>)> = drawing
+        let own: Vec<(PhType, Option<Xfrm>, &Props<'a>, FooterFormat)> = drawing
             .shapes
             .iter()
             .filter_map(|r| {
                 let kind = r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?;
-                Some((kind, r.anchor.map(|a| xfrm(&a, TOP, 0.0, false, false)), &r.props))
+                Some((kind, r.anchor.map(|a| xfrm(&a, TOP, 0.0, false, false)), &r.props, self.own_footer_format(r, &scope)))
             })
             .collect();
         let mut placeholders = Vec::with_capacity(base.len());
         for mut s in base {
             let Some(id) = self.alloc() else { break };
             s.id = ShapeId(id);
-            if let Some(x) = s.ph_type().and_then(|t| own.iter().find(|(k, x, _)| x.is_some() && same_family(*k, t))).and_then(|(_, x, _)| *x) {
+            if let Some(x) = s.ph_type().and_then(|t| own.iter().find(|(k, x, _, _)| x.is_some() && same_family(*k, t))).and_then(|(_, x, _, _)| *x) {
                 s.xfrm = Some(x);
             }
-            // And so do the text-box properties they store themselves.
-            if let Some((_, _, props)) = s.ph_type().and_then(|t| own.iter().find(|(k, _, _)| same_family(*k, t)))
+            // And so do the text-box properties and text formatting they store themselves.
+            if let Some((_, _, props, format)) = s.ph_type().and_then(|t| own.iter().find(|(k, _, _, _)| same_family(*k, t)))
                 && let Some(text) = s.text.as_mut()
             {
                 stored_body_props(props, &mut text.body);
+                format.apply(&mut text.list_style);
             }
             placeholders.push(s);
         }
@@ -1281,6 +1290,24 @@ impl<'a> Ctx<'a> {
         id
     }
 
+    /// The text formatting a master's date, footer, slide number or header placeholder stores on
+    /// its own text: the first character run's typeface, size, colour, bold and italic
+    /// (TextCFException, [MS-PPT] 2.9.13) and the first paragraph's alignment. Fields the
+    /// placeholder does not store stay unset.
+    fn own_footer_format(&self, raw: &RawShape<'a>, scope: &Scope) -> FooterFormat {
+        let Some(block) = self.text_block(raw, scope) else { return FooterFormat::default() };
+        let mut run = RunProps::default();
+        if let Some((_, cf)) = block.char_runs.first() {
+            run.font = cf.font.and_then(|i| self.fonts.get(usize::from(i))).filter(|f| !f.is_empty()).cloned();
+            run.size = cf.size.map(f64::from).filter(|s| (1.0..=4000.0).contains(s));
+            run.bold = cf.bold;
+            run.italic = cf.italic;
+            run.fill = cf.color.map(|c| Fill::solid(ColorRef::rgb(text_color(c, &scope.scheme))));
+        }
+        let align = block.para_runs.first().and_then(|(_, _, pf)| pf.align).map(align_of);
+        FooterFormat { run, align }
+    }
+
     fn run_props(&self, cf: &Cf, scheme: &Scheme) -> RunProps {
         let font = |i: Option<u16>| i.and_then(|i| self.fonts.get(usize::from(i))).filter(|f| !f.is_empty()).cloned();
         RunProps {
@@ -1327,14 +1354,7 @@ impl<'a> Ctx<'a> {
         };
         let has_bullet = matches!(bullet, Bullet::Char { .. } | Bullet::AutoNum { .. });
         ParaProps {
-            align: Some(match pf.align.unwrap_or(0) {
-                1 => Align::Center,
-                2 => Align::Right,
-                3 | 5 => Align::Justify,
-                4 => Align::Distributed,
-                6 => Align::JustLow,
-                _ => Align::Left,
-            }),
+            align: Some(align_of(pf.align.unwrap_or(0))),
             margin_left: Some(margin),
             indent: Some(indent - margin),
             line_spacing: Some(spacing(pf.line_spacing.unwrap_or(100))),
@@ -1499,6 +1519,42 @@ fn ph_type(kind: u8) -> Option<PhType> {
         0x1A => PhType::Picture,
         _ => return None,
     })
+}
+
+/// A `TextAlignmentEnum` value ([MS-PPT] 2.13.32) as a paragraph alignment.
+fn align_of(v: u16) -> Align {
+    match v {
+        1 => Align::Center,
+        2 => Align::Right,
+        3 | 5 => Align::Justify,
+        4 => Align::Distributed,
+        6 => Align::JustLow,
+        _ => Align::Left,
+    }
+}
+
+/// The level-1 text formatting a master footer-family placeholder stores on its own text.
+#[derive(Clone, Default)]
+struct FooterFormat {
+    run: RunProps,
+    align: Option<Align>,
+}
+
+impl FooterFormat {
+    /// Sets the stored fields on `list`'s level 1; the others keep what the level had.
+    fn apply(&self, list: &mut ListStyle) {
+        if self.align.is_none() && self.run == RunProps::default() {
+            return;
+        }
+        let mut level = list.level(0).cloned().unwrap_or_default();
+        let mut run = self.run.clone();
+        run.inherit(&level.run);
+        level.run = run;
+        if self.align.is_some() {
+            level.para.align = self.align;
+        }
+        list.set(0, level);
+    }
 }
 
 /// The date, footer, slide number and header placeholders, which every layout places like its master.
