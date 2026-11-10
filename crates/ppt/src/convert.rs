@@ -1377,6 +1377,8 @@ impl<'a> Ctx<'a> {
             effects_own: (cf.shadow == Some(false)).then_some(true),
             baseline: cf.position.filter(|p| *p != 0).map(|p| f64::from(p) / 100.0),
             fill: cf.color.map(|c| Fill::solid(ColorRef::rgb(text_color(c, scheme)))),
+            // PowerPoint pair-kerns legacy text at 12 pt and above (its own default, `kern="1200"`).
+            kern: Some(12.0),
             ..Default::default()
         }
     }
