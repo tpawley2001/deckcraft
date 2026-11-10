@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0246: `.ppt` speech-bubble callouts (rectangle, rounded rectangle, ellipse, cloud) keep their tail position: `adjustValue` / `adjust2Value` map to DrawingML `adj1` / `adj2`. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0237: `.ppt` text runs and master text styles are pair-kerned at 12 pt and above, as PowerPoint draws them, so titles wrap where PowerPoint wraps them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0236: action buttons ForwardNext, BackPrevious and Home draw their icons over 3/4 of the shorter side as PowerPoint does (were 0.6); forward, back, help and the house's roof are shaded darker than its walls, and Help draws a question mark (was a circle).)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0235: `.ppt` multi-colour linear gradients with `fillFocus` 100 draw every stop stored in `fillShadeColors` ([MS-ODRAW] 0x0197), not just the fill and back colours. Scores unchanged.)
@@ -254,6 +255,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0246: `.ppt` speech-bubble callouts (shape types 61, 62, 63, 106) keep their tail position: the tip's `adjustValue` / `adjust2Value` ([MS-ODRAW] 2.3.6, defaults 1350 / 25920) map to the preset's `adj1` / `adj2` offset from the centre, unpinned. Balloon (type 17) is unchanged. Tests `crates/ppt/src/tests_adjust_callouts.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0234: `.ppt` text boxes (`msosptTextBox`) without an `AnchorText` ([MS-ODRAW] 2.3.21.2) of their own or from their `hspMaster` are top-anchored, as PowerPoint draws them, instead of taking the drawing defaults' anchor; other shapes are unchanged. Tests `crates/ppt/src/tests_textbox_anchor.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. Tests `crates/ppt/src/tests_crypt.rs`, `tests_crypt_more.rs` |
 | 2026-11-09 | minor | D0229: `.ppt` picture frames (FSP shape type 75, `msosptPictureFrame`) that store no `fFilled` / `fLine` of their own or from their `hspMaster` have no fill and no outline: the drawing defaults' `FillStyleBooleanProperties` / `LineStyleBooleanProperties` booleans ([MS-ODRAW] 2.3.7.43 / 2.3.8.38) no longer give them the scheme fill and a black frame. A picture that turns fill or line on keeps it, and other shapes still take the defaults. Tests `crates/ppt/src/tests_picture_frame_defaults.rs`. Scores unchanged. |
