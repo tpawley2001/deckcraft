@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0252: Hebrew letters in a run whose complex-script font (`a:cs`, else the theme's `+mn-cs`/`+mj-cs`, else the Latin font) is Arial advance by PowerPoint's measured Arial Hebrew widths, whichever face draws them, so Hebrew lines wrap where PowerPoint wraps them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0249: a tab directly followed by a word wraps together with that word, so the word starts the next line at its first tab stop, not at the margin. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0253: `.ppt` placeholder text stored in the slide list keeps the shape's own `TextRulerAtom` margins, indents, default tab and tab stops instead of the master's text style margins. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0243: `.ppt` picture and texture fills with `fRecolorFillAsPicture` ([MS-ODRAW] 0x01BF bit 6) and `pictureRecolor` (0x011A) draw as a duotone from that colour to white, and a `fillBlip` with a non-zero high word uses its low 16 bits as the picture index. Scores unchanged.)

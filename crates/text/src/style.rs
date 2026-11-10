@@ -65,6 +65,10 @@ pub(crate) struct Style {
     /// PowerPoint's measured advances for a Windows core family drawn with a substitute face
     /// (Comic Sans MS in Carlito): the substitute's outlines, PowerPoint's widths.
     pub(crate) measured: Option<deckcraft_fonts::MeasuredWidths>,
+    /// The complex-script family (`a:cs`, else the Latin family) and bold/italic, when PowerPoint's
+    /// measured complex-script widths exist for it (Hebrew in Arial): those characters advance by
+    /// them whichever face draws them.
+    pub(crate) cs_measured: Option<(String, bool, bool)>,
 }
 
 /// One character of a paragraph after shaping.
@@ -173,6 +177,8 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
     };
     let ea = slot_family(&r.font_ea, if major { "+mj-ea" } else { "+mn-ea" });
     let cs = slot_family(&r.font_cs, if major { "+mj-cs" } else { "+mn-cs" });
+    let cs_family = cs.as_deref().unwrap_or(&family);
+    let cs_measured = deckcraft_fonts::has_measured_cs_widths(cs_family).then(|| (cs_family.trim().to_string(), bold, italic));
     // `a:uFillTx` (follow the text colour) wins over an inherited `a:uFill`.
     let underline_color = r.underline_color.as_ref().filter(|_| r.underline_fill_follows_text != Some(true));
     let underline = r.underline.as_deref().and_then(Underline::from_xml).map(|u| (underline_color.map(|c| ctx.color(c, None)).unwrap_or(color), u));
@@ -205,6 +211,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         major,
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
         measured,
+        cs_measured,
     }
 }
 
