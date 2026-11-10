@@ -510,6 +510,8 @@ mod tests_footer_position;
 #[rustfmt::skip]
 #[path = "tests_text_shadow.rs"]
 mod tests_text_shadow;
+#[path = "tests_text_shadow_off.rs"]
+mod tests_text_shadow_off;
 /// .ppt placeholders ignore the drawing defaults' `WrapText` ([MS-ODRAW] 2.3.21).
 #[rustfmt::skip]
 #[path = "tests_ph_wrap.rs"]
