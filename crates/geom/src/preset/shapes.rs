@@ -1,6 +1,6 @@
 use super::builder::{Corner, Pb, corner_rect, fill, mid_sites, shade, simple, stroke_only, tip_handle};
-use super::catalog::{FillMode, Geometry};
-use super::{Point, Rect};
+use super::catalog::{FillMode, Geometry, SubPath};
+use super::{BezPath, Point, Rect};
 
 pub(super) fn wedge_rect(w: f64, h: f64, a0: f64, a1: f64, r: f64) -> Geometry {
     let tip = Point::new(w / 2.0 + w * a0 / 1e5, h / 2.0 + h * a1 / 1e5);
@@ -307,13 +307,17 @@ pub(super) fn action_button(name: &str, w: f64, h: f64) -> Geometry {
     let ss = w.min(h);
     let (cx, cy) = (w / 2.0, h / 2.0);
     let s = ss * 0.3;
+    // Forward, back, home and help icons span 3/4 of the shorter side, centred on the button.
+    let d = ss * 3.0 / 8.0;
     let mut g = Pb::new();
     match name {
         "actionButtonBackPrevious" => {
-            g.poly(&[(cx + s, cy - s), (cx + s, cy + s), (cx - s, cy)]);
+            g.poly(&[(cx + d, cy - d), (cx + d, cy + d), (cx - d, cy)]);
+            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken)]);
         }
         "actionButtonForwardNext" => {
-            g.poly(&[(cx - s, cy - s), (cx - s, cy + s), (cx + s, cy)]);
+            g.poly(&[(cx - d, cy - d), (cx - d, cy + d), (cx + d, cy)]);
+            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken)]);
         }
         "actionButtonBeginning" => {
             g.poly(&[(cx + s, cy - s), (cx + s, cy + s), (cx - s * 0.6, cy)]);
@@ -324,17 +328,16 @@ pub(super) fn action_button(name: &str, w: f64, h: f64) -> Geometry {
             g.poly(&[(cx + s * 0.7, cy - s), (cx + s, cy - s), (cx + s, cy + s), (cx + s * 0.7, cy + s)]);
         }
         "actionButtonHome" => {
-            g.poly(&[
-                (cx, cy - s),
-                (cx + s, cy),
-                (cx + s * 0.7, cy),
-                (cx + s * 0.7, cy + s),
-                (cx - s * 0.7, cy + s),
-                (cx - s * 0.7, cy),
-                (cx - s, cy),
-            ]);
+            // The roof is shaded darker than the walls below it.
+            let mut walls = Pb::new();
+            g.poly(&[(cx, cy - d), (cx + d, cy), (cx - d, cy)]);
+            walls.poly(&[(cx + d * 0.7, cy), (cx + d * 0.7, cy + d), (cx - d * 0.7, cy + d), (cx - d * 0.7, cy)]);
+            return action_icons(body, w, h, vec![shade(g.take(), FillMode::Darken), shade(walls.take(), FillMode::DarkenLess)]);
         }
-        "actionButtonInformation" | "actionButtonHelp" => {
+        "actionButtonHelp" => {
+            return action_icons(body, w, h, question_mark(cx, cy, ss));
+        }
+        "actionButtonInformation" => {
             g.ellipse(cx, cy, s, s);
         }
         "actionButtonReturn" => {
@@ -366,10 +369,39 @@ pub(super) fn action_button(name: &str, w: f64, h: f64) -> Geometry {
         }
         _ => {}
     }
-    Geometry {
-        paths: vec![fill(body), shade(g.take(), FillMode::DarkenLess)],
-        text_rect: Rect::new(0.0, 0.0, w, h),
-        handles: vec![],
-        sites: mid_sites(w, h),
-    }
+    action_icons(body, w, h, vec![shade(g.take(), FillMode::DarkenLess)])
+}
+
+/// The button body followed by its shaded icon sub-paths.
+fn action_icons(body: BezPath, w: f64, h: f64, icons: Vec<SubPath>) -> Geometry {
+    let mut paths = vec![fill(body)];
+    paths.extend(icons);
+    Geometry { paths, text_rect: Rect::new(0.0, 0.0, w, h), handles: vec![], sites: mid_sites(w, h) }
+}
+
+/// A question mark 3/4 of `ss` tall and 0.44 `ss` wide centred on (`cx`, `cy`): a thick hook that
+/// curls over the top and turns down into a short stem, and a separate round dot at the bottom.
+fn question_mark(cx: f64, cy: f64, ss: f64) -> Vec<SubPath> {
+    let half = ss * 3.0 / 8.0;
+    let outer = ss * 0.22;
+    let thick = ss * 0.1;
+    let inner = outer - thick;
+    let hook_y = cy - half + outer;
+    let stem_bottom = cy + ss * 0.17;
+    let dot_r = ss * 0.06;
+    // Sweep from the left end of the hook, over the top, round the right side to the bottom.
+    let (start, sweep) = (std::f64::consts::PI, std::f64::consts::PI * 1.5);
+    const STEPS: u32 = 24;
+    let at = |r: f64, i: u32| {
+        let t = start + sweep * f64::from(i) / f64::from(STEPS);
+        (cx + r * t.cos(), hook_y + r * t.sin())
+    };
+    let mut pts: Vec<(f64, f64)> = (0..=STEPS).map(|i| at(outer, i)).collect();
+    pts.extend([(cx, stem_bottom), (cx - thick, stem_bottom), (cx - thick, hook_y + inner)]);
+    pts.extend((0..=STEPS).rev().map(|i| at(inner, i)));
+    let mut hook = Pb::new();
+    hook.poly(&pts);
+    let mut dot = Pb::new();
+    dot.ellipse(cx - thick / 2.0, cy + half - dot_r, dot_r, dot_r);
+    vec![shade(hook.take(), FillMode::Darken), shade(dot.take(), FillMode::Darken)]
 }

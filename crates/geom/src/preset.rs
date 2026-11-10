@@ -23,3 +23,6 @@ mod extra;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "preset/tests_action_buttons.rs"]
+mod tests_action_buttons;
