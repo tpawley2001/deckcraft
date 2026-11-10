@@ -1237,6 +1237,7 @@ impl<'a> Ctx<'a> {
             })
             .collect();
         let link_at = |i: usize, hover: bool| links.iter().rev().find(|l| l.2 == hover && l.0 <= i && i < l.1).map(|l| l.3.clone());
+        let uses_pp9rt = block.char_runs.iter().any(|r| r.1.pp9rt.is_some());
         let mut out = vec![];
         let mut start = 0usize;
         loop {
@@ -1269,7 +1270,14 @@ impl<'a> Ctx<'a> {
                 cf
             };
             let first = self.run_props(&cf_at(start), &scope.scheme);
-            let shape9 = run.and_then(|i| block.pp9.get(i)).copied().unwrap_or_default();
+            // The StyleTextProp9 entry is the one `pp9rt` of the character run at the paragraph's
+            // first character names; files whose runs carry no pp9rt index it by paragraph run.
+            let entry = if uses_pp9rt {
+                run_at(&char_starts, start).and_then(|k| block.char_runs.get(k)).and_then(|r| r.1.pp9rt).map(usize::from)
+            } else {
+                run
+            };
+            let shape9 = entry.and_then(|i| block.pp9.get(i)).copied().unwrap_or_default();
             let pf9 = shape9.or(self.pp9.master_in(scope.pp9, block.text_type, level));
             let picture = if pf.has_bullet == Some(true) { pf9.blip_index().and_then(|i| self.bullet_picture(i)) } else { None };
             let mut para_props = self.para_props(&pf, &pf9, &scope.scheme, first.size.unwrap_or(18.0));

@@ -89,6 +89,9 @@ pub struct Cf {
     pub color: Option<TextColor>,
     /// Superscript (positive) or subscript (negative) offset, percent of the size.
     pub position: Option<i16>,
+    /// `CFStyle.pp9rt` ([MS-PPT] 2.9.13): which `StyleTextProp9` entry of the shape numbers the
+    /// paragraph this run starts.
+    pub pp9rt: Option<u8>,
 }
 
 impl Cf {
@@ -96,7 +99,7 @@ impl Cf {
         macro_rules! over {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f; } )* };
         }
-        over!(bold, italic, underline, shadow, emboss, font, ea_font, symbol_font, size, color, position);
+        over!(bold, italic, underline, shadow, emboss, font, ea_font, symbol_font, size, color, position, pp9rt);
     }
 }
 
@@ -185,6 +188,10 @@ pub fn read_cf(c: &mut Cursor) -> Option<Cf> {
             if bit(m, b) {
                 *slot = Some(s & (1 << b) != 0);
             }
+        }
+        // pp9rt: bits 10-13 of fontStyle, present when any of mask bits 10-13 is set.
+        if m & 0x3C00 != 0 {
+            cf.pp9rt = u8::try_from((s >> 10) & 0xF).ok();
         }
     }
     if bit(m, 16) {
@@ -340,7 +347,8 @@ pub struct TextBlock {
     pub outline_ref: Option<u32>,
     /// Actions on text ranges, in file order.
     pub links: Vec<TextLink>,
-    /// Numbering per paragraph run (`StyleTextProp9Atom` of the shape), by run index.
+    /// The shape's `StyleTextProp9Atom` entries, indexed by a character run's `Cf::pp9rt` (older
+    /// files without pp9rt: by paragraph run index).
     pub pp9: Vec<crate::pp9::Pf9>,
 }
 
