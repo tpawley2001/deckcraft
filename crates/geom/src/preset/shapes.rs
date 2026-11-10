@@ -277,29 +277,48 @@ pub(super) fn ribbon(up: bool, w: f64, h: f64, a0: f64, a1: f64) -> Geometry {
 }
 
 pub(super) fn scroll(vertical: bool, w: f64, h: f64, a0: f64) -> Geometry {
+    // presetShapeDefinitions: ch = ss·a/100000; the rolled ends are ch/2 round and their curls
+    // ch/4. The paper's body runs between x = ch and x = r − ch (vertical): only the top-right
+    // and bottom-left curls reach the box's edges. The horizontal scroll is the same drawing
+    // with x and y swapped, built here in the transposed box and mapped back.
     let ss = w.min(h);
-    let r = ss * a0.clamp(0.0, 25000.0) / 1e5 / 2.0;
-    let mut b = Pb::new();
+    let ch = ss * a0.clamp(0.0, 25000.0) / 1e5;
+    let (ch2, ch4) = (ch / 2.0, ch / 4.0);
+    let (bw, bh) = if vertical { (w, h) } else { (h, w) };
+    let (x3, x6, x7) = (ch + ch2, bw - ch, bw - ch2);
+    let (y3, y4) = (bh - ch, bh - ch2);
+    // The paper's outline: left edge from the bottom roll up to the top roll, round the top
+    // roll's ends, down the right edge, round the bottom roll's right end, along the bottom and
+    // round the bottom-left curl.
+    let mut body = Pb::new();
+    body.m(ch, y3).l(ch, ch2).arc(ch2, ch2, 180.0, 90.0).l(x7, 0.0).arc(ch2, ch2, 270.0, 180.0).l(x6, ch);
+    body.l(x6, y4).arc(ch2, ch2, 0.0, 90.0).l(ch2, bh).arc(ch2, ch2, 90.0, 180.0).z();
+    // The inner curls, shaded darker: the top-right one curls in from the roll's underside, the
+    // bottom-left one from its top.
     let mut curl = Pb::new();
+    curl.m(x7, ch).arc(ch2, ch2, 90.0, 90.0).arc(ch4, ch4, 180.0, 180.0).arc(ch4, ch4, 270.0, 180.0).z();
+    curl.m(ch2, y3).arc(ch2, ch2, 270.0, 90.0).arc(ch4, ch4, 0.0, 180.0).arc(ch4, ch4, 90.0, 180.0).z();
+    // Lines only: the outline, the curls, and the top roll's lower edge with its rounded left end.
+    let mut line = Pb::new();
+    line.m(ch, y3).l(ch, ch2).arc(ch2, ch2, 180.0, 90.0).l(x7, 0.0).arc(ch2, ch2, 270.0, 180.0).l(x6, ch);
+    line.l(x6, y4).arc(ch2, ch2, 0.0, 90.0).l(ch2, bh).arc(ch2, ch2, 90.0, 180.0).z();
+    line.m(x7, ch).arc(ch2, ch2, 90.0, 90.0).arc(ch4, ch4, 180.0, 180.0).arc(ch4, ch4, 270.0, 180.0);
+    line.m(x6, ch).l(x3, ch).arc(ch2, ch2, 90.0, 90.0);
+    line.m(ch2, y3).arc(ch2, ch2, 270.0, 90.0).arc(ch4, ch4, 0.0, 180.0).arc(ch4, ch4, 90.0, 180.0);
+    let mut paths = vec![
+        SubPath { path: body.take(), fill: FillMode::Norm, stroke: false, even_odd: false },
+        SubPath { path: curl.take(), fill: FillMode::DarkenLess, stroke: false, even_odd: false },
+        stroke_only(line.take()),
+    ];
+    let r = ch2;
     if vertical {
-        b.poly(&[(r, r * 2.0), (w - r, r * 2.0), (w - r, h - r), (r, h - r)]);
-        b.ellipse(w / 2.0, r, w / 2.0 - r * 0.0, r);
-        curl.ellipse(r, h - r, r, r);
-        curl.ellipse(w - r * 2.0, r, r * 0.5, r * 0.5);
-        let text = Rect::new(r, r * 2.0, w - r, h - r);
-        return Geometry {
-            paths: vec![fill(b.take()), shade(curl.take(), FillMode::DarkenLess)],
-            text_rect: text,
-            handles: vec![],
-            sites: mid_sites(w, h),
-        };
+        return Geometry { paths, text_rect: Rect::new(r, r * 2.0, w - r, h - r), handles: vec![], sites: mid_sites(w, h) };
     }
-    b.poly(&[(r * 2.0, r), (w - r, r), (w - r, h - r), (r * 2.0, h - r)]);
-    b.ellipse(r, h / 2.0, r, h / 2.0);
-    curl.ellipse(w - r, r, r, r);
-    curl.ellipse(r, h - r * 2.0, r * 0.5, r * 0.5);
-    let text = Rect::new(r * 2.0, r, w - r, h - r);
-    Geometry { paths: vec![fill(b.take()), shade(curl.take(), FillMode::DarkenLess)], text_rect: text, handles: vec![], sites: mid_sites(w, h) }
+    let swap = kurbo::Affine::new([0.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
+    for p in &mut paths {
+        p.path.apply_affine(swap);
+    }
+    Geometry { paths, text_rect: Rect::new(r * 2.0, r, w - r, h - r), handles: vec![], sites: mid_sites(w, h) }
 }
 
 pub(super) fn action_button(name: &str, w: f64, h: f64) -> Geometry {
