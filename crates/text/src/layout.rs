@@ -682,7 +682,8 @@ const TRIANGLE_BULLET: (f64, f64) = (0.80, 0.40);
 
 /// A bullet drawn as a shape in place of the glyphs `g` of its look-alike at pen `x` on
 /// `baseline`, from the glyphs' ink's left edge: a triangle centred on the ink's height (0.3 em
-/// above the baseline with no ink), a square standing on the baseline, a disc at its own height.
+/// above the baseline with no ink), a square standing on the baseline, a disc at its own height,
+/// four diamonds in their own box on the baseline.
 fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: VectorBullet, para: usize) -> Deco {
     let k = st.size / st.face.upem.max(1.0);
     let db = FontDb::global();
@@ -709,6 +710,11 @@ fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: Vect
         VectorBullet::Disc { size, centre } => {
             let (s, cy) = (size * st.size, baseline - centre * st.size);
             (Rect::new(x0, cy - s / 2.0, x0 + s, cy + s / 2.0), DecoLine::Disc)
+        }
+        VectorBullet::Diamonds { left, width, height } => {
+            // Placed from the bullet's origin, not the look-alike glyph's ink.
+            let (l, w, h) = (x + left * st.size, width * st.size, height * st.size);
+            (Rect::new(l, baseline - h, l + w, baseline), DecoLine::Diamonds)
         }
     };
     let a = (f64::from(st.color.a) * st.alpha.clamp(0.0, 1.0)).round() as u8;
@@ -890,7 +896,7 @@ fn merge_decos(v: Vec<Deco>) -> Vec<Deco> {
         // Lines drawn together (a double underline, a strikethrough) interleave: look a few back.
         if let Some(last) = out.iter_mut().rev().take(4).find(|last| {
             last.color == d.color
-                && !matches!(d.line, DecoLine::Triangle { .. } | DecoLine::Frame { .. } | DecoLine::Disc)
+                && !matches!(d.line, DecoLine::Triangle { .. } | DecoLine::Frame { .. } | DecoLine::Disc | DecoLine::Diamonds)
                 && last.behind == d.behind
                 && last.line == d.line
                 && (last.rect.y0 - d.rect.y0).abs() < 0.01

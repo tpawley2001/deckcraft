@@ -2097,5 +2097,37 @@ fn wingdings_6c_bullet_draws_as_a_disc_above_the_baseline() {
     assert!(l.decos.iter().all(|d| d.line != DecoLine::Disc));
 }
 
+#[test]
+fn wingdings_76_bullet_draws_as_four_diamonds_on_the_baseline() {
+    for char in ["\u{f076}", "v"] {
+        let (p, mut sh) = setup("One", 600.0, 300.0);
+        let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+        para.props.bullet = Some(Bullet::Char { char: char.into() });
+        para.props.bullet_font = Some("Wingdings".into());
+        para.props.bullet_size = Some(0.75);
+        let l = lay(&p, &sh, 600.0, 300.0);
+        assert!(l.runs.iter().all(|r| r.chars != (0, 0)), "{char:?}: no glyph bullet");
+        let em = l.runs[0].size * 0.75;
+        let d = l.decos.iter().find(|d| d.line == DecoLine::Diamonds).expect("diamonds bullet");
+        assert!((d.rect.width() - 0.718 * em).abs() < 1e-9 && (d.rect.height() - 0.722 * em).abs() < 1e-9);
+        assert!((d.rect.y1 - l.lines[0].baseline).abs() < 1e-9);
+        assert!(d.pieces().is_empty());
+        let ds = d.diamonds().unwrap();
+        // The four meet at the centre and reach the box's edges.
+        let c = d.rect.center();
+        assert!(ds.iter().all(|q| q.iter().any(|pt| (*pt - c).hypot() < 1e-9)));
+        let xs = ds.iter().flatten().map(|pt| pt.x);
+        assert!((xs.clone().fold(f64::MAX, f64::min) - d.rect.x0).abs() < 1e-9);
+        assert!((xs.fold(f64::MIN, f64::max) - d.rect.x1).abs() < 1e-9);
+    }
+    // Wingdings 2 keeps its glyph.
+    let (p, mut sh) = setup("One", 600.0, 300.0);
+    let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+    para.props.bullet = Some(Bullet::Char { char: "\u{f076}".into() });
+    para.props.bullet_font = Some("Wingdings 2".into());
+    let l = lay(&p, &sh, 600.0, 300.0);
+    assert!(l.decos.iter().all(|d| d.line != DecoLine::Diamonds));
+}
+
 #[path = "tests_symbol_bullet_width.rs"]
 mod symbol_bullet_width;

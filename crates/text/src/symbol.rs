@@ -286,12 +286,20 @@ pub(crate) enum VectorBullet {
     Square { size: f64, frame: f64 },
     /// A filled circle `size` em across, its centre `centre` em above the baseline.
     Disc { size: f64, centre: f64 },
+    /// Four filled diamonds meeting at the centre of an ink box `width` x `height` em, its left
+    /// edge `left` em right of the bullet's origin and its bottom on the baseline.
+    Diamonds { left: f64, width: f64, height: f64 },
 }
+
+/// Wingdings ornaments drawn as four diamonds (code, left, width, height in em), measured from
+/// PowerPoint's PDF export: 0x76 is the four-diamond ornament (U+2756).
+const WINGDINGS_DIAMONDS: &[(u32, f64, f64, f64)] = &[(0x76, 0.088, 0.718, 0.722)];
 
 /// The shape bullet `c` in `font` is drawn as, if any: Wingdings 3's arrowheads, Wingdings 0xA8
 /// (a hollow square, 0.718 em across, 0.072 em stroke), Wingdings 0x6E (a filled square, 0.573 em
 /// across), Wingdings 0x6C (a disc 0.566 em across, centred 0.375 em above the baseline) and
-/// Wingdings 2 0xA4 (a square ring, 0.728 em across, 0.192 em frame), sizes as PowerPoint draws them.
+/// Wingdings 2 0xA4 (a square ring, 0.728 em across, 0.192 em frame) and Wingdings 0x76 (four
+/// diamonds, [`WINGDINGS_DIAMONDS`]), sizes as PowerPoint draws them.
 pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
     if let Some(right) = wingdings3_triangle(c, font) {
         return Some(VectorBullet::Triangle { right });
@@ -306,6 +314,9 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
         ("wingdings", 0x6e) => Some(VectorBullet::Square { size: 0.573, frame: 0.573 }),
         ("wingdings 2", 0xa4) => Some(VectorBullet::Square { size: 0.728, frame: 0.192 }),
         ("wingdings", 0x6c) => Some(VectorBullet::Disc { size: 0.566, centre: 0.375 }),
+        ("wingdings", code) => {
+            WINGDINGS_DIAMONDS.iter().find(|d| d.0 == code).map(|&(_, left, width, height)| VectorBullet::Diamonds { left, width, height })
+        }
         _ => None,
     }
 }
