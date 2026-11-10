@@ -580,3 +580,7 @@ mod tests_textbox_anchor;
 #[rustfmt::skip]
 #[path = "tests_title_footers.rs"]
 mod tests_title_footers;
+
+#[rustfmt::skip]
+#[path = "tests_default_fill_colour.rs"]
+mod tests_default_fill_colour;
