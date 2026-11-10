@@ -77,8 +77,8 @@ fn blip_record_type(bt: u8) -> Option<u16> {
         5 => 0xF01D,
         6 => 0xF01E,
         7 => 0xF01F,
-        0x11 => 0xF02A,
-        0x12 => 0xF029,
+        0x11 => 0xF029,
+        0x12 => 0xF02A,
         _ => return None,
     })
 }
