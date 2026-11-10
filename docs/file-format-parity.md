@@ -1,6 +1,7 @@
 # File-format parity with PowerPoint
 
 > **Last updated:** 2026-11-10 · **Change:** minor (D0236: action buttons ForwardNext, BackPrevious and Home draw their icons over 3/4 of the shorter side as PowerPoint does (were 0.6); forward, back, help and the house's roof are shaded darker than its walls, and Help draws a question mark (was a circle).)
+> **Last updated:** 2026-11-10 · **Change:** minor (D0239: `.ppt` backgrounds and text boxes that turn their fill on without a `fillColor` of their own (or master shape's) are white, not the drawing defaults' fill colour. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0235: `.ppt` multi-colour linear gradients with `fillFocus` 100 draw every stop stored in `fillShadeColors` ([MS-ODRAW] 0x0197), not just the fill and back colours. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0234: `.ppt` text boxes without their own (or master shape's) text anchor draw their text at the top, ignoring the drawing defaults' `AnchorText`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged.)
@@ -253,6 +254,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0239: `.ppt` background shapes (fBackground) and non-placeholder text boxes (`msosptTextBox`) with fFilled but no `fillColor` ([MS-ODRAW] 2.3.7.2) of their own or from their `hspMaster` fill white, the property's default, instead of the drawing defaults' `fillColor`. Tests `crates/ppt/src/tests_default_fill_colour.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0234: `.ppt` text boxes (`msosptTextBox`) without an `AnchorText` ([MS-ODRAW] 2.3.21.2) of their own or from their `hspMaster` are top-anchored, as PowerPoint draws them, instead of taking the drawing defaults' anchor; other shapes are unchanged. Tests `crates/ppt/src/tests_textbox_anchor.rs`. Scores unchanged. |
 | 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. Tests `crates/ppt/src/tests_crypt.rs`, `tests_crypt_more.rs` |
 | 2026-11-09 | minor | D0229: `.ppt` picture frames (FSP shape type 75, `msosptPictureFrame`) that store no `fFilled` / `fLine` of their own or from their `hspMaster` have no fill and no outline: the drawing defaults' `FillStyleBooleanProperties` / `LineStyleBooleanProperties` booleans ([MS-ODRAW] 2.3.7.43 / 2.3.8.38) no longer give them the scheme fill and a black frame. A picture that turns fill or line on keeps it, and other shapes still take the defaults. Tests `crates/ppt/src/tests_picture_frame_defaults.rs`. Scores unchanged. |
