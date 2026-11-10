@@ -22,7 +22,7 @@
 > **Last updated:** 2026-11-04 · **Change:** trivial (D0121: chilly translucentPowder and dkEdge front-face lighting fitted to measured export colours; three-point matte and freezing unchanged. Scores unchanged)
 > **Last updated:** 2026-11-04 · **Change:** trivial (D0122: Carlito uses Calibri's measured PowerPoint underline (236/2048 em below baseline, 128/2048 em thick) in every style; other fonts keep their metrics. Scores unchanged)
 > **Last updated:** 2026-11-04 · **Change:** minor (D0123: authored field IDs and relationship-free field-local paragraph properties survive native and PPTX saves; missing or invalid IDs use deterministic fallback. XML tests only; rendering and scores unchanged)
-> **Last updated:** 2026-11-06 · **Change:** trivial (D0150: Wingdings 0x6C bullets draw as PowerPoint-sized discs. Scores unchanged)
+> **Last updated:** 2026-11-10 · **Change:** trivial (D0258: Wingdings 0x76 bullets draw as PowerPoint-sized four diamonds. Scores unchanged)
 > **Last updated:** 2026-11-03 · **Change:** minor (D0095: line series honour no-line formatting; marker fills, outlines and per-point overrides read, render and round-trip, including marker-only legend keys. Scores unchanged)
 
 > **Last updated:** 2026-11-02 · **Change:** trivial (D0075: line legend keys use series strokes; chart elements remain P and scores unchanged)
@@ -183,7 +183,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Text | Change case, grow/shrink font, clear formatting | P1 | D |
 | Text | Text outline and text effects | P2 | P |
 | Text | Paragraph alignment, indents, spacing, line spacing | P0 | D |
-| Text | Bullets and numbering (including gray empty-line markers while editing; Wingdings 0xA8 / Wingdings 2 0xA4 squares, Wingdings 0x6C discs) | P0 | D |
+| Text | Bullets and numbering (including gray empty-line markers while editing; Wingdings 0xA8 / Wingdings 2 0xA4 squares, Wingdings 0x6C discs, Wingdings 0x76 four diamonds) | P0 | D |
 | Text | Picture bullets, custom bullet symbols | P2 | P |
 | Text | List levels (Tab / Shift+Tab) | P0 | D |
 | Text | Tab stops | P2 | D |
@@ -279,6 +279,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | trivial | D0258: Wingdings 0x76 (four-diamond ❖) bullets, when the font is not installed, draw as four diamonds in an ink box 0.718 x 0.722 em of the bullet size, 0.088 em right of the bullet origin with its bottom on the baseline, as PowerPoint's PDF exports show, instead of the larger fallback glyph hanging below the baseline. Scores unchanged |
 | 2026-11-09 | minor | D0200: `.ppt` timing-tree effects retain rotation degrees, scale factors and RGB dim after-effects; hide retains precedence. Legacy import remains partial; scores unchanged. |
 | 2026-11-08 | minor | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-08 | minor | D0174: legacy `.ppt` linked movies and sounds import as linked media clips, retaining poster frames and playback flags. Scores unchanged. |

@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** trivial (D0258: Wingdings 0x76 bullets draw as PowerPoint-sized four diamonds on the baseline. Scores unchanged)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0253: `.ppt` slide-list placeholder text keeps the shape's own ruler margins, indents and tabs. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0257: a closing quote and spaces before an opening bracket allow a line break, as in PowerPoint and UAX #14 15.1 LB15a/b. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0244: Arial Unicode MS without the font draws in the Arial stand-in, as PowerPoint draws it, instead of Carlito. Scores unchanged.)
@@ -526,6 +527,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | trivial | D0258: Wingdings 0x76 (four-diamond ❖) bullets, when the font is not installed, draw as four diamonds in an ink box 0.718 x 0.722 em of the bullet size, 0.088 em right of the bullet origin with its bottom on the baseline, as PowerPoint's PDF exports show, instead of the larger fallback glyph hanging below the baseline. Scores unchanged |
 | 2026-11-10 | minor | D0253: `.ppt` placeholder text stored in the slide list (`OutlineTextRefAtom`) keeps the shape's own `TextRulerAtom` ([MS-PPT] 2.9.42) margins, indents, default tab and tab stops, so bullet levels sit where PowerPoint draws them instead of at the master's text style margins. Tests `crates/ppt/src/tests_outline_ruler.rs`. Scores unchanged |
 | 2026-11-10 | trivial | D0257: a closing (or ASCII) quote followed by spaces no longer glues the next opening bracket to it, so `“Resiliency”   (Nassif: 3246A)` wraps at the `(` as in PowerPoint (UAX #14 15.1 LB15a/b), not mid-word. Scores unchanged. |
 | 2026-11-10 | minor | D0244: Arial Unicode MS without the font draws in the Arial stand-in (Liberation Sans), as PowerPoint draws it in Arial. Scores unchanged. |
