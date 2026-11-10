@@ -401,6 +401,12 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
             0xa8 => '\u{25FB}',
             0xb7 => '•',
             0x2d => '\u{1F4EB}',
+            0x74 => '\u{29EB}',
+            0x75 => '\u{25C6}',
+            0xe0 => '\u{2192}',
+            0xe8 => '\u{2794}',
+            0xac => '\u{2736}',
+            0x6f | 0x70 => '\u{25A1}',
             _ => '•',
         };
         return m.to_string();

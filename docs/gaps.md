@@ -522,6 +522,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | trivial | D0238: Wingdings bullets 0x74, 0x75, 0xE0, 0xE8, 0xAC, 0x6F and 0x70, when the font is not installed, draw as the diamonds, arrows, six-pointed star and hollow squares PowerPoint's PDF exports show (⧫ ◆ → ➔ ✶ □), not round dots. Scores unchanged |
 | 2026-11-09 | minor | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. |
 | 2026-11-09 | trivial | D0226: `.ppt` array properties (freeform vertices, segments, connection sites, handles, guides) whose FOPT length leaves out the 6-byte array header are read whole, so old masters keep their freeform frame and bevel lines. Scores unchanged |
 | 2026-11-09 | minor | D0207: `.ppt` slide placeholders keep their master placeholder's text anchor; `AnchorText` comes from the shape or its `hspMaster`, not the drawing defaults, so bulleted bodies are top-anchored as PowerPoint draws them. Scores unchanged. |
