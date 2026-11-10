@@ -977,11 +977,42 @@ impl<'a> Ctx<'a> {
     }
 
     fn color_ref(&self, id: u16, fallback: u32, opacity: Option<u16>, props: &Props, scope: &Scope) -> ColorRef {
-        let c = ColorRef::rgb(self.color(props.get(id).unwrap_or(fallback), props, scope, 0));
+        self.color_value(props.get(id).unwrap_or(fallback), opacity, props, scope)
+    }
+
+    /// A stored OfficeArtCOLORREF with the opacity property `opacity` applied.
+    fn color_value(&self, raw: u32, opacity: Option<u16>, props: &Props, scope: &Scope) -> ColorRef {
+        let c = ColorRef::rgb(self.color(raw, props, scope, 0));
         match opacity.and_then(|o| props.fixed(o)).filter(|a| *a < 1.0) {
             Some(a) => c.with(ColorTransform::Alpha((a.clamp(0.0, 1.0) * 100_000.0) as i32)),
             None => c,
         }
+    }
+
+    /// The gradient stops of `fillShadeColors` ({colour, 16.16 position} pairs), when it holds at
+    /// least two whole entries.
+    fn shade_stops(&self, props: &Props, scope: &Scope) -> Option<Vec<deckcraft_model::style::GradientStop>> {
+        /// Bounds the stops taken from a hostile array.
+        const MAX_STOPS: usize = 64;
+        let (size, body) = props.array(prop::FILL_SHADE_COLORS)?;
+        if size != 8 {
+            return None;
+        }
+        let stops: Vec<_> = body
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .take(MAX_STOPS)
+            .filter_map(|e| {
+                let [c0, c1, c2, c3, p0, p1, p2, p3] = *e;
+                let pos = f64::from(u32::from_le_bytes([p0, p1, p2, p3])) / 65536.0;
+                pos.is_finite().then(|| deckcraft_model::style::GradientStop {
+                    pos: pos.clamp(0.0, 1.0),
+                    color: self.color_value(u32::from_le_bytes([c0, c1, c2, c3]), Some(prop::FILL_OPACITY), props, scope),
+                })
+            })
+            .collect();
+        (stops.len() >= 2).then_some(stops)
     }
 
     fn fill(&mut self, props: &Props<'a>, scope: &Scope, background: bool) -> Option<Fill> {
@@ -1011,7 +1042,8 @@ impl<'a> Ctx<'a> {
                 // back colour at that point with the fill colour at both ends (100 is fill to
                 // back); a negative one the other way round.
                 let stop = |pos: f64, c: &ColorRef| GradientStop { pos, color: c.clone() };
-                let stops = match focus {
+                let shades = if focus == 100 { self.shade_stops(props, scope) } else { None };
+                let stops = shades.unwrap_or_else(|| match focus {
                     0 => vec![stop(0.0, &bg), stop(1.0, &fg)],
                     100 => vec![stop(0.0, &fg), stop(1.0, &bg)],
                     -100 => vec![stop(0.0, &bg), stop(1.0, &fg)],
@@ -1023,7 +1055,7 @@ impl<'a> Ctx<'a> {
                         let mid = f64::from(-f) / 100.0;
                         vec![stop(0.0, &bg), stop(mid, &fg), stop(1.0, &bg)]
                     }
-                };
+                });
                 let shape = if matches!(t, 5 | 6) {
                     GradientShape::Path { path: if t == 5 { "rect".into() } else { "shape".into() }, focus: [0.5, 0.5, 0.5, 0.5] }
                 } else {

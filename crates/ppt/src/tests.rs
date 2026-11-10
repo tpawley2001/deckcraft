@@ -543,6 +543,11 @@ mod tests_sys_color_mods;
 #[path = "tests_fill_focus.rs"]
 mod tests_fill_focus;
 
+/// .ppt multi-colour linear gradients from fillShadeColors ([MS-ODRAW] 0x0197), measured from PowerPoint.
+#[rustfmt::skip]
+#[path = "tests_fill_shade_colors.rs"]
+mod tests_fill_shade_colors;
+
 #[path = "tests_legacy_arc.rs"]
 mod tests_legacy_arc;
 
