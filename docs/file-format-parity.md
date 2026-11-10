@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
-> **Last updated:** 2026-11-10 · **Change:** minor (D0236: action buttons ForwardNext, BackPrevious and Home draw their icons over 3/4 of the shorter side as PowerPoint does (were 0.6); forward, back, help and the house's roof are shaded darker than its walls, and Help draws a question mark (was a circle).)
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0236: action buttons ForwardNext, BackPrevious and Home draw their icons over 3/4 of the shorter side as PowerPoint does (were 0.6); forward, back, help and the house's roof are shaded darker than its walls, and Help draws a question mark (was a circle).)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0228: `.ppt` title and body placeholder text stored in the slide list takes its numbering and picture bullets from the document `___PPT9` tag's `OutlineTextProps9Container`, so numbered paragraphs show 3., 4. instead of the master's bullet. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0229: `.ppt` picture frames (FSP shape type 75) that set neither `fFilled` nor `fLine` themselves or through their master shape get no fill and no outline, instead of the drawing defaults' scheme fill and black line. Tests `crates/ppt/src/tests_picture_frame_defaults.rs`. Scores unchanged.)
 > **Last updated:** 2026-11-09 · **Change:** minor (D0231: `.ppt` linear gradient fills and backgrounds put the fill and back colours in PowerPoint's order for `fillFocus` ([MS-ODRAW] 0x018C), so shaded backgrounds no longer draw upside down. Scores unchanged.)
