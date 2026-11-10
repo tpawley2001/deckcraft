@@ -551,6 +551,10 @@ mod tests_sys_color_mods;
 #[rustfmt::skip]
 #[path = "tests_fill_focus.rs"]
 mod tests_fill_focus;
+/// .ppt path gradient focus rectangle (fillToLeft/Top/Right/Bottom, [MS-ODRAW] 0x0193-0x0196).
+#[rustfmt::skip]
+#[path = "tests_fill_to_rect.rs"]
+mod tests_fill_to_rect;
 
 /// .ppt multi-colour linear gradients from fillShadeColors ([MS-ODRAW] 0x0197), measured from PowerPoint.
 #[rustfmt::skip]

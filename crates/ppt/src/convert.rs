@@ -1092,7 +1092,11 @@ impl<'a> Ctx<'a> {
                     }
                 });
                 let shape = if matches!(t, 5 | 6) {
-                    GradientShape::Path { path: if t == 5 { "rect".into() } else { "shape".into() }, focus: [0.5, 0.5, 0.5, 0.5] }
+                    // The stored focus rectangle (edges measured from the left/top, default 0)
+                    // becomes DrawingML fillToRect insets from each edge.
+                    let to = |id| props.fixed(id).filter(|v| v.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0);
+                    let focus = [to(prop::FILL_TO_LEFT), to(prop::FILL_TO_TOP), 1.0 - to(prop::FILL_TO_RIGHT), 1.0 - to(prop::FILL_TO_BOTTOM)];
+                    GradientShape::Path { path: if t == 5 { "rect".into() } else { "shape".into() }, focus }
                 } else {
                     // OfficeArt angles turn counter-clockwise from a top-to-bottom gradient.
                     let a = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0);
