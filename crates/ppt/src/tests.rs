@@ -566,6 +566,11 @@ mod tests_crypt_more;
 #[path = "tests_ph_anchor.rs"]
 mod tests_ph_anchor;
 
+/// .ppt text boxes without their own anchor are top-anchored, not the drawing defaults' ([MS-ODRAW] 2.3.21.2).
+#[rustfmt::skip]
+#[path = "tests_textbox_anchor.rs"]
+mod tests_textbox_anchor;
+
 /// .ppt title slides: fOmitTitlePlace and title masters without footer placeholders.
 #[rustfmt::skip]
 #[path = "tests_title_footers.rs"]

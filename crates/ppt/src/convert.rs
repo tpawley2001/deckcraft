@@ -690,6 +690,9 @@ impl<'a> Ctx<'a> {
 
     /// The shape's properties with what it inherits: its master shape's, then (for placeholders,
     /// text boxes and picture frames) no fill and no line, then the drawing defaults.
+    /// The shape's properties with what it inherits: its master shape's, then (for placeholders
+    /// and text boxes) no fill and no line, then the drawing defaults (except the text anchor of a
+    /// text box, which is top unless the box or its master shape stores one).
     fn props_of(&self, raw: &RawShape<'a>, unfilled: bool) -> Props<'a> {
         let mut props = raw.props.clone();
         if let Some(m) = props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)) {
@@ -713,6 +716,11 @@ impl<'a> Ctx<'a> {
             // Drawing defaults describe newly drawn shapes, not placeholders. Keep the
             // square-wrap default unless the placeholder or its master specifies a mode.
             props.set(prop::WRAP_TEXT, 0);
+        }
+        if raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0) && props.get(prop::ANCHOR_TEXT).is_none() {
+            // A stored text box without an anchor of its own or from its master shape is
+            // top-anchored, whatever anchor the drawing defaults give newly drawn shapes.
+            props.set(prop::ANCHOR_TEXT, 0);
         }
         props.inherit(&self.defaults);
         props
