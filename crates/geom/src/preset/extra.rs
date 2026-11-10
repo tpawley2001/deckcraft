@@ -4,7 +4,7 @@
 
 use super::{
     Corner, Dir, FillMode, Geometry, Handle, Pb, Point, Rect, Vec2, corner_rect, fill, fill_eo, fill_only, mid_sites, orient, shade, simple,
-    stroke_only, vis,
+    stroke_only,
 };
 
 /// Builds the presets this module knows; `None` for any other name.
@@ -192,116 +192,233 @@ pub(super) fn build(name: &str, w: f64, h: f64, a: &dyn Fn(usize) -> f64) -> Opt
     Some(g)
 }
 
-/// An ellipse-centred frame for the circular arrows: the band's middle runs on the ellipse
-/// `(rx, ry)`, its edges `th/2` either side.
+/// The frame shared by the circular arrows (ECMA-376 Part 1 Annex D guide names in brackets):
+/// the band's outer edge runs on the ellipse `(rw1, rh1)`, its inner edge on `(rw2, rh2)` and
+/// its middle, where the heads sit, on `(rw3, rh3)`. Angles are visual degrees, clockwise from
+/// the positive x axis (y down).
 struct Ring {
     c: Point,
-    rx: f64,
-    ry: f64,
-    th: f64,
-    hw: f64,
+    outer: (f64, f64),
+    inner: (f64, f64),
+    mid: (f64, f64),
+    /// Arrowhead half-width [thh].
+    thh: f64,
+}
+
+/// One arrow head on a [`Ring`]: the points the outline runs through.
+struct Head {
+    /// Where the band's outer edge ends (start of the head).
+    outer: Point,
+    /// The outer wing (or `outer` itself when the band is wider than the head).
+    wing_out: Point,
+    tip: Point,
+    /// The inner wing (or `inner` itself when the band is wider than the head).
+    wing_in: Point,
+    /// Where the band's inner edge ends.
+    inner: Point,
+}
+
+/// The point at visual angle `deg` on the ellipse `(rx, ry)` centred on `c` [cat2/sat2].
+fn on_ellipse(c: Point, (rx, ry): (f64, f64), deg: f64) -> Point {
+    let t = deg.to_radians();
+    let (wt, ht) = (rx * t.sin(), ry * t.cos());
+    let a = wt.atan2(ht);
+    Point::new(c.x + rx * a.cos(), c.y + ry * a.sin())
+}
+
+/// Visual angle (degrees, `[0, 360)`) of `p` seen from `c`.
+fn angle_of(c: Point, p: Point) -> f64 {
+    let a = (p.y - c.y).atan2(p.x - c.x).to_degrees();
+    if a.is_finite() { a.rem_euclid(360.0) } else { 0.0 }
 }
 
 impl Ring {
-    /// The point at visual angle `deg` on the ellipse grown by `d`.
-    fn at(&self, deg: f64, d: f64) -> Point {
-        let (ax, ay) = ((self.rx + d).max(0.0), (self.ry + d).max(0.0));
-        let t = vis(deg, ax, ay).to_radians();
-        Point::new(self.c.x + ax * t.cos(), self.c.y + ay * t.sin())
+    fn new(w: f64, h: f64, a1: f64, a5: f64) -> Ring {
+        let ss = w.min(h);
+        let (th, thh) = (ss * a1 / 1e5, ss * a5 / 1e5);
+        let (wd2, hd2) = (w / 2.0, h / 2.0);
+        let outer = ((wd2 + th / 2.0 - thh).max(0.0), (hd2 + th / 2.0 - thh).max(0.0));
+        let inner = ((outer.0 - th).max(0.0), (outer.1 - th).max(0.0));
+        let mid = (inner.0 + th / 2.0, inner.1 + th / 2.0);
+        Ring { c: Point::new(wd2, hd2), outer, inner, mid, thh }
     }
-    /// Parametric angle (degrees) of `p` on the ellipse grown by `d`.
-    fn param(&self, p: Point, d: f64) -> f64 {
-        let (ax, ay) = ((self.rx + d).max(1e-9), (self.ry + d).max(1e-9));
-        ((p.y - self.c.y) / ay).atan2((p.x - self.c.x) / ax).to_degrees()
-    }
-    /// Where the line `b + s·u` meets the ellipse grown by `d`, taking the crossing nearest `b`
-    /// on the side `sign` (+1 outwards, −1 inwards).
-    fn cross(&self, b: Point, u: Vec2, d: f64, sign: f64) -> Point {
-        let (ax, ay) = ((self.rx + d).max(1e-9), (self.ry + d).max(1e-9));
-        let (px, py) = ((b.x - self.c.x) / ax, (b.y - self.c.y) / ay);
-        let (ux, uy) = (u.x / ax, u.y / ay);
-        let qa = ux * ux + uy * uy;
-        let qb = 2.0 * (px * ux + py * uy);
-        let qc = px * px + py * py - 1.0;
-        let disc = qb * qb - 4.0 * qa * qc;
-        if qa < 1e-18 || disc < 0.0 {
-            // The line misses (a long head on a thin ring): the edge then carries on from the
-            // base centre itself, as the reference does.
-            return b;
+
+    /// The largest head sweep [maxAng] for a head whose base sits at `en` degrees: the angle at
+    /// which the head's base line, through the base centre, just touches the inner circle [rI].
+    fn max_sweep(&self, en: f64) -> f64 {
+        let h = on_ellipse(self.c, self.mid, en) - self.c;
+        let ri = self.inner.0.min(self.inner.1);
+        let (x, y) = (h.x, h.y);
+        // Slope of the tangent from (x, y) to the circle of radius ri, taking the root the
+        // guide formulas take; written as a direction so no term divides by zero.
+        let disc = (ri * ri * (x * x + y * y - ri * ri)).max(0.0).sqrt();
+        let sgn = if x * y < 0.0 { -1.0 } else { 1.0 };
+        let mut t = (x * y + sgn * disc).atan2(x * x - ri * ri).to_degrees();
+        if !t.is_finite() {
+            return 0.0;
         }
-        let r = disc.sqrt();
-        let (s0, s1) = ((-qb - r) / (2.0 * qa), (-qb + r) / (2.0 * qa));
-        let s = if sign > 0.0 {
-            if s0 >= 0.0 { s0 } else { s1 }
-        } else if s1 <= 0.0 {
-            s1
+        if t > 90.0 {
+            t -= 180.0;
+        } else if t <= -90.0 {
+            t += 180.0;
+        }
+        let t = if t > 0.0 { t } else { t + 360.0 };
+        let d = t - en;
+        let d = if d > 0.0 { d } else { d + 360.0 };
+        let d = if d > 180.0 { d - 360.0 } else { d };
+        d.abs()
+    }
+
+    /// Where the line through `p` and `q` meets the ellipse `(rx, ry)`, taking the crossing
+    /// nearer `near`. The ellipse is scaled to a circle of its shorter radius first, as the
+    /// guide formulas do; `fallback` when the line is degenerate.
+    fn clip(&self, (rx, ry): (f64, f64), p: Point, q: Point, near: Point, fallback: Point) -> Point {
+        let r = rx.min(ry);
+        if r <= 1e-12 || rx <= 1e-12 || ry <= 1e-12 {
+            return fallback;
+        }
+        let (kx, ky) = (r / rx, r / ry);
+        let (x1, y1) = ((p.x - self.c.x) * kx, (p.y - self.c.y) * ky);
+        let (x2, y2) = ((q.x - self.c.x) * kx, (q.y - self.c.y) * ky);
+        let (nx, ny) = ((near.x - self.c.x) * kx, (near.y - self.c.y) * ky);
+        let (dx, dy) = (x2 - x1, y2 - y1);
+        let dr2 = dx * dx + dy * dy;
+        if dr2 <= 1e-18 {
+            return fallback;
+        }
+        let det = x1 * y2 - x2 * y1;
+        let del = (r * r * dr2 - det * det).max(0.0).sqrt();
+        let sgn = if dy < 0.0 { -1.0 } else { 1.0 };
+        let c1 = ((det * dy + sgn * dx * del) / dr2, (-det * dx + dy.abs() * del) / dr2);
+        let c2 = ((det * dy - sgn * dx * del) / dr2, (-det * dx - dy.abs() * del) / dr2);
+        let d1 = (nx - c1.0).hypot(ny - c1.1);
+        let d2 = (nx - c2.0).hypot(ny - c2.1);
+        let (cx, cy) = if d2 - d1 > 0.0 { c1 } else { c2 };
+        let out = Point::new(self.c.x + cx / kx, self.c.y + cy / ky);
+        if out.x.is_finite() && out.y.is_finite() { out } else { fallback }
+    }
+
+    /// A head whose base centre sits on the middle ellipse at `base` degrees and whose tip sits
+    /// there at `base + sweep` (clockwise for positive `sweep`). The base runs along the
+    /// direction of the tip angle, `thh` either side of the base centre.
+    fn head(&self, base: f64, sweep: f64) -> Head {
+        let hc = on_ellipse(self.c, self.mid, base);
+        let pt = base + sweep;
+        let tip = on_ellipse(self.c, self.mid, pt);
+        let r = pt.to_radians();
+        let u = Vec2::new(r.cos(), r.sin()) * self.thh;
+        let (g, bw) = (hc + u, hc - u);
+        let outer = self.clip(self.outer, bw, g, g, hc);
+        let inner = self.clip(self.inner, bw, g, bw, hc);
+        // A band wider than the head: the head's wings are where its base meets the band edges.
+        let wide = outer.distance(inner) / 2.0 > self.thh;
+        let (wing_out, wing_in) = if wide { (outer, inner) } else { (g, bw) };
+        Head { outer, wing_out, tip, wing_in, inner }
+    }
+
+    /// Mirrors a head built at mirrored angles back across the horizontal centre line.
+    fn mirror(&self, h: Head) -> Head {
+        let f = |p: Point| Point::new(p.x, 2.0 * self.c.y - p.y);
+        Head { outer: f(h.outer), wing_out: f(h.wing_out), tip: f(h.tip), wing_in: f(h.wing_in), inner: f(h.inner) }
+    }
+
+    /// Continues `b` (at `from`, on the ellipse `e`) along `e` to `to`, sweeping `sweep` visual
+    /// degrees (positive clockwise).
+    fn arc(&self, b: &mut Pb, e: (f64, f64), from: Point, to: Point, sweep: f64) {
+        let (rx, ry) = (e.0.max(1e-9), e.1.max(1e-9));
+        let par = |p: Point| ((p.y - self.c.y) / ry).atan2((p.x - self.c.x) / rx).to_degrees();
+        let (t0, t1) = (par(from), par(to));
+        let d = if sweep >= 360.0 {
+            360.0
+        } else if sweep <= -360.0 {
+            -360.0
+        } else if sweep > 0.0 {
+            (t1 - t0).rem_euclid(360.0)
+        } else if sweep < 0.0 {
+            -(t0 - t1).rem_euclid(360.0)
         } else {
-            s0
+            0.0
         };
-        b + u * s
-    }
-    /// An arrow head whose base centre sits on the middle ellipse at `base` degrees and whose tip
-    /// sits there at `base + sweep`. The base runs along the line from the centre to the tip.
-    /// Returns (band outer edge, outer wing, tip, inner wing, band inner edge).
-    fn head(&self, base: f64, sweep: f64) -> [Point; 5] {
-        let b = self.at(base, 0.0);
-        let tip = self.at(base + sweep, 0.0);
-        let d = tip - self.c;
-        let u = if d.hypot() > 1e-12 { d / d.hypot() } else { Vec2::new(1.0, 0.0) };
-        let half = self.th / 2.0;
-        [self.cross(b, u, half, 1.0), b + u * self.hw, tip, b - u * self.hw, self.cross(b, u, -half, -1.0)]
+        // A sweep that is nearly a full turn but lands on its start through rounding.
+        let d = if d.abs() < 1e-9 && sweep.abs() > 180.0 { 360f64.copysign(sweep) } else { d };
+        if t0.is_finite() && d.is_finite() {
+            b.arc(e.0.max(0.0), e.1.max(0.0), t0, d);
+        }
+        if (b.cur - to).hypot() > 1e-9 && to.x.is_finite() && to.y.is_finite() {
+            b.l(to.x, to.y);
+        }
     }
 }
 
-/// Sweep (degrees) from `a` to `b` turning one way: positive when `dir > 0`.
-fn turn(a: f64, b: f64, dir: f64) -> f64 {
-    if dir > 0.0 { (b - a).rem_euclid(360.0) } else { -(a - b).rem_euclid(360.0) }
+/// Visual sweep from `a` to `b` degrees, clockwise, in `(0, 360]` [swAng].
+fn sweep_cw(a: f64, b: f64) -> f64 {
+    let d = b - a;
+    if d > 0.0 { d } else { d + 360.0 }
 }
 
-/// The circular arrows: a band along an ellipse with one head (`circularArrow` clockwise,
+/// Visual sweep from `a` to `b` degrees, anticlockwise, in `(-360, 0]` [iswAng].
+fn sweep_acw(a: f64, b: f64) -> f64 {
+    let d = b - a;
+    if d > 0.0 { d - 360.0 } else { d }
+}
+
+/// The circular arrows (ECMA-376 Part 1 §20.1.10.56, geometry from the Annex D guide
+/// formulas): a band along an ellipse with one head (`circularArrow` clockwise,
 /// `leftCircularArrow` anticlockwise) or a head at each end (`leftRightCircularArrow`).
-/// Adjusts: band thickness, head sweep (degrees), end angle, start angle, head half-width.
+/// Adjusts: band thickness, head sweep, end angle, start angle (60000ths of a degree), head
+/// half-width. `leftCircularArrow` is `circularArrow` mirrored top to bottom, and the start
+/// head of `leftRightCircularArrow` its end head mirrored.
 fn circular_arrow(name: &str, w: f64, h: f64, a: [f64; 5]) -> Geometry {
     let ss = w.min(h);
-    if ss <= 0.0 {
-        return simple(corner_rect(w, h, [Corner::Square; 4]), Rect::new(0.0, 0.0, w, h), w, h);
+    let full = Rect::new(0.0, 0.0, w, h);
+    if ss.is_nan() || ss <= 0.0 {
+        return simple(corner_rect(w, h, [Corner::Square; 4]), full, w, h);
     }
-    let a5 = a[4].clamp(0.0, 25000.0);
-    let hw = ss * a5 / 1e5;
-    let th = ss * a[0].clamp(0.0, 2.0 * a5) / 1e5;
-    let ring = Ring { c: Point::new(w / 2.0, h / 2.0), rx: (w / 2.0 - hw).max(th / 2.0), ry: (h / 2.0 - hw).max(th / 2.0), th, hw };
-    let deg = |v: f64| (v / 60000.0) % 360.0;
-    let (sweep, end, start) = (deg(a[1]), deg(a[2]), deg(a[3]));
-    let half = th / 2.0;
+    let fin = |v: f64| if v.is_finite() { v } else { 0.0 };
+    let a5 = fin(a[4]).clamp(0.0, 25000.0);
+    let a1 = fin(a[0]).clamp(0.0, 2.0 * a5);
+    let ring = Ring::new(w, h, a1, a5);
+    let en = fin(a[2]).clamp(1.0, 21_599_999.0) / 60000.0;
+    let st = fin(a[3]).clamp(0.0, 21_599_999.0) / 60000.0;
+    let adj2 = fin(a[1]) / 60000.0;
+    let left = name == "leftCircularArrow";
+    // Work clockwise; the anticlockwise arrow is built at mirrored angles and flipped back.
+    let m = |d: f64| if left { (360.0 - d).rem_euclid(360.0) } else { d };
+    let (en, st) = (m(en), m(st));
+    let adj2 = if left { -adj2 } else { adj2 };
+    let sweep = adj2.clamp(0.0, ring.max_sweep(en));
+    let end = ring.head(en, sweep);
     let mut b = Pb::new();
-    // Arcs of the ellipse grown by `d`, drawn on from the current point (which is on it except in
-    // the degenerate case above, where the arc shifts with it like the reference's).
-    let edge_arc = |b: &mut Pb, from: Point, to: Point, d: f64, dir: f64| {
-        let (ax, ay) = ((ring.rx + d).max(0.0), (ring.ry + d).max(0.0));
-        let (s, e) = (ring.param(from, d), ring.param(to, d));
-        b.arc(ax, ay, s, turn(s, e, dir));
-    };
-    let outer_arc = |b: &mut Pb, from: Point, to: Point, dir: f64| edge_arc(b, from, to, half, dir);
-    let inner_arc = |b: &mut Pb, from: Point, to: Point, dir: f64| edge_arc(b, from, to, -half, dir);
     if name == "leftRightCircularArrow" {
-        let hs = ring.head(start, -sweep);
-        let he = ring.head(end, sweep);
-        b.m(hs[0].x, hs[0].y);
-        outer_arc(&mut b, hs[0], he[0], 1.0);
-        b.l(he[1].x, he[1].y).l(he[2].x, he[2].y).l(he[3].x, he[3].y).l(he[4].x, he[4].y);
-        inner_arc(&mut b, he[4], hs[4], -1.0);
-        b.l(hs[3].x, hs[3].y).l(hs[2].x, hs[2].y).l(hs[1].x, hs[1].y).z();
+        let start = ring.mirror(ring.head((360.0 - st).rem_euclid(360.0), sweep));
+        b.m(start.outer.x, start.outer.y);
+        let sw = sweep_cw(angle_of(ring.c, start.outer), angle_of(ring.c, end.outer));
+        ring.arc(&mut b, ring.outer, start.outer, end.outer, sw);
+        for p in [end.wing_out, end.tip, end.wing_in, end.inner] {
+            b.l(p.x, p.y);
+        }
+        let isw = sweep_acw(angle_of(ring.c, end.inner), angle_of(ring.c, start.inner));
+        ring.arc(&mut b, ring.inner, end.inner, start.inner, isw);
+        for p in [start.wing_in, start.tip, start.wing_out] {
+            b.l(p.x, p.y);
+        }
+        b.z();
     } else {
-        let dir = if name == "circularArrow" { 1.0 } else { -1.0 };
-        let he = ring.head(end, sweep);
-        let (o0, i0) = (ring.at(start, half), ring.at(start, -half));
-        b.m(o0.x, o0.y);
-        outer_arc(&mut b, o0, he[0], dir);
-        b.l(he[1].x, he[1].y).l(he[2].x, he[2].y).l(he[3].x, he[3].y).l(he[4].x, he[4].y);
-        inner_arc(&mut b, he[4], i0, -dir);
+        let e = on_ellipse(ring.c, ring.outer, st);
+        let i = on_ellipse(ring.c, ring.inner, st);
+        b.m(e.x, e.y);
+        ring.arc(&mut b, ring.outer, e, end.outer, sweep_cw(st, angle_of(ring.c, end.outer)));
+        for p in [end.wing_out, end.tip, end.wing_in, end.inner] {
+            b.l(p.x, p.y);
+        }
+        ring.arc(&mut b, ring.inner, end.inner, i, sweep_acw(angle_of(ring.c, end.inner), st));
         b.z();
     }
-    simple(b.take(), Rect::new(0.0, 0.0, w, h), w, h)
+    let mut path = b.take();
+    if left {
+        path.apply_affine(kurbo::Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, h]));
+    }
+    simple(path, full, w, h)
 }
 
 /// A funnel: an elliptical rim (with an open mouth) across the top quarter, and straight sides
@@ -795,5 +912,34 @@ mod tests {
         on("leftRightCircularArrow", 300.0, 300.0, &[], &[(262.4, 150.0), (37.6, 150.0), (150.0, 19.0)]);
         // The band never grows past twice the head's half-width.
         on("circularArrow", 300.0, 300.0, &[25000.0, 1142319.0, 20457681.0, 10800000.0, 5000.0], &[(0.0, 150.0), (30.0, 150.0)]);
+    }
+
+    #[test]
+    fn circular_arrows_scale_with_the_box() {
+        // A zero-thickness band once took a different branch at small sizes and filled the
+        // whole ellipse; the outline must be the same at every size, scaled.
+        let adjs: [&[f64]; 4] = [
+            &[0.0, 3386561.0, 821062.0, 18433011.0, 4499.0],
+            &[38688.0, 3165697.0, 18399225.0, 4721404.0, 19344.0],
+            &[0.0, 0.0, 0.0, 0.0, 0.0],
+            &[0.0, 5400000.0, 5400000.0, 0.0, 25000.0],
+        ];
+        for name in ["circularArrow", "leftCircularArrow", "leftRightCircularArrow"] {
+            for adj in adjs {
+                let big = outline(name, 300.0, 300.0, adj);
+                for sz in [72.0, 96.0, 144.0] {
+                    let small = outline(name, sz, sz, adj);
+                    let k = 300.0 / sz;
+                    let (a, b) = (big.elements(), small.elements());
+                    assert_eq!(a.len(), b.len(), "{name} {adj:?} at {sz}");
+                    for (ea, eb) in a.iter().zip(b) {
+                        for (pa, pb) in ea.end_point().into_iter().zip(eb.end_point()) {
+                            assert!(pa.x.is_finite() && pa.y.is_finite(), "{name} {adj:?}: {pa:?}");
+                            assert!((pa - (pb.to_vec2() * k).to_point()).hypot() < 1e-6, "{name} {adj:?} at {sz}: {pa:?} vs {pb:?}");
+                        }
+                    }
+                }
+            }
+        }
     }
 }

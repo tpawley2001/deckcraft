@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-10 | D0255: circular arrows (`circularArrow`, `leftCircularArrow`, `leftRightCircularArrow`) follow ECMA-376 Annex D's guide construction, so an author's adjust values draw as in PowerPoint: a zero-thickness two-headed arrow is a thin arc with two heads, not a filled ellipse, and the outline scales with the box |
 | 2026-11-10 | D0256: `bracePair` fills only the area between its braces, and `verticalScroll`/`horizontalScroll` fill a body inset by the roll width with only the curled ends reaching the box edges, following presetShapeDefinitions. Scores unchanged. |
 | 2026-11-10 | D0253: `.ppt` placeholder text stored in the slide list keeps the shape's own `TextRulerAtom` margins, indents, default tab and tab stops, as PowerPoint draws it, instead of the master's text style margins. Scores unchanged. |
 | 2026-11-09 | D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged. |
