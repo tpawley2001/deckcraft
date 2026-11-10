@@ -560,3 +560,5 @@ mod tests_autofit_exact;
 mod tests_fit_slack;
 #[cfg(test)]
 mod tests_tab_word_wrap;
+#[rustfmt::skip]
+mod tests_center_trailing_space;
