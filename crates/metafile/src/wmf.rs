@@ -14,6 +14,8 @@ const PLACEABLE_KEY: u32 = 0x9AC6_CDD7;
 const DEFAULT_INCH: f64 = 1440.0;
 /// A placeable WMF plays into a target sized in points; brushes are laid out in 96-dpi pixels.
 const PT_PER_PX: f64 = 72.0 / 96.0;
+/// [MS-WMF] 2.1.1.16 MapMode: the mode a player selects before it plays a plain WMF.
+const MM_ANISOTROPIC: u32 = 8;
 
 pub(crate) fn is_wmf(b: Bytes) -> bool {
     if b.u32(0) == Some(PLACEABLE_KEY) {
@@ -49,6 +51,11 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         cv.play_into(Some([c[0], c[1], c[2] - c[0], c[3] - c[1]]), size);
         cv.set_clip_surface([0.0, 0.0, size.0, size.1]);
         cv.pattern_px = PT_PER_PX;
+    } else {
+        // A player selects MM_ANISOTROPIC before it plays a plain WMF, so a file that never sets a map
+        // mode maps its signed window onto the target: a negative extent mirrors that axis
+        // ([MS-WMF] 2.1.1.16). META_SETMAPMODE still replaces it.
+        cv.set_map_mode(MM_ANISOTROPIC);
     }
     let mut player_viewport = bounds.is_some();
     let mut parsed = 0usize;
