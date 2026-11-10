@@ -566,3 +566,7 @@ mod tests_center_trailing_space;
 #[cfg(test)]
 #[rustfmt::skip]
 mod tests_quote_space_paren;
+// Protected acceptance test: rotated text keeps its insets on the shape's own sides.
+#[cfg(test)]
+#[rustfmt::skip]
+mod tests_vert_insets;
