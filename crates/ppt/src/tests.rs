@@ -513,6 +513,10 @@ mod ph_wrap;
 /// .ppt picture brightness and contrast ([MS-ODRAW] 2.3.23).
 #[path = "tests_picture_adjust.rs"]
 mod picture_adjust;
+/// .ppt picture frames ignore the drawing defaults' fill and line ([MS-ODRAW] 2.3.7.43, 2.3.8.38).
+#[rustfmt::skip]
+#[path = "tests_picture_frame_defaults.rs"]
+mod picture_frame_defaults;
 
 /// .ppt adjust values for octagon, plaque, bevel, donut, cube, homePlate and chevron.
 #[path = "tests_adjust2.rs"]
