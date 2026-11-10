@@ -384,7 +384,9 @@ pub(crate) fn placed_text(rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) -> V
     // A nested call (not expected) keeps the outer collection intact.
     let outer = TEXT_SINK.with(|sink| sink.try_borrow_mut().ok().map(|mut s| s.replace(Vec::new())));
     let Some(outer) = outer else { return Vec::new() };
-    let mut scratch = RenderContext::new(1, 1);
+    // Single-threaded: the chart may push blur layers (style shadows), which the
+    // multi-threaded dispatcher does not support.
+    let mut scratch = RenderContext::new_with(1, 1, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
     draw(&mut scratch, rctx, c, m, w, h);
     TEXT_SINK.with(|sink| sink.try_borrow_mut().ok().map(|mut s| std::mem::replace(&mut *s, outer))).flatten().unwrap_or_default()
 }
