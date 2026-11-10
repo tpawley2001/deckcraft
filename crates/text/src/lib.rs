@@ -563,3 +563,6 @@ mod tests_tab_word_wrap;
 #[cfg(test)]
 #[rustfmt::skip]
 mod tests_center_trailing_space;
+#[cfg(test)]
+#[rustfmt::skip]
+mod tests_quote_space_paren;
