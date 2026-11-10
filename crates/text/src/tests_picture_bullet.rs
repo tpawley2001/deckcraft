@@ -13,7 +13,7 @@ pub(crate) const PICTURE_BOTTOM_BELOW_BASELINE_28PT: f64 = 1.5;
 #[test]
 fn measured_ratio_is_about_069() {
     assert!((PICTURE_HEIGHT_28PT / 28.0 - 0.6875).abs() < 1e-9);
-    assert!(PICTURE_BOTTOM_BELOW_BASELINE_28PT > 0.0);
+    const { assert!(PICTURE_BOTTOM_BELOW_BASELINE_28PT > 0.0) };
 }
 
 use super::{Ctx, NoFields, Opts, Rect, Shape, TextLayout, layout};
