@@ -29,6 +29,9 @@ pub struct GlyphRun {
     /// back about the centre of its em box ([`GlyphRun::upright_centre`]) inside text that is
     /// laid out turned a quarter turn.
     pub upright: bool,
+    /// The text a bullet run draws (its character(s) or number, e.g. "•", "1.", "iv)"), so
+    /// exporters can write it as real text; `None` on every other run.
+    pub label: Option<String>,
 }
 
 /// Share of the size the ideographic em box's centre sits above the baseline (CJK fonts put the
