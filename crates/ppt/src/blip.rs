@@ -45,6 +45,15 @@ impl<'a> Store<'a> {
         self.budget = self.budget.saturating_sub(pic.data.len());
         Some(pic)
     }
+
+    /// Decode a blip record held outside the store (a fill's inline `fillBlip`), counted against
+    /// the same budget as the store's own entries.
+    pub fn decode_inline(&mut self, bytes: &[u8]) -> Option<Picture> {
+        let blip = Rec::at(bytes, 0)?;
+        let pic = decode(&blip, self.budget)?;
+        self.budget = self.budget.saturating_sub(pic.data.len());
+        Some(pic)
+    }
 }
 
 fn fbse<'a>(r: &Rec<'a>, pictures: &'a [u8], index: &mut Option<HashMap<(u16, [u8; 16]), Rec<'a>>>) -> Option<Rec<'a>> {
