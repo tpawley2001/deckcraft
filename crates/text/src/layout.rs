@@ -741,7 +741,9 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
         outline: None,
         para: line.para,
         chars: (0, 0),
-        link: false,
+        // A paragraph that starts with a hyperlink links its bullet too (PowerPoint's PDF export
+        // puts a link over the bullet as well as over the text).
+        link: st.link,
         alpha: st.alpha,
         gradient: None,
         // The bullet casts the shadow of the run it follows (PowerPoint draws it under the bullet too).
