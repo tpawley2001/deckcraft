@@ -22,6 +22,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod tags;
 mod vector;
 
 use std::collections::HashMap;
@@ -42,9 +43,11 @@ use krilla::outline::{Outline, OutlineNode};
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule};
 use krilla::surface::Surface;
+use krilla::tagging::ArtifactType;
 use krilla::text::{Font, GlyphId, KrillaGlyph, TextDirection};
 use kurbo::{Affine, Rect};
 use serde::{Deserialize, Serialize};
+use tags::Tagger;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PdfError {
@@ -97,6 +100,10 @@ pub struct PdfOptions {
     pub title: Option<String>,
     /// Handout/notes page size in points (default US Letter portrait; see [`paper_size`]).
     pub paper: (f64, f64),
+    /// Tagged PDF (document structure for screen readers, reflow and text export): headings,
+    /// paragraphs, lists, tables, links and pictures with their alt text, as PowerPoint's
+    /// "Document structure tags for accessibility". On by default.
+    pub tagged: bool,
 }
 
 impl Default for PdfOptions {
@@ -111,6 +118,7 @@ impl Default for PdfOptions {
             frame_slides: true,
             title: None,
             paper: (612.0, 792.0),
+            tagged: true,
         }
     }
 }
@@ -221,11 +229,9 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions, compress: bool) -> Resul
         keywords: if pres.props.keywords.trim().is_empty() { Vec::new() } else { vec![pres.props.keywords.clone()] },
         ..Default::default()
     };
-    let mut writer = Writer::new_with_language(
-        krilla::SerializeSettings { compress_content_streams: compress, ..Default::default() },
-        metadata,
-        Some(document_language(pres)),
-    );
+    let settings = krilla::SerializeSettings { compress_content_streams: compress, enable_tagging: opts.tagged, ..Default::default() };
+    let mut writer = Writer::new_with_language(settings, metadata, Some(document_language(pres)));
+    let mut tags = Tagger::new(opts.tagged);
     let pdf = writer.document_mut();
 
     let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
@@ -243,49 +249,90 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions, compress: bool) -> Resul
         };
         let size = Size::from_wh(pw as f32, ph as f32).ok_or(PdfError::NoPages)?;
         let mut page = pdf.start_page_with(PageSettings::new(size));
+        // Per slide on the page: its top-level element and its link annotations.
         let mut annots = Vec::new();
         {
             let mut s = page.surface();
-            for (i, b) in v {
-                ex.slide(&mut s, *i, *b)?;
-                annots.extend(ex.links(*i, *b, &page_of));
-            }
-            match opts.layout {
-                PageLayout::Notes => {
-                    if let Some((i, _)) = v.first() {
-                        let notes = pres.slides[*i].notes_text();
-                        ex.paragraphs(&mut s, &notes, notes_frames(pres, opts.paper).1, 12.0)?;
-                    }
-                    ex.page_texts(
-                        &mut s,
-                        pres.notes_master.as_deref(),
-                        v.first().and_then(|(i, _)| pres.slides.get(*i)).map(AsRef::as_ref),
-                        pw,
-                        ph,
-                        v.first().map(|x| x.0 + 1).unwrap_or(1),
-                    )?;
-                }
-                PageLayout::Handouts { per_page } => {
-                    if per_page == 3 {
-                        for (_, b) in v {
-                            ex.note_lines(&mut s, Rect::new(b.x1 + 24.0, b.y0, pw - 54.0, b.y1));
-                        }
-                    }
-                    ex.page_texts(&mut s, pres.handout_master.as_deref(), None, pw, ph, page_of.get(&v[0].0).map(|p| p + 1).unwrap_or(1))?;
-                }
-                PageLayout::Slides => {}
-            }
+            let drawn = draw_page(&mut ex, &mut s, v, (pw, ph), &page_of, &mut tags, &mut annots);
+            // Never leave a marked-content sequence open, even when the page failed half-way.
+            tags.close(&mut s);
+            drawn?;
             s.finish();
         }
-        for a in annots {
-            page.add_annotation(a);
+        for (elem, (a, rect, text)) in annots {
+            if tags.on() {
+                let id = page.add_tagged_annotation(a);
+                tags.link(elem, id, rect, text);
+            } else {
+                page.add_annotation(a);
+            }
         }
         page.finish();
+        tags.end_page();
+    }
+    if let Some(tree) = tags.finish() {
+        pdf.set_tag_tree(tree);
     }
     writer.finish().map_err(Into::into)
 }
 
 /// A notes-size master's rect of placeholder `kind`, scaled to a page of `paper` points.
+/// The contents of one page: its slides (their link annotations into `annots`, each with the
+/// index of its element on the page), then the notes, ruled lines and page texts the layout adds.
+#[allow(clippy::too_many_arguments)]
+fn draw_page(
+    ex: &mut Exporter<'_>,
+    s: &mut Surface,
+    v: &[(usize, Rect)],
+    (pw, ph): (f64, f64),
+    page_of: &HashMap<usize, usize>,
+    tags: &mut Tagger,
+    annots: &mut Vec<(usize, (Annotation, Rect, bool))>,
+) -> Result<()> {
+    let (pres, opts) = (ex.pres, ex.opts);
+    for (i, b) in v {
+        let elem = tags.page_len();
+        ex.slide(s, *i, *b, tags)?;
+        annots.extend(ex.links(*i, *b, page_of).into_iter().map(|a| (elem, a)));
+    }
+    tags.end();
+    tags.artifact(ArtifactType::PaginationOther);
+    match opts.layout {
+        PageLayout::Notes => {
+            if let Some((i, _)) = v.first() {
+                let notes = pres.slides.get(*i).map(|x| x.notes_text()).unwrap_or_default();
+                tags.begin_notes();
+                ex.paragraphs(s, &notes, notes_frames(pres, opts.paper).1, 12.0, tags)?;
+                tags.end();
+            }
+            tags.artifact(ArtifactType::PaginationOther);
+            ex.page_texts(
+                s,
+                pres.notes_master.as_deref(),
+                v.first().and_then(|(i, _)| pres.slides.get(*i)).map(AsRef::as_ref),
+                pw,
+                ph,
+                v.first().map(|x| x.0 + 1).unwrap_or(1),
+                tags,
+            )?;
+        }
+        PageLayout::Handouts { per_page } => {
+            tags.artifact(ArtifactType::Layout);
+            tags.ensure(s);
+            if per_page == 3 {
+                for (_, b) in v {
+                    ex.note_lines(s, Rect::new(b.x1 + 24.0, b.y0, pw - 54.0, b.y1));
+                }
+            }
+            tags.artifact(ArtifactType::PaginationOther);
+            let n = v.first().and_then(|x| page_of.get(&x.0)).map(|p| p + 1).unwrap_or(1);
+            ex.page_texts(s, pres.handout_master.as_deref(), None, pw, ph, n, tags)?;
+        }
+        PageLayout::Slides => {}
+    }
+    Ok(())
+}
+
 fn master_rect(pres: &Presentation, m: &deckcraft_model::Master, kind: deckcraft_model::PhType, paper: (f64, f64)) -> Option<Rect> {
     let x = m.shapes.iter().find(|s| s.ph_type() == Some(kind))?.xfrm?;
     let (kx, ky) = (paper.0 / pres.notes_size.width.max(1.0), paper.1 / pres.notes_size.height.max(1.0));
@@ -616,34 +663,49 @@ impl Exporter<'_> {
         Ok(self.cache.font(face)?)
     }
 
-    /// Slide `i` drawn into `b` (page points).
-    fn slide(&mut self, s: &mut Surface, i: usize, b: Rect) -> Result<()> {
-        if self.opts.vector {
-            self.vector_slide(s, i, b)?;
+    /// Slide `i` drawn into `b` (page points). On a slide page its shapes are tagged one by one;
+    /// on notes and handout pages the slide is one tagged picture.
+    fn slide(&mut self, s: &mut Surface, i: usize, b: Rect, tags: &mut Tagger) -> Result<()> {
+        let picture = self.opts.layout != PageLayout::Slides;
+        if picture {
+            let title = self.pres.slides.get(i).map(|x| x.title()).unwrap_or_default();
+            let title = title.lines().next().unwrap_or("").trim().to_string();
+            tags.begin_figure(if title.is_empty() { format!("Slide {}", i + 1) } else { title });
+            tags.ensure(s);
         } else {
-            self.raster_slide(s, i, b)?;
+            tags.begin_slide();
+        }
+        let inner = if picture { None } else { Some(&mut *tags) };
+        let drawn = if self.opts.vector { self.vector_slide(s, i, b, inner) } else { self.raster_slide(s, i, b, inner) };
+        if picture && self.opts.frame_slides {
+            tags.artifact(ArtifactType::Layout);
+            tags.ensure(s);
         }
         self.frame(s, b);
-        Ok(())
+        tags.close(s);
+        drawn
     }
 
     /// Slide `i` as vector artwork and real text, clipped to its box.
-    fn vector_slide(&mut self, s: &mut Surface, i: usize, b: Rect) -> Result<()> {
+    fn vector_slide(&mut self, s: &mut Surface, i: usize, b: Rect, mut tags: Option<&mut Tagger>) -> Result<()> {
         let pres = self.pres;
         let k = b.width() / pres.slide_size.width.max(1.0);
         let view = Affine::translate((b.x0, b.y0)) * Affine::scale(k);
         let Some(clip) = to_path(&kurbo::Shape::to_path(&b, 0.1)) else { return Ok(()) };
         s.push_clip_path(&clip, &FillRule::NonZero);
         let fallback = Fallback { scale: self.opts.dpi.clamp(36.0, 600.0) / 72.0, clip: b };
-        let mut canvas = vector::PdfCanvas::new(s, &mut self.cache, fallback);
+        let mut canvas = vector::PdfCanvas::new(s, &mut self.cache, fallback, tags.as_deref_mut());
         deckcraft_render::draw_slide(&mut canvas, pres, i, &RenderOpts::default(), view);
         let done = canvas.finish();
+        if let Some(t) = tags {
+            t.close(s);
+        }
         s.pop();
         Ok(done?)
     }
 
     /// Slide `i` as one raster image, with the invisible text layer when asked.
-    fn raster_slide(&mut self, s: &mut Surface, i: usize, b: Rect) -> Result<()> {
+    fn raster_slide(&mut self, s: &mut Surface, i: usize, b: Rect, mut tags: Option<&mut Tagger>) -> Result<()> {
         let pres = self.pres;
         let sw = pres.slide_size.width.max(1.0);
         let k = b.width() / sw;
@@ -659,6 +721,11 @@ impl Exporter<'_> {
         opaque(&mut back.pixels);
         let front = deckcraft_render::render_slide_part(pres, i, deckcraft_render::SlidePart::Content, &ropts);
         let (w, h) = (back.width, back.height);
+        // The picture of the slide is not its structure: the text layer is.
+        if let Some(t) = tags.as_deref_mut() {
+            t.artifact(ArtifactType::Other);
+            t.ensure(s);
+        }
         if w > 0
             && h > 0
             && let Some(size) = Size::from_wh(b.width() as f32, b.height() as f32)
@@ -679,9 +746,25 @@ impl Exporter<'_> {
         }
         if self.opts.text_layer {
             let view = Affine::translate((b.x0, b.y0)) * Affine::scale(k);
+            let shapes = pres.slides.get(i).map(|x| x.shapes.as_slice()).unwrap_or_default();
             for pt in deckcraft_render::place_slide_with(pres, i, &ropts).texts {
-                self.text_layer(s, &pt, view, false)?;
+                if let Some(t) = tags.as_deref_mut() {
+                    t.text(pt.shape.and_then(|k| shapes.get(k)));
+                }
+                let drawn = self.text_layer(s, &pt, view, false, tags.as_deref_mut());
+                if let Some(t) = tags.as_deref_mut() {
+                    t.end_shape();
+                }
+                if let Err(e) = drawn {
+                    if let Some(t) = tags {
+                        t.close(s);
+                    }
+                    return Err(e);
+                }
             }
+        }
+        if let Some(t) = tags {
+            t.close(s);
         }
         Ok(())
     }
@@ -703,10 +786,18 @@ impl Exporter<'_> {
         }
     }
 
-    /// Invisible glyphs exactly over the rasterised text.
-    fn text_layer(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine, visible: bool) -> Result<()> {
+    /// Invisible glyphs exactly over the rasterised text. With `tags`, each run goes into its
+    /// paragraph of the innermost text element.
+    fn text_layer(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine, visible: bool, mut tags: Option<&mut Tagger>) -> Result<()> {
         for run in &pt.layout.runs {
             if run.glyphs.is_empty() || run.size <= 0.0 {
+                continue;
+            }
+            if run.cells.is_empty() {
+                // A bullet or number: the paragraph is a list item.
+                if let Some(t) = tags.as_deref_mut() {
+                    t.listed(run.para);
+                }
                 continue;
             }
             let text: String = pt
@@ -736,6 +827,12 @@ impl Exporter<'_> {
                     KrillaGlyph::new(GlyphId::new(g.0), ((next - g.1) / run.size) as f32, 0.0, ((g.2 - y0) / run.size) as f32, 0.0, range, None)
                 })
                 .collect();
+            if let Some(t) = tags.as_deref_mut() {
+                let place = view * pt.transform;
+                let link = (run.link && place.is_finite()).then(|| place.transform_rect_bbox(vector::run_box(run)));
+                t.run(run.para, false, link);
+                t.ensure(s);
+            }
             s.push_transform(&tf(view * pt.transform * Affine::translate((x0, y0))));
             s.set_fill(Some(if visible {
                 let c = run.color;
@@ -754,7 +851,8 @@ impl Exporter<'_> {
         Ok(())
     }
 
-    fn links(&self, i: usize, b: Rect, page_of: &HashMap<usize, usize>) -> Vec<Annotation> {
+    /// Slide `i`'s link annotations, each with its box on the page and whether it is a text hyperlink.
+    fn links(&self, i: usize, b: Rect, page_of: &HashMap<usize, usize>) -> Vec<(Annotation, Rect, bool)> {
         let pres = self.pres;
         let k = b.width() / pres.slide_size.width.max(1.0);
         let view = Affine::translate((b.x0, b.y0)) * Affine::scale(k);
@@ -778,7 +876,7 @@ impl Exporter<'_> {
             };
             if let Some(t) = target {
                 let alt = if l.link.tooltip.is_empty() { None } else { Some(l.link.tooltip.clone()) };
-                out.push(Annotation::new_link(LinkAnnotation::new(rect, t), alt));
+                out.push((Annotation::new_link(LinkAnnotation::new(rect, t), alt), r, l.text));
             }
         }
         out
@@ -790,15 +888,17 @@ impl Exporter<'_> {
         Ok((f, face))
     }
 
-    /// Wrapped plain text (notes).
-    fn paragraphs(&mut self, s: &mut Surface, text: &str, area: Rect, size: f64) -> Result<()> {
+    /// Wrapped plain text (notes), each paragraph tagged as one.
+    fn paragraphs(&mut self, s: &mut Surface, text: &str, area: Rect, size: f64, tags: &mut Tagger) -> Result<()> {
         let (font, face) = self.ui_font()?;
         let k = size / face.upem.max(1.0);
         let width = |w: &str| w.chars().map(|c| face.advance(face.glyph_for(c)) * k).sum::<f64>();
         let lh = size * 1.3;
         let mut y = area.y0 + size;
         s.set_fill(Some(grey(0x20, 1.0)));
-        'outer: for para in text.split('\n') {
+        'outer: for (pi, para) in text.split('\n').enumerate() {
+            tags.paragraph(pi);
+            tags.ensure(s);
             let mut line = String::new();
             for word in para.split(' ') {
                 let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
@@ -822,6 +922,7 @@ impl Exporter<'_> {
             y += lh;
         }
         s.set_fill(None);
+        tags.close(s);
         Ok(())
     }
 
@@ -856,7 +957,10 @@ impl Exporter<'_> {
         pw: f64,
         ph: f64,
         n: usize,
+        tags: &mut Tagger,
     ) -> Result<()> {
+        // Page headers, footers and numbers are artifacts (the caller says which).
+        tags.ensure(s);
         let Some(m) = master else { return self.footer(s, pw, ph, n) };
         // Laid out by the text engine in the placeholders, scaled from the notes size to the page:
         // wrapping, alignment and mixed formatting as the master has them.
@@ -867,7 +971,7 @@ impl Exporter<'_> {
             None => deckcraft_render::place_master_texts(pres, m, n),
         };
         for pt in placed {
-            self.text_layer(s, &pt, view, true)?;
+            self.text_layer(s, &pt, view, true, None)?;
         }
         Ok(())
     }

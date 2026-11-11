@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use craft_pdf::write::{self, WriteError, backend as krilla};
-use deckcraft_render::canvas::{Canvas, CanvasImage, Fallback, FillRule as Rule, Paint};
+use deckcraft_render::canvas::{Canvas, CanvasImage, Fallback, FillRule as Rule, Mark, Paint};
 use deckcraft_text::GlyphRun;
 use krilla::color::rgb;
 use krilla::geom::{Point, Size, Transform};
@@ -20,6 +20,7 @@ use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph};
 use kurbo::{Affine, BezPath, Rect};
 
+use crate::tags::Tagger;
 use crate::{tf, to_path};
 
 /// Fonts and pictures already handed to krilla, shared by every page.
@@ -175,10 +176,12 @@ pub(crate) struct PdfCanvas<'a, 'b> {
     fallback: Fallback,
     /// The first font that could not be embedded.
     error: Option<WriteError>,
+    /// Tagged output: the structure the drawing goes into.
+    tags: Option<&'a mut Tagger>,
 }
 
 impl<'a, 'b> PdfCanvas<'a, 'b> {
-    pub fn new(s: &'a mut Surface<'b>, cache: &'a mut Cache, fallback: Fallback) -> Self {
+    pub fn new(s: &'a mut Surface<'b>, cache: &'a mut Cache, fallback: Fallback, tags: Option<&'a mut Tagger>) -> Self {
         PdfCanvas {
             s,
             cache,
@@ -189,6 +192,17 @@ impl<'a, 'b> PdfCanvas<'a, 'b> {
             layers: Vec::new(),
             fallback,
             error: None,
+            tags,
+        }
+    }
+
+    /// Open the marked-content sequence the next drawing belongs to. Sequences change only on the
+    /// page's own content, never inside a layer (a layer can be a separate content stream).
+    fn tag(&mut self) {
+        if self.layers.is_empty()
+            && let Some(t) = self.tags.as_deref_mut()
+        {
+            t.ensure(self.s);
         }
     }
 
@@ -206,6 +220,7 @@ impl<'a, 'b> PdfCanvas<'a, 'b> {
             return;
         }
         let Some(path) = to_path(p) else { return };
+        self.tag();
         self.s.push_transform(&tf(self.t));
         self.s.set_fill(fill);
         self.s.set_stroke(stroke);
@@ -245,6 +260,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         self.draw(p, None, Some(sk));
     }
     fn push_layer(&mut self, clip: Option<&BezPath>, opacity: Option<f32>) {
+        self.tag();
         let mut n = 0;
         if let Some(c) = clip {
             let mut c = c.clone();
@@ -283,6 +299,7 @@ impl Canvas for PdfCanvas<'_, '_> {
             deckcraft_render::missing_picture(self, Rect::new(0.0, 0.0, img.width, img.height));
             return;
         };
+        self.tag();
         self.s.push_transform(&tf(self.t));
         let faded = alpha < 0.999;
         if faded {
@@ -296,6 +313,10 @@ impl Canvas for PdfCanvas<'_, '_> {
     }
     fn glyph_run(&mut self, run: &GlyphRun, text: &str, at: Affine, opacity: f64) -> bool {
         let (Some(first), true) = (run.glyphs.first(), run.size > 0.0 && run.size.is_finite()) else { return true };
+        if let Some(tags) = self.tags.as_deref_mut() {
+            let link = (run.link && finite(at)).then(|| at.transform_rect_bbox(run_box(run)));
+            tags.run(run.para, run.cells.is_empty(), link);
+        }
         // Bullets (glyphs without characters) stay outlines: they aren't text to copy.
         if run.cells.len() != run.glyphs.len() {
             return false;
@@ -350,6 +371,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         // can't express. The renderer draws those glyphs as outlines and the text goes
         // underneath, invisible, for search, selection and copy.
         if run.upright || run.face.location().coords().iter().any(|c| c.to_f32() != 0.0) {
+            self.tag();
             self.s.push_transform(&tf(t));
             self.s.set_fill(Some(Fill { opacity: NormalizedF32::ZERO, ..Default::default() }));
             self.s.draw_glyphs(Point::from_xy(0.0, 0.0), &glyphs, font, &sub, run.size as f32, false);
@@ -378,6 +400,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         if fill.is_none() && outline.is_none() {
             return true;
         }
+        self.tag();
         self.s.push_transform(&tf(t));
         self.s.set_fill(fill);
         self.s.set_stroke(outline);
@@ -393,8 +416,35 @@ impl Canvas for PdfCanvas<'_, '_> {
     fn draw_pixels(&mut self, img: &deckcraft_render::Image, dest: Rect) {
         let Some(size) = Size::from_wh(dest.width() as f32, dest.height() as f32) else { return };
         let image = Image::from_rgba8(img.to_straight(), img.width, img.height);
+        self.tag();
         self.s.push_transform(&Transform::from_translate(dest.x0 as f32, dest.y0 as f32));
         self.s.draw_image(image, size);
         self.s.pop();
     }
+    fn mark(&mut self, m: Mark<'_>) {
+        let Some(t) = self.tags.as_deref_mut() else { return };
+        match m {
+            Mark::Shape(s) => t.shape(s),
+            Mark::End => t.end_shape(),
+            Mark::Cell { row, col, header } => t.cell(row, col, header),
+        }
+    }
+}
+
+/// A glyph run's box in its own space (origin at the pen positions, y down): from an em above
+/// the baseline to a quarter em below, over its glyphs' advances.
+pub(crate) fn run_box(run: &GlyphRun) -> Rect {
+    let upem = run.face.upem.max(1.0);
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    for (gid, x, y) in &run.glyphs {
+        let adv = run.face.advance(*gid) * run.size / upem;
+        x0 = x0.min(*x).min(x + adv);
+        x1 = x1.max(*x).max(x + adv);
+        y0 = y0.min(*y);
+        y1 = y1.max(*y);
+    }
+    if !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite()) {
+        return Rect::ZERO;
+    }
+    Rect::new(x0, y0 - run.size, x1, y1 + run.size * 0.25)
 }

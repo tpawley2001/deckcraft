@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-11 | D0298: exported PDFs are tagged for accessibility like PowerPoint's (a section per slide, title headings, paragraphs, lists, tables, links and pictures with their alt text), so screen readers can read them; `tagged: false` turns it off. Scores unchanged. |
 | 2026-11-11 | D0291: PDF export draws slides as vector shapes and real, selectable text like PowerPoint's Export to PDF, instead of a 200 dpi picture of each slide; only effects, patterns and metafile pictures are pixels, per element (`vector: false` keeps the raster mode; upstream #1470) |
 | 2026-11-11 | D0284: plain WMF pictures that write a placeholder 1 x 1 window before their real one draw at their real size instead of vanishing. Scores unchanged. |
 | 2026-11-11 | D0285: `.ppt` footers, dates and slide numbers whose master stores no text anchor sit at the top of their box like PowerPoint, instead of centred (and often cut off at the slide edge) |

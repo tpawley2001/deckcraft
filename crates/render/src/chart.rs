@@ -373,7 +373,7 @@ pub(crate) fn label_with_axis(
     let transform = crate::text_transform(m, r, layout.rotation);
     let unplaced = TEXT_SINK.with(|sink| match sink.try_borrow_mut().as_deref_mut() {
         Ok(Some(texts)) => {
-            texts.push(crate::PlacedText { layout, transform, body });
+            texts.push(crate::PlacedText { layout, transform, body, shape: None });
             None
         }
         _ => Some(layout),

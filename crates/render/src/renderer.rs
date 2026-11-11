@@ -28,6 +28,8 @@ pub struct Renderer {
     morphs: morph_path::Cache,
     /// Whether we are currently drawing an outer-shadow silhouette pass for an ancestor group.
     in_shadow_pass: bool,
+    /// Drawing the slide's own shapes: they are bracketed by [`crate::canvas::Mark`]s.
+    marking: bool,
     /// Cumulative shape traversal counter to prevent nested group amplification DoS.
     render_work: usize,
     /// Visits spent on outer-shadow silhouette passes, kept apart so they cannot use up the budget
@@ -50,6 +52,7 @@ impl Default for Renderer {
             group_fill: None,
             morphs: morph_path::Cache::default(),
             in_shadow_pass: false,
+            marking: false,
             render_work: 0,
             shadow_work: 0,
             skip: None,
@@ -193,9 +196,11 @@ impl Renderer {
         let f = Frame { pres, opts, fields: Self::fields(pres, index, opts) };
         if let Some(rctx) = Ctx::for_slide(pres, slide) {
             self.backdrop(ctx, &f, &rctx, slide, view);
+            self.marking = true;
             for s in &slide.shapes {
                 self.shape(ctx, &f, &rctx, s, view, 0);
             }
+            self.marking = false;
         }
     }
 
@@ -346,6 +351,16 @@ impl Renderer {
     }
 
     pub(crate) fn shape(&mut self, ctx: &mut dyn Canvas, f: &Frame, rctx: &Ctx, s: &Shape, parent: Affine, depth: usize) {
+        if self.marking && !self.in_shadow_pass {
+            ctx.mark(crate::canvas::Mark::Shape(s));
+            self.shape_unmarked(ctx, f, rctx, s, parent, depth);
+            ctx.mark(crate::canvas::Mark::End);
+        } else {
+            self.shape_unmarked(ctx, f, rctx, s, parent, depth);
+        }
+    }
+
+    fn shape_unmarked(&mut self, ctx: &mut dyn Canvas, f: &Frame, rctx: &Ctx, s: &Shape, parent: Affine, depth: usize) {
         if depth == 0 {
             let outer = std::mem::replace(&mut self.view, parent);
             self.shape_at(ctx, f, rctx, s, parent, depth);

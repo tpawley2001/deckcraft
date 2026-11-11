@@ -141,6 +141,23 @@ pub trait Canvas {
     }
     /// Place premultiplied pixels over `dest` (canvas units, untransformed).
     fn draw_pixels(&mut self, _img: &Image, _dest: Rect) {}
+    /// What the drawing calls that follow belong to, for canvases that record a document's
+    /// structure (tagged PDF). Other canvases ignore it.
+    fn mark(&mut self, _m: Mark<'_>) {}
+}
+
+/// Structure marks ([`Canvas::mark`]) around the slide's own shapes: everything else the slide
+/// draws (background, master and layout graphics) comes outside them.
+#[derive(Clone, Copy, Debug)]
+pub enum Mark<'a> {
+    /// What follows, until the matching [`Mark::End`], draws this shape of the slide. Marks nest
+    /// for the shapes of a group.
+    Shape(&'a deckcraft_model::Shape),
+    /// The end of the innermost [`Mark::Shape`].
+    End,
+    /// What follows, until the next cell or the table's [`Mark::End`], is the text of this cell of
+    /// the table being drawn; `header` for the cells of a header row (the table's first-row option).
+    Cell { row: usize, col: usize, header: bool },
 }
 
 impl dyn Canvas + '_ {
