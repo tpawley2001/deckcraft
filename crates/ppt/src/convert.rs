@@ -1521,7 +1521,21 @@ impl<'a> Ctx<'a> {
                 para.runs.push(Run::with(String::from_utf16_lossy(&units), props));
                 i = j;
             }
-            para.end_props = first;
+            // The paragraph mark (its CR, or the character the runs count beyond the text for the last
+            // paragraph; [MS-PPT] 2.9.44) carries the end-of-paragraph format. When the runs stop short
+            // of it, the paragraph's last character stands in, then its first.
+            let covers = |i: usize| {
+                run_at(&char_starts, i)
+                    .and_then(|k| Some((char_starts.get(k)?, block.char_runs.get(k)?)))
+                    .is_some_and(|(s, r)| s.saturating_add(r.0 as usize) > i)
+            };
+            para.end_props = if covers(end) {
+                self.run_props(&cf_at(end), &scope.scheme)
+            } else if end > start && covers(end - 1) {
+                self.run_props(&cf_at(end - 1), &scope.scheme)
+            } else {
+                first
+            };
             para.normalize();
             out.push(para);
             if end >= total {
