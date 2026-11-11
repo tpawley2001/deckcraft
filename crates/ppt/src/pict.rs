@@ -81,11 +81,12 @@ fn skip(r: &mut Reader, op: u16) -> Option<()> {
         | 0x00B0..=0x00CF
         | 0x8000..=0x80FF => 0,
         0x0004 => 1,
-        0x0003 | 0x0005 | 0x0008 | 0x000D | 0x0015 | 0x0016 | 0x0023 | 0x00A0 => 2,
+        0x0003 | 0x0005 | 0x0008 | 0x000D | 0x0011 | 0x0015 | 0x0016 | 0x0023 | 0x00A0 => 2,
         0x0006 | 0x0007 | 0x000B | 0x000C | 0x000E | 0x000F | 0x0021 | 0x0068..=0x006F => 4,
         0x001A | 0x001B | 0x001D | 0x001F | 0x0022 => 6,
         0x0002 | 0x0009 | 0x000A | 0x0010 | 0x0020 | 0x0030..=0x0037 | 0x0040..=0x0047 | 0x0050..=0x0057 => 8,
         0x0060..=0x0067 => 12,
+        0x0012..=0x0014 => return skip_pix_pat(r),
         0x0C00 => 24,
         // Region / polygon: a size that counts itself.
         0x0001 | 0x0070..=0x0077 | 0x0080..=0x0087 => usize::from(r.u16()?).checked_sub(2)?,
@@ -111,6 +112,43 @@ fn skip(r: &mut Reader, op: u16) -> Option<()> {
         _ => return None,
     };
     r.take(n).map(|_| ())
+}
+
+/// Skip the PixPat data of BkPixPat, PnPixPat or FillPixPat (0x0012-0x0014). The pattern isn't
+/// drawn. `None` for an unknown pattern type or data that runs past the end.
+fn skip_pix_pat(r: &mut Reader) -> Option<()> {
+    let pat_type = r.u16()?;
+    r.take(8)?; // pat1Data
+    match pat_type {
+        // Dither pattern: an RGBColor ends it.
+        2 => return r.take(6).map(|_| ()),
+        1 => {}
+        _ => return None,
+    }
+    // PixMap without baseAddr.
+    let row_bytes = usize::from(r.u16()? & 0x3FFF);
+    let bounds = r.rect()?;
+    r.take(36)?; // pmVersion through pmReserved
+    // ColorTable.
+    r.take(6)?; // ctSeed, ctFlags
+    let entries = usize::from(r.u16()?) + 1;
+    r.take(entries.checked_mul(8)?)?;
+    // Pixel data.
+    let rows = i64::from(bounds.bottom) - i64::from(bounds.top);
+    if rows < 0 {
+        return None;
+    }
+    for _ in 0..rows {
+        let n = if row_bytes < 8 {
+            row_bytes
+        } else if row_bytes <= 250 {
+            usize::from(r.u8()?)
+        } else {
+            usize::from(r.u16()?)
+        };
+        r.take(n)?;
+    }
+    Some(())
 }
 
 /// Read one bitmap opcode and draw it. `None` when it can't be read: the picture stops there.
