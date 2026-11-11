@@ -472,6 +472,8 @@ mod tests_adjust;
 mod tests_anim;
 #[path = "tests_anim_follow.rs"]
 mod tests_anim_follow;
+#[path = "tests_pid_hlinks.rs"]
+mod tests_pid_hlinks;
 
 /// .ppt slide transitions ([MS-PPT] 2.6.6).
 #[path = "tests_transition.rs"]
