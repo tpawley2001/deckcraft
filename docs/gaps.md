@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** trivial (D0269: Latin, Greek and Cyrillic text draws no contextual alternates, so "--" stays two hyphens and "->" stays a hyphen and greater-than, as PowerPoint draws them; so does text of punctuation alone such as "<-->". Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0268: Calibri Light, Cambria, Consolas, Gill Sans MT, Lucida Console and Tw Cen MT without the fonts take PowerPoint's measured advance widths, with italic tables for Gill Sans MT and Tw Cen MT; the Cambria-narrower entry closes. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0267: picture bullets are drawn, sized and placed as PowerPoint draws them; before, picture-bulleted paragraphs showed no bullet. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0263: `.ppt` slides show no date or footer when their main master stores no date or footer placeholder, as PowerPoint draws them; the slide number still shows. Scores unchanged.)
