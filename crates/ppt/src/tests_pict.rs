@@ -225,7 +225,7 @@ fn opcodes_before_the_bitmap_are_skipped() {
     v.push(0);
     be16(&mut v, 0x0007); // PnSize
     v.extend_from_slice(&[0, 1, 0, 1]);
-    be16(&mut v, 0x0030); // frameRect (vector, not drawn)
+    be16(&mut v, 0x0035); // reserved rect opcode: eight bytes, skipped
     rect(&mut v, 0, 0, 1, 1);
     direct_2x2(&mut v, 0, 0);
     let (_, _, px) = bmp_of(&end(v));
@@ -256,11 +256,8 @@ fn quicktime_jpeg_is_returned_as_is() {
 }
 
 #[test]
-fn vector_only_and_version_1_pictures_are_none() {
-    let mut v = header(10, 10);
-    be16(&mut v, 0x0030);
-    rect(&mut v, 1, 1, 5, 5);
-    assert_eq!(to_picture(&end(v)), None);
+fn version_1_pictures_are_none() {
+    // A vector-only version 2 picture is an EMF now: see tests_pict_vector.rs.
     let mut v1 = vec![];
     be16(&mut v1, 0);
     rect(&mut v1, 0, 0, 10, 10);
@@ -313,3 +310,7 @@ fn pict_blips_decode_through_the_blip_store() {
         assert_eq!(read_bmp(&p.data).2, vec![RED, GREEN, BLUE, WHITE]);
     }
 }
+
+#[path = "tests_pict_vector.rs"]
+#[allow(clippy::manual_is_multiple_of)]
+mod vector;

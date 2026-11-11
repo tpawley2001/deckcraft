@@ -1,8 +1,9 @@
 //! Macintosh PICT pictures (`OfficeArtBlipPICT`): the bitmaps and QuickTime JPEGs inside them,
 //! from the opcode list in "Inside Macintosh: Imaging With QuickDraw", Appendix A.
 //!
-//! Only raster content is drawn: the six bitmap opcodes into a white canvas the size of the
-//! picture frame, or the first QuickTime-compressed JPEG as is. Vector opcodes are skipped.
+//! A picture holding only raster content is drawn here: the six bitmap opcodes into a white canvas
+//! the size of the picture frame, or the first QuickTime-compressed JPEG as is. A picture that
+//! also draws lines, shapes or text becomes an EMF (`pict_emf`).
 
 use crate::blip::Picture;
 
@@ -13,9 +14,9 @@ const MAX_PIXELS: i64 = 64 << 20;
 /// Bytes in front of the pixels of the BMP written: file header + `BITMAPINFOHEADER`.
 const BMP_HEADER: usize = 54;
 
-/// The raster picture a version 2 PICT (without its 512-byte file header) holds: a QuickTime
-/// JPEG as is, or its bitmaps drawn into a BMP the size of the picture frame. `None` when it holds
-/// no raster image.
+/// The picture a version 2 PICT (without its 512-byte file header) holds: a QuickTime JPEG as is,
+/// an EMF when it draws lines, shapes or text, or else its bitmaps drawn into a BMP the size of the
+/// picture frame. `None` when it draws nothing.
 pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
     let mut r = Reader { b: pict, pos: 2 };
     let frame = r.rect()?;
@@ -27,13 +28,10 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
     if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) || width * height > MAX_PIXELS {
         return None;
     }
+    let start = r.pos;
     let mut canvas = Canvas { frame, w: width as usize, h: height as usize, bmp: None };
-    loop {
-        // Version 2 opcodes start on even offsets.
-        if r.pos % 2 == 1 {
-            r.pos += 1;
-        }
-        let Some(op) = r.u16() else { break };
+    let mut tried_vector = false;
+    while let Some(op) = next_op(&mut r) {
         match op {
             0x00FF => break,
             0x0090 | 0x0091 | 0x0098 | 0x0099 | 0x009A | 0x009B => {
@@ -48,6 +46,12 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
                 }
             }
             _ => {
+                if !tried_vector && crate::pict_emf::draws(op) {
+                    tried_vector = true;
+                    if let Some(emf) = crate::pict_emf::to_emf(pict, frame, start) {
+                        return Some(emf);
+                    }
+                }
                 if skip(&mut r, op).is_none() {
                     break;
                 }
@@ -55,6 +59,24 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
         }
     }
     canvas.finish()
+}
+
+/// The next opcode. Version 2 opcodes start on even offsets, so an odd position has a pad byte
+/// first; some writers leave it out after odd-length data, so when the padded reading isn't a
+/// plausible opcode and the unpadded one is, the unpadded one is taken.
+pub(crate) fn next_op(r: &mut Reader) -> Option<u16> {
+    if r.pos % 2 == 1 {
+        let at = |i: usize| r.b.get(i).copied();
+        let unpadded = u16::from_be_bytes([at(r.pos)?, at(r.pos + 1)?]);
+        let padded = at(r.pos + 2).map(|lo| u16::from_be_bytes([at(r.pos + 1).unwrap_or(0), lo]));
+        let plausible = |op: u16| op <= 0x00FF || matches!(op, 0x0C00 | 0x8200 | 0x8201);
+        if !padded.is_some_and(plausible) && unpadded <= 0x00FF {
+            r.pos += 2;
+            return Some(unpadded);
+        }
+        r.pos += 1;
+    }
+    r.u16()
 }
 
 /// The JPEG inside a QuickTime opcode's data: from the first `FF D8 FF` through the last `FF D9`.
@@ -67,7 +89,7 @@ fn find_jpeg(data: &[u8]) -> Option<&[u8]> {
 
 /// Skip the data of a non-bitmap opcode. `None` for an opcode whose length isn't known (or data
 /// that runs past the end): the picture stops there.
-fn skip(r: &mut Reader, op: u16) -> Option<()> {
+pub(crate) fn skip(r: &mut Reader, op: u16) -> Option<()> {
     let n: usize = match op {
         0x0000
         | 0x0017..=0x0019
@@ -153,6 +175,29 @@ fn skip_pix_pat(r: &mut Reader) -> Option<()> {
 
 /// Read one bitmap opcode and draw it. `None` when it can't be read: the picture stops there.
 fn bits(r: &mut Reader, op: u16, canvas: &mut Canvas) -> Option<()> {
+    let head = bits_head(r, op)?;
+    let mut blit = Blit::new(head.src, head.dst, canvas.frame);
+    let left = i64::from(head.bounds.left);
+    head.rows(r, |by, rgb| blit.row(by, left, rgb, canvas))
+}
+
+/// A bitmap opcode read up to its pixel data: how the rows are stored and where they go.
+pub(crate) struct BitsHead {
+    pm: PixMap,
+    is_pixmap: bool,
+    row_bytes: usize,
+    table: Vec<[u8; 3]>,
+    /// Rows in the pixel data.
+    rows: i64,
+    /// Pixels in a row.
+    w: usize,
+    pub(crate) bounds: Rect,
+    pub(crate) src: Rect,
+    pub(crate) dst: Rect,
+}
+
+/// Read a bitmap opcode's PixMap or BitMap, colour table, rectangles, mode and mask region.
+pub(crate) fn bits_head(r: &mut Reader, op: u16) -> Option<BitsHead> {
     let direct = matches!(op, 0x009A | 0x009B);
     if direct {
         r.u32()?; // baseAddr
@@ -196,16 +241,22 @@ fn bits(r: &mut Reader, op: u16, canvas: &mut Canvas) -> Option<()> {
     if rows < 0 || w <= 0 {
         return None;
     }
-    let w = w as usize;
-    let mut packed: Vec<u8> = vec![];
-    let mut rgb: Vec<[u8; 3]> = vec![[255; 3]; w];
-    let mut blit = Blit::new(src, dst, canvas.frame);
-    for row in 0..rows {
-        read_row(r, &pm, is_pixmap, row_bytes, w, &mut packed)?;
-        to_rgb(&packed, &pm, is_pixmap, row_bytes, &table, &mut rgb)?;
-        blit.row(i64::from(bounds.top) + row, i64::from(bounds.left), &rgb, canvas);
+    Some(BitsHead { pm, is_pixmap, row_bytes, table, rows, w: w as usize, bounds, src, dst })
+}
+
+impl BitsHead {
+    /// Read the pixel rows, handing each to `f` with its y in bounds coordinates. `None` when a
+    /// row can't be read.
+    pub(crate) fn rows(&self, r: &mut Reader, mut f: impl FnMut(i64, &[[u8; 3]])) -> Option<()> {
+        let mut packed: Vec<u8> = vec![];
+        let mut rgb: Vec<[u8; 3]> = vec![[255; 3]; self.w];
+        for row in 0..self.rows {
+            read_row(r, &self.pm, self.is_pixmap, self.row_bytes, self.w, &mut packed)?;
+            to_rgb(&packed, &self.pm, self.is_pixmap, self.row_bytes, &self.table, &mut rgb)?;
+            f(i64::from(self.bounds.top) + row, &rgb);
+        }
+        Some(())
     }
-    Some(())
 }
 
 /// The PixMap fields that say how pixels are stored.
@@ -439,39 +490,42 @@ fn write_header(v: &mut [u8], w: usize, h: usize) {
 }
 
 /// A QuickDraw rectangle.
-#[derive(Clone, Copy)]
-struct Rect {
-    top: i16,
-    left: i16,
-    bottom: i16,
-    right: i16,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rect {
+    pub(crate) top: i16,
+    pub(crate) left: i16,
+    pub(crate) bottom: i16,
+    pub(crate) right: i16,
 }
 
 /// Big-endian reads, every one bounds-checked.
-struct Reader<'a> {
-    b: &'a [u8],
-    pos: usize,
+pub(crate) struct Reader<'a> {
+    pub(crate) b: &'a [u8],
+    pub(crate) pos: usize,
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+    pub(crate) fn take(&mut self, n: usize) -> Option<&'a [u8]> {
         let end = self.pos.checked_add(n)?;
         let s = self.b.get(self.pos..end)?;
         self.pos = end;
         Some(s)
     }
-    fn u8(&mut self) -> Option<u8> {
+    pub(crate) fn u8(&mut self) -> Option<u8> {
         self.take(1)?.first().copied()
     }
-    fn u16(&mut self) -> Option<u16> {
+    pub(crate) fn u16(&mut self) -> Option<u16> {
         let s = self.take(2)?;
         Some(u16::from_be_bytes([*s.first()?, *s.get(1)?]))
     }
-    fn u32(&mut self) -> Option<u32> {
+    pub(crate) fn i16(&mut self) -> Option<i16> {
+        self.u16().map(|x| x as i16)
+    }
+    pub(crate) fn u32(&mut self) -> Option<u32> {
         let s = self.take(4)?;
         Some(u32::from_be_bytes([*s.first()?, *s.get(1)?, *s.get(2)?, *s.get(3)?]))
     }
-    fn rect(&mut self) -> Option<Rect> {
+    pub(crate) fn rect(&mut self) -> Option<Rect> {
         let v = |x: u16| x as i16;
         Some(Rect { top: v(self.u16()?), left: v(self.u16()?), bottom: v(self.u16()?), right: v(self.u16()?) })
     }

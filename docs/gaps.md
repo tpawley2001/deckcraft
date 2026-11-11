@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0282: `.ppt` PICT pictures drawn with QuickDraw lines, shapes and text import as EMF. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0278: Lucida Fax and Rockwell text lays out by PowerPoint's measured widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0277: Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged)
@@ -208,13 +209,13 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations) but leaves out
   media commands and emphasis amounts, build sounds,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
-  pictures don't show. The document's header and footer settings are read, but the automatic date
+  pictures show their bitmaps, QuickTime JPEGs and QuickDraw vector drawing (as EMF). The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
   build animations from each shape's `AnimationInfoAtom`, slide comments, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations) but leaves out
   media commands and emphasis amounts, build sounds, dim
   colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
-  pictures show their bitmaps and QuickTime JPEGs, but vector-only PICTs don't. The document's header and footer settings are read, but the automatic date
+  pictures show their bitmaps and QuickTime JPEGs, and their QuickDraw vector drawing as EMF (invert drawing, regions and fill patterns are approximated or left out). The document's header and footer settings are read, but the automatic date
   format (`formatId`) is not mapped to `datetimeN`, and a per-slide `PerSlideHeadersFootersContainer`
   override is ignored. Only checked against decks built in tests and one outside lecture deck.
 - **Impact:** old decks open and read correctly but lose some motion.
@@ -529,6 +530,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0282: `.ppt` PICT pictures drawn with QuickDraw vector opcodes import as EMF (bitmaps among them as `EMR_STRETCHDIBITS`); the vector-only PICT part of the `.ppt` entry closes. Scores unchanged. |
 | 2026-11-11 | trivial | D0275: Wingdings 0x76 (four-diamond ❖) bullets draw four separate diamonds, each 0.405 of the ornament box, with a cross-shaped gap 0.19 of the box between them, as PowerPoint's PDF export shows, instead of four half-box diamonds meeting at the centre. Tests `crates/text/src/tests_diamond_gap.rs`. Scores unchanged |
 | 2026-11-10 | minor | D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged. |
 | 2026-11-10 | minor | D0267: picture bullets (`Bullet::Picture`, from `.pptx` `a:buBlip` and `.ppt` `bulletBlipRef`) are drawn on screen, in thumbnails and in exports: 0.6875 of the bullet size tall, at the bullet's position (mirrored for right-to-left paragraphs), the bottom 0.055 of the bullet size below the first baseline, the width following the picture's aspect ratio and the text still at the margin, as measured in PowerPoint's PDF export. Missing or undecodable pictures draw nothing. Tests `crates/text/src/tests_picture_bullet.rs`, `crates/render/src/tests_picture_bullet.rs`. Scores unchanged |
