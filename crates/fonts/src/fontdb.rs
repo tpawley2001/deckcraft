@@ -54,8 +54,22 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         "playfair display" | "merriweather" | "source serif 4" | "source serif pro" => &["Merriweather", "Liberation Serif", "Georgia"],
         "source sans 3" | "source sans pro" => &["Open Sans", "Inter"],
         "impact" | "arial black" => &["Montserrat", "Inter"],
+        "century schoolbook" | "century" | "bookman old style" | "lucida fax" | "rockwell" | "elephant" | "footlight mt light" | "felix titling" => {
+            &["Merriweather", "Liberation Serif"]
+        }
         _ => &[],
     }
+}
+
+/// Serif families with PowerPoint-measured widths but no bundled twin (Century Schoolbook, Bookman
+/// Old Style...): when missing they are drawn in the closest-width open serif stand-in from
+/// [`substitutes`], never in a sans face. Trimmed, case-insensitive.
+pub fn is_serif_measured_family(family: &str) -> bool {
+    let f = family.trim().to_ascii_lowercase();
+    matches!(
+        f.as_str(),
+        "century schoolbook" | "century" | "bookman old style" | "lucida fax" | "rockwell" | "elephant" | "footlight mt light" | "felix titling"
+    )
 }
 
 /// Families that are monospaced: when not installed, documents keep a monospaced substitute
@@ -1242,13 +1256,26 @@ impl FontDb {
     /// The candidate face whose widths are closest to `family`'s measured widths (smallest
     /// |ln ratio|, the first wins ties): the family's substitutes, then Calibri's stand-in,
     /// Liberation Sans and the default family. None when no candidate gives a usable ratio.
+    /// Serif families with measured widths ([`is_serif_measured_family`]) compete among their serif
+    /// substitutes only, and use the full list only when none of those gives a usable ratio.
     fn closest_width_stand_in(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+        if is_serif_measured_family(family)
+            && let Some(face) = self.closest_width_among(family, style, substitutes(family).iter().copied())
+        {
+            return Some(face);
+        }
+        let names = substitutes(family).iter().copied().chain([MISSING_FONT_FAMILY, "Liberation Sans", FALLBACK_FAMILY]);
+        self.closest_width_among(family, style, names)
+    }
+
+    /// The face among `names` whose widths are closest to `family`'s measured widths (smallest
+    /// |ln ratio|, the first wins ties). None when no candidate gives a usable ratio.
+    fn closest_width_among<'a>(&self, family: &str, style: &str, names: impl IntoIterator<Item = &'a str>) -> Option<Arc<FontFace>> {
         let lower = style.to_ascii_lowercase();
         let bold = lower.contains("bold");
         let italic = lower.contains("italic") || lower.contains("oblique");
         let mut seen: Vec<String> = Vec::new();
         let mut best: Option<(f64, Arc<FontFace>)> = None;
-        let names = substitutes(family).iter().copied().chain([MISSING_FONT_FAMILY, "Liberation Sans", FALLBACK_FAMILY]);
         for name in names {
             let face = self.face(name, style);
             if seen.iter().any(|s| s.eq_ignore_ascii_case(&face.family)) {

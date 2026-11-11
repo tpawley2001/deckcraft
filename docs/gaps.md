@@ -1,7 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0290: measured serif families without the fonts draw in the closest serif stand-in, not a sans face. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0289: bullets and text in Zapf Dingbats without the font draw the Adobe ZapfDingbats encoding's shapes (◆ for "u", ✓ for "3"), as PowerPoint draws them, instead of the ASCII letters. Scores unchanged.)
-> **Last updated:** 2026-11-11 · **Change:** minor (D0282: `.ppt` PICT pictures drawn with QuickDraw lines, shapes and text import as EMF. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0278: Lucida Fax and Rockwell text lays out by PowerPoint's measured widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0277: Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged)
@@ -283,6 +283,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
   Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana
   and Comic Sans MS no longer look letter-spaced (`crates/fonts/tests/measured_stand_in.rs`).
+  Measured serif families without other substitutes (Century Schoolbook, Century, Bookman Old Style,
+  Lucida Fax, Rockwell, Elephant, Footlight MT Light, Felix Titling) choose only between Merriweather
+  and Liberation Serif, so they stay serif (`crates/fonts/tests/serif_measured_stand_in.rs`).
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
 - **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
 
@@ -556,6 +559,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
+| 2026-11-11 | minor | D0290: Century Schoolbook, Bookman Old Style and other measured serif families without the fonts draw in Merriweather or Liberation Serif (the closer by width), not a sans face. Scores unchanged. |
 | 2026-11-09 | minor | D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts lay out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0218: Verdana without the font lays out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0219: Arial Black without the font lays out with PowerPoint's measured advance widths (one table for every style). Scores unchanged. |
