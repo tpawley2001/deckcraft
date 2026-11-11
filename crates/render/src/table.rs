@@ -515,6 +515,7 @@ pub fn draw(
         }
         let body = cell_body_with_def(rctx, style_def, t, *r, *c, cell);
         let tmp = Shape::table_cell(body.clone());
+        ctx.mark(crate::canvas::Mark::Cell { row: *r, col: *c, header: t.first_row && *r == 0 });
         #[cfg(test)]
         TEXT_CELLS_DRAWN.with(|n| n.set(n.get() + 1));
         let mut l = deckcraft_text::layout(rctx, &tmp, &body, &deckcraft_text::Opts { rect: *rect, fields, prompt_color: None, no_shrink: false });

@@ -16,6 +16,9 @@ pub struct PlacedText {
     /// Shape-local → slide points (text rotation included, flips not: see [`crate::text_transform`]).
     pub transform: Affine,
     pub body: TextBody,
+    /// The slide's own top-level shape this text is part of, as an index into the slide's
+    /// shapes ([`place_slide`]); `None` for text of the layout, the master or a notes page.
+    pub shape: Option<usize>,
 }
 
 /// A clickable area: a shape action or a text hyperlink.
@@ -146,8 +149,12 @@ pub fn place_slide_with(pres: &Presentation, index: usize, opts: &crate::RenderO
             place(&mut out, &lctx, &fields, s, Affine::IDENTITY, 0, None, false);
         }
     }
-    for s in &slide.shapes {
+    for (i, s) in slide.shapes.iter().enumerate() {
+        let first = out.texts.len();
         place(&mut out, &rctx, &fields, s, Affine::IDENTITY, 0, None, true);
+        for t in out.texts.iter_mut().skip(first) {
+            t.shape = Some(i);
+        }
     }
     out
 }
@@ -336,7 +343,7 @@ fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, owner: ShapeId
             }
         }
     }
-    out.texts.push(PlacedText { layout, transform: m, body: placed });
+    out.texts.push(PlacedText { layout, transform: m, body: placed, shape: None });
 }
 
 /// The hyperlink of the model run containing character `at` of paragraph `para`.

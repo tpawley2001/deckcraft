@@ -2853,6 +2853,13 @@ fn pdf_options_take_paper_and_orientation() {
     assert!(cmd::file::pdf_options(&json!({"orientation": "sideways"}), 1).is_err());
 }
 
+/// Exported PDFs are tagged for accessibility unless `tagged: false` turns it off.
+#[test]
+fn pdf_options_are_tagged_unless_turned_off() {
+    assert!(cmd::file::pdf_options(&json!({}), 1).unwrap().tagged);
+    assert!(!cmd::file::pdf_options(&json!({"tagged": false}), 1).unwrap().tagged);
+}
+
 /// Handout `perPage` accepts only 1, 2, 3, 4, 6 and 9; anything else is an error, not a 9-up page.
 #[test]
 fn pdf_options_reject_unsupported_per_page() {
