@@ -232,6 +232,20 @@ fn streams_full_dgg(
     outline: &[Vec<u8>],
     dgg_extra: &[Vec<u8>],
 ) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    streams_full_env(token, master_record, slide_record, doc_extra, outline, dgg_extra, &[])
+}
+
+/// [`streams_full_dgg`] with extra records appended to the document's `EnvironmentContainer`
+/// (e.g. the document-level `TextMasterStyleAtom`s).
+fn streams_full_env(
+    token: u32,
+    master_record: Vec<u8>,
+    slide_record: Vec<u8>,
+    doc_extra: &[Vec<u8>],
+    outline: &[Vec<u8>],
+    dgg_extra: &[Vec<u8>],
+    env_extra: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
@@ -269,7 +283,12 @@ fn streams_full_dgg(
         0,
         &[
             atom(rt::DOCUMENT_ATOM, 0, &doc_atom),
-            container(rt::ENVIRONMENT, 0, &[container(rt::FONT_COLLECTION, 0, &[atom(rt::FONT_ENTITY, 0, &font), atom(rt::FONT_ENTITY, 1, &wing)])]),
+            container(
+                rt::ENVIRONMENT,
+                0,
+                &[vec![container(rt::FONT_COLLECTION, 0, &[atom(rt::FONT_ENTITY, 0, &font), atom(rt::FONT_ENTITY, 1, &wing)])], env_extra.to_vec()]
+                    .concat(),
+            ),
             container(rt::DRAWING_GROUP, 0, &[container(rt::DGG_CONTAINER, 0, &[vec![bstore], dgg_extra.to_vec()].concat())]),
             container(rt::SLIDE_LIST_WITH_TEXT, 1, &[persist(2)]),
             container(rt::SLIDE_LIST_WITH_TEXT, 0, &[vec![persist(3)], outline.to_vec()].concat()),
@@ -640,3 +659,6 @@ mod fill_blip_inline;
 /// .ppt master footer-family placeholders without AnchorText are top-anchored. Protected acceptance test.
 #[path = "tests_master_footer_top_anchor.rs"]
 mod master_footer_top_anchor;
+/// .ppt non-placeholder Other text takes the document environment's text style. Protected acceptance test.
+#[path = "tests_textbox_env_style.rs"]
+mod textbox_env_style;
