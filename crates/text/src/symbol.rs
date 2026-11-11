@@ -32,13 +32,23 @@ pub(crate) fn symbol_map_char(face: &FontFace, ch: char, sym: Option<&str>) -> O
 
 /// The character a Symbol-font run's character `ch` draws as when no Symbol face is installed:
 /// U+0020–U+00FF are the font's codes, drawn as their Unicode equivalents ("a" as α, "-" as the
-/// minus sign); codes with no entry, and other characters, draw as themselves.
+/// minus sign), and U+F020–U+F0FF, the private-use form PowerPoint stores (U+F000 + code), draw
+/// exactly as their low byte (U+F073 as σ, U+F031 as "1"); codes with no entry, and other
+/// characters, draw as themselves.
 pub(crate) fn symbol_code_char(ch: char) -> char {
     let code = ch as u32;
-    if !(0x20..=0xFF).contains(&code) {
-        return ch;
+    let (code, pua) = match code {
+        0x20..=0xFF => (code, false),
+        0xF020..=0xF0FF => (code - 0xF000, true),
+        _ => return ch,
+    };
+    if let Some(mapped) = symbol_unicode(code).and_then(char::from_u32) {
+        return mapped;
     }
-    symbol_unicode(code).and_then(char::from_u32).unwrap_or(ch)
+    if pua && (0x20..=0x7E).contains(&code) {
+        return char::from_u32(code).unwrap_or(ch);
+    }
+    ch
 }
 
 /// The real-Unicode character the Symbol font's code `code` (0x00–0xFF) maps to, in the Adobe
