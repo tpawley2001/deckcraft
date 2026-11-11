@@ -2146,10 +2146,10 @@ fn wingdings_76_bullet_draws_as_four_diamonds_on_the_baseline() {
     assert!(l.decos.iter().all(|d| d.line != DecoLine::Diamonds));
 }
 
-#[path = "tests_symbol_bullet_width.rs"]
-mod symbol_bullet_width;
 #[path = "tests_diamond_gap.rs"]
 mod diamond_gap;
+#[path = "tests_symbol_bullet_width.rs"]
+mod symbol_bullet_width;
 
 #[test]
 fn rtl_centred_line_is_centred_on_its_visible_text() {
