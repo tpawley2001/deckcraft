@@ -11,20 +11,19 @@ use deckcraft_text::{NoFields, Opts, layout};
 
 const FAMILY: &str = "Inter";
 
-/// Does `FAMILY` (as installed or bundled) substitute "--" with its default features?
+/// Does `FAMILY` (as installed or bundled) join "ONLY--DRAFT"'s hyphens with its default features?
 fn face_joins_hyphens() -> bool {
     let db = FontDb::global();
     if !db.has_family(FAMILY) {
         return false;
     }
     let face = db.face(FAMILY, "Regular");
-    deckcraft_fonts::shape(&face, "a--b", &[], |c| c).len() < 4
+    deckcraft_fonts::shape(&face, "ONLY--DRAFT", &[], |c| c).len() < 11
 }
 
 /// (glyph ids, family of the first run) for `text` laid out at 18 pt in `FAMILY`.
 fn glyphs(text: &str) -> (Vec<u32>, String) {
-    let mut p = Presentation::default();
-    p.slides = vec![std::sync::Arc::new(Slide::default())];
+    let p = Presentation { slides: vec![std::sync::Arc::new(Slide::default())], ..Default::default() };
     let props = RunProps { font: Some(FAMILY.into()), size: Some(18.0), kern: Some(0.0), ..Default::default() };
     let mut para = Paragraph::default();
     para.props.bullet = Some(Bullet::None);
@@ -40,19 +39,13 @@ fn glyphs(text: &str) -> (Vec<u32>, String) {
 #[test]
 fn hyphen_pairs_and_arrows_keep_their_characters() {
     if !face_joins_hyphens() {
-        eprintln!("skipped: {FAMILY} does not join \"--\" with default features");
+        eprintln!("skipped: {FAMILY} does not join \"ONLY--DRAFT\" with default features");
         return;
     }
     let (hyphen, _) = glyphs("-");
     let hyphen = hyphen[0];
     // (text, positions of the hyphens in it)
-    let cases: &[(&str, &[usize])] = &[
-        ("ONLY--DRAFT", &[4, 5]),
-        ("DOCUMENT--", &[8, 9]),
-        ("a->b", &[1]),
-        ("x---y", &[1, 2, 3]),
-        ("<-->", &[1, 2]),
-    ];
+    let cases: &[(&str, &[usize])] = &[("ONLY--DRAFT", &[4, 5]), ("DOCUMENT--", &[8, 9]), ("a->b", &[1]), ("x---y", &[1, 2, 3]), ("<-->", &[1, 2])];
     for &(text, hyphens) in cases {
         let (g, family) = glyphs(text);
         assert_eq!(family, FAMILY, "{text}: drawn in {family}");
