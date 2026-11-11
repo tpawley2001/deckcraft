@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0285: `.ppt` dates, footers, slide numbers and headers whose master placeholder stores no text anchor sit at the top of their box, as PowerPoint draws them, instead of centred. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0283: a plain WMF that saves its drawing state first and restores it last keeps the window it was drawn in as its frame, so slide-master logos stored that way draw instead of collapsing to 1 x 1. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0282: `.ppt` Macintosh PICT pictures drawn with QuickDraw lines, shapes and text import as EMF instead of an empty frame. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0281: `.ppt` PICT pictures that set a pixel pattern (opcodes 0x0012–0x0014) or repeat the version opcode before their bitmap show the bitmap instead of nothing. Scores unchanged.)
@@ -273,6 +274,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0285: `.ppt` main and title master date, footer, slide-number and header placeholders that store no `AnchorText` (0x0087), themselves or through `hspMaster`, take its default `msoanchorTop` ([MS-ODRAW] 2.3.21.2) instead of the template's middle anchor; the layouts follow. A stored anchor still wins. Tests `crates/ppt/src/tests_master_footer_top_anchor.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0282: `.ppt` PICT pictures (MS-ODRAW 2.2.29) drawn with QuickDraw vector opcodes (lines, rectangles, rounded rectangles, ovals, arcs, polygons, text in Mac Roman, rectangle clips) are translated to an EMF in `crates/ppt/src/pict_emf.rs`, bitmaps among them as `EMR_STRETCHDIBITS`; raster-only PICTs stay BMP / JPEG. Invert drawing, regions and patterns other than solid are not drawn. Tests `crates/ppt/src/tests_pict_vector.rs`, `crates/ppt/src/tests_pict_emf.rs`. Scores unchanged. |
 | 2026-11-11 | trivial | D0281: the `.ppt` PICT reader skips BkPixPat, PnPixPat and FillPixPat (0x0012–0x0014) data (dither and full-colour PixPat with colour table and packed or unpacked rows) and a VersionOp after the header, so a bitmap after a colour pattern still draws; the pattern itself is not drawn. Tests `crates/ppt/src/tests_pict_pixpat.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0279: Symbol-font runs stored as U+F000 + code (ECMA-376 Part 1 §21.1.2.3.10) draw the Symbol encoding's character (U+F073 as σ, U+F0B1 as ±, U+F031 as "1") when no Symbol face is installed, like the low-byte codes. Tests `crates/text/tests/symbol_font_pua_text.rs`. Scores unchanged. |

@@ -637,3 +637,6 @@ mod tests_fill_angle;
 #[rustfmt::skip]
 #[path = "tests_fill_blip_inline.rs"]
 mod fill_blip_inline;
+/// .ppt master footer-family placeholders without AnchorText are top-anchored. Protected acceptance test.
+#[path = "tests_master_footer_top_anchor.rs"]
+mod master_footer_top_anchor;
