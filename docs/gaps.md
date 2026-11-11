@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0270: `.ppt` footer and header metacharacters (`FooterMCAtom`, `HeaderMCAtom`) draw nothing, so master footers show no stray "*", and slide footers take the formatting of the text's own run, as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0267: picture bullets are drawn, sized and placed as PowerPoint draws them; before, picture-bulleted paragraphs showed no bullet. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0263: `.ppt` slides show no date or footer when their main master stores no date or footer placeholder, as PowerPoint draws them; the slide number still shows. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0258: Wingdings 0x76 bullets draw as PowerPoint-sized four diamonds on the baseline. Scores unchanged)

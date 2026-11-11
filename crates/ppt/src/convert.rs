@@ -268,7 +268,7 @@ impl MasterHfText {
 }
 
 /// Reads the first main master's footer and date placeholder text. Field characters (date, time,
-/// slide number) add no text.
+/// slide number) and footer/header metacharacters add no text.
 fn master_hf_text(d: &Doc) -> MasterHfText {
     let mut out = MasterHfText::default();
     let Some(m) = d.masters.iter().find(|m| m.rec.kind == rt::MAIN_MASTER) else { return out };
@@ -1417,6 +1417,11 @@ impl<'a> Ctx<'a> {
                             format!("datetime{number}")
                         }
                         FieldKind::DateTime(None) => scope.date_kind.clone().unwrap_or_else(|| "datetime1".into()),
+                        // A footer/header metacharacter stands in for the field and draws nothing.
+                        FieldKind::Footer | FieldKind::Header => {
+                            i += 1;
+                            continue;
+                        }
                     };
                     para.runs.push(Run {
                         text: if *k == FieldKind::SlideNumber { "‹#›".into() } else { String::new() },
@@ -1468,13 +1473,27 @@ impl<'a> Ctx<'a> {
     }
 
     /// The text formatting a master's date, footer, slide number or header placeholder stores on
-    /// its own text: the first character run's typeface, size, colour, bold and italic
-    /// (TextCFException, [MS-PPT] 2.9.13) and the first paragraph's alignment. Fields the
-    /// placeholder does not store stay unset.
+    /// its own text: the typeface, size, colour, bold and italic (TextCFException, [MS-PPT]
+    /// 2.9.13) of the character run holding the first character that is neither a field or
+    /// metacharacter position nor whitespace (the first run when there is none), and the first
+    /// paragraph's alignment. Fields the placeholder does not store stay unset.
     fn own_footer_format(&self, raw: &RawShape<'a>, scope: &Scope) -> FooterFormat {
         let Some(block) = self.text_block(raw, scope) else { return FooterFormat::default() };
         let mut run = RunProps::default();
-        if let Some((_, cf)) = block.char_runs.first() {
+        let first_text = block.chars.iter().enumerate().position(|(i, &c)| {
+            let field = block.fields.iter().any(|(p, _)| usize::try_from(*p).is_ok_and(|p| p == i));
+            !field && !char::from_u32(u32::from(c)).is_some_and(char::is_whitespace)
+        });
+        let cf_run = first_text
+            .and_then(|at| {
+                let mut start = 0usize;
+                block.char_runs.iter().find(|(n, _)| {
+                    start = start.saturating_add(*n as usize);
+                    at < start
+                })
+            })
+            .or(block.char_runs.first());
+        if let Some((_, cf)) = cf_run {
             run.font = cf.font.and_then(|i| self.fonts.get(usize::from(i))).filter(|f| !f.is_empty()).cloned();
             run.size = cf.size.map(f64::from).filter(|s| (1.0..=4000.0).contains(s));
             run.bold = cf.bold;
