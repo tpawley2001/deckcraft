@@ -70,12 +70,13 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         if func == 0 {
             break;
         }
-        record(&mut cv, func, Bytes(rec));
-        if func == 0x020C && cv.window_set && !player_viewport && !cv.viewport_set {
-            let we = cv.map.window_ext();
-            cv.play_into(None, (we.0.abs(), we.1.abs()));
+        // The player viewport is the window in effect when the first record that is not part of the
+        // mapping set-up plays, so placeholder extents written before the real one do not count.
+        if !matches!(func, 0x020C | 0x020B | 0x0103) && !player_viewport && latch_player_viewport(&mut cv) {
             player_viewport = true;
+            frame_map = cv.map;
         }
+        record(&mut cv, func, Bytes(rec));
         if func != 0x0127 {
             frame_map = cv.map;
         }
@@ -85,6 +86,11 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     }
     if parsed == 0 {
         return Err(Error::NoRecords);
+    }
+    // A file that only sets up its mapping plays into its last window.
+    if !player_viewport && latch_player_viewport(&mut cv) {
+        player_viewport = true;
+        frame_map = cv.map;
     }
     let frame = match bounds {
         // Played into its target: the frame is the target.
@@ -104,6 +110,17 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         None => None,
     };
     Ok((cv, frame))
+}
+
+/// Plays a plain WMF into its current window when the file set a window but no viewport of its own.
+/// Returns whether the viewport is now latched.
+fn latch_player_viewport(cv: &mut Canvas) -> bool {
+    if !cv.window_set || cv.viewport_set {
+        return false;
+    }
+    let we = cv.map.window_ext();
+    cv.play_into(None, (we.0.abs(), we.1.abs()));
+    true
 }
 
 fn record(cv: &mut Canvas, func: u16, r: Bytes) {
