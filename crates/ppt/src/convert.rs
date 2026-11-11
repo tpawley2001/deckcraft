@@ -79,6 +79,8 @@ struct Ctx<'a> {
     fonts: Vec<String>,
     blips: crate::blip::Store<'a>,
     media: HashMap<usize, Option<MediaId>>,
+    /// Pictures stored inline in a fill's `fillBlip`, by the address and length of their bytes.
+    inline_media: HashMap<(usize, usize), Option<MediaId>>,
     defaults: Props<'a>,
     /// Master shapes by shape id, for slide shapes that inherit from one (`hspMaster`).
     master_props: HashMap<u32, Props<'a>>,
@@ -126,6 +128,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         fonts: doc::fonts(d),
         blips: crate::blip::Store::new(dgg, pictures),
         media: HashMap::new(),
+        inline_media: HashMap::new(),
         defaults: draw::default_props(dgg),
         master_props: HashMap::new(),
         builds: vec![],
@@ -1059,6 +1062,30 @@ impl<'a> Ctx<'a> {
         id
     }
 
+    /// The picture an inline (complex) `fillBlip` holds: one OfficeArtBlip record ([MS-ODRAW]
+    /// 2.3.7.3), added as media once per distinct record.
+    fn inline_media(&mut self, bytes: &[u8]) -> Option<MediaId> {
+        let key = (bytes.as_ptr() as usize, bytes.len());
+        if let Some(m) = self.inline_media.get(&key) {
+            return *m;
+        }
+        let id = self.blips.decode_inline(bytes).and_then(|pic| {
+            let n = self.p.media.len().saturating_add(1);
+            self.p.add_media(&format!("image{n}.{}", pic.ext), pic.content_type, pic.data)
+        });
+        self.inline_media.insert(key, id);
+        id
+    }
+
+    /// The picture a texture or picture fill names: the inline blip when the property carries one,
+    /// otherwise a BStore index (some decks store it with a non-zero high word).
+    fn fill_media(&mut self, props: &Props<'a>) -> Option<MediaId> {
+        match props.complex(prop::FILL_BLIP) {
+            Some(bytes) => self.inline_media(bytes),
+            None => props.get(prop::FILL_BLIP).map(|i| i & 0xFFFF).and_then(|i| self.media(i as usize)),
+        }
+    }
+
     fn color(&self, v: u32, props: &Props, scope: &Scope, depth: u8) -> Rgba {
         let [r, g, b, flags] = v.to_le_bytes();
         if flags & 0x08 != 0 {
@@ -1131,8 +1158,7 @@ impl<'a> Ctx<'a> {
         let bg = self.color_ref(prop::FILL_BACK_COLOR, 0x00FF_FFFF, Some(prop::FILL_BACK_OPACITY), props, scope);
         Some(match props.get(prop::FILL_TYPE).unwrap_or(0) {
             // Texture (tiled) and picture (stretched).
-            // fillBlip is a BStore index; some decks store it with a non-zero high word.
-            t @ (2 | 3) => match props.get(prop::FILL_BLIP).map(|i| i & 0xFFFF).and_then(|i| self.media(i as usize)) {
+            t @ (2 | 3) => match self.fill_media(props) {
                 Some(media) => {
                     let mode = if t == 2 {
                         PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, flip: String::new(), align: "tl".into() }

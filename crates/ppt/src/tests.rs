@@ -633,3 +633,7 @@ mod tests_default_back_colour;
 /// .ppt linear gradient direction (fillAngle).
 #[path = "tests_fill_angle.rs"]
 mod tests_fill_angle;
+/// .ppt fills whose fillBlip is an inline OfficeArtBlip ([MS-ODRAW] 2.3.7.3). Protected acceptance test.
+#[rustfmt::skip]
+#[path = "tests_fill_blip_inline.rs"]
+mod fill_blip_inline;
