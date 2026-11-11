@@ -800,6 +800,19 @@ impl<'a> Ctx<'a> {
     /// text box, which is top unless the box or its master shape stores one, and the fill colour of
     /// a background or text box, which is white unless the shape or its master shape stores one).
     fn props_of(&self, raw: &RawShape<'a>, unfilled: bool) -> Props<'a> {
+        let text_box = raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0);
+        self.props_with(raw, unfilled, raw.background || text_box)
+    }
+
+    /// A table cell's properties: as [`Self::props_of`], with the fill colour white unless the
+    /// cell or its master shape stores one, as for a background or text box.
+    pub(crate) fn cell_props(&self, raw: &RawShape<'a>) -> Props<'a> {
+        self.props_with(raw, false, true)
+    }
+
+    /// [`Self::props_of`], with `white_fill` saying whether a missing `fillColor` is white rather
+    /// than the drawing defaults' colour.
+    fn props_with(&self, raw: &RawShape<'a>, unfilled: bool, white_fill: bool) -> Props<'a> {
         let mut props = raw.props.clone();
         if let Some(m) = props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)) {
             props.inherit(m);
@@ -829,11 +842,10 @@ impl<'a> Ctx<'a> {
             // the drawing defaults give newly drawn shapes.
             props.set(prop::ANCHOR_TEXT, 0);
         }
-        let text_box = raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0);
-        if (raw.background || text_box) && props.get(prop::FILL_COLOR).is_none() {
-            // A stored background or text box without a `fillColor` of its own or from its master
-            // shape is filled in that property's default, white ([MS-ODRAW] 2.3.7.2), whatever fill
-            // colour the drawing defaults give newly drawn shapes.
+        if white_fill && props.get(prop::FILL_COLOR).is_none() {
+            // A stored background, text box or table cell without a `fillColor` of its own or from
+            // its master shape is filled in that property's default, white ([MS-ODRAW] 2.3.7.2),
+            // whatever fill colour the drawing defaults give newly drawn shapes.
             props.set(prop::FILL_COLOR, 0x00FF_FFFF);
         }
         if props.get(prop::FILL_BACK_COLOR).is_none() {
