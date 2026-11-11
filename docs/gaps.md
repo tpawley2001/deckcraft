@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0299: Arial Black without the font draws in its stand-in's black (900) weight, as heavy as PowerPoint draws it, not the stand-in's regular face; PDF export embeds a variable font's instance (Montserrat Black) under its own name instead of the default Thin instance. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0291: closed "PDF export rasterizes slide artwork": slides export as vector shapes and real text, upstream #1470; the ranked list is now 14.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0292: Georgia, Garamond, Book Antiqua and Palatino Linotype without the fonts draw in the closest serif stand-in, not a sans face. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0290: measured serif families without the fonts draw in the closest serif stand-in, not a sans face. Scores unchanged.)
@@ -278,6 +279,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
   Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana
   and Comic Sans MS no longer look letter-spaced (`crates/fonts/tests/measured_stand_in.rs`).
+  Arial Black, black (900) in every style, takes its stand-in's black face or weight-900 instance
+  (`crates/fonts/tests/heavy_family_stand_in.rs`).
   Measured serif families without other substitutes (Century Schoolbook, Century, Bookman Old Style,
   Lucida Fax, Rockwell, Elephant, Footlight MT Light, Felix Titling) choose only between Merriweather
   and Liberation Serif, so they stay serif (`crates/fonts/tests/serif_measured_stand_in.rs`); so do
@@ -531,6 +534,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0299: Arial Black without the font draws in its stand-in's black (900) weight, as heavy as PowerPoint draws it, not the stand-in's regular face; PDF export embeds a variable font's instance (Montserrat Black) under its own name instead of the default Thin instance. Scores unchanged. |
 | 2026-11-11 | minor | D0294: `.ppt` import reads title, author and the other document properties from `\u{5}SummaryInformation` / `\u{5}DocumentSummaryInformation`, so exported PDFs and saved `.pptx` carry them as PowerPoint's do. Scores unchanged. |
 | 2026-11-11 | minor | D0291: closed "PDF export rasterizes slide artwork" (upstream #1470): slides export as vector paths, real text in embedded font subsets and embedded pictures; only blur effects, fill overlays, pattern fills, path gradients, colour emoji and metafile pictures rasterize, per element. `vector: false` keeps the whole-slide raster |
 | 2026-11-11 | minor | D0282: `.ppt` PICT pictures drawn with QuickDraw vector opcodes import as EMF (bitmaps among them as `EMR_STRETCHDIBITS`); the vector-only PICT part of the `.ppt` entry closes. Scores unchanged. |

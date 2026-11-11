@@ -957,6 +957,16 @@ fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
+/// The weight from which a face counts as a black-weight stand-in.
+const HEAVY_WEIGHT: f32 = 800.0;
+
+/// Windows families drawn at weight 900 in every style (OS/2 usWeightClass 900; no separate bold
+/// face, so their Bold is the same black face): a missing one is drawn in its stand-in's
+/// black-weight face rather than the stand-in's regular one.
+fn is_heavy_family(family: &str) -> bool {
+    family.trim().eq_ignore_ascii_case("Arial Black")
+}
+
 /// Weight implied by a style name.
 fn style_weight(style: &str) -> f32 {
     let s = norm(style);
@@ -1262,9 +1272,34 @@ impl FontDb {
         if crate::has_measured_widths(family)
             && let Some(face) = self.closest_width_stand_in(family, style)
         {
+            if is_heavy_family(family) {
+                return self.heavy_stand_in(face, style);
+            }
             return face;
         }
         self.face(MISSING_FONT_FAMILY, style)
+    }
+
+    /// The black-weight face of `stand_in`'s family, for a heavy family whose every style is
+    /// weight 900 ([`is_heavy_family`]): its Black (or Black Italic) face or instance, else its
+    /// heaviest face of at least 800, else a 900 instance of its weight axis; `stand_in` itself
+    /// when the family has nothing that heavy. Italic follows `style`.
+    fn heavy_stand_in(&self, stand_in: Arc<FontFace>, style: &str) -> Arc<FontFace> {
+        let italic = style_italic(style);
+        let black = if italic { "Black Italic" } else { "Black" };
+        let face = self.face(&stand_in.family, black);
+        if face.family.eq_ignore_ascii_case(&stand_in.family) && face.weight >= HEAVY_WEIGHT && face.italic == italic {
+            return face;
+        }
+        let Some(font) = face.skrifa() else { return stand_in };
+        let Some(axis) = font.axes().iter().find(|a| a.tag().to_be_bytes() == *b"wght") else { return stand_in };
+        let weight = axis.max_value().min(900.0);
+        if weight < HEAVY_WEIGHT {
+            return stand_in;
+        }
+        let base = if italic { "Italic" } else { "Regular" };
+        let face = self.face(&stand_in.family, &format!("{base} {{wght:{weight}}}"));
+        if face.family.eq_ignore_ascii_case(&stand_in.family) && face.weight >= HEAVY_WEIGHT { face } else { stand_in }
     }
 
     /// The candidate face whose widths are closest to `family`'s measured widths (smallest
