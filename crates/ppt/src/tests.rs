@@ -619,6 +619,8 @@ mod blip_win_copy;
 #[rustfmt::skip]
 #[path = "tests_master_footer_kinds.rs"]
 mod tests_master_footer_kinds;
+#[path = "tests_footer_meta_char.rs"]
+mod tests_footer_meta_char;
 
 /// .ppt shapes with no fillBackColor of their own: white, not the drawing defaults.
 #[rustfmt::skip]
