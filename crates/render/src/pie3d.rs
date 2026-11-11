@@ -4,12 +4,12 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use crate::canvas::Canvas;
 use deckcraft_color::Rgba;
 use deckcraft_model::chart::Chart;
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
-use vello_cpu::RenderContext;
 
 use crate::chart::{LabelStyle, label, pie_explosion, pie_slice_color};
 use crate::chart3d::shade;
@@ -39,7 +39,7 @@ struct Wall {
     col: Rgba,
 }
 
-pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
+pub(crate) fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(s) = c.series.first() else { return };
     let vals: Vec<f64> = s.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).collect();
     let total: f64 = vals.iter().sum();
