@@ -326,6 +326,14 @@ fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, owner: ShapeId
     // Text hyperlinks: one box per line segment of a linked run.
     for run in layout.runs.iter().filter(|r| r.link && !r.glyphs.is_empty()) {
         let Some(link) = run_link(&placed, run.para, run.chars.0) else { continue };
+        if run.cells.is_empty() {
+            // A bullet (glyphs without characters): it takes the link of the paragraph's first
+            // run (character 0) and gets a box of its own over the bullet glyphs.
+            if let Some(r) = bullet_box(&layout, run) {
+                out.links.push(PlacedLink { rect: m.transform_rect_bbox(r), link: link.clone(), shape: owner, text: true });
+            }
+            continue;
+        }
         let (c0, c1) = run.chars;
         // Every line holding the run's characters. Line ranges are half-open, and a line that
         // breaks mid-word ends exactly where the next starts, so `c0 == l.end` is the next line.
@@ -344,6 +352,25 @@ fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, owner: ShapeId
         }
     }
     out.texts.push(PlacedText { layout, transform: m, body: placed, shape: None });
+}
+
+/// The box of bullet run `run`: its glyphs' horizontal extent over the height of its line.
+fn bullet_box(layout: &TextLayout, run: &deckcraft_text::GlyphRun) -> Option<Rect> {
+    let upem = run.face.upem.max(1.0);
+    let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (gid, x, _) in &run.glyphs {
+        let adv = run.face.advance(*gid) * run.size / upem;
+        x0 = x0.min(*x).min(x + adv);
+        x1 = x1.max(*x).max(x + adv);
+    }
+    let y = run.glyphs.first()?.2;
+    let line = layout
+        .lines
+        .iter()
+        .filter(|l| l.para == run.para)
+        .min_by(|a, b| (a.baseline - y).abs().total_cmp(&(b.baseline - y).abs()))?;
+    let r = Rect::new(x0, line.top, x1, line.bottom);
+    (r.x0.is_finite() && r.x1.is_finite() && r.width() > 0.0 && r.height() > 0.0).then_some(r)
 }
 
 /// The hyperlink of the model run containing character `at` of paragraph `para`.
