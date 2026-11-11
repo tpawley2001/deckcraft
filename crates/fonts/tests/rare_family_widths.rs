@@ -15,7 +15,7 @@ fn every_family_has_a_table() {
 
 #[test]
 fn neighbouring_names_stay_out() {
-    for f in ["Century", "Berlin Sans FB Demi", "Footlight MT", "Lucida Handwriting Italic"] {
+    for f in ["Century Schoolbook Bold", "Berlin Sans FB Demi", "Footlight MT", "Lucida Handwriting Italic"] {
         assert!(!has_measured_widths(f), "{f}");
     }
 }

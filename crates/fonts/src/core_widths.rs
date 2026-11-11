@@ -12,8 +12,9 @@
 //! Gothic, Trebuchet MS, Aptos, Aptos Display, Arial Rounded MT Bold, Palatino Linotype, Bookman Old
 //! Style, Monotype Corsiva, Microsoft Sans Serif, Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact,
 //! Franklin Gothic Medium, Calibri Light, Cambria, Consolas, Gill Sans MT, Lucida Console, Tw Cen MT,
-//! Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling and
-//! Century Schoolbook.
+//! Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling,
+//! Century Schoolbook, Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic
+//! Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century.
 
 use crate::FontFace;
 
@@ -98,6 +99,15 @@ const FAMILIES: &[Family] = &[
     Family { name: "Lucida Handwriting", regular: LUCIDA_HANDWRITING, bold: LUCIDA_HANDWRITING, italic: None, bold_italic: None },
     Family { name: "Felix Titling", regular: FELIX_TITLING, bold: FELIX_TITLING, italic: None, bold_italic: None },
     Family { name: "Century Schoolbook", regular: CENTURY_SCHOOLBOOK_REGULAR, bold: CENTURY_SCHOOLBOOK_BOLD, italic: None, bold_italic: None },
+    Family { name: "Lucida Sans Typewriter", regular: LUCIDA_SANS_TYPEWRITER, bold: LUCIDA_SANS_TYPEWRITER, italic: None, bold_italic: None },
+    Family { name: "Elephant", regular: ELEPHANT, bold: ELEPHANT, italic: None, bold_italic: None },
+    Family { name: "Franklin Gothic Book", regular: FRANKLIN_GOTHIC_BOOK, bold: FRANKLIN_GOTHIC_BOOK, italic: None, bold_italic: None },
+    Family { name: "Copperplate Gothic Bold", regular: COPPERPLATE_GOTHIC_BOLD, bold: COPPERPLATE_GOTHIC_BOLD, italic: None, bold_italic: None },
+    Family { name: "Broadway", regular: BROADWAY, bold: BROADWAY, italic: None, bold_italic: None },
+    Family { name: "Mistral", regular: MISTRAL, bold: MISTRAL, italic: None, bold_italic: None },
+    Family { name: "Stencil", regular: STENCIL, bold: STENCIL, italic: None, bold_italic: None },
+    Family { name: "Haettenschweiler", regular: HAETTENSCHWEILER, bold: HAETTENSCHWEILER, italic: None, bold_italic: None },
+    Family { name: "Century", regular: CENTURY, bold: CENTURY, italic: None, bold_italic: None },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -878,6 +888,75 @@ const CENTURY_SCHOOLBOOK_BOLD: &[(char, u16)] = &[
     ('b', 648), ('c', 556), ('d', 667), ('e', 574), ('f', 389), ('g', 611), ('h', 685), ('i', 370), ('l', 352), ('m', 963),
     ('n', 685), ('o', 611), ('p', 667), ('r', 519), ('s', 500), ('t', 426), ('u', 685), ('v', 611), ('w', 889), ('x', 611),
     ('y', 611), ('z', 537),
+];
+
+/// Lucida Sans Typewriter (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const LUCIDA_SANS_TYPEWRITER: &[(char, u16)] = &[
+    (' ', 603), ('&', 603), ('(', 603), (')', 603), ('*', 603), (',', 603), ('0', 603), (':', 603), (';', 603), ('<', 603),
+    ('=', 603), ('>', 603), ('A', 603), ('B', 603), ('E', 603), ('G', 603), ('L', 603), ('M', 603), ('O', 603), ('P', 603),
+    ('R', 603), ('S', 603), ('T', 603), ('V', 603), ('_', 603), ('a', 603), ('b', 603), ('c', 603), ('d', 603), ('e', 603),
+    ('g', 603), ('i', 603), ('l', 603), ('m', 603), ('n', 603), ('o', 603), ('p', 603), ('r', 603), ('s', 603), ('t', 603),
+    ('u', 603), ('v', 603), ('y', 603), ('z', 603),
+];
+
+/// Elephant (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const ELEPHANT: &[(char, u16)] = &[
+    (' ', 250), ('!', 323), ('&', 980), ('A', 748), ('C', 793), ('H', 1005), ('I', 536), ('S', 710), ('T', 802), ('V', 745),
+    ('W', 1186), ('a', 575), ('c', 533), ('e', 530), ('f', 360), ('h', 649), ('i', 340), ('k', 628), ('l', 337), ('m', 946),
+    ('n', 653), ('o', 570), ('p', 619), ('r', 512), ('s', 484), ('t', 403), ('u', 652), ('v', 505), ('y', 503),
+];
+
+/// Franklin Gothic Book (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const FRANKLIN_GOTHIC_BOOK: &[(char, u16)] = &[
+    (' ', 250), ('(', 293), (')', 293), ('-', 250), ('D', 647), ('T', 485), ('a', 529), ('b', 537), ('c', 466), ('d', 539),
+    ('e', 521), ('f', 300), ('g', 491), ('h', 540), ('i', 229), ('k', 501), ('l', 230), ('n', 542), ('o', 520), ('p', 534),
+    ('r', 330), ('s', 464), ('t', 308), ('u', 542), ('w', 664), ('x', 424), ('z', 423),
+];
+
+/// Copperplate Gothic Bold (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const COPPERPLATE_GOTHIC_BOLD: &[(char, u16)] = &[
+    (' ', 250), ('/', 759), (':', 307), ('A', 813), ('D', 838), ('I', 328), ('N', 872), ('P', 765), ('S', 720), ('a', 694),
+    ('b', 677), ('c', 697), ('e', 642), ('i', 290), ('l', 574), ('m', 819), ('n', 744), ('o', 713), ('p', 652), ('r', 687),
+    ('s', 616), ('t', 569), ('u', 690), ('v', 650), ('y', 599),
+];
+
+/// Broadway (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BROADWAY: &[(char, u16)] = &[
+    (' ', 250), (',', 376), ('0', 646), ('1', 646), ('2', 646), ('3', 646), ('4', 646), ('5', 646), ('6', 646), ('7', 646),
+    ('I', 412), ('T', 690), ('[', 365), (']', 365), ('_', 500), ('d', 746), ('e', 599), ('i', 367), ('t', 433), ('x', 712),
+];
+
+/// Mistral (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const MISTRAL: &[(char, u16)] = &[
+    (' ', 250), (',', 221), ('B', 457), ('C', 475), ('H', 509), ('M', 594), ('R', 462), ('a', 375), ('b', 292), ('e', 246),
+    ('h', 358), ('i', 279), ('l', 275), ('m', 616), ('n', 467), ('o', 353), ('r', 326),
+];
+
+/// Stencil (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const STENCIL: &[(char, u16)] = &[
+    (' ', 250), ('1', 575), ('2', 575), ('E', 587), ('L', 533), ('R', 699), ('a', 619), ('e', 587), ('l', 533), ('m', 783),
+    ('o', 634), ('p', 636), ('r', 699), ('t', 594), ('v', 604), ('x', 608),
+];
+
+/// Haettenschweiler (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const HAETTENSCHWEILER: &[(char, u16)] = &[
+    ('/', 334), ('A', 440), ('B', 379), ('E', 326), ('G', 370), ('I', 182), ('L', 314), ('M', 570), ('N', 425), ('O', 382),
+    ('P', 379), ('Q', 383), ('R', 401), ('T', 350), ('U', 391),
+];
+
+/// Century (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY: &[(char, u16)] = &[
+    (' ', 278), ('-', 333), ('3', 556), ('C', 722), ('a', 556), ('d', 574), ('e', 500), ('i', 315), ('n', 611), ('o', 500),
+    ('r', 444), ('t', 389), ('u', 611), ('y', 537),
 ];
 
 /// The table for `family` in the bold/italic style: an italic style without its own table shares

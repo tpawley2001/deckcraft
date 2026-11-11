@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0277: Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0271: a tab that starts a line, including a wrapped one, takes a tab stop at that line's start position, so a stop at 0 puts the word after it at the left margin, as PowerPoint draws it. Scores unchanged.)
@@ -247,7 +248,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** decks that embed a MicroType subset reflow until that face is installed.
 - **Estimate:** 3–5 h.
 
-### Windows core fonts we can't ship lay out by measured widths, twenty-eight families so far
+### Windows core fonts we can't ship lay out by measured widths, forty-three families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -268,7 +269,11 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   and Calibri Light (the default theme's heading font; Carlito has no Light weight), Cambria (Caladea
   1.001 drew it 3–5 % narrower; `crates/text/tests/table_cambria_word_widths.rs` now matches
   PowerPoint within 0.4 pt), Consolas, Gill Sans MT and Tw Cen MT (with italic tables) and Lucida
-  Console, pinned by `crates/fonts/tests/office_family_widths.rs`.
+  Console, pinned by `crates/fonts/tests/office_family_widths.rs`, and Berlin Sans FB, Tempus Sans
+  ITC, Footlight MT Light, Lucida Handwriting, Felix Titling and Century Schoolbook, pinned by
+  `crates/fonts/tests/rare_family_widths.rs`, and Lucida Sans Typewriter, Elephant, Franklin Gothic
+  Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century (one table
+  for every style), pinned by `crates/fonts/tests/display_family_widths.rs`.
   Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
   A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
   Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana
