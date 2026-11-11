@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0272: Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling and Century Schoolbook without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0271: a tab that starts a line, including a wrapped one, takes a tab stop at that line's start position, so a stop at 0 puts the word after it at the left margin, as PowerPoint draws it. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0270: `.ppt` footer and header metacharacters (`FooterMCAtom`, `HeaderMCAtom`) draw nothing, so master footers show no stray "*", and slide footers take the formatting of the text's own run, as PowerPoint draws them. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0269: Latin, Greek and Cyrillic text draws no contextual alternates, so "--" stays two hyphens and "->" stays a hyphen and greater-than, as PowerPoint draws them; so does text of punctuation alone such as "<-->". Scores unchanged.)

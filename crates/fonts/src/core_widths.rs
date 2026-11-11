@@ -11,8 +11,9 @@
 //! Verdana, Arial Black, Tahoma (no italic), Arial Narrow, Garamond, Georgia, Book Antiqua, Century
 //! Gothic, Trebuchet MS, Aptos, Aptos Display, Arial Rounded MT Bold, Palatino Linotype, Bookman Old
 //! Style, Monotype Corsiva, Microsoft Sans Serif, Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact,
-//! Franklin Gothic Medium, Calibri Light, Cambria, Consolas, Gill Sans MT, Lucida Console and Tw Cen
-//! MT.
+//! Franklin Gothic Medium, Calibri Light, Cambria, Consolas, Gill Sans MT, Lucida Console, Tw Cen MT,
+//! Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling and
+//! Century Schoolbook.
 
 use crate::FontFace;
 
@@ -91,6 +92,12 @@ const FAMILIES: &[Family] = &[
     Family { name: "Gill Sans MT", regular: GILL_SANS_MT_REGULAR, bold: GILL_SANS_MT_REGULAR, italic: Some(GILL_SANS_MT_ITALIC), bold_italic: None },
     Family { name: "Lucida Console", regular: LUCIDA_CONSOLE, bold: LUCIDA_CONSOLE, italic: None, bold_italic: None },
     Family { name: "Tw Cen MT", regular: TW_CEN_MT_REGULAR, bold: TW_CEN_MT_BOLD, italic: Some(TW_CEN_MT_ITALIC), bold_italic: None },
+    Family { name: "Berlin Sans FB", regular: BERLIN_SANS_FB_REGULAR, bold: BERLIN_SANS_FB_BOLD, italic: None, bold_italic: None },
+    Family { name: "Tempus Sans ITC", regular: TEMPUS_SANS_ITC, bold: TEMPUS_SANS_ITC, italic: None, bold_italic: None },
+    Family { name: "Footlight MT Light", regular: FOOTLIGHT_MT_LIGHT, bold: FOOTLIGHT_MT_LIGHT, italic: None, bold_italic: None },
+    Family { name: "Lucida Handwriting", regular: LUCIDA_HANDWRITING, bold: LUCIDA_HANDWRITING, italic: None, bold_italic: None },
+    Family { name: "Felix Titling", regular: FELIX_TITLING, bold: FELIX_TITLING, italic: None, bold_italic: None },
+    Family { name: "Century Schoolbook", regular: CENTURY_SCHOOLBOOK_REGULAR, bold: CENTURY_SCHOOLBOOK_BOLD, italic: None, bold_italic: None },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -786,6 +793,91 @@ const TW_CEN_MT_BOLD: &[(char, u16)] = &[
 const TW_CEN_MT_ITALIC: &[(char, u16)] = &[
     (' ', 276), ('(', 333), (')', 333), ('W', 1000), ('a', 500), ('d', 500), ('e', 438), ('f', 333), ('i', 219), ('k', 438),
     ('m', 666), ('o', 500), ('p', 500), ('r', 333),
+];
+
+/// Berlin Sans FB, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BERLIN_SANS_FB_REGULAR: &[(char, u16)] = &[
+    (' ', 250), ('%', 736), ('&', 688), ('(', 351), (')', 351), ('+', 404), (',', 215), ('-', 386), ('.', 215), ('/', 286),
+    ('0', 597), ('1', 280), ('2', 485), ('3', 471), ('4', 500), ('5', 476), ('6', 513), ('7', 441), ('8', 458), ('9', 513),
+    (':', 200), ('=', 436), ('@', 621), ('A', 659), ('B', 611), ('C', 593), ('D', 680), ('E', 538), ('F', 533), ('G', 675),
+    ('H', 716), ('I', 237), ('J', 267), ('K', 596), ('L', 517), ('M', 790), ('N', 718), ('O', 725), ('P', 624), ('Q', 725),
+    ('R', 594), ('S', 467), ('T', 513), ('U', 660), ('V', 619), ('W', 892), ('Z', 505), ('a', 554), ('b', 554), ('c', 402),
+    ('d', 556), ('e', 482), ('f', 294), ('g', 520), ('h', 520), ('i', 220), ('j', 221), ('k', 547), ('l', 220), ('m', 839),
+    ('n', 523), ('o', 511), ('p', 564), ('q', 560), ('r', 333), ('s', 299), ('t', 342), ('u', 552), ('v', 506), ('w', 729),
+    ('x', 434), ('y', 476), ('z', 421), ('~', 487), ('é', 482), ('í', 220), ('ü', 552),
+];
+
+/// Berlin Sans FB Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const BERLIN_SANS_FB_BOLD: &[(char, u16)] = &[
+    (' ', 250), ('/', 375), ('1', 384), ('2', 548), ('5', 533), ('=', 527), ('A', 729), ('B', 699), ('C', 652), ('E', 591),
+    ('F', 590), ('H', 773), ('I', 358), ('L', 576), ('M', 848), ('N', 770), ('O', 776), ('P', 679), ('R', 679), ('S', 477),
+    ('T', 543), ('V', 686), ('a', 623), ('b', 624), ('c', 431), ('d', 624), ('e', 540), ('f', 394), ('g', 612), ('h', 610),
+    ('i', 328), ('l', 328), ('m', 906), ('n', 610), ('o', 546), ('p', 640), ('q', 623), ('r', 422), ('s', 374), ('t', 421),
+    ('u', 614), ('v', 566), ('w', 803), ('y', 584),
+];
+
+/// Tempus Sans ITC, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const TEMPUS_SANS_ITC: &[(char, u16)] = &[
+    (' ', 255), ('$', 408), ('&', 739), ('(', 430), (')', 430), (',', 250), ('-', 476), ('.', 250), ('/', 481), ('0', 664),
+    ('2', 561), ('3', 485), ('4', 570), ('5', 501), ('6', 495), ('7', 506), ('9', 508), (':', 250), (';', 250), ('>', 300),
+    ('?', 336), ('A', 753), ('B', 534), ('C', 622), ('D', 657), ('E', 543), ('F', 525), ('G', 698), ('H', 770), ('I', 300),
+    ('K', 657), ('L', 494), ('M', 895), ('N', 818), ('O', 776), ('P', 552), ('R', 611), ('S', 415), ('T', 537), ('U', 731),
+    ('V', 657), ('W', 997), ('Y', 570), ('Z', 627), ('a', 436), ('b', 531), ('c', 425), ('d', 522), ('e', 457), ('f', 312),
+    ('g', 508), ('h', 544), ('i', 257), ('j', 257), ('k', 508), ('l', 257), ('m', 865), ('n', 568), ('o', 585), ('p', 500),
+    ('r', 343), ('s', 342), ('t', 351), ('u', 561), ('v', 456), ('w', 663), ('x', 454), ('y', 503), ('z', 430),
+];
+
+/// Footlight MT Light, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const FOOTLIGHT_MT_LIGHT: &[(char, u16)] = &[
+    (' ', 250), (',', 240), ('-', 406), ('.', 240), ('/', 510), ('0', 552), ('1', 552), ('2', 552), ('3', 552), (':', 240),
+    ('?', 448), ('A', 604), ('B', 542), ('C', 615), ('D', 708), ('E', 479), ('F', 427), ('G', 667), ('H', 688), ('I', 302),
+    ('K', 583), ('L', 469), ('M', 885), ('N', 677), ('O', 729), ('P', 479), ('R', 542), ('S', 448), ('T', 521), ('U', 677),
+    ('W', 969), ('a', 469), ('b', 510), ('c', 448), ('d', 521), ('e', 438), ('f', 313), ('g', 500), ('h', 552), ('i', 271),
+    ('k', 500), ('l', 271), ('m', 802), ('n', 552), ('o', 490), ('p', 531), ('r', 396), ('s', 365), ('t', 292), ('u', 552),
+    ('v', 479), ('w', 750), ('x', 521), ('y', 469),
+];
+
+/// Lucida Handwriting, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const LUCIDA_HANDWRITING: &[(char, u16)] = &[
+    (' ', 337), ('(', 649), (')', 535), ('*', 485), (',', 349), ('-', 481), ('1', 675), ('2', 675), (':', 329), ('?', 554),
+    ('A', 762), ('B', 754), ('C', 708), ('D', 866), ('E', 620), ('H', 865), ('I', 545), ('K', 738), ('L', 611), ('M', 937),
+    ('O', 864), ('P', 687), ('Q', 862), ('S', 560), ('T', 664), ('U', 851), ('V', 670), ('W', 948), ('X', 685), ('a', 792),
+    ('b', 657), ('c', 571), ('d', 789), ('e', 585), ('f', 361), ('g', 714), ('h', 750), ('i', 443), ('k', 648), ('l', 406),
+    ('m', 1075), ('n', 807), ('o', 670), ('p', 611), ('q', 636), ('r', 541), ('s', 429), ('t', 439), ('u', 781), ('v', 564),
+    ('w', 837), ('x', 643), ('y', 575), ('z', 622), ('|', 301),
+];
+
+/// Felix Titling, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const FELIX_TITLING: &[(char, u16)] = &[
+    (' ', 291), ('!', 167), ('(', 365), (')', 365), (',', 167), ('-', 250), ('.', 167), ('/', 281), ('0', 582), (':', 167),
+    (';', 167), ('?', 354), ('A', 688), ('B', 583), ('C', 771), ('D', 844), ('E', 542), ('G', 760), ('H', 740), ('I', 260),
+    ('K', 823), ('L', 542), ('M', 885), ('N', 802), ('O', 813), ('P', 531), ('R', 792), ('S', 479), ('T', 604), ('U', 750),
+    ('W', 1031), ('a', 688), ('b', 583), ('c', 771), ('d', 844), ('e', 542), ('f', 500), ('g', 760), ('h', 740), ('i', 260),
+    ('j', 260), ('k', 823), ('l', 542), ('m', 885), ('n', 802), ('o', 813), ('p', 531), ('q', 813), ('r', 792), ('s', 479),
+    ('t', 604), ('u', 750), ('v', 688), ('w', 1031), ('x', 677), ('y', 573), ('z', 708), ('~', 531),
+];
+
+/// Century Schoolbook, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY_SCHOOLBOOK_REGULAR: &[(char, u16)] = &[
+    (' ', 278), ('.', 278), ('0', 556), ('1', 556), ('2', 556), ('3', 556), ('5', 556), ('=', 606),
+];
+
+/// Century Schoolbook Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY_SCHOOLBOOK_BOLD: &[(char, u16)] = &[
+    (' ', 287), ('&', 852), ('(', 389), (')', 389), (',', 278), ('-', 333), ('.', 278), ('/', 278), ('2', 574), ('A', 759),
+    ('B', 778), ('C', 778), ('D', 833), ('E', 759), ('F', 722), ('H', 870), ('I', 444), ('L', 722), ('M', 981), ('N', 833),
+    ('O', 833), ('P', 759), ('Q', 833), ('R', 815), ('S', 667), ('T', 722), ('V', 759), ('W', 981), ('Y', 722), ('a', 611),
+    ('b', 648), ('c', 556), ('d', 667), ('e', 574), ('f', 389), ('g', 611), ('h', 685), ('i', 370), ('l', 352), ('m', 963),
+    ('n', 685), ('o', 611), ('p', 667), ('r', 519), ('s', 500), ('t', 426), ('u', 685), ('v', 611), ('w', 889), ('x', 611),
+    ('y', 611), ('z', 537),
 ];
 
 /// The table for `family` in the bold/italic style: an italic style without its own table shares
