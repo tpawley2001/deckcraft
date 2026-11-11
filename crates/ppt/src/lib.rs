@@ -25,6 +25,7 @@ mod pict;
 mod pict_emf;
 mod pp10;
 mod pp9;
+mod props;
 mod record;
 mod show;
 mod sound;
@@ -102,14 +103,20 @@ fn read_presentation(read: impl Fn(&str) -> Result<Vec<u8>, cfb::CfbError>, pass
     })?;
     let current_user = read("Current User").unwrap_or_default();
     let pictures = read("Pictures").unwrap_or_default();
+    let props =
+        props::read_properties(&read("\u{5}SummaryInformation").unwrap_or_default(), &read("\u{5}DocumentSummaryInformation").unwrap_or_default());
     if let Some(password) = password
         && let Some(plain) = crypt::decrypt(&current_user, &stream, &pictures, password)?
     {
         let d = doc::read_decrypted(&current_user, &plain.document)?;
-        return Ok(convert::convert(&d, &plain.pictures));
+        let mut presentation = convert::convert(&d, &plain.pictures);
+        presentation.props = props;
+        return Ok(presentation);
     }
     let d = doc::read(&current_user, &stream)?;
-    Ok(convert::convert(&d, &pictures))
+    let mut presentation = convert::convert(&d, &pictures);
+    presentation.props = props;
+    Ok(presentation)
 }
 
 #[cfg(test)]
