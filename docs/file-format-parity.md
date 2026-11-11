@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** trivial (D0281: `.ppt` PICT pictures that set a pixel pattern (opcodes 0x0012–0x0014) or repeat the version opcode before their bitmap show the bitmap instead of nothing. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0280: `.ppt` picture and texture fills whose `fillBlip` ([MS-ODRAW] 2.3.7.3) is complex hold their OfficeArtBlip record inline, as OpenOffice saves table-cell fills, and draw that picture instead of the solid fallback colour. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0274: `.ppt` text stored turned relative to its shape (`cdirFont`, [MS-ODRAW] 0x0089) imports as the body's extra text rotation, so labels in arrows rotated 180° read upright as in PowerPoint. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0263: `.ppt` slides show no date or footer when their main master stores no date or footer placeholder (PlaceholderEnum 0x07 / 0x09, [MS-PPT] 2.13.21), as PowerPoint draws them; the slide number still shows when the master stores 0x08. Scores unchanged.)
@@ -270,6 +271,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | trivial | D0281: the `.ppt` PICT reader skips BkPixPat, PnPixPat and FillPixPat (0x0012–0x0014) data (dither and full-colour PixPat with colour table and packed or unpacked rows) and a VersionOp after the header, so a bitmap after a colour pattern still draws; the pattern itself is not drawn. Tests `crates/ppt/src/tests_pict_pixpat.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0279: Symbol-font runs stored as U+F000 + code (ECMA-376 Part 1 §21.1.2.3.10) draw the Symbol encoding's character (U+F073 as σ, U+F0B1 as ±, U+F031 as "1") when no Symbol face is installed, like the low-byte codes. Tests `crates/text/tests/symbol_font_pua_text.rs`. Scores unchanged. |
 | 2026-11-10 | minor | D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged. |
 | 2026-11-10 | minor | D0263: a `.ppt` main master that stores no date or footer placeholder (PlaceholderEnum 0x07 MasterDate, 0x09 MasterFooter, [MS-PPT] 2.13.21; a deleted shape counts as absent) keeps none on the converted master or its layouts, so its slides show no date or footer even when the deck's `SlideHeadersFootersContainer` turns the footer on, as PowerPoint draws them; the slide number still shows when the master stores 0x08 MasterSlideNumber. Tests `crates/ppt/src/tests_master_footer_kinds.rs`. Scores unchanged. |

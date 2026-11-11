@@ -4,6 +4,9 @@
 use super::to_picture;
 use crate::record::Rec;
 
+#[path = "tests_pict_pixpat.rs"]
+mod pixpat;
+
 fn be16(v: &mut Vec<u8>, x: u16) {
     v.extend_from_slice(&x.to_be_bytes());
 }
