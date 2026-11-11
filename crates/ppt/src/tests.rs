@@ -640,3 +640,6 @@ mod fill_blip_inline;
 /// .ppt master footer-family placeholders without AnchorText are top-anchored. Protected acceptance test.
 #[path = "tests_master_footer_top_anchor.rs"]
 mod master_footer_top_anchor;
+/// .ppt master footer alignment falls back to the Other master text style. Protected acceptance test.
+#[path = "tests_master_footer_align.rs"]
+mod master_footer_align;
