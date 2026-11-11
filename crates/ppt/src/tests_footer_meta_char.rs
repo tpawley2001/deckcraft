@@ -58,7 +58,14 @@ fn import() -> Presentation {
 
 fn footer_text(p: &Presentation) -> String {
     let s = p.slides[0].shapes.iter().find(|s| s.ph_type() == Some(PhType::Footer)).expect("a footer on the slide");
-    s.text.as_ref().unwrap().paragraphs.iter().map(|para| para.runs.iter().map(|r| r.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    s.text
+        .as_ref()
+        .unwrap()
+        .paragraphs
+        .iter()
+        .map(|para| para.runs.iter().map(|r| r.text.as_str()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
