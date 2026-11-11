@@ -151,7 +151,7 @@ fn build_outline(pres: &Presentation, pages: &[Vec<(usize, Rect)>]) -> Outline {
         for (i, _) in v {
             let t = pres.slides[*i].title();
             let t = t.lines().next().unwrap_or("").trim().to_string();
-            let label = if t.is_empty() { format!("Slide {}", i + 1) } else { format!("{}. {t}", i + 1) };
+            let label = if t.is_empty() { format!("Slide {}", i + 1) } else { format!("Slide {}: {t}", i + 1) };
             outline.push_child(OutlineNode::new(label, XyzDestination::new(p, Point::from_xy(0.0, 0.0))));
         }
     }
@@ -172,6 +172,10 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions) -> Result<Vec<u8>> {
         producer: deckcraft_model::brand::APP_NAME.into(),
         title: (!title.trim().is_empty()).then_some(title),
         authors: if pres.props.author.trim().is_empty() { Vec::new() } else { vec![pres.props.author.clone()] },
+        // Info /Subject (ISO 32000-1 §14.3.3); empty values are omitted.
+        description: (!pres.props.subject.trim().is_empty()).then(|| pres.props.subject.clone()),
+        // Info /Keywords: the document's keyword string verbatim, as one entry.
+        keywords: if pres.props.keywords.trim().is_empty() { Vec::new() } else { vec![pres.props.keywords.clone()] },
         ..Default::default()
     };
     let mut writer = Writer::new(Default::default(), metadata);
