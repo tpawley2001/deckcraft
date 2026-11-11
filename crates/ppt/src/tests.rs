@@ -674,6 +674,9 @@ mod master_footer_color;
 /// .ppt master footer-family placeholders without AnchorText are top-anchored. Protected acceptance test.
 #[path = "tests_master_footer_top_anchor.rs"]
 mod master_footer_top_anchor;
+/// .ppt paragraph end formatting comes from the paragraph mark's character run. Protected acceptance test.
+#[path = "tests_para_end_props.rs"]
+mod para_end_props;
 /// .ppt non-placeholder Other text takes the document environment's text style. Protected acceptance test.
 #[path = "tests_textbox_env_style.rs"]
 mod textbox_env_style;
