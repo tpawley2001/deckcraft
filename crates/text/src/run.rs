@@ -146,6 +146,17 @@ impl Dash {
     }
 }
 
+/// Half the width (and height) of each of the four diamonds of a diamonds decoration, as a
+/// fraction of the ornament box's width (height). Measured from PowerPoint's PDF export of a 28 pt
+/// Wingdings `v` bullet at 600 dpi: box 168 x 167 px, each side diamond 68 px wide (68/168/2).
+const DIAMOND_HALF: f64 = 0.2024;
+
+/// How far each diamond's centre sits from the box centre, as a fraction of the box's width
+/// (left/right diamonds) or height (top/bottom); with [`DIAMOND_HALF`] the outer corners reach the
+/// box edges (0.2976 + 0.2024 = 0.5) and opposite inner corners leave a 0.1905 gap (32 of 168 px
+/// across, 33 of 167 px down in the same measurement).
+const DIAMOND_OFFSET: f64 = 0.2976;
+
 impl Deco {
     /// The filled boxes of a solid or dashed line (dashes start at the box's left end). A wavy
     /// line gives a thin box along its middle, for drawing that can't stroke a path; a frame its four
@@ -219,9 +230,10 @@ impl Deco {
         }
         let r = self.rect;
         let (cx, cy) = (r.center().x, r.center().y);
-        let (qw, qh) = (r.width() / 4.0, r.height() / 4.0);
-        let diamond = |x: f64, y: f64| [Point::new(x - qw, y), Point::new(x, y - qh), Point::new(x + qw, y), Point::new(x, y + qh)];
-        Some([diamond(cx - qw, cy), diamond(cx, cy - qh), diamond(cx + qw, cy), diamond(cx, cy + qh)])
+        let (hw, hh) = (r.width() * DIAMOND_HALF, r.height() * DIAMOND_HALF);
+        let (ow, oh) = (r.width() * DIAMOND_OFFSET, r.height() * DIAMOND_OFFSET);
+        let diamond = |x: f64, y: f64| [Point::new(x - hw, y), Point::new(x, y - hh), Point::new(x + hw, y), Point::new(x, y + hh)];
+        Some([diamond(cx - ow, cy), diamond(cx, cy - oh), diamond(cx + ow, cy), diamond(cx, cy + oh)])
     }
 
     /// The zigzag of a wavy underline, left to right from the box's top, and its stroke width;
