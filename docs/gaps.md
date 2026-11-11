@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** trivial (D0289: bullets and text in Zapf Dingbats without the font draw the Adobe ZapfDingbats encoding's shapes (◆ for "u", ✓ for "3"), as PowerPoint draws them, instead of the ASCII letters. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0282: `.ppt` PICT pictures drawn with QuickDraw lines, shapes and text import as EMF. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0278: Lucida Fax and Rockwell text lays out by PowerPoint's measured widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0277: Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
