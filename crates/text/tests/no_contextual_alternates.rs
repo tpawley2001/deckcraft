@@ -46,7 +46,13 @@ fn hyphen_pairs_and_arrows_keep_their_characters() {
     let (hyphen, _) = glyphs("-");
     let hyphen = hyphen[0];
     // (text, positions of the hyphens in it)
-    let cases: &[(&str, &[usize])] = &[("ONLY--DRAFT", &[4, 5]), ("DOCUMENT--", &[8, 9]), ("a->b", &[1]), ("x---y", &[1, 2, 3]), ("<-->", &[1, 2])];
+    let cases: &[(&str, &[usize])] = &[
+        ("ONLY--DRAFT", &[4, 5]),
+        ("DOCUMENT--", &[8, 9]),
+        ("a->b", &[1]),
+        ("x---y", &[1, 2, 3]),
+        ("<-->", &[1, 2]),
+    ];
     for &(text, hyphens) in cases {
         let (g, family) = glyphs(text);
         assert_eq!(family, FAMILY, "{text}: drawn in {family}");
