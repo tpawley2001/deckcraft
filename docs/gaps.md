@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** trivial (D0278: Lucida Fax and Rockwell text lays out by PowerPoint's measured widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0277: Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged.)
@@ -248,7 +249,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** decks that embed a MicroType subset reflow until that face is installed.
 - **Estimate:** 3–5 h.
 
-### Windows core fonts we can't ship lay out by measured widths, forty-three families so far
+### Windows core fonts we can't ship lay out by measured widths, forty-five families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -273,7 +274,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   ITC, Footlight MT Light, Lucida Handwriting, Felix Titling and Century Schoolbook, pinned by
   `crates/fonts/tests/rare_family_widths.rs`, and Lucida Sans Typewriter, Elephant, Franklin Gothic
   Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century (one table
-  for every style), pinned by `crates/fonts/tests/display_family_widths.rs`.
+  for every style), pinned by `crates/fonts/tests/display_family_widths.rs`, and Lucida Fax (bold by its
+  Demibold face) and Rockwell (one table for every style), pinned by
+  `crates/fonts/tests/fax_rockwell_widths.rs`.
   Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
   A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
   Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana

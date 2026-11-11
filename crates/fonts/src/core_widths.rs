@@ -108,6 +108,8 @@ const FAMILIES: &[Family] = &[
     Family { name: "Stencil", regular: STENCIL, bold: STENCIL, italic: None, bold_italic: None },
     Family { name: "Haettenschweiler", regular: HAETTENSCHWEILER, bold: HAETTENSCHWEILER, italic: None, bold_italic: None },
     Family { name: "Century", regular: CENTURY, bold: CENTURY, italic: None, bold_italic: None },
+    Family { name: "Lucida Fax", regular: LUCIDA_FAX_REGULAR, bold: LUCIDA_FAX_DEMI, italic: None, bold_italic: None },
+    Family { name: "Rockwell", regular: ROCKWELL, bold: ROCKWELL, italic: None, bold_italic: None },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -957,6 +959,27 @@ const HAETTENSCHWEILER: &[(char, u16)] = &[
 const CENTURY: &[(char, u16)] = &[
     (' ', 278), ('-', 333), ('3', 556), ('C', 722), ('a', 556), ('d', 574), ('e', 500), ('i', 315), ('n', 611), ('o', 500),
     ('r', 444), ('t', 389), ('u', 611), ('y', 537),
+];
+
+/// Lucida Fax regular, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const LUCIDA_FAX_REGULAR: &[(char, u16)] = &[
+    (' ', 316), (',', 316), ('.', 316), ('1', 632), ('9', 632), ('F', 563), ('a', 561), ('e', 563), ('l', 337), ('m', 970),
+    ('n', 657), ('o', 626), ('r', 452), ('t', 403),
+];
+
+/// Lucida Fax Demibold (its bold face), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const LUCIDA_FAX_DEMI: &[(char, u16)] = &[
+    (' ', 332), ('/', 563), ('6', 663), ('9', 663), ('M', 918), ('T', 732), ('a', 589), ('c', 572), ('d', 685), ('e', 598),
+    ('g', 633), ('i', 355), ('k', 652), ('l', 355), ('m', 1000), ('n', 687), ('o', 653), ('p', 685), ('s', 560), ('t', 426),
+    ('u', 687), ('w', 848), ('y', 624),
+];
+
+/// Rockwell (regular; every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const ROCKWELL: &[(char, u16)] = &[
+    ('D', 729), ('H', 708), ('h', 573), ('i', 292), ('o', 573), ('s', 458),
 ];
 
 /// The table for `family` in the bold/italic style: an italic style without its own table shares
