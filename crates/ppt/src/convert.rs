@@ -1557,7 +1557,15 @@ impl<'a> Ctx<'a> {
             run.italic = cf.italic;
             run.fill = cf.color.map(|c| Fill::solid(ColorRef::rgb(text_color(c, &scope.scheme))));
         }
-        let align = block.para_runs.first().and_then(|(_, _, pf)| pf.align).map(align_of);
+        // A first paragraph without its own alignment takes the master text style of its text type
+        // ([MS-PPT] 2.9.35; master footers are Other, textType 4), when the master defines that style.
+        let has_style = scope.styles.types.get(block.text_type as usize).is_some_and(Option::is_some);
+        let align = block
+            .para_runs
+            .first()
+            .and_then(|(_, _, pf)| pf.align)
+            .or_else(|| has_style.then(|| scope.styles.resolve(block.text_type, 0).0.align).flatten())
+            .map(align_of);
         FooterFormat { run, align }
     }
 
