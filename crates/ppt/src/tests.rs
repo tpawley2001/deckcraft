@@ -491,6 +491,10 @@ mod tests_table;
 #[path = "tests_text_direction.rs"]
 mod tests_text_direction;
 
+/// .ppt File ▸ Properties from the OLE property set streams ([MS-OLEPS]).
+#[path = "tests_doc_properties.rs"]
+mod tests_doc_properties;
+
 /// .ppt PowerPoint 95 & 97-2003 dual-format files (`PP97_DUALSTORAGE`).
 #[path = "tests_dual_storage.rs"]
 mod tests_dual_storage;
