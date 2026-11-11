@@ -364,11 +364,7 @@ fn bullet_box(layout: &TextLayout, run: &deckcraft_text::GlyphRun) -> Option<Rec
         x1 = x1.max(*x).max(x + adv);
     }
     let y = run.glyphs.first()?.2;
-    let line = layout
-        .lines
-        .iter()
-        .filter(|l| l.para == run.para)
-        .min_by(|a, b| (a.baseline - y).abs().total_cmp(&(b.baseline - y).abs()))?;
+    let line = layout.lines.iter().filter(|l| l.para == run.para).min_by(|a, b| (a.baseline - y).abs().total_cmp(&(b.baseline - y).abs()))?;
     let r = Rect::new(x0, line.top, x1, line.bottom);
     (r.x0.is_finite() && r.x1.is_finite() && r.width() > 0.0 && r.height() > 0.0).then_some(r)
 }
