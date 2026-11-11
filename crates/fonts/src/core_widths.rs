@@ -6,12 +6,13 @@
 //! Widths are in 1/1000 em, read from the font `Widths` arrays of PDFs PowerPoint exported
 //! (observed behaviour; no font data is copied). Families with italic tables (Garamond, Georgia,
 //! Book Antiqua, Century Gothic, Trebuchet MS, Aptos, Palatino Linotype, Bookman Old Style, Segoe UI,
-//! Lucida Sans) advance italic text by them; a style without its own table (every italic of the
+//! Lucida Sans, Gill Sans MT, Tw Cen MT) advance italic text by them; a style without its own table (every italic of the
 //! other families) has the upright widths, as in those PDFs. Families covered: Comic Sans MS,
 //! Verdana, Arial Black, Tahoma (no italic), Arial Narrow, Garamond, Georgia, Book Antiqua, Century
 //! Gothic, Trebuchet MS, Aptos, Aptos Display, Arial Rounded MT Bold, Palatino Linotype, Bookman Old
-//! Style, Monotype Corsiva, Microsoft Sans Serif, Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact
-//! and Franklin Gothic Medium.
+//! Style, Monotype Corsiva, Microsoft Sans Serif, Segoe UI, Lucida Sans, Lucida Sans Unicode, Impact,
+//! Franklin Gothic Medium, Calibri Light, Cambria, Consolas, Gill Sans MT, Lucida Console and Tw Cen
+//! MT.
 
 use crate::FontFace;
 
@@ -84,6 +85,12 @@ const FAMILIES: &[Family] = &[
     Family { name: "Lucida Sans Unicode", regular: LUCIDA_SANS_UNICODE, bold: LUCIDA_SANS_UNICODE, italic: None, bold_italic: None },
     Family { name: "Impact", regular: IMPACT, bold: IMPACT, italic: None, bold_italic: None },
     Family { name: "Franklin Gothic Medium", regular: FRANKLIN_GOTHIC_MEDIUM, bold: FRANKLIN_GOTHIC_MEDIUM, italic: None, bold_italic: None },
+    Family { name: "Calibri Light", regular: CALIBRI_LIGHT, bold: CALIBRI_LIGHT, italic: None, bold_italic: None },
+    Family { name: "Cambria", regular: CAMBRIA_REGULAR, bold: CAMBRIA_BOLD, italic: None, bold_italic: None },
+    Family { name: "Consolas", regular: CONSOLAS, bold: CONSOLAS, italic: None, bold_italic: None },
+    Family { name: "Gill Sans MT", regular: GILL_SANS_MT_REGULAR, bold: GILL_SANS_MT_REGULAR, italic: Some(GILL_SANS_MT_ITALIC), bold_italic: None },
+    Family { name: "Lucida Console", regular: LUCIDA_CONSOLE, bold: LUCIDA_CONSOLE, italic: None, bold_italic: None },
+    Family { name: "Tw Cen MT", regular: TW_CEN_MT_REGULAR, bold: TW_CEN_MT_BOLD, italic: Some(TW_CEN_MT_ITALIC), bold_italic: None },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -682,6 +689,103 @@ const IMPACT: &[(char, u16)] = &[
 const FRANKLIN_GOTHIC_MEDIUM: &[(char, u16)] = &[
     (' ', 250), ('A', 603), ('C', 579), ('D', 655), ('E', 537), ('H', 641), ('I', 267), ('K', 614), ('M', 801), ('N', 650),
     ('O', 644), ('R', 643), ('S', 571), ('T', 483), ('Y', 543), ('a', 541), ('e', 524), ('r', 332), ('s', 454), ('t', 322),
+];
+
+/// Calibri Light (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CALIBRI_LIGHT: &[(char, u16)] = &[
+    (' ', 226), ('!', 326), (',', 245), ('-', 306), ('.', 245), ('/', 362), ('1', 507), ('2', 507), ('3', 507), ('5', 507),
+    ('6', 507), ('7', 507), (':', 263), ('A', 563), ('B', 535), ('C', 535), ('D', 607), ('F', 460), ('G', 627), ('H', 619),
+    ('I', 244), ('L', 419), ('M', 845), ('P', 508), ('R', 532), ('S', 453), ('T', 483), ('_', 498), ('a', 471), ('b', 520),
+    ('c', 425), ('d', 520), ('e', 494), ('f', 299), ('g', 469), ('h', 520), ('i', 221), ('k', 441), ('l', 221), ('m', 791),
+    ('n', 520), ('o', 521), ('p', 520), ('q', 520), ('r', 345), ('s', 387), ('t', 329), ('u', 520), ('v', 440), ('w', 699),
+    ('x', 418), ('y', 441), ('ê', 494),
+];
+
+/// Cambria (also italic), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CAMBRIA_REGULAR: &[(char, u16)] = &[
+    (' ', 220), ('(', 382), (')', 382), (',', 205), ('-', 332), ('.', 205), ('/', 490), ('0', 554), ('1', 554), ('2', 554),
+    ('3', 554), ('4', 554), ('5', 554), ('6', 554), ('7', 554), ('8', 554), ('9', 554), (':', 264), ('A', 623), ('B', 611),
+    ('C', 563), ('E', 575), ('F', 537), ('G', 611), ('H', 687), ('I', 324), ('L', 537), ('M', 815), ('N', 681), ('O', 653),
+    ('P', 568), ('R', 621), ('S', 496), ('T', 593), ('U', 648), ('W', 921), ('a', 488), ('b', 547), ('c', 441), ('d', 555),
+    ('e', 488), ('f', 303), ('g', 494), ('h', 552), ('i', 278), ('j', 266), ('k', 524), ('l', 271), ('m', 832), ('n', 558),
+    ('o', 531), ('p', 556), ('q', 547), ('r', 414), ('s', 430), ('t', 338), ('u', 552), ('v', 504), ('w', 774), ('x', 483),
+    ('y', 504), ('z', 455),
+];
+
+/// Cambria Bold (also bold italic), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CAMBRIA_BOLD: &[(char, u16)] = &[
+    (' ', 220), ('-', 337), ('.', 232), ('/', 505), ('A', 652), ('B', 651), ('C', 573), ('D', 705), ('E', 578), ('F', 551),
+    ('G', 646), ('H', 722), ('I', 350), ('K', 682), ('P', 614), ('R', 662), ('S', 513), ('T', 639), ('U', 676), ('Y', 604),
+    ('a', 535), ('b', 591), ('c', 469), ('d', 597), ('e', 531), ('f', 326), ('g', 520), ('h', 597), ('i', 314), ('k', 592),
+    ('l', 308), ('m', 890), ('n', 604), ('o', 569), ('p', 597), ('q', 591), ('r', 461), ('s', 459), ('t', 365), ('u', 597),
+    ('v', 531), ('w', 798), ('x', 525), ('y', 531), ('z', 479),
+];
+
+/// Consolas (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CONSOLAS: &[(char, u16)] = &[
+    (' ', 550), ('(', 550), (')', 550), ('*', 550), ('+', 550), (',', 550), ('-', 550), ('.', 550), ('/', 550), ('0', 550),
+    ('1', 550), ('2', 550), ('3', 550), ('4', 550), ('5', 550), ('6', 550), ('7', 550), ('8', 550), (':', 550), ('<', 550),
+    ('=', 550), ('>', 550), ('A', 550), ('C', 550), ('F', 550), ('I', 550), ('M', 550), ('N', 550), ('P', 550), ('S', 550),
+    ('T', 550), ('U', 550), ('X', 550), ('[', 550), (']', 550), ('_', 550), ('a', 550), ('b', 550), ('c', 550), ('d', 550),
+    ('e', 550), ('f', 550), ('g', 550), ('h', 550), ('i', 550), ('k', 550), ('l', 550), ('m', 550), ('n', 550), ('o', 550),
+    ('p', 550), ('q', 550), ('r', 550), ('s', 550), ('t', 550), ('u', 550), ('v', 550), ('w', 550), ('x', 550), ('y', 550),
+];
+
+/// Gill Sans MT (also bold and bold italic), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GILL_SANS_MT_REGULAR: &[(char, u16)] = &[
+    (' ', 278), ('%', 676), ('(', 323), (')', 323), (',', 219), ('-', 323), ('.', 219), ('0', 500), ('1', 500), ('2', 500),
+    ('3', 500), ('4', 500), ('5', 500), ('6', 500), ('7', 500), ('9', 500), (':', 219), ('A', 667), ('C', 708), ('D', 750),
+    ('E', 500), ('F', 469), ('G', 740), ('H', 729), ('I', 250), ('J', 250), ('K', 656), ('N', 781), ('O', 823), ('P', 510),
+    ('R', 604), ('S', 458), ('T', 604), ('U', 708), ('Z', 646), ('a', 427), ('b', 500), ('c', 438), ('d', 510), ('e', 479),
+    ('f', 250), ('g', 427), ('h', 500), ('i', 219), ('k', 479), ('l', 219), ('m', 771), ('n', 500), ('o', 552), ('p', 500),
+    ('q', 500), ('r', 396), ('s', 385), ('t', 333), ('u', 500), ('v', 438), ('w', 719), ('y', 438), ('z', 417),
+];
+
+/// Gill Sans MT Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const GILL_SANS_MT_ITALIC: &[(char, u16)] = &[
+    (':', 198), ('N', 688), ('S', 458), ('c', 385), ('e', 438), ('o', 448), ('r', 313), ('t', 281), ('u', 469),
+];
+
+/// Lucida Console (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const LUCIDA_CONSOLE: &[(char, u16)] = &[
+    (' ', 603), ('(', 603), (')', 603), (',', 603), ('-', 603), ('.', 603), ('/', 603), ('0', 603), ('1', 603), ('2', 603),
+    ('3', 603), ('4', 603), ('5', 603), ('6', 603), ('7', 603), ('9', 603), (':', 603), ('@', 603), ('A', 603), ('B', 603),
+    ('C', 603), ('D', 603), ('E', 603), ('F', 603), ('G', 603), ('H', 603), ('I', 603), ('J', 603), ('L', 603), ('M', 603),
+    ('N', 603), ('O', 603), ('P', 603), ('R', 603), ('S', 603), ('T', 603), ('U', 603), ('V', 603), ('W', 603), ('X', 603),
+    ('Y', 603), ('Z', 603), ('e', 603), ('n', 603), ('o', 603), ('p', 603), ('r', 603), ('t', 603), ('u', 603), ('x', 603),
+];
+
+/// Tw Cen MT, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const TW_CEN_MT_REGULAR: &[(char, u16)] = &[
+    (' ', 276), ('!', 219), ('%', 833), ('&', 667), ('(', 271), (')', 271), ('*', 438), (',', 219), ('-', 333), ('.', 219),
+    ('/', 500), ('0', 552), ('1', 552), ('2', 552), ('3', 552), ('4', 552), ('5', 552), ('7', 552), ('8', 552), (':', 219),
+    (';', 271), ('=', 667), ('?', 385), ('A', 604), ('B', 500), ('C', 604), ('D', 604), ('E', 438), ('F', 438), ('G', 771),
+    ('I', 219), ('K', 552), ('L', 385), ('M', 771), ('N', 667), ('O', 771), ('P', 500), ('Q', 771), ('R', 500), ('S', 500),
+    ('T', 438), ('U', 604), ('V', 604), ('W', 1000), ('[', 271), ('\\', 500), (']', 271), ('_', 500), ('a', 552), ('b', 552),
+    ('c', 385), ('d', 552), ('e', 500), ('f', 333), ('g', 552), ('h', 438), ('i', 219), ('j', 219), ('k', 438), ('l', 219),
+    ('m', 667), ('n', 438), ('o', 500), ('p', 552), ('q', 552), ('r', 333), ('s', 333), ('t', 271), ('u', 438), ('v', 438),
+    ('w', 667), ('x', 500), ('y', 500), ('{', 334), ('}', 334),
+];
+
+/// Tw Cen MT Bold (also bold italic), from PowerPoint's PDF export.
+#[rustfmt::skip]
+const TW_CEN_MT_BOLD: &[(char, u16)] = &[
+    ('D', 635), ('e', 479), ('f', 313), ('i', 260), ('n', 531), ('o', 531), ('t', 260),
+];
+
+/// Tw Cen MT Italic, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const TW_CEN_MT_ITALIC: &[(char, u16)] = &[
+    (' ', 276), ('(', 333), (')', 333), ('W', 1000), ('a', 500), ('d', 500), ('e', 438), ('f', 333), ('i', 219), ('k', 438),
+    ('m', 666), ('o', 500), ('p', 500), ('r', 333),
 ];
 
 /// The table for `family` in the bold/italic style: an italic style without its own table shares
