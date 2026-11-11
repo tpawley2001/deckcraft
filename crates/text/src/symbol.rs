@@ -3,7 +3,55 @@ use super::{FontFace, UnicodeSegmentation};
 /// Is `family` a symbol font (characters at U+F000 + code)?
 pub(crate) fn is_symbol_font(family: &str) -> bool {
     let f = family.to_ascii_lowercase();
-    f.starts_with("wingdings") || f == "symbol" || f.starts_with("webdings") || f.starts_with("marlett")
+    f.starts_with("wingdings") || f == "symbol" || f.starts_with("webdings") || f.starts_with("marlett") || is_zapf_font(family)
+}
+
+/// Is `family` the legacy "Zapf Dingbats" font (also named "ZapfDingbats", "ITC Zapf Dingbats")?
+/// Its codes follow the Adobe ZapfDingbats encoding ([`zapf_unicode`]), not the Symbol one.
+pub(crate) fn is_zapf_font(family: &str) -> bool {
+    matches!(family.trim().to_ascii_lowercase().as_str(), "zapf dingbats" | "zapfdingbats" | "itc zapf dingbats")
+}
+
+/// Which legacy encoding a run's codes are in when its symbol font is not installed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SymbolCodes {
+    /// The Adobe Symbol encoding ([`symbol_unicode`]).
+    Symbol,
+    /// The Adobe ZapfDingbats encoding ([`zapf_unicode`]).
+    Zapf,
+}
+
+/// The real-Unicode character the Zapf Dingbats font's code `code` (0x20–0xFE) maps to, in the
+/// Adobe ZapfDingbats encoding (Unicode, Inc.'s `MAPPINGS/VENDORS/ADOBE/zdingbat.txt`). Most codes
+/// sit at a fixed offset into the Dingbats block (0x21–0x7E at U+2701–U+275E, 0xA1–0xFE at
+/// U+2761–U+27BE); the shapes that block left out are elsewhere (U+25xx geometric shapes, card
+/// suits, circled digits, arrows). `None` for codes with no entry.
+pub(crate) const fn zapf_unicode(code: u32) -> Option<u32> {
+    Some(match code {
+        0x20 => 0x20,
+        0x25 => 0x260E,
+        0x2A => 0x261B,
+        0x2B => 0x261E,
+        0x48 => 0x2605,
+        0x6C => 0x25CF,
+        0x6E => 0x25A0,
+        0x73 => 0x25B2,
+        0x74 => 0x25BC,
+        0x75 => 0x25C6,
+        0x77 => 0x25D7,
+        0x21..=0x7E => code + 0x26E0,
+        0xA8 => 0x2663,
+        0xA9 => 0x2666,
+        0xAA => 0x2665,
+        0xAB => 0x2660,
+        0xAC..=0xB5 => code - 0xAC + 0x2460,
+        0xD5 => 0x2192,
+        0xD6 => 0x2194,
+        0xD7 => 0x2195,
+        0xF0 => return None,
+        0xA1..=0xFE => code + 0x26C0,
+        _ => return None,
+    })
 }
 
 /// Does `face` draw the symbol-font character `c` (a U+F0xx private-use code)? Either directly at
@@ -35,13 +83,16 @@ pub(crate) fn symbol_map_char(face: &FontFace, ch: char, sym: Option<&str>) -> O
 /// minus sign), and U+F020–U+F0FF, the private-use form PowerPoint stores (U+F000 + code), draw
 /// exactly as their low byte (U+F073 as σ, U+F031 as "1"); codes with no entry, and other
 /// characters, draw as themselves.
-pub(crate) fn symbol_code_char(ch: char) -> char {
+pub(crate) fn symbol_code_char(ch: char, codes: SymbolCodes) -> char {
     let code = ch as u32;
     let (code, pua) = match code {
         0x20..=0xFF => (code, false),
         0xF020..=0xF0FF => (code - 0xF000, true),
         _ => return ch,
     };
+    if codes == SymbolCodes::Zapf {
+        return zapf_unicode(code).and_then(char::from_u32).unwrap_or(ch);
+    }
     if let Some(mapped) = symbol_unicode(code).and_then(char::from_u32) {
         return mapped;
     }
@@ -226,6 +277,11 @@ pub(crate) fn symbol_font_draw(face: &FontFace, code: u32) -> Option<char> {
     if face.covers(pua) {
         return Some(pua);
     }
+    // A Zapf Dingbats face that maps its glyphs to real Unicode draws the ZapfDingbats encoding's
+    // character, when it covers it.
+    if is_zapf_font(&face.family) {
+        return zapf_unicode(code).and_then(char::from_u32).filter(|c| face.covers(*c));
+    }
     // The table below is the Symbol font's encoding; Wingdings, Webdings and the like are not Symbol.
     if !face.family.eq_ignore_ascii_case("symbol") {
         return None;
@@ -369,7 +425,7 @@ pub fn wingdings_advance(font: Option<&str>, c: &str) -> Option<f64> {
     })
 }
 
-/// The Unicode bullet for a symbol-font bullet character (Wingdings, Symbol), or the character.
+/// The Unicode bullet for a symbol-font bullet character (Wingdings, Symbol, Zapf Dingbats), or the character.
 pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     let f = font.unwrap_or("").to_ascii_lowercase();
     let first = c.chars().next().unwrap_or('•');
@@ -377,6 +433,9 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
         let code = (first as u32) & 0xff;
         let mapped = symbol_unicode(code).or_else(|| (0x20..=0x7e).contains(&code).then_some(code));
         return mapped.and_then(char::from_u32).unwrap_or('•').to_string();
+    }
+    if is_zapf_font(&f) {
+        return zapf_unicode((first as u32) & 0xff).and_then(char::from_u32).unwrap_or('•').to_string();
     }
     if f.starts_with("webdings") {
         let m = match (first as u32) & 0xff {

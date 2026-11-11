@@ -2174,3 +2174,19 @@ fn rtl_centred_line_is_centred_on_its_visible_text() {
         assert!((a - b).abs() < 0.01, "{with:?}: first glyph at {a}, without trailing spaces at {b}");
     }
 }
+
+#[test]
+fn zapf_dingbats_runs_draw_the_zapf_encoding() {
+    use crate::symbol::{SymbolCodes, is_zapf_font, symbol_code_char, zapf_unicode};
+    // A run set in an absent Zapf Dingbats draws its codes through the ZapfDingbats table, not Symbol's.
+    assert_eq!(symbol_code_char('u', SymbolCodes::Zapf), '\u{25C6}');
+    assert_eq!(symbol_code_char('\u{F075}', SymbolCodes::Zapf), '\u{25C6}');
+    assert_eq!(symbol_code_char('u', SymbolCodes::Symbol), '\u{03C5}');
+    assert_eq!(zapf_unicode(0x21), Some(0x2701));
+    assert_eq!(zapf_unicode(0xA8), Some(0x2663));
+    assert_eq!(zapf_unicode(0xAC), Some(0x2460));
+    assert_eq!(zapf_unicode(0xFE), Some(0x27BE));
+    assert_eq!(zapf_unicode(0xF0), None);
+    assert_eq!(zapf_unicode(0x7F), None);
+    assert!(is_zapf_font("ITC Zapf Dingbats") && !is_zapf_font("Monotype Sorts"));
+}

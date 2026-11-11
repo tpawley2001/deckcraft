@@ -58,9 +58,10 @@ pub(crate) struct Style {
     /// The `a:sym` family: private-use characters (U+F000–U+F0FF, as PowerPoint stores symbol-font
     /// characters) are drawn in it.
     pub(crate) sym: Option<String>,
-    /// The run's font is "Symbol" and no face of that name is installed: its characters
-    /// U+0020–U+00FF are the Symbol font's codes and draw as their Unicode equivalents ("a" as α).
-    pub(crate) symbol_codes: bool,
+    /// The run's font is "Symbol" (or "Zapf Dingbats") and no face of that name is installed: its
+    /// characters U+0020–U+00FF are that font's codes and draw as their Unicode equivalents ("a" as
+    /// α in Symbol, "u" as ◆ in Zapf Dingbats).
+    pub(crate) symbol_codes: Option<crate::symbol::SymbolCodes>,
     /// Heading font (`+mj-…`): the theme's major font set applies.
     major: bool,
     /// Pair kerning on: `a:rPr/@kern` is set and the size reaches it.
@@ -146,6 +147,20 @@ fn style_name(bold: bool, italic: bool) -> &'static str {
     }
 }
 
+/// The legacy encoding a run in `family` stores its codes in, when that font is not installed:
+/// "Symbol" and "Zapf Dingbats" draw their codes as the Unicode characters they stand for.
+fn symbol_codes(family: &str) -> Option<crate::symbol::SymbolCodes> {
+    use crate::symbol::{SymbolCodes, is_zapf_font};
+    let codes = if family.trim().eq_ignore_ascii_case("symbol") {
+        SymbolCodes::Symbol
+    } else if is_zapf_font(family) {
+        SymbolCodes::Zapf
+    } else {
+        return None;
+    };
+    (!FontDb::global().has_family(family)).then_some(codes)
+}
+
 /// A run's drawn size under shrink on overflow: its size times `fontScale`, rounded to the
 /// nearest whole point (halves up, never below 1 pt) when the scale is below 100 %, as PowerPoint
 /// draws it. At 100 % the size is kept as it is (10.5 pt stays 10.5 pt).
@@ -222,7 +237,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         ea,
         cs,
         sym: r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty()),
-        symbol_codes: family.trim().eq_ignore_ascii_case("symbol") && !FontDb::global().has_family(&family),
+        symbol_codes: symbol_codes(&family),
         major,
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
         measured,
