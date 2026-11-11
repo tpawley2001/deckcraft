@@ -800,9 +800,10 @@ impl<'a> Ctx<'a> {
             // square-wrap default unless the placeholder or its master specifies a mode.
             props.set(prop::WRAP_TEXT, 0);
         }
-        if raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0) && props.get(prop::ANCHOR_TEXT).is_none() {
-            // A stored text box without an anchor of its own or from its master shape is
-            // top-anchored, whatever anchor the drawing defaults give newly drawn shapes.
+        if raw.placeholder.is_none_or(|p| p.kind == 0) && props.get(prop::ANCHOR_TEXT).is_none() {
+            // A stored shape (not a placeholder) without an anchor of its own or from its master
+            // shape is top-anchored, the property's default ([MS-ODRAW] 2.3.21.2), whatever anchor
+            // the drawing defaults give newly drawn shapes.
             props.set(prop::ANCHOR_TEXT, 0);
         }
         let text_box = raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0);
