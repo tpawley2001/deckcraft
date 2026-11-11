@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-11 | D0283: plain WMF pictures that save their drawing state first and restore it last (a slide-master logo, for one) keep the window they were drawn in as their frame and draw, instead of collapsing to 1 x 1. Scores unchanged. |
 | 2026-11-11 | D0282: `.ppt` Macintosh PICT pictures drawn with QuickDraw lines, shapes and text (such as Excel tables pasted on a Mac) import as EMF instead of an empty frame; bitmaps inside them keep their place |
 | 2026-11-11 | D0279: Symbol-font text stored as private-use U+F020–U+F0FF (as PowerPoint saves it and the `.ppt` importer produces it) draws its Symbol character (σ, Δ, ±) when no Symbol face is installed, exactly like the low-byte codes, instead of a missing-glyph box |
 | 2026-11-11 | D0275: Wingdings 0x76 (four-diamond ❖) bullets draw four separate diamonds with the cross-shaped gap PowerPoint's PDF export shows, instead of one solid-looking diamond |
