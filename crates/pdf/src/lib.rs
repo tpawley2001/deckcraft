@@ -183,6 +183,24 @@ fn build_outline(pres: &Presentation, pages: &[Vec<(usize, Rect)>]) -> Outline {
     outline
 }
 
+/// The document language for the catalog `/Lang` (ISO 32000-1 §14.9.2.1), as PowerPoint's
+/// Export to PDF writes it: the primary subtag, lower-cased, of the first `lang` in the
+/// presentation's default text style (`a:defPPr`, then `a:lvl1pPr`..`a:lvl9pPr`), or `en` when
+/// there is none or it is not a 2-3 letter language code. Slide text languages do not count.
+pub fn document_language(pres: &Presentation) -> String {
+    let style = &pres.default_text_style;
+    let first = style
+        .default
+        .as_deref()
+        .into_iter()
+        .chain(style.levels.iter().take(9).flatten())
+        .find_map(|l| l.run.lang.as_deref().filter(|s| !s.trim().is_empty()));
+    first
+        .and_then(|tag| tag.trim().split(['-', '_']).next())
+        .filter(|p| (2..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()))
+        .map_or_else(|| "en".to_string(), str::to_ascii_lowercase)
+}
+
 fn export_inner(pres: &Presentation, opts: &PdfOptions, compress: bool) -> Result<Vec<u8>> {
     let slides: Vec<usize> = match &opts.slides {
         Some(v) => v.iter().copied().filter(|i| *i < pres.slides.len()).collect(),
@@ -203,7 +221,11 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions, compress: bool) -> Resul
         keywords: if pres.props.keywords.trim().is_empty() { Vec::new() } else { vec![pres.props.keywords.clone()] },
         ..Default::default()
     };
-    let mut writer = Writer::new(krilla::SerializeSettings { compress_content_streams: compress, ..Default::default() }, metadata);
+    let mut writer = Writer::new_with_language(
+        krilla::SerializeSettings { compress_content_streams: compress, ..Default::default() },
+        metadata,
+        Some(document_language(pres)),
+    );
     let pdf = writer.document_mut();
 
     let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
