@@ -2,8 +2,13 @@ use super::files::task;
 use super::{Backstage, Icon, Outcome, Page, RichText, Sense, SlideApp, Tokens, Ui, Value, dim, heading, json, theme, vec2};
 
 /// Save As and Change File Type: (id for [`SlideApp::export_as`], label, detail).
-pub const SAVE_TYPES: [(&str, &str, &str); 7] = [
+pub const SAVE_TYPES: [(&str, &str, &str); 12] = [
     ("pptx", "PowerPoint Presentation (*.pptx)", "Opens in PowerPoint and other presentation apps"),
+    ("pptm", "PowerPoint Macro-Enabled Presentation (*.pptm)", "A presentation that can keep its macros"),
+    ("potx", "PowerPoint Template (*.potx)", "A template new presentations can start from"),
+    ("potm", "PowerPoint Macro-Enabled Template (*.potm)", "A template that can keep its macros"),
+    ("ppsx", "PowerPoint Show (*.ppsx)", "Opens straight into the slide show"),
+    ("ppsm", "PowerPoint Macro-Enabled Show (*.ppsm)", "A slide show that can keep its macros"),
     ("deckcraft", "Broadside Presentation (*.deckcraft)", "Broadside's own format (the DeckCraft format): everything is kept"),
     ("pdf", "PDF (*.pdf)", "A fixed copy that keeps its layout on any device"),
     ("outline", "Outline (*.txt)", "The slide titles and bullet text as plain text"),
