@@ -48,7 +48,7 @@ fn i16s(v: &[i32]) -> Vec<u8> {
     v.iter().flat_map(|x| (*x as i16).to_le_bytes()).collect()
 }
 
-/// CREATEFONTINDIRECT (`face`, 400 twips high, `charset`), SELECTOBJECT 0, TEXTOUT "1=2-3".
+/// CREATEFONTINDIRECT (`face`, 400 twips high, `charset`), SELECTOBJECT 0, TEXTOUT "(1+2)=3-4".
 fn text_in(face: &str, charset: u8) -> Vec<u8> {
     let mut lf = i16s(&[-400, 0, 0, 0, 400]);
     lf.extend([0, 0, 0, charset, 0, 0, 0, 0]);
@@ -57,8 +57,8 @@ fn text_in(face: &str, charset: u8) -> Vec<u8> {
         *d = *s;
     }
     lf.extend(name);
-    let mut t = i16s(&[5]);
-    t.extend(b"1=2-3\0");
+    let mut t = i16s(&[9]);
+    t.extend(b"(1+2)=3-4\0");
     t.extend(i16s(&[700, 100]));
     wmf(&[(0x02FB, lf), (0x012D, i16s(&[0])), (0x0521, t)])
 }
@@ -138,12 +138,15 @@ fn symbol_equals_and_minus_are_real_characters() {
     let text = page_text(&export_of(text_in("Symbol", 2), PictureAdjust::default()));
     assert!(text.contains('='), "an equals sign in the text layer: {text:?}");
     assert!(text.contains('\u{2212}'), "a minus sign (U+2212) in the text layer: {text:?}");
-    assert!(!text.contains('\u{F03D}') && !text.contains('\u{F02D}'), "no private-use operators: {text:?}");
+    for c in ['+', '(', ')'] {
+        assert!(text.contains(c), "{c:?} in the text layer: {text:?}");
+    }
+    assert!(!text.chars().any(|c| matches!(c, '\u{F028}' | '\u{F029}' | '\u{F02B}' | '\u{F02D}' | '\u{F03D}')), "no private-use operators: {text:?}");
 }
 
 /// Control: a Latin font keeps its own characters.
 #[test]
 fn times_text_keeps_its_hyphen() {
     let text = page_text(&export_of(text_in("Times New Roman", 0), PictureAdjust::default()));
-    assert!(text.contains("1=2-3"), "{text:?}");
+    assert!(text.contains("(1+2)=3-4"), "{text:?}");
 }
