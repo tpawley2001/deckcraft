@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0272: Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling and Century Schoolbook without the fonts take PowerPoint's measured advance widths. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0271: a tab that starts a line, including a wrapped one, takes a tab stop at that line's start position, so a stop at 0 puts the word after it at the left margin, as PowerPoint draws it. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0270: `.ppt` footer and header metacharacters (`FooterMCAtom`, `HeaderMCAtom`) draw nothing, so master footers show no stray "*", and slide footers take the formatting of the text's own run, as PowerPoint draws them. Scores unchanged.)
@@ -197,15 +198,6 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   Nothing reads SVG; PowerPoint's Insert Icons stores SVG with a PNG fallback.
 - **Impact:** SVG icons show only their raster fallback, and SVG files can't be inserted.
 - **Estimate:** 4–8 h (an SVG renderer through `resvg`-style crates).
-
-### Macro-enabled formats missing from the Save As file-type list
-- **Evidence:** engine Save/Save As and export write `.pptm`/`.potm`/`.ppsm` with their
-  macro-enabled content types and unchanged opaque VBA project
-  (`crates/engine/tests/macro_enabled_save.rs`). Plain formats omit VBA.
-- **Impact:** opened macro-enabled decks save in place; the Save As file-type list still needs
-  entries for these formats.
-- **Estimate:** follow-up for the UI file-type list; VBA sub-parts and signatures are not
-  preserved, and VBA is never parsed or run.
 
 ### Legacy `.ppt` import is partial
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
@@ -529,6 +521,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-10 | minor | D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged. |
 | 2026-11-10 | minor | D0267: picture bullets (`Bullet::Picture`, from `.pptx` `a:buBlip` and `.ppt` `bulletBlipRef`) are drawn on screen, in thumbnails and in exports: 0.6875 of the bullet size tall, at the bullet's position (mirrored for right-to-left paragraphs), the bottom 0.055 of the bullet size below the first baseline, the width following the picture's aspect ratio and the text still at the margin, as measured in PowerPoint's PDF export. Missing or undecodable pictures draw nothing. Tests `crates/text/src/tests_picture_bullet.rs`, `crates/render/src/tests_picture_bullet.rs`. Scores unchanged |
 | 2026-11-10 | minor | D0259: rotated text (`vert`, `eaVert`, `vert270`…) keeps the `bodyPr` insets on the shape's own sides, as PowerPoint draws it: `tIns`/`bIns` shorten a turned line and `lIns`/`rIns` sit across it, so a rotated axis label that fits stays on one line. Table cells now rely on the text engine for this. Scores unchanged. |
 | 2026-11-10 | trivial | D0258: Wingdings 0x76 (four-diamond ❖) bullets, when the font is not installed, draw as four diamonds in an ink box 0.718 x 0.722 em of the bullet size, 0.088 em right of the bullet origin with its bottom on the baseline, as PowerPoint's PDF exports show, instead of the larger fallback glyph hanging below the baseline. Scores unchanged |

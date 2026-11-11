@@ -481,6 +481,8 @@ mod inbox_tests;
 
 #[cfg(test)]
 mod host_save_tests;
+#[cfg(test)]
+mod save_as_ooxml_variants_tests;
 
 #[cfg(test)]
 mod tests;
