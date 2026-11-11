@@ -1,5 +1,6 @@
 //! A missing family that has PowerPoint-measured widths is drawn in the available stand-in whose
 //! widths are closest to the measured ones (smallest |ln ratio|), not in the narrow Calibri fallback.
+//! Serif families (Georgia, Garamond...) choose among serif stand-ins only: `serif_substitutes_stay_serif.rs`.
 
 use deckcraft_fonts::{FALLBACK_FAMILY, FontDb, MISSING_FONT_FAMILY, MeasuredWidths, substitutes};
 
@@ -36,7 +37,7 @@ fn expected_family(family: &str, style: &str) -> String {
 #[test]
 fn measured_families_take_the_closest_width_stand_in() {
     let db = FontDb::global();
-    for family in ["Verdana", "Comic Sans MS", "Arial Black", "Arial Narrow", "Georgia", "Garamond"] {
+    for family in ["Verdana", "Comic Sans MS", "Arial Black", "Arial Narrow"] {
         if db.has_family(family) {
             continue; // installed: drawn in itself
         }

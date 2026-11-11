@@ -62,13 +62,27 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
 }
 
 /// Serif families with PowerPoint-measured widths but no bundled twin (Century Schoolbook, Bookman
-/// Old Style...): when missing they are drawn in the closest-width open serif stand-in from
-/// [`substitutes`], never in a sans face. Trimmed, case-insensitive.
+/// Old Style, Georgia, Garamond, Book Antiqua, Palatino...): when missing they are drawn in the
+/// closest-width open serif stand-in from [`substitutes`], never in a sans face. This covers
+/// families whose substitutes list other names too (Georgia's includes "Georgia" itself, which is
+/// skipped when it resolves to a face already tried). Trimmed, case-insensitive.
 pub fn is_serif_measured_family(family: &str) -> bool {
     let f = family.trim().to_ascii_lowercase();
     matches!(
         f.as_str(),
-        "century schoolbook" | "century" | "bookman old style" | "lucida fax" | "rockwell" | "elephant" | "footlight mt light" | "felix titling"
+        "century schoolbook"
+            | "century"
+            | "bookman old style"
+            | "lucida fax"
+            | "rockwell"
+            | "elephant"
+            | "footlight mt light"
+            | "felix titling"
+            | "georgia"
+            | "garamond"
+            | "book antiqua"
+            | "palatino"
+            | "palatino linotype"
     )
 }
 

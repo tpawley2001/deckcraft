@@ -1,6 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
 > **Last updated:** 2026-11-11 · **Change:** minor (D0291: closed "PDF export rasterizes slide artwork": slides export as vector shapes and real text, upstream #1470; the ranked list is now 14.)
+> **Last updated:** 2026-11-11 · **Change:** minor (D0292: Georgia, Garamond, Book Antiqua and Palatino Linotype without the fonts draw in the closest serif stand-in, not a sans face. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0290: measured serif families without the fonts draw in the closest serif stand-in, not a sans face. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0289: bullets and text in Zapf Dingbats without the font draw the Adobe ZapfDingbats encoding's shapes (◆ for "u", ✓ for "3"), as PowerPoint draws them, instead of the ASCII letters. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0278: Lucida Fax and Rockwell text lays out by PowerPoint's measured widths. Scores unchanged.)
@@ -279,7 +280,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   and Comic Sans MS no longer look letter-spaced (`crates/fonts/tests/measured_stand_in.rs`).
   Measured serif families without other substitutes (Century Schoolbook, Century, Bookman Old Style,
   Lucida Fax, Rockwell, Elephant, Footlight MT Light, Felix Titling) choose only between Merriweather
-  and Liberation Serif, so they stay serif (`crates/fonts/tests/serif_measured_stand_in.rs`).
+  and Liberation Serif, so they stay serif (`crates/fonts/tests/serif_measured_stand_in.rs`); so do
+  Georgia, Garamond, Book Antiqua and Palatino Linotype, which list those among their substitutes
+  (`crates/fonts/tests/serif_substitutes_stay_serif.rs`).
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
 - **Estimate:** under 1 h per family once its widths are measured from a PowerPoint PDF.
 
@@ -554,6 +557,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-08 | minor | D0188: `.ppt` builds keep their sound from `AnimationInfoAtom`, resolved through the document sound collection; unknown or absent sounds leave the build silent. Scores unchanged. |
 | 2026-11-08 | minor | D0186: `.ppt` Set Up Slide Show reads explicit RGB and first-main-master scheme pen colours; undefined indices keep the default. Scores unchanged. |
 | 2026-11-08 | minor | D0183: `.ppt` pictures keep Grayscale, Black and White and Set Transparent Color (`fPictureGray`, `fPictureBiLevel`, `pictureTransparent`); listed as read in the legacy `.ppt` entry. Scores unchanged. |
+| 2026-11-11 | minor | D0292: Georgia, Garamond, Book Antiqua and Palatino Linotype without the fonts draw in Merriweather or Liberation Serif (the closer by width), not Inter or Liberation Sans. Scores unchanged. |
 | 2026-11-11 | minor | D0290: Century Schoolbook, Bookman Old Style and other measured serif families without the fonts draw in Merriweather or Liberation Serif (the closer by width), not a sans face. Scores unchanged. |
 | 2026-11-09 | minor | D0222: Palatino Linotype, Bookman Old Style, Monotype Corsiva and Microsoft Sans Serif without the fonts lay out with PowerPoint's measured advance widths. Scores unchanged. |
 | 2026-11-09 | minor | D0218: Verdana without the font lays out with PowerPoint's measured advance widths. Scores unchanged. |
