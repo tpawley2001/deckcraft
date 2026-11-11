@@ -581,6 +581,8 @@ mod tests_fit_slack;
 #[cfg(test)]
 mod tests_tab_word_wrap;
 #[cfg(test)]
+mod tests_tab_stop_at_line_start;
+#[cfg(test)]
 #[rustfmt::skip]
 mod tests_center_trailing_space;
 #[cfg(test)]
