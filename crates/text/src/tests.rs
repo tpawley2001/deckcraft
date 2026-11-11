@@ -2130,9 +2130,9 @@ fn wingdings_76_bullet_draws_as_four_diamonds_on_the_baseline() {
         assert!((d.rect.y1 - l.lines[0].baseline).abs() < 1e-9);
         assert!(d.pieces().is_empty());
         let ds = d.diamonds().unwrap();
-        // The four meet at the centre and reach the box's edges.
+        // No diamond touches the centre (a gap runs between them) and they reach the box's edges.
         let c = d.rect.center();
-        assert!(ds.iter().all(|q| q.iter().any(|pt| (*pt - c).hypot() < 1e-9)));
+        assert!(ds.iter().all(|q| q.iter().all(|pt| (*pt - c).hypot() > 0.05 * d.rect.width())));
         let xs = ds.iter().flatten().map(|pt| pt.x);
         assert!((xs.clone().fold(f64::MAX, f64::min) - d.rect.x0).abs() < 1e-9);
         assert!((xs.fold(f64::MIN, f64::max) - d.rect.x1).abs() < 1e-9);
