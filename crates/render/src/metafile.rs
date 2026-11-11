@@ -6,15 +6,22 @@
 //! for that family (`FontDb::document_face`, so a missing font falls back the same way), symbol
 //! fonts mapped as bullets map them, and the file's own advances (the dx array) placing each
 //! character.
+//!
+//! Vector canvases (PDF export) replay the same items through [`draw`] instead: paths stay paths,
+//! a bitmap the file carries is placed at its own pixel size, and text becomes real text.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use deckcraft_color::Rgba;
 use deckcraft_fonts::{FontDb, FontFace};
 use deckcraft_metafile::{HAlign, Item, PlacedItem, Text, Tile, VAlign};
+use deckcraft_text::GlyphRun;
 use kurbo::{Affine, BezPath, Circle, Rect, Shape as _};
 use skrifa::MetadataProvider as _;
 use vello_cpu::{Pixmap, RenderContext, Resources, peniko};
+
+use crate::canvas::{Canvas, CanvasImage};
 
 /// Longest side of a metafile drawn without a target size (export, thumbnails of the picture).
 pub const DEFAULT_SIDE: u32 = 1024;
@@ -25,6 +32,9 @@ const MAX_SIDE: u32 = 8192;
 const MIN_CELL_PX: f64 = 1.5;
 /// Size of text whose font gives no height (LOGFONT height 0), in text units.
 const DEFAULT_EM: f64 = 12.0;
+/// A cosmetic (zero-width) pen on a vector canvas, in canvas units (points): one pixel at 96 dpi,
+/// as the raster path draws it one output pixel wide.
+const HAIRLINE: f64 = 0.75;
 
 /// Is `bytes` a WMF or EMF file?
 pub fn is_metafile(bytes: &[u8]) -> bool {
@@ -107,7 +117,7 @@ pub fn rasterize(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
                 if let Some(c) = clip {
                     ctx.push_clip_layer(&c.to_path(0.1));
                 }
-                draw_text(ctx, t, transform);
+                draw_text(ctx, t, transform, None);
                 if clip.is_some() {
                     ctx.pop_layer();
                 }
@@ -176,7 +186,7 @@ fn scale_text_width(shaped: &mut [(Glyph, usize)], width: f64, scale: f64, em: f
 }
 
 /// Fill replacement geometry with the same output-size limits as font outlines.
-fn draw_disc(ctx: &mut RenderContext, disc: Circle, at: Affine) {
+fn draw_disc(ctx: &mut dyn Canvas, disc: Circle, at: Affine) {
     let p = at * disc.to_path(0.1);
     let sc = scale_of(at);
     if sc.is_finite() && sc <= 1e5 && p.bounding_box().width() <= 1e6 && p.bounding_box().height() <= 1e6 {
@@ -184,8 +194,10 @@ fn draw_disc(ctx: &mut RenderContext, disc: Circle, at: Affine) {
     }
 }
 
-/// Draws a text item; `m` maps its text space to the output.
-fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
+/// Draws a text item; `m` maps its text space to the output. With `glyph_at` (the canvas
+/// transform of the output, vector canvases only) runs of glyphs are offered to the canvas as text
+/// first; what it does not take is drawn as outlines.
+fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>) {
     let db = FontDb::global();
     let font = &t.font;
     let family = if font.family.trim().is_empty() { "Arial" } else { font.family.trim() };
@@ -320,7 +332,44 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
     }
     let color = rgba(t.color);
     ctx.set_paint(color);
-    for (g, _) in &shaped {
+    let as_text = match glyph_at {
+        Some(cm) if x_scale == 1.0 => {
+            let done = offer_text(ctx, &shaped, t, em, (bold, italic), at, cm);
+            ctx.set_paint(color);
+            ctx.set_fill_rule(peniko::Fill::NonZero);
+            done
+        }
+        _ => vec![false; shaped.len()],
+    };
+    draw_outlines(ctx, &shaped, &as_text, em, (bold, italic), at, x_scale);
+    // Underline and strike-out: the font's own positions and thickness.
+    let metrics = face.skrifa().map(|f| f.metrics(skrifa::instance::Size::unscaled(), face.location()));
+    let deco = |on: bool, d: Option<skrifa::metrics::Decoration>, fallback: (f64, f64)| -> Option<Rect> {
+        if !on || width <= 0.0 {
+            return None;
+        }
+        let (off, th) = d.map_or(fallback, |d| (f64::from(d.offset) * k, f64::from(d.thickness) * k));
+        let th = if th > 0.0 { th } else { em / 20.0 };
+        // Offsets are y-up from the baseline; text space is y-down.
+        Some(Rect::new(0.0, -off - th / 2.0, width, -off + th / 2.0))
+    };
+    let lines = [
+        deco(font.underline, metrics.as_ref().and_then(|m| m.underline), (-em * 0.1, em / 20.0)),
+        deco(font.strike, metrics.as_ref().and_then(|m| m.strikeout), (em * 0.26, em / 20.0)),
+    ];
+    for r in lines.into_iter().flatten() {
+        ctx.fill_path(&(at * r.to_path(0.1)));
+    }
+}
+
+/// Draw the `shaped` glyphs the canvas did not take as text (`as_text`) as filled outlines.
+fn draw_outlines(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], as_text: &[bool], em: f64, style: (bool, bool), at: Affine, x_scale: f64) {
+    let db = FontDb::global();
+    let (bold, italic) = style;
+    for ((g, _), done) in shaped.iter().zip(as_text) {
+        if *done {
+            continue;
+        }
         if let Some(disc) = g.disc {
             draw_disc(ctx, disc, at * Affine::translate((g.x, g.y)));
             continue;
@@ -346,23 +395,152 @@ fn draw_text(ctx: &mut RenderContext, t: &Text, m: Affine) {
             ctx.stroke_path(&p);
         }
     }
-    // Underline and strike-out: the font's own positions and thickness.
-    let metrics = face.skrifa().map(|f| f.metrics(skrifa::instance::Size::unscaled(), face.location()));
-    let deco = |on: bool, d: Option<skrifa::metrics::Decoration>, fallback: (f64, f64)| -> Option<Rect> {
-        if !on || width <= 0.0 {
-            return None;
+}
+
+/// Offer runs of `shaped` glyphs (one face each, discs excluded) to the canvas as text, `at`
+/// mapping text space to the output and `cm` the output to the canvas. Per glyph: whether the
+/// canvas drew it.
+fn offer_text(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], t: &Text, em: f64, style: (bool, bool), at: Affine, cm: Affine) -> Vec<bool> {
+    let mut as_text = vec![false; shaped.len()];
+    let originals: Vec<char> = t.text.chars().collect();
+    let mut i = 0;
+    while i < shaped.len() {
+        let Some((g0, _)) = shaped.get(i) else { break };
+        if g0.disc.is_some() {
+            i += 1;
+            continue;
         }
-        let (off, th) = d.map_or(fallback, |d| (f64::from(d.offset) * k, f64::from(d.thickness) * k));
-        let th = if th > 0.0 { th } else { em / 20.0 };
-        // Offsets are y-up from the baseline; text space is y-down.
-        Some(Rect::new(0.0, -off - th / 2.0, width, -off + th / 2.0))
-    };
-    let lines = [
-        deco(font.underline, metrics.as_ref().and_then(|m| m.underline), (-em * 0.1, em / 20.0)),
-        deco(font.strike, metrics.as_ref().and_then(|m| m.strikeout), (em * 0.26, em / 20.0)),
-    ];
-    for r in lines.into_iter().flatten() {
-        ctx.fill_path(&(at * r.to_path(0.1)));
+        let mut j = i + 1;
+        while shaped.get(j).is_some_and(|(g, _)| g.disc.is_none() && g.face.id() == g0.face.id()) {
+            j += 1;
+        }
+        let part = shaped.get(i..j).unwrap_or(&[]);
+        if let Some(run) = text_run(part, &originals, em, t.color, style.0, style.1, at)
+            && ctx.glyph_run(&run, &t.text, cm * at, 1.0)
+        {
+            for done in as_text.iter_mut().skip(i).take(j - i) {
+                *done = true;
+            }
+        }
+        i = j;
+    }
+    as_text
+}
+
+/// Glyphs of one face (with their characters' indices in `chars`) as a run of text `em` text
+/// units high, for a vector canvas. `None` when the glyphs would land outside sane sizes.
+fn text_run(part: &[(Glyph, usize)], chars: &[char], em: f64, color: [u8; 4], bold: bool, italic: bool, at: Affine) -> Option<GlyphRun> {
+    let (first, _) = part.first()?;
+    let face = first.face.clone();
+    let sc = scale_of(at * Affine::scale(em / face.upem.max(1.0)));
+    if !sc.is_finite() || sc > 1e5 || !(em.is_finite() && em > 0.0) {
+        return None;
+    }
+    let glyphs: Vec<(u32, f64, f64)> = part.iter().map(|(g, _)| (g.gid, g.x, g.y)).collect();
+    if glyphs.iter().any(|g| !(g.1.is_finite() && g.2.is_finite())) {
+        return None;
+    }
+    let cells: Vec<(usize, char)> = part.iter().map(|(_, ci)| (*ci, chars.get(*ci).copied().unwrap_or(' '))).collect();
+    let lo = cells.iter().map(|c| c.0).min()?;
+    let hi = cells.iter().map(|c| c.0).max()?.saturating_add(1);
+    Some(GlyphRun {
+        fake_bold: bold && face.weight < 600.0,
+        fake_italic: italic && !face.italic,
+        face,
+        size: em,
+        color: Rgba::rgba(color[0], color[1], color[2], color[3]),
+        glyphs,
+        cells,
+        outline: None,
+        para: 0,
+        chars: (lo, hi),
+        link: false,
+        alpha: 1.0,
+        gradient: None,
+        effects: None,
+        upright: false,
+    })
+}
+
+/// Draw the metafile `bytes` on a vector canvas, stretched over `dest` (shape units, mapped to the
+/// canvas by `m`) and clipped to it: paths become paths, a bitmap in the file is drawn at its own
+/// pixel size, text is drawn as text. `false` (nothing drawn) when it doesn't parse or has no size.
+pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) -> bool {
+    let Ok(mut pic) = deckcraft_metafile::parse(bytes) else { return false };
+    if !pic.has_size() || !dest.is_finite() || pic.fit(dest, [0.0; 4]).is_none() || !m.as_coeffs().iter().all(|v| v.is_finite()) {
+        return false;
+    }
+    let pixmaps: Vec<Option<Arc<Pixmap>>> = pic.items.iter_mut().map(|it| it.take_pixels().and_then(|(w, h, px)| premul(w, h, &px))).collect();
+    let mut averages: HashMap<*const Tile, peniko::Color> = HashMap::new();
+    // A cosmetic pen is a hairline on the page, whatever the picture's scale.
+    let k = scale_of(m);
+    let hairline = if k.is_finite() && k > 1e-12 { HAIRLINE / k } else { 0.0 };
+    ctx.set_transform(m);
+    ctx.set_fill_rule(peniko::Fill::NonZero);
+    ctx.push_clip_layer(&dest.to_path(0.1));
+    for it in pic.place(dest, [0.0; 4]) {
+        match it {
+            PlacedItem::Path { path, fill, stroke, even_odd, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
+                if let Some(f) = fill {
+                    ctx.set_paint(rgba(f));
+                    ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
+                    ctx.fill_path(&path);
+                    ctx.set_fill_rule(peniko::Fill::NonZero);
+                }
+                if let Some((s, sw)) = stroke {
+                    ctx.set_paint(rgba(s));
+                    ctx.set_stroke(kurbo::Stroke::new(sw.max(hairline)).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round));
+                    ctx.stroke_path(&path);
+                }
+            }),
+            PlacedItem::Bitmap { index, rect, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
+                let Some(Some(pm)) = pixmaps.get(index) else { return };
+                let (bw, bh) = (pm.width().max(1) as f64, pm.height().max(1) as f64);
+                ctx.set_transform(m * Affine::translate((rect.x0, rect.y0)) * Affine::scale_non_uniform(rect.width() / bw, rect.height() / bh));
+                ctx.draw_image(&CanvasImage { width: bw, height: bh, pixmap: Some(pm.clone()), encoded: None }, 1.0);
+                ctx.set_transform(m);
+            }),
+            // Vector canvases have no tiled image paint: the tile's average colour, as the raster
+            // path draws patterns too fine to show.
+            PlacedItem::Pattern { index, path, even_odd, region, .. } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
+                let Some(Item::Pattern { tile: t, .. }) = pic.items.get(index) else { return };
+                let avg = *averages.entry(Arc::as_ptr(t)).or_insert_with(|| average(&t.rgba));
+                ctx.set_paint(avg);
+                ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
+                ctx.fill_path(&path);
+                ctx.set_fill_rule(peniko::Fill::NonZero);
+            }),
+            PlacedItem::Text { index, transform, clip, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
+                let Some(Item::Text(t)) = pic.items.get(index) else { return };
+                if let Some(c) = clip {
+                    ctx.push_clip_layer(&c.to_path(0.1));
+                }
+                draw_text(ctx, t, transform, Some(m));
+                ctx.set_transform(m);
+                ctx.set_fill_rule(peniko::Fill::NonZero);
+                if clip.is_some() {
+                    ctx.pop_layer();
+                }
+            }),
+        }
+    }
+    ctx.set_transform(m);
+    ctx.set_fill_rule(peniko::Fill::NonZero);
+    ctx.pop_layer();
+    true
+}
+
+/// [`clipped`] on a canvas whose transform is `m`; the region is a nonzero clip.
+fn vector_clipped(ctx: &mut dyn Canvas, m: Affine, region: Option<&BezPath>, draw: impl FnOnce(&mut dyn Canvas)) {
+    ctx.set_transform(m);
+    ctx.set_fill_rule(peniko::Fill::NonZero);
+    if let Some(region) = region {
+        ctx.push_clip_layer(region);
+        draw(ctx);
+        ctx.set_transform(m);
+        ctx.pop_layer();
+    } else {
+        draw(ctx);
     }
 }
 
