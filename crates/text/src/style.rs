@@ -251,12 +251,14 @@ pub(crate) fn face_chain(ctx: &Ctx, st: &Style, slot: FontSlot, script: Option<S
     let db = FontDb::global();
     let mut chain: Vec<Arc<FontFace>> = Vec::with_capacity(3);
     let mut push = |family: &str| {
-        // Only families that exist: `FontDb::face` would substitute the default face.
-        if db.has_family(family) {
-            let f = db.face(family, st.style_name);
-            if !chain.iter().any(|c| Arc::ptr_eq(c, &f)) {
-                chain.push(f);
-            }
+        // Only families that exist: `FontDb::face` would substitute the default face. A missing
+        // Chinese or Japanese sans or Kai family takes a loaded face of its class, so its Han
+        // text is not drawn in whichever loaded face covers it first (a Mincho).
+        let f = if db.has_family(family) { Some(db.face(family, st.style_name)) } else { db.cjk_stand_in(family, st.style_name) };
+        if let Some(f) = f
+            && !chain.iter().any(|c| Arc::ptr_eq(c, &f))
+        {
+            chain.push(f);
         }
     };
     match slot {

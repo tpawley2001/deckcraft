@@ -425,3 +425,49 @@ fn the_font_scan_skips_fifos_folders_and_link_loops() {
     assert!(fifo || n >= 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cjk_family_classes() {
+    use crate::{CjkClass, cjk_family_class};
+    for f in [
+        "Microsoft JhengHei",
+        "Microsoft JhengHei UI",
+        "Microsoft YaHei",
+        "microsoft yahei ui",
+        "SimHei",
+        "DengXian",
+        "Meiryo",
+        "Meiryo UI",
+        "MS Gothic",
+        "MS PGothic",
+        "MS UI Gothic",
+        "Yu Gothic",
+        "  Yu Gothic UI ",
+    ] {
+        assert_eq!(cjk_family_class(f), Some(CjkClass::Sans), "{f}");
+    }
+    for f in ["KaiTi", "KAITI_GB2312", "DFKai-SB", " BiauKai"] {
+        assert_eq!(cjk_family_class(f), Some(CjkClass::Kai), "{f}");
+    }
+    for f in ["SimSun", "NSimSun", "MingLiU", "PMingLiU", "MS Mincho", "MS PMincho", "Yu Mincho "] {
+        assert_eq!(cjk_family_class(f), Some(CjkClass::Serif), "{f}");
+    }
+    for f in ["Calibri", "Arial", "", "Gothic", "Meiryo Bold Italic", "Noto Sans CJK SC"] {
+        assert_eq!(cjk_family_class(f), None, "{f}");
+    }
+}
+
+#[test]
+fn cjk_stand_in_only_for_sans_and_kai_families() {
+    let db = FontDb::global();
+    // Latin-only and serif CJK families keep their existing fallbacks.
+    for f in ["Calibri", "Tahoma", "SimSun", "MS Mincho"] {
+        assert!(db.cjk_stand_in(f, "Regular").is_none(), "{f}");
+    }
+    // Without the bundled gothic (no craft-fonts), a sans family has no stand-in and keeps Calibri.
+    if !db.has_family("BIZ UDPGothic") {
+        assert!(db.cjk_stand_in("Meiryo", "Regular").is_none());
+    } else if !db.has_family("Meiryo") {
+        assert!(db.document_face("Meiryo", "Regular").covers('\u{4E2D}'));
+    }
+}

@@ -193,6 +193,49 @@ fn document_stand_in(family: &str) -> Option<&'static str> {
     family.eq_ignore_ascii_case("tahoma").then_some("Liberation Sans")
 }
 
+/// The style class of a Chinese or Japanese family, which decides the bundled face its Han text
+/// is drawn in when the family itself is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CjkClass {
+    /// Gothic and Hei families (Microsoft YaHei, Meiryo, MS Gothic…).
+    Sans,
+    /// Kai (brush-script) families (KaiTi, DFKai-SB…).
+    Kai,
+    /// Song, Ming and Mincho families (SimSun, PMingLiU, MS Mincho…).
+    Serif,
+}
+
+/// The class of a Chinese or Japanese family by its Latin name (trimmed, case-insensitive), or
+/// None for any other family. Localized (CJK-script) names are not matched here.
+pub fn cjk_family_class(family: &str) -> Option<CjkClass> {
+    let f = family.trim().to_ascii_lowercase();
+    Some(match f.as_str() {
+        "microsoft jhenghei"
+        | "microsoft jhenghei ui"
+        | "microsoft yahei"
+        | "microsoft yahei ui"
+        | "simhei"
+        | "dengxian"
+        | "meiryo"
+        | "meiryo ui"
+        | "ms gothic"
+        | "ms pgothic"
+        | "ms ui gothic"
+        | "yu gothic"
+        | "yu gothic ui" => CjkClass::Sans,
+        "kaiti" | "kaiti_gb2312" | "dfkai-sb" | "biaukai" => CjkClass::Kai,
+        "simsun" | "nsimsun" | "mingliu" | "pmingliu" | "ms mincho" | "ms pmincho" | "yu mincho" => CjkClass::Serif,
+        _ => return None,
+    })
+}
+
+/// Already-loaded CJK sans families preferred to the bundled one (never looked up on the system,
+/// so drawing does not depend on what a machine has installed), then the bundled gothic.
+const CJK_SANS_FACES: &[&str] =
+    &["Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", "Source Han Sans SC", "Source Han Sans", "BIZ UDPGothic"];
+/// The bundled Kai face.
+const CJK_KAI_FACES: &[&str] = &["LXGW WenKai Lite"];
+
 /// Office's downloadable (cloud) families: PowerPoint fetches them when a document uses them, so
 /// they draw as themselves there, not as Calibri. Without them DeckCraft keeps their closest open
 /// substitute ([`substitutes`]; Aptos as Inter).
@@ -1263,6 +1306,9 @@ impl FontDb {
         if let Some(twin) = office_twin(family) {
             return self.face(twin, style);
         }
+        if let Some(face) = self.cjk_stand_in(family, style) {
+            return face;
+        }
         if let Some(stand_in) = document_stand_in(family) {
             return self.face(stand_in, style);
         }
@@ -1300,6 +1346,20 @@ impl FontDb {
         let base = if italic { "Italic" } else { "Regular" };
         let face = self.face(&stand_in.family, &format!("{base} {{wght:{weight}}}"));
         if face.family.eq_ignore_ascii_case(&stand_in.family) && face.weight >= HEAVY_WEIGHT { face } else { stand_in }
+    }
+
+    /// The face a missing Chinese or Japanese sans or Kai family (see [`cjk_family_class`]) is
+    /// drawn in: a loaded face of the same class, so its Han text is not drawn in the first
+    /// loaded face that covers it (a Mincho). None for other families, for Song/Ming/Mincho ones
+    /// (the serif fallback already suits them) and when no face of the class is loaded or bundled.
+    pub fn cjk_stand_in(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+        let names = match cjk_family_class(family)? {
+            CjkClass::Sans => CJK_SANS_FACES,
+            CjkClass::Kai => CJK_KAI_FACES,
+            CjkClass::Serif => return None,
+        };
+        // `find` only looks at loaded faces (the bundled ones and any already loaded).
+        names.iter().find_map(|name| self.find(name, style))
     }
 
     /// The candidate face whose widths are closest to `family`'s measured widths (smallest
