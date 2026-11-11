@@ -33,6 +33,8 @@ mod tests;
 mod tests_wmf_player_mode;
 #[cfg(test)]
 mod tests_wmf_restore_dc;
+#[cfg(test)]
+mod tests_wmf_first_ext;
 
 use std::collections::HashMap;
 use std::sync::Arc;
