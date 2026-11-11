@@ -202,6 +202,29 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         }
         PictureMode::Tile { .. } => bounds,
     };
+    // Vector canvases draw an unchanged, stretched metafile (WMF, EMF) as vectors, as PowerPoint's
+    // PDF export does; recoloured or tiled ones go through pixels below.
+    if fallback.is_some()
+        && gif_time.is_none()
+        && matches!(pf.mode, PictureMode::Stretch { .. })
+        && pf.adjust == PictureAdjust::default()
+        && pf.artistic.is_none()
+        && crate::metafile::is_metafile(&item.data)
+    {
+        let alpha = pf.alpha.unwrap_or(1.0).clamp(0.0, 1.0);
+        let faded = alpha < 0.999;
+        if faded {
+            ctx.set_transform(m);
+            ctx.push_layer(None, Some(alpha as f32));
+        }
+        let drawn = crate::metafile::draw(ctx, &item.data, dest, m);
+        if faded {
+            ctx.pop_layer();
+        }
+        if drawn {
+            return;
+        }
+    }
     // Vector canvases embed an unchanged JPEG or PNG file as it is.
     let encoded = fallback
         .filter(|_| gif_time.is_none() && pf.adjust == PictureAdjust::default())

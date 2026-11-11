@@ -3231,17 +3231,27 @@ fn vector_canvases_keep_text_and_rasterize_its_effects() {
     assert_eq!(rec.fills, plain.fills + 4, "one path per glyph of IIII");
 }
 
-/// A WMF picture reaches a vector canvas as decoded pixels (the metafile drawn by the renderer),
+/// A WMF picture reaches a vector canvas as its own paths (PowerPoint's PDF export keeps metafiles
+/// as vectors); a recoloured one still comes as decoded pixels (the metafile drawn by the renderer),
 /// not as a file it can't embed.
 #[test]
-fn vector_canvases_get_metafile_pictures_as_pixels() {
-    let mut p = Presentation::default();
-    let media = p.add_media("image1.wmf", "image/x-wmf", half_red_wmf()).expect("media");
-    let fill = deckcraft_model::style::PictureFill { media, ..Default::default() };
-    let sh = Shape { id: ShapeId(600), xfrm: Some(Xfrm::new(100.0, 100.0, 400.0, 200.0)), kind: ShapeKind::Picture { fill }, ..Default::default() };
-    std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
-    let rec = record(&p);
-    assert_eq!(rec.images, vec![false]);
+fn vector_canvases_get_metafile_pictures_as_paths_unless_recoloured() {
+    let deck = |adjust: deckcraft_model::style::PictureAdjust| {
+        let mut p = Presentation::default();
+        let media = p.add_media("image1.wmf", "image/x-wmf", half_red_wmf()).expect("media");
+        let fill = deckcraft_model::style::PictureFill { media, adjust, ..Default::default() };
+        let sh =
+            Shape { id: ShapeId(600), xfrm: Some(Xfrm::new(100.0, 100.0, 400.0, 200.0)), kind: ShapeKind::Picture { fill }, ..Default::default() };
+        std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
+        p
+    };
+    let empty = record(&deck_with(Vec::new()));
+    let plain = record(&deck(Default::default()));
+    assert!(plain.images.is_empty() && plain.pixels.is_empty(), "no pixels for an unchanged metafile");
+    assert!(plain.fills > empty.fills, "its rectangle is a path ({} vs {})", plain.fills, empty.fills);
+    assert_eq!(plain.depth, 0);
+    let grey = record(&deck(deckcraft_model::style::PictureAdjust { grayscale: true, ..Default::default() }));
+    assert_eq!(grey.images, vec![false]);
 }
 
 /// Colour emoji (COLR glyphs) reach a vector canvas as pixels over the emoji; the letters around
