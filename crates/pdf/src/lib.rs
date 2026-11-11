@@ -9,9 +9,8 @@
 //! place: shapes with shadows, glow, soft edges or reflections (their geometry and effects; their
 //! text stays vector), text shadows, glows and reflections, chart style shadows and pattern fills.
 //! EMF/WMF pictures are embedded as the pixels the renderer draws them into; pictures it can't
-//! decode show the same placeholder as on screen; glyphs of a variable font's non-default
-//! instance (a Bold or Light instance) are outlines over invisible real text, since the font subset
-//! is the default instance.
+//! decode show the same placeholder as on screen. A variable font's instance (a Bold or Black
+//! instance) is embedded as that instance under its own PostScript name (`instance.rs`).
 //!
 //! `vector: false` keeps the earlier mode: each slide one raster image at `dpi`, under an invisible
 //! real-text layer.
@@ -22,6 +21,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod instance;
 mod tags;
 mod vector;
 

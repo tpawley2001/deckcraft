@@ -34,12 +34,22 @@ pub(crate) struct Cache {
 
 impl Cache {
     /// The embedded font for `face`. A face that can't be embedded is an error: the export
-    /// reports it rather than dropping or substituting text.
+    /// reports it rather than dropping or substituting text. A variable font's instance (Bold,
+    /// Black…) is embedded as that instance, under its own PostScript name.
     pub fn font(&mut self, face: &deckcraft_fonts::FontFace) -> Result<Font, WriteError> {
         if let Some(font) = self.fonts.get(&face.id()) {
             return Ok(font.clone());
         }
-        let font = write::font(face.data(), face.index(), None)?;
+        let font = if face.coords.is_empty() {
+            write::font(face.data(), face.index(), None)?
+        } else {
+            let renamed = crate::instance::renamed(face.data(), face.index(), &face.style);
+            let (data, index) = match &renamed {
+                Some(bytes) => (bytes.as_slice(), 0),
+                None => (face.data(), face.index()),
+            };
+            write::font(data, index, Some(face.coords.as_slice()))?
+        };
         self.fonts.insert(face.id(), font.clone());
         Ok(font)
     }
@@ -365,12 +375,11 @@ impl Canvas for PdfCanvas<'_, '_> {
         if !finite(t) {
             return true;
         }
-        // A named instance of a variable font (Bold, Light…) other than the default one: krilla
-        // embeds the default instance only; and upright glyphs in vertical text (East Asian
-        // `eaVert`, stacked WordArt), each turned about its own em box, which a PDF text run
-        // can't express. The renderer draws those glyphs as outlines and the text goes
-        // underneath, invisible, for search, selection and copy.
-        if run.upright || run.face.location().coords().iter().any(|c| c.to_f32() != 0.0) {
+        // Upright glyphs in vertical text (East Asian `eaVert`, stacked WordArt), each turned
+        // about its own em box, which a PDF text run can't express. The renderer draws those
+        // glyphs as outlines and the text goes underneath, invisible, for search, selection and
+        // copy.
+        if run.upright {
             self.tag();
             self.s.push_transform(&tf(t));
             self.s.set_fill(Some(Fill { opacity: NormalizedF32::ZERO, ..Default::default() }));
