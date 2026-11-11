@@ -58,6 +58,10 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         cv.set_map_mode(MM_ANISOTROPIC);
     }
     let mut player_viewport = bounds.is_some();
+    // The mapping a plain WMF's drawing was played in. Many writers wrap the whole file in SaveDC ...
+    // RestoreDC, and that final restore pops the state saved before the window was set, so the frame
+    // comes from the mapping as it was before each RestoreDC, not from the state after the last record.
+    let mut frame_map = cv.map;
     let mut parsed = 0usize;
     while !cv.full() {
         let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) else { break };
@@ -71,6 +75,9 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             let we = cv.map.window_ext();
             cv.play_into(None, (we.0.abs(), we.1.abs()));
             player_viewport = true;
+        }
+        if func != 0x0127 {
+            frame_map = cv.map;
         }
         parsed += 1;
         let Some(next) = pos.checked_add(len) else { break };
@@ -89,11 +96,11 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             let rect = [a.0.min(b.0), a.1.min(b.1), (b.0 - a.0).abs(), (b.1 - a.1).abs()];
             (rect[2] > 0.0 && rect[3] > 0.0).then_some(Frame { rect, size: Some(size) })
         }
-        None if player_viewport && !cv.viewport_set && cv.map.uses_extents() => {
-            let ve = cv.map.viewport_ext();
+        None if player_viewport && !cv.viewport_set && frame_map.uses_extents() => {
+            let ve = frame_map.viewport_ext();
             Some(Frame { rect: [0.0, 0.0, ve.0, ve.1], size: None })
         }
-        None if cv.window_set => Some(Frame { rect: cv.map.window_rect(), size: None }),
+        None if cv.window_set => Some(Frame { rect: frame_map.window_rect(), size: None }),
         None => None,
     };
     Ok((cv, frame))
