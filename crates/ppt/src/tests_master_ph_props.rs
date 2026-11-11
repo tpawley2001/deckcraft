@@ -39,12 +39,13 @@ fn only_stored_properties_override_the_template() {
     let p = import();
     let footer = master_body(&p, PhType::Footer);
     assert_eq!(footer.inset_b, Some(0.0));
-    // No stored AnchorText: the template's middle anchor stays, on the master and its layouts.
-    assert_eq!(footer.anchor, Some(Anchor::Middle));
+    // No stored AnchorText: the property's default, top ([MS-ODRAW] 2.3.21.2), on the master and its
+    // layouts, as PowerPoint draws it.
+    assert_eq!(footer.anchor, Some(Anchor::Top));
     for layout in &p.masters[0].layouts {
         for s in layout.shapes.iter().filter(|s| s.ph_type() == Some(PhType::Footer)) {
             let b = &s.text.as_ref().unwrap().body;
-            assert_eq!((b.anchor, b.inset_b), (Some(Anchor::Middle), Some(0.0)), "{}", layout.name);
+            assert_eq!((b.anchor, b.inset_b), (Some(Anchor::Top), Some(0.0)), "{}", layout.name);
         }
     }
 }
