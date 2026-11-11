@@ -55,7 +55,7 @@ fn name_records(table: &[u8]) -> Option<Vec<NameRecord>> {
 /// A record's string: UTF-16BE on the Unicode and Windows platforms, ASCII-compatible otherwise.
 fn record_text(r: &NameRecord) -> String {
     if matches!(r.platform, 0 | 3) {
-        let units: Vec<u16> = r.bytes.chunks_exact(2).filter_map(|c| c.try_into().ok().map(u16::from_be_bytes)).collect();
+        let units: Vec<u16> = r.bytes.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c)).collect();
         String::from_utf16_lossy(&units)
     } else {
         r.bytes.iter().map(|&b| if b.is_ascii() { char::from(b) } else { '?' }).collect()
