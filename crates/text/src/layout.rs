@@ -4,8 +4,8 @@ use super::shape::{SUB_SUPER, Upright, shape_para};
 use super::style::{Cell, Opts, ParaShaped, Style, spacing_pts};
 use super::symbol::VectorBullet;
 use super::{
-    Align, Anchor, Arc, AutoFit, BodyProps, Bullet, Caps, Ctx, FontDb, FontFace, LineInfo, Rect, Rgba, Shape, Spacing, Strike, TextBody, TextDir,
-    TextLayout, bidi, joins_following, joins_preceding, resolve,
+    Align, Anchor, Arc, AutoFit, BodyProps, Bullet, Caps, Ctx, FontDb, FontFace, LineInfo, PictureBullet, Rect, Rgba, Shape, Spacing, Strike,
+    TextBody, TextDir, TextLayout, bidi, joins_following, joins_preceding, resolve,
 };
 
 #[cfg(test)]
@@ -344,9 +344,12 @@ fn place_paragraph(p: &ParaShaped, pi: usize, g: &BoxGeom, spacing: (f64, bool),
     let indent = props.indent.unwrap_or(0.0);
     let mr = props.margin_right.unwrap_or(0.0).max(0.0);
     // A Wingdings bullet takes Wingdings' own advance, not the wider look-alike we draw for it.
-    let bullet_w =
-        p.bullet.as_ref().map(|(s, st)| p.bullet_advance.map_or_else(|| measure_str(&st.face, st.size, s).0, |em| em * st.size)).unwrap_or(0.0);
-    let first_x = first_line_start(p.bullet.is_some(), margin, indent, bullet_w);
+    let bullet_w = match (&p.bullet, &p.bullet_picture) {
+        (Some((s, st)), _) => p.bullet_advance.map_or_else(|| measure_str(&st.face, st.size, s).0, |em| em * st.size),
+        (None, Some(pic)) => pic.size * PICTURE_BULLET_HEIGHT,
+        (None, None) => 0.0,
+    };
+    let first_x = first_line_start(p.bullet.is_some() || p.bullet_picture.is_some(), margin, indent, bullet_w);
     let rest_x = margin;
     let tabs = tabs_of(props);
     let first_w = (g.col_w - first_x - mr).max(1.0);
@@ -532,7 +535,13 @@ fn edges_and_carets(order: &[usize], levels: &[u8], adv: &[f64], left: f64, rtl:
 /// Bullet text, x and baseline for a paragraph's first line.
 fn line_bullet(env: &ParaEnv, align: Align, content_shift: f64, baseline: f64) -> Option<(String, f64, f64)> {
     let p = env.p;
-    p.bullet.as_ref().map(|(s, _)| {
+    // A picture bullet has no text but is placed like a character bullet.
+    let label = match (&p.bullet, &p.bullet_picture) {
+        (Some((s, _)), _) => Some(s.clone()),
+        (None, Some(_)) => Some(String::new()),
+        (None, None) => None,
+    };
+    label.map(|s| {
         // Centred and end-aligned text carries its bullet along.
         let end_aligned = if p.rtl { align == Align::Left } else { align == Align::Right };
         let shifted = align == Align::Center || end_aligned;
@@ -543,7 +552,7 @@ fn line_bullet(env: &ParaEnv, align: Align, content_shift: f64, baseline: f64) -
         };
         // x_bullet = S - (marL + indent) for RTL: the bullet's start edge is its right.
         let bx = if p.rtl { env.g.col_w - b - env.bullet_w } else { b };
-        (s.clone(), bx, baseline)
+        (s, bx, baseline)
     })
 }
 
@@ -698,6 +707,22 @@ fn position_line(line: &mut LineInfo, ox: f64, oy: f64, g: &BoxGeom) {
 fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f64, to_empty: bool) {
     let line = &pl.info;
     let Some((s, bx, _)) = pl.bullet.as_ref() else { return };
+    if let Some(pic) = p.bullet_picture.as_ref() {
+        // Empty paragraphs show no picture bullet, as ordinary rendering omits their markers.
+        if !to_empty {
+            let h = pic.size * PICTURE_BULLET_HEIGHT;
+            let bottom = line.baseline + pic.size * PICTURE_BULLET_DROP;
+            let x0 = shift_x + bx;
+            out.picture_bullets.push(PictureBullet {
+                media: pic.media,
+                data: pic.data.clone(),
+                rect: Rect::new(x0, bottom - h, x0 + h, bottom),
+                rtl: line.rtl,
+                para: line.para,
+            });
+        }
+        return;
+    }
     let Some((_, st)) = p.bullet.as_ref() else { return };
     let (_, g) = measure_str(&st.face, st.size, s);
     if let Some(shape) = p.bullet_shape.filter(|_| !to_empty) {
@@ -728,6 +753,12 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
         out.runs.push(run);
     }
 }
+
+/// Share of the bullet's size a picture bullet is tall: PowerPoint draws a square picture
+/// 19.25 pt for a 28 pt bullet.
+const PICTURE_BULLET_HEIGHT: f64 = 0.6875;
+/// Share of the bullet's size a picture bullet's bottom sits below the baseline (1.5 pt for 28 pt).
+const PICTURE_BULLET_DROP: f64 = 0.055;
 
 /// Share of the bullet's size a triangle bullet is tall and wide: Wingdings 3's arrowhead as
 /// PowerPoint draws it (13.0 x 6.5 pt for a 16.3 pt bullet).

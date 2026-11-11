@@ -102,6 +102,15 @@ impl Cell {
     }
 }
 
+/// A paragraph's picture bullet before placement.
+pub(crate) struct PictureBulletShaped {
+    pub(crate) media: deckcraft_model::MediaId,
+    /// The picture's bytes; `None` when the presentation lacks the media.
+    pub(crate) data: Option<Arc<Vec<u8>>>,
+    /// The bullet size (text size x `buSzPct`, or `buSzPts`), in layout points.
+    pub(crate) size: f64,
+}
+
 pub(crate) struct ParaShaped {
     pub(crate) cells: Vec<Cell>,
     pub(crate) styles: Vec<Style>,
@@ -120,6 +129,8 @@ pub(crate) struct ParaShaped {
     /// The bullet is drawn as a shape (Wingdings 3's arrowhead, a Wingdings square, with the
     /// font not installed) rather than its look-alike glyph, which still sets its width.
     pub(crate) bullet_shape: Option<crate::symbol::VectorBullet>,
+    /// A picture bullet (`a:buBlip`), in place of `bullet`.
+    pub(crate) bullet_picture: Option<PictureBulletShaped>,
     #[allow(dead_code)]
     pub(crate) level: u8,
     /// Right-to-left paragraph (`a:pPr/@rtl`).

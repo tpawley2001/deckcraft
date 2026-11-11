@@ -174,3 +174,5 @@ mod tests_chart_style_shadow_pie;
 mod tests_chart_sunburst_order;
 #[cfg(test)]
 mod tests_hit;
+#[cfg(test)]
+mod tests_picture_bullet;
