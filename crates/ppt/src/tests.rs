@@ -468,6 +468,9 @@ mod tests_header_footer;
 mod tests_ole;
 #[path = "tests_table.rs"]
 mod tests_table;
+/// .ppt text direction relative to the shape (`cdirFont`).
+#[path = "tests_text_direction.rs"]
+mod tests_text_direction;
 
 /// .ppt PowerPoint 95 & 97-2003 dual-format files (`PP97_DUALSTORAGE`).
 #[path = "tests_dual_storage.rs"]
