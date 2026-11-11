@@ -1574,6 +1574,10 @@ impl<'a> Ctx<'a> {
         // A first paragraph without its own alignment takes the master text style of its text type
         // ([MS-PPT] 2.9.35; master footers are Other, textType 4), when the master defines that style.
         let has_style = scope.styles.types.get(block.text_type as usize).is_some_and(Option::is_some);
+        // A run without its own colour takes that style's level-1 colour rather than the default grey.
+        if run.fill.is_none() && has_style {
+            run.fill = scope.styles.resolve(block.text_type, 0).1.color.map(|c| Fill::solid(ColorRef::rgb(text_color(c, &scope.scheme))));
+        }
         let align = block
             .para_runs
             .first()
