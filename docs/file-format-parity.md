@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0287: `.ppt` dates, footers and slide numbers whose master placeholder stores no alignment take the master's Other text style alignment (often left), as PowerPoint draws them, instead of centred. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0284: a plain WMF that writes a placeholder 1 x 1 window before its real one draws at its real size instead of vanishing. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0285: `.ppt` dates, footers, slide numbers and headers whose master placeholder stores no text anchor sit at the top of their box, as PowerPoint draws them, instead of centred. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0283: a plain WMF that saves its drawing state first and restores it last keeps the window it was drawn in as its frame, so slide-master logos stored that way draw instead of collapsing to 1 x 1. Scores unchanged.)
@@ -275,6 +276,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0287: `.ppt` main master date, footer and slide-number text whose first TextPFException ([MS-PPT] 2.9.20) stores no alignment takes level 1 of the master's TextMasterStyleAtom ([MS-PPT] 2.9.35) for its text type (Other) when the master defines one; a stored alignment still wins. Tests `crates/ppt/src/tests_master_footer_align.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0285: `.ppt` main and title master date, footer, slide-number and header placeholders that store no `AnchorText` (0x0087), themselves or through `hspMaster`, take its default `msoanchorTop` ([MS-ODRAW] 2.3.21.2) instead of the template's middle anchor; the layouts follow. A stored anchor still wins. Tests `crates/ppt/src/tests_master_footer_top_anchor.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0282: `.ppt` PICT pictures (MS-ODRAW 2.2.29) drawn with QuickDraw vector opcodes (lines, rectangles, rounded rectangles, ovals, arcs, polygons, text in Mac Roman, rectangle clips) are translated to an EMF in `crates/ppt/src/pict_emf.rs`, bitmaps among them as `EMR_STRETCHDIBITS`; raster-only PICTs stay BMP / JPEG. Invert drawing, regions and patterns other than solid are not drawn. Tests `crates/ppt/src/tests_pict_vector.rs`, `crates/ppt/src/tests_pict_emf.rs`. Scores unchanged. |
 | 2026-11-11 | trivial | D0281: the `.ppt` PICT reader skips BkPixPat, PnPixPat and FillPixPat (0x0012–0x0014) data (dither and full-colour PixPat with colour table and packed or unpacked rows) and a VersionOp after the header, so a bitmap after a colour pattern still draws; the pattern itself is not drawn. Tests `crates/ppt/src/tests_pict_pixpat.rs`. Scores unchanged. |
