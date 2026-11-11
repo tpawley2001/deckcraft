@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0309: embedded objects cast their outer shadow from their preview picture, as PowerPoint does. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0304: PDF row: bullets and list numbers export as real text you can copy and search, as in PowerPoint's PDF. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0303: `.ppt` paragraphs take their end-of-paragraph size and font from the paragraph mark's own character run, so titles ending in a line break sit where PowerPoint puts them. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0302: `.ppt` dates, footers and slide numbers whose master placeholder stores no text colour draw in the master's Other text style colour (usually black), as PowerPoint draws them, instead of a grey tint. Scores unchanged.)
@@ -190,7 +191,7 @@ intermediate build that required inline `bytes` cannot read the new referenced r
 | Video: VP9, AV1 in WebM/MKV | partly (OS codecs) | yes | Ahead of PowerPoint for Mac |
 | WMV | yes (Windows) | embedded, not playable | |
 | Online video (YouTube embeds) | yes | no | Cloud feature |
-| Embedded OLE objects | yes | kept on round trip (opaque), not insertable or editable | `ShapeKind::Opaque` |
+| Embedded OLE objects | yes | kept on round trip (opaque), not insertable or editable | `ShapeKind::Opaque`; drawn as the preview picture, which casts the shape's outer shadow (and other picture-following effects) from its pixels like a picture |
 | ActiveX controls (`p:controls`) | yes | kept on round trip (opaque) with their ActiveX part and binary, written in the PowerPoint 2010 form (`p:pic` inside, no VML); not run | `ShapeKind::Opaque`; old controls take their picture and position from the VML drawing |
 | Legacy diagrams (`com:legacyDrawing`, Office 97 organization charts) | yes | kept on round trip (opaque) with the slide's VML drawing and its parts (diagram text, pictures), written once per drawing; a frame whose VML shape is missing is not written; not drawn from the VML | `ShapeKind::Opaque` (`legacy_drawing_vml_kept.rs`) |
 | Linked OLE objects | yes | kept linked on round trip: the external `oleObject` relationship is re-created with its target and `TargetMode="External"`, never fetched | `ShapeKind::Opaque` `external` |
@@ -287,6 +288,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0309: an embedded object drawn as its preview picture (`ShapeKind::Opaque` with a preview) casts its outer shadow (`a:outerShdw`, ECMA-376 §20.1.8.49; `.ppt` `fShadow`) from the preview's pixels, as a picture does; it cast none. Tests `crates/render/src/tests_object_preview_shadow.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0304: PDF export writes a paragraph's bullet character or auto-number ("•", "1.", "iv)") as text (vector mode and the raster text layer), so it is copied, found by search and fills the tagged list label (`Lbl`), as PowerPoint's Export to PDF does; it drew outlines. Picture and shape bullets stay drawings. Tests `crates/pdf/tests/pdf_bullet_text.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0303: `.ppt` import sets each paragraph's end-of-paragraph run properties from the character run covering its paragraph mark (the CR, or the extra character the StyleTextPropAtom runs count beyond the text, [MS-PPT] 2.9.44), falling back to its last then first character, instead of its first character. Tests `crates/ppt/src/tests_para_end_props.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0302: `.ppt` main master date, footer and slide-number text whose character run ([MS-PPT] 2.9.13) stores no colour takes the level-1 colour of the master's TextMasterStyleAtom ([MS-PPT] 2.9.35) for its text type (Other) when the master defines one; a stored colour still wins. Scores unchanged. |
