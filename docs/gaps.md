@@ -537,6 +537,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0294: `.ppt` import reads title, author and the other document properties from `\u{5}SummaryInformation` / `\u{5}DocumentSummaryInformation`, so exported PDFs and saved `.pptx` carry them as PowerPoint's do. Scores unchanged. |
 | 2026-11-11 | minor | D0282: `.ppt` PICT pictures drawn with QuickDraw vector opcodes import as EMF (bitmaps among them as `EMR_STRETCHDIBITS`); the vector-only PICT part of the `.ppt` entry closes. Scores unchanged. |
 | 2026-11-11 | trivial | D0275: Wingdings 0x76 (four-diamond ❖) bullets draw four separate diamonds, each 0.405 of the ornament box, with a cross-shaped gap 0.19 of the box between them, as PowerPoint's PDF export shows, instead of four half-box diamonds meeting at the centre. Tests `crates/text/src/tests_diamond_gap.rs`. Scores unchanged |
 | 2026-11-10 | minor | D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged. |
