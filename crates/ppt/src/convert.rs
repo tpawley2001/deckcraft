@@ -111,6 +111,9 @@ struct Ctx<'a> {
     /// The main master's footer and date placeholder text, for header/footer settings that turn
     /// them on without a `FooterAtom` / `UserDateAtom`.
     master_hf: MasterHfText,
+    /// The document environment's text styles alone, without any master's: text outside a
+    /// placeholder takes its defaults from these when they cover its text type.
+    env_styles: StyleSheet,
 }
 
 pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
@@ -145,6 +148,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         pp9: crate::pp9::doc_ppt9(&d.document),
         bullet_media: HashMap::new(),
         master_hf: master_hf_text(d),
+        env_styles: StyleSheet::default(),
     };
     for s in crate::sound::sounds(&d.document) {
         if let Some(id) = cx.p.add_media(&s.name, s.content_type, s.data) {
@@ -161,6 +165,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         ids.push(id);
     }
     let environment = d.document.child(rt::ENVIRONMENT);
+    cx.env_styles = StyleSheet::new(environment, None);
     let header_footer = doc::headers_footers(d, 3).map(|hf| cx.master_hf.fill(hf));
     if let Some(hf) = &header_footer {
         cx.p.header_footer = HeaderFooter {
@@ -776,7 +781,7 @@ impl<'a> Ctx<'a> {
                 None => block.text_type == ty::NOTES,
             };
             if is_notes {
-                let mut body = self.text_body(&block, &scope, &raw.props, true);
+                let mut body = self.text_body(&block, &scope, &raw.props, true, true);
                 body.body = BodyProps::default();
                 return body;
             }
@@ -985,13 +990,13 @@ impl<'a> Ctx<'a> {
                     para
                 })
                 .collect();
-            let mut body = self.text_body(&TextBlock::default(), scope, &props, anchor_from_defaults);
+            let mut body = self.text_body(&TextBlock::default(), scope, &props, anchor_from_defaults, ph.is_some());
             body.body.warp = Some(art.warp.into());
             body.body.from_word_art = Some(true);
             body.body.wrap = Some(false);
             s.text = Some(TextBody { body: body.body, paragraphs, ..Default::default() });
         } else if let Some(block) = self.text_block(raw, scope) {
-            let mut body = self.text_body(&block, scope, &props, anchor_from_defaults);
+            let mut body = self.text_body(&block, scope, &props, anchor_from_defaults, ph.is_some());
             body.body.wrap = Some(self.own_wrap_mode(raw) != Some(2));
             s.text = Some(body);
         } else if ph.is_some() {
@@ -1349,7 +1354,11 @@ impl<'a> Ctx<'a> {
 
     /// `anchor_from_defaults` is false for a slide placeholder that stores no `AnchorText` of its
     /// own or from its master shape: its anchor stays unset and comes from its master placeholder.
-    fn text_body(&mut self, block: &TextBlock, scope: &Scope, props: &Props, anchor_from_defaults: bool) -> TextBody {
+    ///
+    /// `placeholder` is whether the text is in a placeholder: text outside one takes its defaults
+    /// from the document environment's style for its text type, not the master's (see
+    /// `paragraphs`).
+    fn text_body(&mut self, block: &TextBlock, scope: &Scope, props: &Props, anchor_from_defaults: bool, placeholder: bool) -> TextBody {
         // Text Boolean Properties ([MS-ODRAW] 2.3.21.13): fAutoTextMargin ignores the stored insets.
         let auto_margin = props.flag(prop::TEXT_BOOLS, 3) == Some(true);
         let fit_shape = props.flag(prop::TEXT_BOOLS, 1) == Some(true);
@@ -1381,10 +1390,14 @@ impl<'a> Ctx<'a> {
             rot,
             ..Default::default()
         };
-        TextBody { body, paragraphs: self.paragraphs(block, scope), ..Default::default() }
+        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder), ..Default::default() }
     }
 
-    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope) -> Vec<Paragraph> {
+    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool) -> Vec<Paragraph> {
+        // PowerPoint draws text outside a placeholder with the environment's style for its text
+        // type (TextMasterStyleAtom in the EnvironmentContainer, [MS-PPT] 2.4.2), not the
+        // master's. Without such a style the master's applies over the environment defaults.
+        let env_style = !placeholder && self.env_styles.has_type(block.text_type);
         let chars = &block.chars;
         let total = chars.len();
         let fields: HashMap<usize, FieldKind> = block.fields.iter().map(|(p, k)| (*p as usize, *k)).collect();
@@ -1419,7 +1432,7 @@ impl<'a> Ctx<'a> {
             let end = chars.get(start..).and_then(|rest| rest.iter().position(|&c| c == 0x0D)).map_or(total, |e| start + e);
             let run = run_at(&para_starts, start);
             let (level, pf_exc) = run.and_then(|i| block.para_runs.get(i)).map_or((0, None), |r| (r.1, Some(&r.2)));
-            let (mut pf, base_cf) = scope.styles.resolve(block.text_type, level);
+            let (mut pf, base_cf) = if env_style { &self.env_styles } else { scope.styles }.resolve(block.text_type, level);
             if let Some((lm, ind)) = block.ruler.levels.get(usize::from(level)) {
                 if lm.is_some() {
                     pf.left_margin = *lm;

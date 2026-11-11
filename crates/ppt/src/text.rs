@@ -290,6 +290,11 @@ impl StyleSheet {
         s
     }
 
+    /// Whether the sheet holds styles of text type `ty` itself.
+    pub fn has_type(&self, ty: u32) -> bool {
+        usize::try_from(ty).ok().and_then(|i| self.types.get(i)).is_some_and(Option::is_some)
+    }
+
     /// The formatting of text type `ty` at outline level `level`: defaults, then the base type's
     /// levels, then this type's. Levels cascade: each type applies its levels 0, 1, ... up to
     /// `level` in order, so a field a level leaves unset comes from the level above it.
