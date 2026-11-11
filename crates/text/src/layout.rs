@@ -747,6 +747,7 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
         // The bullet casts the shadow of the run it follows (PowerPoint draws it under the bullet too).
         effects: st.effects.filter(|fx| fx.shadow.is_some()).map(|fx| RunEffects { shadow: fx.shadow, glow: None, reflection: None }),
         upright: false,
+        label: Some(s.clone()),
     };
     if to_empty {
         out.empty_bullets.push(run);
@@ -835,6 +836,7 @@ fn new_run(cell: &Cell, st: &Style, face: &Arc<FontFace>, para: usize, pos: &Cel
         gradient: st.gradient.clone(),
         effects: st.effects,
         upright: cell.upright,
+        label: None,
     }
 }
 

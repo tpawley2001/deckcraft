@@ -798,24 +798,30 @@ impl Exporter<'_> {
                 if let Some(t) = tags.as_deref_mut() {
                     t.listed(run.para);
                 }
-                continue;
             }
-            let text: String = pt
-                .body
-                .paragraphs
-                .get(run.para)
-                .map(|p| p.runs.iter().map(|r| r.content()).collect::<String>())
-                .unwrap_or_default()
-                .chars()
-                .skip(run.chars.0)
-                .take(run.chars.1.saturating_sub(run.chars.0))
-                .collect();
+            let text: String = if run.cells.is_empty() {
+                // Its label (the bullet character or number) is the text; none for other runs without cells.
+                match run.label.as_deref() {
+                    Some(l) => l.to_string(),
+                    None => continue,
+                }
+            } else {
+                pt.body
+                    .paragraphs
+                    .get(run.para)
+                    .map(|p| p.runs.iter().map(|r| r.content()).collect::<String>())
+                    .unwrap_or_default()
+                    .chars()
+                    .skip(run.chars.0)
+                    .take(run.chars.1.saturating_sub(run.chars.0))
+                    .collect()
+            };
             if text.trim().is_empty() {
                 continue;
             }
             let font = self.font(&run.face)?;
             let n = run.glyphs.len();
-            let ranges = glyph_text_ranges(&text, run.chars, &run.cells, n);
+            let ranges = if run.cells.is_empty() { label_text_ranges(&text, n) } else { glyph_text_ranges(&text, run.chars, &run.cells, n) };
             let (x0, y0) = (run.glyphs[0].1, run.glyphs[0].2);
             let kg: Vec<KrillaGlyph> = run
                 .glyphs
@@ -996,6 +1002,24 @@ fn glyph_text_ranges(text: &str, chars: (usize, usize), cells: &[(usize, char)],
     heads.dedup();
     let end = |ci: usize| heads.get(heads.partition_point(|&h| h <= ci)).copied().unwrap_or(chars.1);
     (0..n).map(|gi| cells.get(gi).map_or(text.len()..text.len(), |&(ci, _)| byte(ci)..byte(end(ci)))).collect()
+}
+
+/// Each of `n` glyphs' byte range in `label`, the text of a bullet or number run: glyph i draws
+/// character i when the counts match; otherwise the first glyph carries the whole label and the
+/// rest an empty range at its end.
+pub(crate) fn label_text_ranges(label: &str, n: usize) -> Vec<std::ops::Range<usize>> {
+    let mut bounds: Vec<usize> = label.char_indices().map(|(b, _)| b).collect();
+    if bounds.len() == n {
+        bounds.push(label.len());
+        return bounds
+            .windows(2)
+            .map(|w| match w {
+                [a, b] => *a..*b,
+                _ => label.len()..label.len(),
+            })
+            .collect();
+    }
+    (0..n).map(|gi| if gi == 0 { 0..label.len() } else { label.len()..label.len() }).collect()
 }
 
 fn to_path(bp: &kurbo::BezPath) -> Option<krilla::geom::Path> {

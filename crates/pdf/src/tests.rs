@@ -1073,3 +1073,13 @@ fn raster_scale_caps_total_pixels_not_each_side() {
     let s = raster_scale(720.0, (960.0, 540.0), 200.0);
     assert!((s - 720.0 / 72.0 * 200.0 / 960.0).abs() < 1e-12);
 }
+
+#[test]
+fn label_glyphs_map_to_the_label_text() {
+    // One glyph per character: each glyph gets its own character.
+    assert_eq!(label_text_ranges("1.", 2), vec![0..1, 1..2]);
+    assert_eq!(label_text_ranges("•", 1), vec![0..3]);
+    // Counts differ: the first glyph carries the whole label, the rest nothing.
+    assert_eq!(label_text_ranges("iv)", 2), vec![0..3, 3..3]);
+    assert!(label_text_ranges("•", 0).is_empty());
+}

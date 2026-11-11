@@ -327,8 +327,10 @@ impl Canvas for PdfCanvas<'_, '_> {
             let link = (run.link && finite(at)).then(|| at.transform_rect_bbox(run_box(run)));
             tags.run(run.para, run.cells.is_empty(), link);
         }
-        // Bullets (glyphs without characters) stay outlines: they aren't text to copy.
-        if run.cells.len() != run.glyphs.len() {
+        // A bullet or number has no paragraph characters: its label is the text. Runs with
+        // neither (or with glyphs and characters out of step) stay outlines.
+        let label = run.label.as_deref().filter(|_| run.cells.is_empty());
+        if label.is_none() && run.cells.len() != run.glyphs.len() {
             return false;
         }
         let font = match self.cache.font(&run.face) {
@@ -344,13 +346,20 @@ impl Canvas for PdfCanvas<'_, '_> {
         let chars: Vec<char> = text.chars().collect();
         let lo = run.chars.0.min(chars.len());
         let hi = run.chars.1.clamp(lo, chars.len());
-        let sub: String = chars.get(lo..hi).unwrap_or_default().iter().collect();
+        let sub: String = match label {
+            Some(l) => l.to_string(),
+            None => chars.get(lo..hi).unwrap_or_default().iter().collect(),
+        };
+        let label_ranges = label.map(|l| crate::label_text_ranges(l, run.glyphs.len()));
         let mut offs: Vec<usize> = sub.char_indices().map(|(b, _)| b).collect();
         offs.push(sub.len());
         let mut heads: Vec<usize> = run.cells.iter().map(|c| c.0.clamp(lo, hi)).collect();
         heads.sort_unstable();
         heads.dedup();
         let range = |gi: usize| {
+            if let Some(r) = label_ranges.as_ref() {
+                return r.get(gi).cloned().unwrap_or(sub.len()..sub.len());
+            }
             let Some(&(h, _)) = run.cells.get(gi) else { return 0..0 };
             let h = h.clamp(lo, hi);
             let end = heads.iter().copied().find(|x| *x > h).unwrap_or(hi);
