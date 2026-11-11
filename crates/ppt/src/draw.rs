@@ -17,6 +17,8 @@ pub mod prop {
     pub const WRAP_TEXT: u16 = 0x0085;
     pub const ANCHOR_TEXT: u16 = 0x0087;
     pub const TEXT_FLOW: u16 = 0x0088;
+    /// `cdirFont` (MSOCDIR): text direction relative to the shape, in 90-degree clockwise steps.
+    pub const CDIR_FONT: u16 = 0x0089;
     pub const TEXT_BOOLS: u16 = 0x00BF;
     pub const GTEXT_UNICODE: u16 = 0x00C0;
     pub const GTEXT_ALIGN: u16 = 0x00C2;

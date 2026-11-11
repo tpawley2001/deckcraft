@@ -1312,6 +1312,13 @@ impl<'a> Ctx<'a> {
             Some(3 | 5) => Some(TextDir::EaVertical),
             _ => None,
         };
+        // cdirFont (MSOCDIR) turns the text relative to the shape; it adds to the shape's rotation.
+        let rot = match props.get(prop::CDIR_FONT) {
+            Some(1) => Some(90.0),
+            Some(2) => Some(180.0),
+            Some(3) => Some(270.0),
+            _ => None,
+        };
         let body = BodyProps {
             inset_l: Some(inset(prop::TEXT_LEFT, 7.2)),
             inset_t: Some(inset(prop::TEXT_TOP, 3.6)),
@@ -1322,6 +1329,7 @@ impl<'a> Ctx<'a> {
             wrap: Some(props.get(prop::WRAP_TEXT) != Some(2)),
             autofit: Some(if fit_shape { AutoFit::Shape } else { AutoFit::None }),
             vert,
+            rot,
             ..Default::default()
         };
         TextBody { body, paragraphs: self.paragraphs(block, scope), ..Default::default() }
