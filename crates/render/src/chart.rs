@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::canvas::Canvas;
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::Shape;
 use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, TrendlineType, axis_scale, value_axis_max_intervals};
@@ -141,14 +142,16 @@ fn paint_of(ctx: &Ctx, f: Option<&Fill>, fallback: Rgba) -> Paint {
 }
 
 /// Fill `r` (in the space `m` maps to the output) with `p`.
-fn fill_with(ctx: &mut RenderContext, p: &Paint, r: Rect, m: Affine) {
+fn fill_with(ctx: &mut dyn Canvas, p: &Paint, r: Rect, m: Affine) {
     match p {
         Paint::Color(c) => {
             ctx.set_transform(m);
             ctx.set_paint(color(*c, 1.0));
             ctx.fill_rect(&r);
         }
-        Paint::Pattern(name, fg, bg) => crate::pattern::fill(ctx, name, *fg, *bg, 1.0, &r.to_path(0.1), m),
+        Paint::Pattern(name, fg, bg) => {
+            crate::canvas::pixels(ctx, m.transform_rect_bbox(r), &mut |v, pre| crate::pattern::fill(v, name, *fg, *bg, 1.0, &r.to_path(0.1), pre * m))
+        }
         Paint::Nothing => {}
         Paint::Gradient(shape, stops, _) => {
             ctx.set_transform(m);
@@ -159,14 +162,16 @@ fn fill_with(ctx: &mut RenderContext, p: &Paint, r: Rect, m: Affine) {
 }
 
 /// Fill `path` (in the space `m` maps to the output) with `p`; a gradient is laid out over its box.
-fn fill_path_with(ctx: &mut RenderContext, p: &Paint, path: &BezPath, m: Affine) {
+fn fill_path_with(ctx: &mut dyn Canvas, p: &Paint, path: &BezPath, m: Affine) {
     match p {
         Paint::Color(c) => {
             ctx.set_transform(m);
             ctx.set_paint(color(*c, 1.0));
             ctx.fill_path(path);
         }
-        Paint::Pattern(name, fg, bg) => crate::pattern::fill(ctx, name, *fg, *bg, 1.0, path, m),
+        Paint::Pattern(name, fg, bg) => crate::canvas::pixels(ctx, m.transform_rect_bbox(path.bounding_box()), &mut |v, pre| {
+            crate::pattern::fill(v, name, *fg, *bg, 1.0, path, pre * m)
+        }),
         Paint::Nothing => {}
         Paint::Gradient(shape, stops, _) => {
             ctx.set_transform(m);
@@ -205,7 +210,7 @@ fn paint_color(p: &Paint) -> Option<Rgba> {
 /// colour that stands for `phClr`), by the shape-shadow rule: offset `dist` along `dir`, blurred
 /// with a sigma of a third of the blur radius, the colour's alpha as the layer's opacity. Items
 /// sharing a shadow colour share one blurred layer.
-fn cast_shadows(ctx: &mut RenderContext, rctx: &Ctx, sh: &deckcraft_model::style::Shadow, m: Affine, items: &[(BezPath, Rgba)]) {
+fn cast_shadows(ctx: &mut dyn Canvas, rctx: &Ctx, sh: &deckcraft_model::style::Shadow, m: Affine, items: &[(BezPath, Rgba)]) {
     let k = crate::scale_of(m);
     let d = kurbo::Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
     if !d.x.is_finite() || !d.y.is_finite() || !sh.blur.is_finite() {
@@ -220,15 +225,21 @@ fn cast_shadows(ctx: &mut RenderContext, rctx: &Ctx, sh: &deckcraft_model::style
             None => groups.push((col, vec![path])),
         }
     }
+    // Blurs need pixels: vector canvases get each shadow rasterized over the area it can reach.
+    let pad = (sh.blur.max(0.0) + 2.0).min(1.0e4) * k;
     for (col, paths) in groups {
-        ctx.set_transform(Affine::IDENTITY);
-        ctx.push_layer(None, None, Some((col.a as f32) / 255.0), None, Some(crate::geometry::blur(sh.blur.max(0.0) / 3.0 * k)));
-        ctx.set_transform(sm);
-        ctx.set_paint(color(col.with_alpha(255), 1.0));
-        for path in paths {
-            ctx.fill_path(path);
-        }
-        ctx.pop_layer();
+        let Some(area) = paths.iter().map(|p| sm.transform_rect_bbox(p.bounding_box())).reduce(|a, b| a.union(b)) else { continue };
+        crate::canvas::pixels(ctx, area.inflate(pad, pad), &mut |v, pre| {
+            v.set_transform(Affine::IDENTITY);
+            let sigma = sh.blur.max(0.0) / 3.0 * k * crate::scale_of(pre);
+            v.push_layer(None, None, Some((col.a as f32) / 255.0), None, Some(crate::geometry::blur(sigma)));
+            v.set_transform(pre * sm);
+            v.set_paint(color(col.with_alpha(255), 1.0));
+            for path in &paths {
+                v.fill_path(path);
+            }
+            v.pop_layer();
+        });
     }
 }
 
@@ -328,12 +339,12 @@ pub(crate) struct LabelStyle {
     pub(crate) bold: bool,
 }
 
-pub(crate) fn label(ctx: &mut RenderContext, rctx: &Ctx, m: Affine, text: &str, r: Rect, style: LabelStyle) {
+pub(crate) fn label(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, text: &str, r: Rect, style: LabelStyle) {
     label_with_axis(ctx, rctx, m, text, r, style, &Default::default());
 }
 
 pub(crate) fn label_with_axis(
-    ctx: &mut RenderContext,
+    ctx: &mut dyn Canvas,
     rctx: &Ctx,
     m: Affine,
     text: &str,
@@ -602,7 +613,7 @@ fn axis_ticks((lo, hi, st): (f64, f64, f64)) -> impl Iterator<Item = f64> {
     (0..=n).map(move |k| lo + k as f64 * st)
 }
 
-pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) {
+pub fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) {
     let local = c.theme_override.as_ref().and_then(|t| t.colors.as_ref()).map(|colors| {
         let mut local = rctx.clone();
         local.color_override = Some(colors.clone());
@@ -625,7 +636,7 @@ pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h
 
 /// The chart area's outline (`c:chartSpace/c:spPr/a:ln`) where it has a solid colour, centred on
 /// the area's edge as a shape's outline is (0.75 pt when the file gives no width).
-fn chart_outline(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) {
+fn chart_outline(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) {
     let Some(l) = &c.chart_line else { return };
     let Some(Fill::Solid { color: cc }) = &l.fill else { return };
     let lw = l.width.filter(|v| v.is_finite()).unwrap_or(0.75).clamp(0.0, 20.0);
@@ -676,7 +687,7 @@ pub(crate) fn chart_line(ctx: &Ctx, line: Option<&deckcraft_model::Line>, fallba
 /// Strokes gridlines or axis lines. Under an unrotated transform each horizontal or vertical
 /// segment is moved by under a pixel so its edges fall on device pixels: crisp lines, as
 /// PowerPoint draws them, rather than half-covered pixel rows either side.
-pub(crate) fn stroke_chart_line(ctx: &mut RenderContext, m: Affine, path: &BezPath, (col, width): (Rgba, f64)) {
+pub(crate) fn stroke_chart_line(ctx: &mut dyn Canvas, m: Affine, path: &BezPath, (col, width): (Rgba, f64)) {
     let [a, b, c, d, e, f] = m.as_coeffs();
     let mut snapped = BezPath::new();
     if b == 0.0 && c == 0.0 && a != 0.0 && d != 0.0 {
@@ -720,7 +731,7 @@ pub(crate) fn stroke_chart_line(ctx: &mut RenderContext, m: Affine, path: &BezPa
     ctx.stroke_path(&snapped);
 }
 
-fn draw_inner(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>) {
+fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>) {
     let ChartFrame { transform: m, width: w, height: h, boxes } = frame;
     // Text without a colour of its own takes PowerPoint's default, the theme's text colour at
     // lumMod 65 % / lumOff 35 % (595959 on a light theme, light grey on a dark one), so a chart
@@ -1343,7 +1354,7 @@ fn category_axis_line(rctx: &Ctx, c: &Chart) -> Option<(Rgba, f64)> {
 }
 
 /// The category and value axis lines, with the value axis' implicit tick marks.
-fn draw_axis_lines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, axes: AxisLines<'_>) {
+fn draw_axis_lines(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, axes: AxisLines<'_>) {
     let AxisLines { plot, horiz, cross, val_x, primary_ticks, to_v } = axes;
     let implicit = c.implicit_format;
     // Category axis line.
@@ -1415,7 +1426,7 @@ struct LegendDraw<'a, 'ctx> {
     measured: bool,
 }
 
-fn draw_legend(ctx: &mut RenderContext, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
+fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
     let rctx = draw.rctx;
     let c = draw.chart;
     let m = draw.transform;
@@ -1643,7 +1654,7 @@ struct GridlineDrawing<'a, 'ctx> {
     to_axis: &'a dyn Fn(bool, f64) -> f64,
 }
 
-fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
+fn draw_gridlines(ctx: &mut dyn Canvas, draw: &GridlineDrawing<'_, '_>) {
     let c = draw.chart;
     let m = draw.transform;
     let plot = draw.plot;
@@ -1689,7 +1700,7 @@ fn draw_gridlines(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
     }
 }
 
-fn draw_value_labels(ctx: &mut RenderContext, draw: &GridlineDrawing<'_, '_>) {
+fn draw_value_labels(ctx: &mut dyn Canvas, draw: &GridlineDrawing<'_, '_>) {
     let rctx = draw.rctx;
     let c = draw.chart;
     let m = draw.transform;
@@ -1770,7 +1781,7 @@ struct CategoryLabelDrawing<'a, 'ctx> {
     levels: Option<&'a crate::chart_levels::Levels>,
 }
 
-fn draw_category_labels(ctx: &mut RenderContext, draw: &CategoryLabelDrawing<'_, '_>) {
+fn draw_category_labels(ctx: &mut dyn Canvas, draw: &CategoryLabelDrawing<'_, '_>) {
     let rctx = draw.rctx;
     let c = draw.chart;
     // The file hides the category axis' labels.
@@ -1887,7 +1898,7 @@ struct AxisTitleDrawing<'a> {
     horiz: bool,
 }
 
-fn draw_axis_titles(ctx: &mut RenderContext, rctx: &Ctx, draw: &AxisTitleDrawing<'_>, mut area: Rect) -> Rect {
+fn draw_axis_titles(ctx: &mut dyn Canvas, rctx: &Ctx, draw: &AxisTitleDrawing<'_>, mut area: Rect) -> Rect {
     let c = draw.chart;
     let m = draw.transform;
     let base = draw.base;
@@ -1964,7 +1975,7 @@ fn has_markers(kind: ChartType, s: &deckcraft_model::chart::Series) -> bool {
         || (matches!(kind, ChartType::Line | ChartType::StackedLine | ChartType::PercentLine) && s.marker.is_some())
 }
 
-fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
+fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
     let c = draw.chart;
     let rctx = draw.rctx;
     let m = draw.transform;
@@ -2102,7 +2113,7 @@ fn draw_lines(ctx: &mut RenderContext, draw: &mut LineDrawing<'_, '_>) {
 /// Fill area series polygon `a` opaque in the series colour `col`, as PowerPoint fills them. A 2-D
 /// area series with no fill of its own takes the chart style's fill over the box of the polygon
 /// (its top down to the lowest point of its lower edge).
-fn fill_area(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, kind: ChartType, s: &deckcraft_model::chart::Series, col: Rgba, a: &BezPath) {
+fn fill_area(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, kind: ChartType, s: &deckcraft_model::chart::Series, col: Rgba, a: &BezPath) {
     let styled = matches!(kind, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea) && s.fill.is_none() && c.view3d.is_none();
     match if styled { styled_paint(rctx, c, col) } else { Paint::Color(col) } {
         Paint::Gradient(shape, stops, _) => ctx.set_paint(crate::paint::gradient(&shape, stops, a.bounding_box(), 1.0)),
@@ -2128,7 +2139,7 @@ const BUBBLE_MAX_DIAMETER: f64 = 0.278;
 
 /// Every bubble series of a chart: a style's shadow under all of them first, then the bubbles.
 fn draw_bubble_series(
-    ctx: &mut RenderContext,
+    ctx: &mut dyn Canvas,
     rctx: &Ctx,
     c: &Chart,
     m: Affine,
@@ -2205,7 +2216,7 @@ fn bubble_paint(rctx: &Ctx, c: &Chart, si: usize, s: &deckcraft_model::chart::Se
 /// One bubble series: a filled circle per disc (see [`bubble_discs`]), a negative one its outline
 /// only. No connecting line.
 fn draw_bubbles(
-    ctx: &mut RenderContext,
+    ctx: &mut dyn Canvas,
     rctx: &Ctx,
     c: &Chart,
     si: usize,
@@ -2236,7 +2247,9 @@ fn draw_bubbles(
                 ctx.fill_path(&circle);
             }
             Paint::Pattern(name, fg, bg) => {
-                crate::pattern::fill(ctx, name, *fg, *bg, 1.0, &circle, m);
+                crate::canvas::pixels(ctx, m.transform_rect_bbox(circle.bounding_box()), &mut |v, pre| {
+                    crate::pattern::fill(v, name, *fg, *bg, 1.0, &circle, pre * m)
+                });
                 ctx.set_transform(m);
             }
             Paint::Nothing => {}
@@ -2269,7 +2282,7 @@ pub(crate) fn marker_paint(rctx: &Ctx, fill: Option<&Fill>, line: Option<&deckcr
     MarkerPaint { fill: paint(fill), outline, automatic_outline: line.is_none() }
 }
 
-fn stroke_marker(ctx: &mut RenderContext, path: &BezPath, paint: &MarkerPaint, m: Affine, open: bool) {
+fn stroke_marker(ctx: &mut dyn Canvas, path: &BezPath, paint: &MarkerPaint, m: Affine, open: bool) {
     if let Some((p, width)) = &paint.outline {
         ctx.set_transform(m);
         match p {
@@ -2284,7 +2297,7 @@ fn stroke_marker(ctx: &mut RenderContext, path: &BezPath, paint: &MarkerPaint, m
 }
 
 /// Marker geometry in a point-sized box with separate interior and outline paints.
-pub(crate) fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size: f64, paint: &MarkerPaint, m: Affine) {
+pub(crate) fn draw_marker(ctx: &mut dyn Canvas, q: Point, symbol: &str, size: f64, paint: &MarkerPaint, m: Affine) {
     if symbol == "none" {
         return;
     }
@@ -2333,7 +2346,7 @@ pub(crate) fn draw_marker(ctx: &mut RenderContext, q: Point, symbol: &str, size:
 /// A style's shadow under every bar in `boxes` (category, bar, value, start, end, box), before any
 /// bar is drawn; a waterfall casts none.
 fn cast_bar_shadows(
-    ctx: &mut RenderContext,
+    ctx: &mut dyn Canvas,
     rctx: &Ctx,
     c: &Chart,
     m: Affine,
@@ -2381,7 +2394,7 @@ fn point_fills_by_index(s: &deckcraft_model::chart::Series) -> HashMap<usize, &F
     m
 }
 
-fn draw_bars(ctx: &mut RenderContext, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, f64, f64, bool)> {
+fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, f64, f64, bool)> {
     let c = draw.chart;
     let rctx = draw.rctx;
     let m = draw.transform;
@@ -2564,7 +2577,7 @@ mod bar_label_tests {
     }
 }
 
-fn draw_pie(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
+fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(s) = c.series.first() else { return };
     let vals: Vec<f64> = s.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).collect();
     let total: f64 = vals.iter().sum();
@@ -2844,7 +2857,7 @@ struct TrendlineLayout<'a> {
     to_axis: &'a dyn Fn(bool, f64) -> f64,
 }
 
-fn draw_trendlines(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, layout: TrendlineLayout<'_>) {
+fn draw_trendlines(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, layout: TrendlineLayout<'_>) {
     let TrendlineLayout { plot, band, slot, xscale, ncat, horiz, base, text_col, to_axis } = layout;
     let mut label_n = 0usize;
     for s in &c.series {

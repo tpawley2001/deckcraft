@@ -7,12 +7,12 @@
 //! stack) is its 2-D area extruded in depth, the front face in the series colour and the top and
 //! end faces darker.
 
+use crate::canvas::Canvas;
 use deckcraft_color::Rgba;
 use deckcraft_model::chart::{Chart, ChartType, View3d, axis_scale, value_axis_max_intervals};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
-use vello_cpu::RenderContext;
 
 use crate::chart::{
     IMPLICIT_LINE, IMPLICIT_TICK, LabelStyle, Paint, bar_data_label, bar_outline, bar_paint, chart_line, clamp_soft, label, positive_span,
@@ -352,7 +352,7 @@ fn fit_box(view: &View3d, size: V3, area: Rect, m: &Margins) -> Option<Fit> {
 
 /// Draws a 3-D column, bar or area chart into `area` (the chart's space left after title, legend
 /// and axis titles).
-pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
+pub(crate) fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(sc) = layout(c, area, base) else { return };
     draw_walls(ctx, rctx, &sc, m);
     if is_area(c.kind) {
@@ -381,7 +381,7 @@ pub(crate) fn draw(ctx: &mut RenderContext, rctx: &Ctx, c: &Chart, m: Affine, ar
 /// The walls whose inside faces the camera (the back one, the side one across the category axis
 /// and the floor across the value axis): the plot fill, then the value gridlines on the back and
 /// side walls.
-fn draw_walls(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
+fn draw_walls(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
     let (lc, lv, depth) = (sc.lc, sc.lv, sc.depth);
     let origin = sc.wp(0.0, 0.0, 0.0);
     let side_c = if sc.cam.faces(if sc.horiz { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] }, origin) { 0.0 } else { lc };
@@ -474,7 +474,7 @@ fn collect_bars(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Bar3> {
 }
 
 /// Draws the faces of bar `b` that face the camera; returns its data label and where it goes.
-fn draw_box(ctx: &mut RenderContext, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Option<(String, Point)> {
+fn draw_box(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Option<(String, Point)> {
     let ([x0, y0, z0], [x1, y1, z1]) = (b.lo, b.hi);
     // Outward normal, corners and shade of each face.
     let faces: [(V3, [V3; 4], f64); 6] = [
@@ -552,7 +552,7 @@ fn collect_slabs(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Slab> {
 }
 
 /// Draws the faces of `slab` that face the camera: the ones further back first, the front last.
-fn draw_slab(ctx: &mut RenderContext, sc: &Scene<'_>, m: Affine, slab: &Slab) {
+fn draw_slab(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, slab: &Slab) {
     let (z0, z1) = (slab.z0, slab.z1);
     let at = |(x, y): (f64, f64), z: f64| sc.wp(x, y, z);
     // A quad between edge points `a` and `b` running back in depth, with outward normal `n`.
@@ -609,7 +609,7 @@ fn draw_slab(ctx: &mut RenderContext, sc: &Scene<'_>, m: Affine, slab: &Slab) {
 /// the value axis for bars), up the front-left edge (the value axis, the category axis for bars)
 /// and, with depth rows, back along the right floor edge (the series axis). Each takes its axis'
 /// own line, else PowerPoint's grey; a hidden value axis draws none.
-fn draw_axes(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
+fn draw_axes(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
     let c = sc.c;
     let size = sc.size();
     let cat_line = chart_line(rctx, c.cat_axis_line.as_ref(), IMPLICIT_LINE);
@@ -647,7 +647,7 @@ fn draw_axes(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
 /// Value labels up the front edge of the side wall (along the front of the floor for bars),
 /// category labels along the front of the floor (of the side wall for bars) and, with depth rows,
 /// series labels on the right.
-fn draw_axis_labels(ctx: &mut RenderContext, rctx: &Ctx, sc: &Scene<'_>, m: Affine, base: f64, text_col: Rgba) {
+fn draw_axis_labels(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine, base: f64, text_col: Rgba) {
     let style = |align, anchor| LabelStyle { size: base, align, anchor, col: text_col, bold: false };
     // A label right-aligned left of `p`, or centred below it.
     let off = IMPLICIT_TICK + base * 0.3;

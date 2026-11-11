@@ -1,6 +1,6 @@
 # DeckCraft architecture
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-10-21 · **Change:** minor (`ppt` crate for PowerPoint 97–2003 import; previous: minor, native chart payloads stored in bounded ZIP members; previous: minor, community PR wave 2026-10-14: 320 engine commands, 41 dialogs, the `metafile` crate, 1,641 tests; duplicated L2/L5/L6 rows and headers folded; previous: minor, transition frames) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-11 · **Change:** minor (renderer draws through a `Canvas` trait; the PDF export is a vector canvas; previous: minor, `ppt` crate for PowerPoint 97–2003 import; previous: minor, native chart payloads stored in bounded ZIP members; previous: minor, community PR wave 2026-10-14: 320 engine commands, 41 dialogs, the `metafile` crate, 1,641 tests; duplicated L2/L5/L6 rows and headers folded; previous: minor, transition frames) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 How DeckCraft is built today. The binding rules (layering, everything is a command, thin UI, never
 break wasm, never crash) are in [AGENTS.md](../AGENTS.md) §3–§5; this document describes what
@@ -56,8 +56,13 @@ textures stay straight; soft edges are per-corner opacities. The show renders th
 transition and only composites cached textures each frame; `render::composite_transition` is the
 CPU twin used by `deckcraft-cli render-transition` and the tests. The show window and the presenter view are egui viewports; animation state per shape
 comes from `anim::timeline` each frame. Animations ▸ Preview plays that same state on the editor
-canvas for the current slide, then draws the slide at rest. PDF export renders each slide at print resolution and
-overlays an invisible real-text layer with embedded font subsets.
+canvas for the current slide, then draws the slide at rest. The renderer draws through a small `Canvas` trait
+(`crates/render/src/canvas.rs`): `vello_cpu` for pixels, and a krilla canvas in `crates/pdf` that
+writes PDF paths, paints, pictures and real text. What the renderer only draws in pixels (shapes
+with blur-based effects or a fill overlay, pattern fills, rectangle and shape path gradients, text
+shadows, glows and reflections, chart style shadows, colour emoji, WMF/EMF pictures) reaches a vector canvas as a pixmap of that
+element alone (`canvas::pixels`); `vector: false` keeps the older whole-slide raster with an
+invisible text layer.
 
 ## File I/O
 
@@ -86,6 +91,7 @@ macOS, Windows, Linux, FreeBSD and web artifacts.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0291: renderer draws through a `Canvas` trait; the PDF export is a vector canvas (upstream #1470) |
 | 2026-10-21 | minor | `ppt` crate (L3): PowerPoint 97–2003 `.ppt`/`.pot`/`.pps` import |
 | 2026-10-18 | minor | Native chart payloads use referenced ZIP members and share media byte/item limits; old inline sidecars remain readable. Synthetic tests cover multi-megabyte layout, all shape owners, shared budgets, missing/corrupt members and invalid references. Scores and milestone scope unchanged |
 | 2026-10-14 | minor | Community PR wave folded: one L2/L5/L6 row each; command registry 320 (`cmd!` registrations in `cmd/*`), 41 dialogs (titled in `dialogs.rs`), 202k lines, 24 crates (`metafile` added at L0), 1,641 tests. The per-PR rows below give the counts each PR saw on its own branch |
