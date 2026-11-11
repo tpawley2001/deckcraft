@@ -1219,6 +1219,7 @@ dependencies = [
  "deckcraft-color",
  "deckcraft-engine",
  "deckcraft-geom",
+ "deckcraft-metafile",
  "deckcraft-model",
  "image",
  "log",

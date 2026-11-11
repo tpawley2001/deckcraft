@@ -225,7 +225,7 @@ fn opcodes_before_the_bitmap_are_skipped() {
     v.push(0);
     be16(&mut v, 0x0007); // PnSize
     v.extend_from_slice(&[0, 1, 0, 1]);
-    be16(&mut v, 0x0030); // frameRect (vector, not drawn)
+    be16(&mut v, 0x0035); // reserved rect opcode: eight bytes, skipped
     rect(&mut v, 0, 0, 1, 1);
     direct_2x2(&mut v, 0, 0);
     let (_, _, px) = bmp_of(&end(v));
@@ -312,4 +312,5 @@ fn pict_blips_decode_through_the_blip_store() {
 }
 
 #[path = "tests_pict_vector.rs"]
+#[allow(clippy::manual_is_multiple_of)]
 mod vector;
