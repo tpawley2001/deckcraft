@@ -65,7 +65,7 @@ fn other_measured_families_keep_their_stand_ins() {
     // Unchanged rule for families outside the serif list: substitutes, then Calibri's stand-in,
     // Liberation Sans and the default family all compete.
     let db = FontDb::global();
-    for family in ["Verdana", "Georgia", "Garamond", "Comic Sans MS"] {
+    for family in ["Verdana", "Comic Sans MS"] {
         if db.has_family(family) {
             continue;
         }
