@@ -5552,7 +5552,7 @@ fn double_clicking_a_capped_freeform_keeps_its_vertices() {
     }
     s.pointer(ev(tools::PointerKind::DoubleClick, 300.0, 100.0)).unwrap();
     let st = s.doc().unwrap();
-    let deckcraft_model::Geom::Custom { paths } = &st.shapes().last().unwrap().geom else { panic!("no freeform") };
+    let deckcraft_model::Geom::Custom { paths, .. } = &st.shapes().last().unwrap().geom else { panic!("no freeform") };
     assert_eq!(paths[0].d.matches(" L ").count(), tools::MAX_GESTURE_POINTS - 1);
 }
 
