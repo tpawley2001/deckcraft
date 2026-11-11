@@ -6,12 +6,12 @@
 //! top when the longest does not fit its category band; on a horizontal bar chart (category axis
 //! on the left) the structure is turned: leaf labels across, outer labels turned.
 
+use crate::canvas::Canvas;
 use deckcraft_color::Rgba;
 use deckcraft_model::chart::{AxisLabelText, Chart, ChartType};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
-use vello_cpu::RenderContext;
 
 use crate::chart::{LabelStyle, axis_label_extent, label_with_axis, stroke_chart_line};
 
@@ -110,7 +110,7 @@ pub(crate) struct LevelDrawing<'a, 'ctx> {
 }
 
 /// Draw the labels of every level and the separators between their groups.
-pub(crate) fn draw(ctx: &mut RenderContext, lv: &Levels, d: &LevelDrawing<'_, '_>) {
+pub(crate) fn draw(ctx: &mut dyn Canvas, lv: &Levels, d: &LevelDrawing<'_, '_>) {
     let n = lv.labels.first().map_or(0, Vec::len);
     let c = d.chart;
     let base = d.base;

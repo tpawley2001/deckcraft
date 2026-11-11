@@ -202,7 +202,7 @@ Ranked; detail and the full beta plan in [docs/roadmap.md](docs/roadmap.md).
    and animation bounce end. Still open: a corpus of real decks, #70, #74, EMF+ records,
    MicroType Express font subsets and SVG. 36–64 h.
 3. **Localization:** catalog, system language (#15), zh-Hans, es, fr, de, ja with IME. 27–46 h.
-4. **Output:** vector PDF, printing. 10–16 h.
+4. **Output:** printing (vector PDF landed). 5–8 h.
 5. **Depth that users hit:** font weights (#69), chart data and elements, Animation Pane timeline,
    presenter view on the right display, native macOS menu bar, Format Shape pane. 33–56 h.
 
@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-11 | D0291: PDF export draws slides as vector shapes and real, selectable text like PowerPoint's Export to PDF, instead of a 200 dpi picture of each slide; only effects, patterns and metafile pictures are pixels, per element (`vector: false` keeps the raster mode; upstream #1470) |
 | 2026-11-11 | D0284: plain WMF pictures that write a placeholder 1 x 1 window before their real one draw at their real size instead of vanishing. Scores unchanged. |
 | 2026-11-11 | D0285: `.ppt` footers, dates and slide numbers whose master stores no text anchor sit at the top of their box like PowerPoint, instead of centred (and often cut off at the slide edge) |
 | 2026-11-11 | D0283: plain WMF pictures that save their drawing state first and restore it last (a slide-master logo, for one) keep the window they were drawn in as their frame and draw, instead of collapsing to 1 x 1. Scores unchanged. |
