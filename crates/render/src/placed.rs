@@ -319,12 +319,22 @@ fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, owner: ShapeId
     // Text hyperlinks: one box per line segment of a linked run.
     for run in layout.runs.iter().filter(|r| r.link && !r.glyphs.is_empty()) {
         let Some(link) = run_link(&placed, run.para, run.chars.0) else { continue };
-        let Some(line) = layout.lines.iter().find(|l| l.para == run.para && l.start <= run.chars.0 && run.chars.0 <= l.end) else { continue };
-        // The run's visual extent (right-to-left runs run from right to left).
-        let first = run.glyphs.first().map(|g| g.1).unwrap_or(0.0);
-        let (x0, x1) = line.span(run.chars.0, run.chars.1).unwrap_or((first, first));
-        let r = Rect::new(x0, line.top, x1, line.bottom);
-        out.links.push(PlacedLink { rect: m.transform_rect_bbox(r), link, shape: owner, text: true });
+        let (c0, c1) = run.chars;
+        // Every line holding the run's characters. Line ranges are half-open, and a line that
+        // breaks mid-word ends exactly where the next starts, so `c0 == l.end` is the next line.
+        let mut lines: Vec<_> = layout.lines.iter().filter(|l| l.para == run.para && l.start < c1.max(c0.saturating_add(1)) && c0 < l.end).collect();
+        if lines.is_empty() {
+            // E.g. an empty run at the very end of a paragraph.
+            lines.extend(layout.lines.iter().find(|l| l.para == run.para && l.start <= c0 && c0 <= l.end));
+        }
+        for line in lines {
+            // The run's visual extent on this line (right-to-left runs run from right to left).
+            let Some((x0, x1)) = line.span(c0.max(line.start), c1.min(line.end)) else { continue };
+            let r = Rect::new(x0.min(x1), line.top, x0.max(x1), line.bottom);
+            if r.width() > 0.0 && r.height() > 0.0 {
+                out.links.push(PlacedLink { rect: m.transform_rect_bbox(r), link: link.clone(), shape: owner, text: true });
+            }
+        }
     }
     out.texts.push(PlacedText { layout, transform: m, body: placed });
 }
