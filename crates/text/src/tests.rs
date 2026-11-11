@@ -2190,3 +2190,20 @@ fn zapf_dingbats_runs_draw_the_zapf_encoding() {
     assert_eq!(zapf_unicode(0x7F), None);
     assert!(is_zapf_font("ITC Zapf Dingbats") && !is_zapf_font("Monotype Sorts"));
 }
+
+#[test]
+fn symbol_text_char_maps_ascii_identical_codes_and_minus() {
+    use crate::symbol_text_char;
+    assert_eq!(symbol_text_char("Symbol", '\u{F03D}'), '=');
+    assert_eq!(symbol_text_char("Symbol", '\u{F02B}'), '+');
+    assert_eq!(symbol_text_char("symbol", '('), '(');
+    assert_eq!(symbol_text_char("Symbol", '\u{F02D}'), '\u{2212}');
+    assert_eq!(symbol_text_char("Symbol", '-'), '\u{2212}');
+    // Greek, the integral and the radical extender stay as they are.
+    assert_eq!(symbol_text_char("Symbol", '\u{F062}'), '\u{F062}');
+    assert_eq!(symbol_text_char("Symbol", '\u{F0F2}'), '\u{F0F2}');
+    assert_eq!(symbol_text_char("Symbol", '\u{F060}'), '\u{F060}');
+    // Other fonts are untouched.
+    assert_eq!(symbol_text_char("Times New Roman", '-'), '-');
+    assert_eq!(symbol_text_char("Wingdings", '\u{F03D}'), '\u{F03D}');
+}
