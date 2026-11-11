@@ -116,7 +116,7 @@ struct Ctx<'a> {
     env_styles: StyleSheet,
 }
 
-pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
+pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)]) -> Presentation {
     let atom = d.document_atom();
     let side =
         |v: Option<i32>, fallback: f64| v.map(|v| f64::from(v) / MU).filter(|v| v.is_finite() && *v >= 1.0 && *v <= 56.0 * 72.0).unwrap_or(fallback);
@@ -137,7 +137,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8]) -> Presentation {
         builds: vec![],
         pp10_spids: vec![],
         master_builds: Arc::new([]),
-        links: crate::action::links(&d.document),
+        links: crate::action::links(&d.document, hlinks),
         clips: crate::media::clips(&d.document),
         linked_media: HashMap::new(),
         slide_ids: HashMap::new(),

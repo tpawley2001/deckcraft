@@ -103,18 +103,19 @@ fn read_presentation(read: impl Fn(&str) -> Result<Vec<u8>, cfb::CfbError>, pass
     })?;
     let current_user = read("Current User").unwrap_or_default();
     let pictures = read("Pictures").unwrap_or_default();
-    let props =
-        props::read_properties(&read("\u{5}SummaryInformation").unwrap_or_default(), &read("\u{5}DocumentSummaryInformation").unwrap_or_default());
+    let doc_summary = read("\u{5}DocumentSummaryInformation").unwrap_or_default();
+    let props = props::read_properties(&read("\u{5}SummaryInformation").unwrap_or_default(), &doc_summary);
+    let hlinks = props::hyperlinks(&doc_summary);
     if let Some(password) = password
         && let Some(plain) = crypt::decrypt(&current_user, &stream, &pictures, password)?
     {
         let d = doc::read_decrypted(&current_user, &plain.document)?;
-        let mut presentation = convert::convert(&d, &plain.pictures);
+        let mut presentation = convert::convert(&d, &plain.pictures, &hlinks);
         presentation.props = props;
         return Ok(presentation);
     }
     let d = doc::read(&current_user, &stream)?;
-    let mut presentation = convert::convert(&d, &pictures);
+    let mut presentation = convert::convert(&d, &pictures, &hlinks);
     presentation.props = props;
     Ok(presentation)
 }
