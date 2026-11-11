@@ -9,9 +9,11 @@ use deckcraft_model::{MediaId, SlideId};
 use crate::doc::rt;
 use crate::record::Rec;
 
-/// One `ExHyperlinkContainer`: its target and location strings.
+/// One `ExHyperlinkContainer`: its friendly name, target and location strings.
 #[derive(Clone, Debug, Default)]
 pub struct ExHyperlink {
+    /// The display name (`CString` instance 0). Older files keep a link's address only here.
+    pub friendly: String,
     pub target: String,
     pub location: String,
 }
@@ -28,6 +30,7 @@ pub fn links(document: &Rec) -> Links {
         let mut link = ExHyperlink::default();
         for s in h.children_of(rt::CSTRING) {
             match s.instance {
+                0 => link.friendly = cstring(&s),
                 1 => link.target = cstring(&s),
                 3 => link.location = cstring(&s),
                 _ => {}
@@ -36,6 +39,26 @@ pub fn links(document: &Rec) -> Links {
         out.entry(id).or_insert(link);
     }
     out
+}
+
+/// The address a URL link's friendly name stands for, as PowerPoint opens it: trimmed; names with
+/// a scheme (or a drive letter) unchanged, bare e-mail addresses get `mailto:`, names starting
+/// `www.` get `http://`, anything else unchanged. Empty when the name is blank.
+fn friendly_address(name: &str) -> String {
+    let name = name.trim();
+    let has_scheme = name.split_once(':').is_some_and(|(scheme, _)| {
+        let mut chars = scheme.chars();
+        chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+    });
+    if has_scheme {
+        name.to_string()
+    } else if name.contains('@') && !name.contains('/') && !name.chars().any(char::is_whitespace) {
+        format!("mailto:{name}")
+    } else if name.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("www.")) {
+        format!("http://{name}")
+    } else {
+        name.to_string()
+    }
 }
 
 /// A `CString` record body: UTF-16LE, any odd trailing byte ignored.
@@ -70,7 +93,16 @@ pub fn hyperlink(container: &Rec, links: &Links, slides: &HashMap<u32, SlideId>,
         },
         4 => {
             let link = links.get(&info.u32(4)?)?;
-            match info.u8(12)? {
+            let link_type = info.u8(12)?;
+            // URL and file links that store no target open the address in their friendly name.
+            let fallback;
+            let link = if matches!(link_type, 8 | 10) && link.target.is_empty() {
+                fallback = ExHyperlink { target: friendly_address(&link.friendly), ..link.clone() };
+                &fallback
+            } else {
+                link
+            };
+            match link_type {
                 0 => Action::NextSlide,
                 1 => Action::PreviousSlide,
                 2 => Action::FirstSlide,

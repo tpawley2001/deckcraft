@@ -268,3 +268,67 @@ mod pp9_doc;
 #[path = "tests_pp9_master.rs"]
 #[allow(clippy::op_ref)]
 mod pp9_master;
+
+/// An `ExHyperlinkContainer` with only its friendly name (`CString` instance 0), as older
+/// PowerPoint versions wrote them ([MS-PPT] 2.10.16): no target (1) or location (3).
+fn friendly_only(id: u32, friendly: &str) -> Vec<u8> {
+    container(rt::EX_HYPERLINK, 0, &[atom(rt::EX_HYPERLINK_ATOM, 0, &id.to_le_bytes()), cstring(0, friendly)])
+}
+
+/// Import a deck whose hyperlink list holds `links` and whose slide has one shape per click
+/// action `(link type, exHyperlinkId)`; returns each shape's click action.
+fn friendly_actions(links: &[Vec<u8>], clicks: &[(u8, u32)]) -> Vec<Option<Action>> {
+    let mut kids = vec![atom(0x040A, 0, &40u32.to_le_bytes())];
+    kids.extend_from_slice(links);
+    let list = container(rt::EX_OBJ_LIST, 0, &kids);
+    let shapes: Vec<Vec<u8>> = clicks.iter().enumerate().map(|(i, &(ty, id))| shape(2049 + i as u32, &[info(0, 4, 0, 0, ty, id, None)])).collect();
+    let p = crate::import(&file_with(&[list], &shapes)).unwrap();
+    assert_eq!(p.slides[0].shapes.len(), clicks.len());
+    p.slides[0].shapes.iter().map(|s| s.click.as_ref().map(|h| h.action.clone())).collect()
+}
+
+fn url(u: &str) -> Option<Action> {
+    Some(Action::Url { url: u.into() })
+}
+
+/// PowerPoint opens the address in the friendly name when the link has no target string.
+#[test]
+fn friendly_name_only_links_open_their_address() {
+    let links = [
+        friendly_only(21, "http://www.crl.go.jp/t/team1/APII"),
+        friendly_only(22, "ftp://www.nerc.com/pub/x.pdf"),
+        friendly_only(23, "pkoehn@fnal.gov"),
+        friendly_only(24, "www.thep.lu.se/public_html/manual.html"),
+        friendly_only(25, "mailto:someone@example.com"),
+        friendly_only(26, "docs/a.html"),
+        friendly_only(27, "  "),
+        // A real target still wins over the friendly name.
+        container(
+            rt::EX_HYPERLINK,
+            0,
+            &[atom(rt::EX_HYPERLINK_ATOM, 0, &28u32.to_le_bytes()), cstring(0, "Click here"), cstring(1, "http://example.org/")],
+        ),
+    ];
+    let got = friendly_actions(&links, &[(8, 21), (8, 22), (8, 23), (8, 24), (8, 25), (10, 26), (8, 27), (8, 28)]);
+    assert_eq!(
+        got,
+        vec![
+            url("http://www.crl.go.jp/t/team1/APII"),
+            url("ftp://www.nerc.com/pub/x.pdf"),
+            url("mailto:pkoehn@fnal.gov"),
+            url("http://www.thep.lu.se/public_html/manual.html"),
+            url("mailto:someone@example.com"),
+            url("docs/a.html"),
+            None,
+            url("http://example.org/"),
+        ]
+    );
+}
+
+/// Slide jumps (7) and other-presentation links (9) keep display text in the friendly name, not an
+/// address: no fallback there.
+#[test]
+fn friendly_name_fallback_is_only_for_url_links() {
+    let links = [friendly_only(31, "Before the Meeting"), friendly_only(32, "www.example.com")];
+    assert_eq!(friendly_actions(&links, &[(7, 31), (9, 32)]), vec![None, None]);
+}
