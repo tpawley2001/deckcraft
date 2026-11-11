@@ -76,8 +76,10 @@ fn without_drawing_defaults_placeholders_inherit_the_anchor() {
     assert_eq!(anchor_of(&p, "Body text"), None);
 }
 
+/// A stored non-placeholder shape without its own `AnchorText` is top-anchored too, whatever the
+/// drawing defaults say (PowerPoint draws it so; see `tests_autoshape_anchor.rs`).
 #[test]
-fn other_shapes_still_take_the_drawing_defaults_anchor() {
+fn other_shapes_ignore_the_drawing_defaults_anchor() {
     let p = import(&[shape(2051, 1, None, 4, "Rectangle", &[])], Some(MIDDLE));
-    assert_eq!(anchor_of(&p, "Rectangle"), Some(Anchor::Middle));
+    assert_eq!(anchor_of(&p, "Rectangle"), Some(Anchor::Top));
 }

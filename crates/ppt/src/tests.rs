@@ -596,6 +596,11 @@ mod tests_ph_anchor;
 #[path = "tests_textbox_anchor.rs"]
 mod tests_textbox_anchor;
 
+/// .ppt rectangles and other autoshapes without their own anchor are top-anchored too ([MS-ODRAW] 2.3.21.2).
+#[rustfmt::skip]
+#[path = "tests_autoshape_anchor.rs"]
+mod tests_autoshape_anchor;
+
 /// .ppt title slides: fOmitTitlePlace and title masters without footer placeholders.
 #[rustfmt::skip]
 #[path = "tests_title_footers.rs"]

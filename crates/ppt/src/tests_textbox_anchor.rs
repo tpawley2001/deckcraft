@@ -83,8 +83,10 @@ fn text_box_own_anchor_wins() {
     assert_eq!(body_of(&p, "Low").anchor, Some(Anchor::Bottom));
 }
 
+/// PowerPoint draws stored rectangles without their own `AnchorText` top-anchored too (see
+/// `tests_autoshape_anchor.rs`).
 #[test]
-fn rectangles_keep_the_drawing_defaults_anchor() {
+fn rectangles_ignore_the_drawing_defaults_anchor() {
     let p = import(&[shape(2049, RECTANGLE, "Box text", &[])], Some(MIDDLE));
-    assert_eq!(body_of(&p, "Box text").anchor, Some(Anchor::Middle));
+    assert_eq!(body_of(&p, "Box text").anchor, Some(Anchor::Top));
 }
