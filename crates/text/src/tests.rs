@@ -87,6 +87,21 @@ fn latin_text_draws_no_ligatures() {
 }
 
 #[test]
+fn latin_text_draws_no_contextual_alternates() {
+    // PowerPoint keeps "->" and "<-->" as their characters and "--" as two plain hyphens, although
+    // fonts such as Inter join them through `calt`.
+    let joins = |f: &FontFace| deckcraft_fonts::shape(f, "a->b", &[], |c| c).len() < 4;
+    let Some(family) = first_family(LATIN_FAMILIES, joins) else {
+        eprintln!("skipped: no font whose contextual alternates join \"->\"");
+        return;
+    };
+    for text in ["a->b", "<-->", "ONLY--DRAFT"] {
+        let (n, _) = glyphs_and_width(&family, text, Some(0.0));
+        assert_eq!(n, text.chars().count(), "{family}: {text}: one glyph per character");
+    }
+}
+
+#[test]
 fn pairs_are_kerned_only_from_the_kern_size() {
     let kerns = |f: &FontFace| {
         let w = |feat: &[deckcraft_fonts::Feature]| deckcraft_fonts::shape(f, "AVATAR", feat, |c| c).iter().map(|g| g.x_advance).sum::<i32>();
@@ -156,11 +171,13 @@ fn ligatures_stay_for_scripts_that_need_them() {
             .collect::<Vec<_>>()
     };
     let latin = shaping_features(&cells("office"), &[], Some(*b"Latn"));
-    assert!(has(&latin, "-liga") && has(&latin, "-clig") && has(&latin, "-kern"));
-    // Arabic needs its ligatures; emoji sequences are joined by them.
+    assert!(has(&latin, "-liga") && has(&latin, "-clig") && has(&latin, "-calt") && has(&latin, "-kern"));
+    // Arabic needs its ligatures and contextual alternates; emoji sequences are joined by them.
     assert!(!has(&shaping_features(&cells("\u{644}\u{627}"), &[], Some(*b"Arab")), "-liga"));
+    assert!(!has(&shaping_features(&cells("\u{644}\u{627}"), &[], Some(*b"Arab")), "-calt"));
     assert!(!has(&shaping_features(&cells("a\u{1F469}\u{200D}\u{1F4BB}"), &[], Some(*b"Latn")), "-liga"));
     assert!(!has(&shaping_features(&cells("12"), &[], None), "-liga"));
+    assert!(has(&shaping_features(&cells("<-->"), &[], None), "-calt"));
 }
 
 #[test]

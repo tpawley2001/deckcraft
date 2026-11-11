@@ -413,7 +413,9 @@ pub(crate) const SUB_SUPER: f64 = 0.66;
 /// it: kerning only where the run asks for it (`kern`), and no standard or contextual ligatures or
 /// contextual alternates (`calt`) in Latin, Greek and Cyrillic ("fi", "ffi" and Calibri's "ti"
 /// stay apart, "--" stays two hyphens and "->" is not an arrow). Other scripts need their
-/// ligatures and alternates (Arabic lam-alef), and emoji sequences are joined by them.
+/// ligatures and alternates (Arabic lam-alef), and emoji sequences are joined by them. Text with
+/// no script of its own (punctuation and symbols only, such as "<-->") takes no contextual
+/// alternates either.
 pub(crate) fn shaping_features(cells: &[Cell], styles: &[Style], script: Option<ScriptTag>) -> Vec<deckcraft_fonts::Feature> {
     let mut f = vec![];
     if !cells.first().and_then(|c| styles.get(c.style)).is_some_and(|st| st.kern) {
@@ -424,6 +426,8 @@ pub(crate) fn shaping_features(cells: &[Cell], styles: &[Style], script: Option<
     if alphabetic && !emoji {
         f.extend(deckcraft_fonts::feature("-liga"));
         f.extend(deckcraft_fonts::feature("-clig"));
+    }
+    if (alphabetic || script.is_none()) && !emoji {
         f.extend(deckcraft_fonts::feature("-calt"));
     }
     f
