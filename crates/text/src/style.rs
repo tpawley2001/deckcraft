@@ -147,9 +147,6 @@ fn style_name(bold: bool, italic: bool) -> &'static str {
     }
 }
 
-/// A run's drawn size under shrink on overflow: its size times `fontScale`, rounded to the
-/// nearest whole point (halves up, never below 1 pt) when the scale is below 100 %, as PowerPoint
-/// draws it. At 100 % the size is kept as it is (10.5 pt stays 10.5 pt).
 /// The legacy encoding a run in `family` stores its codes in, when that font is not installed:
 /// "Symbol" and "Zapf Dingbats" draw their codes as the Unicode characters they stand for.
 fn symbol_codes(family: &str) -> Option<crate::symbol::SymbolCodes> {
@@ -164,6 +161,9 @@ fn symbol_codes(family: &str) -> Option<crate::symbol::SymbolCodes> {
     (!FontDb::global().has_family(family)).then_some(codes)
 }
 
+/// A run's drawn size under shrink on overflow: its size times `fontScale`, rounded to the
+/// nearest whole point (halves up, never below 1 pt) when the scale is below 100 %, as PowerPoint
+/// draws it. At 100 % the size is kept as it is (10.5 pt stays 10.5 pt).
 pub(crate) fn scaled_size(size: f64, scale: f64) -> f64 {
     let size = size * scale;
     if scale < 1.0 && size.is_finite() { (size + 0.5).floor().max(1.0) } else { size.clamp(0.5, 4000.0) }
