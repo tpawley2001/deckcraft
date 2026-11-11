@@ -790,7 +790,8 @@ impl Exporter<'_> {
     fn text_layer(&mut self, s: &mut Surface, pt: &PlacedText, view: Affine, visible: bool, mut tags: Option<&mut Tagger>) -> Result<()> {
         // Each paragraph's characters, gathered once: a long paragraph wraps into many runs.
         let mut para_chars: HashMap<usize, Vec<char>> = HashMap::new();
-        for run in &pt.layout.runs {
+        // Bullets drawn as shapes carry their text in `bullet_text`.
+        for run in pt.layout.bullet_text.iter().chain(&pt.layout.runs) {
             if run.glyphs.is_empty() || run.size <= 0.0 {
                 continue;
             }

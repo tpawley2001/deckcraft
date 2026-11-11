@@ -450,7 +450,8 @@ impl Canvas for PdfCanvas<'_, '_> {
         // about its own em box, which a PDF text run can't express. The renderer draws those
         // glyphs as outlines and the text goes underneath, invisible, for search, selection and
         // copy.
-        if run.upright {
+        // A bullet drawn as a shape (its run never drawn, `alpha` 0) writes the same way.
+        if run.upright || (label.is_some() && run.alpha <= 0.0) {
             self.tag();
             self.s.push_transform(&tf(t));
             self.s.set_fill(Some(Fill { opacity: NormalizedF32::ZERO, ..Default::default() }));

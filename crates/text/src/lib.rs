@@ -113,6 +113,9 @@ pub struct TextLayout {
     /// Empty list markers for the editor only; ordinary rendering and export omit them.
     /// Their space is still reserved so the caret starts where the first character will.
     pub empty_bullets: Vec<GlyphRun>,
+    /// Bullets drawn as shapes (in `decos`): their look-alike glyphs with the bullet's `label`, never
+    /// drawn, for exporters to write as invisible text (search, selection and copy).
+    pub bullet_text: Vec<GlyphRun>,
     /// Picture bullets (`a:buBlip`) on the paragraphs' first lines.
     pub picture_bullets: Vec<PictureBullet>,
     pub decos: Vec<Deco>,
@@ -597,3 +600,5 @@ mod tests_quote_space_paren;
 mod tests_vert_insets;
 #[cfg(test)]
 mod tests_picture_bullet;
+#[cfg(test)]
+mod tests_wingdings_bullet_text;

@@ -166,6 +166,14 @@ pub fn draw_layout_states(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, 
             picture_bullet(ctx, pb, m * Affine::translate(ps.offset), ps.opacity);
         }
     }
+    // Bullets drawn as shapes: vector canvases write their text, invisibly; pixels show nothing.
+    for run in &l.bullet_text {
+        let ps = para(run.para);
+        if ps.visible && ps.opacity > 0.001 {
+            let text = l.texts.get(run.para).map_or("", String::as_str);
+            ctx.glyph_run(run, text, m * Affine::translate(ps.offset), ps.opacity);
+        }
+    }
     for run in &l.runs {
         if (run.alpha <= 0.0 || run.color.a == 0) && run.outline.is_none() {
             continue;

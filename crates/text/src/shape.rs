@@ -3,6 +3,7 @@ use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, PictureBulletShaped, Style, face_chain, make_style, scaled_size};
 use super::symbol::{
     covers_symbol, is_symbol_font, map_symbol_bullet, symbol_code_char, symbol_font_char, symbol_map_char, vector_bullet, wingdings_advance,
+    wingdings_text,
 };
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
@@ -35,6 +36,7 @@ pub(crate) fn shape_para(
             bullet: None,
             bullet_advance: None,
             bullet_shape: None,
+            bullet_text: None,
             bullet_picture: None,
             level: 0,
             rtl: false,
@@ -71,11 +73,13 @@ pub(crate) fn shape_para(
     let (end_size, end_face) = (end_style.size, end_style.face.clone());
     // Bullet.
     let mut bullet_shape = None;
+    let mut bullet_text = None;
     let mut bullet_advance = None;
     let mut bullet_picture = None;
     let bullet = match &props.bullet {
         Some(Bullet::Char { char }) => {
             bullet_advance = wingdings_advance(props.bullet_font.as_deref(), char);
+            bullet_text = wingdings_text(char, props.bullet_font.as_deref());
             let mut rp = lead.clone();
             if let Some(f) = &props.bullet_font {
                 rp.font = Some(f.clone());
@@ -146,6 +150,7 @@ pub(crate) fn shape_para(
         bullet,
         bullet_advance,
         bullet_shape,
+        bullet_text,
         bullet_picture,
         level: para.level,
         rtl,
