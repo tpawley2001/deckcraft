@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-10 · **Change:** minor (D0268: Calibri Light, Cambria, Consolas, Gill Sans MT, Lucida Console and Tw Cen MT without the fonts take PowerPoint's measured advance widths, with italic tables for Gill Sans MT and Tw Cen MT; the Cambria-narrower entry closes. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0267: picture bullets are drawn, sized and placed as PowerPoint draws them; before, picture-bulleted paragraphs showed no bullet. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** minor (D0263: `.ppt` slides show no date or footer when their main master stores no date or footer placeholder, as PowerPoint draws them; the slide number still shows. Scores unchanged.)
 > **Last updated:** 2026-11-10 · **Change:** trivial (D0258: Wingdings 0x76 bullets draw as PowerPoint-sized four diamonds on the baseline. Scores unchanged)
@@ -250,16 +251,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Impact:** decks that embed a MicroType subset reflow until that face is installed.
 - **Estimate:** 3–5 h.
 
-### Cambria text draws 1–5 % narrower than PowerPoint without Cambria installed
-- **Evidence:** 12 pt Cambria table words measured from PowerPoint's PDF export are 3–5 % wider
-  (regular) and 1–2 % wider (bold) than DeckCraft's. Laid out with Cambria itself they match
-  within 0.2 pt, kerned or not, so style resolution and shaping are right. The craft-fonts
-  Caladea (1.001) advances differ from Cambria's; the 2013 Chrome OS release (1.002) is the one
-  published as metric-compatible. `crates/text/tests/table_cambria_word_widths.rs` pins both cases.
-- **Impact:** Cambria paragraphs and table cells wrap later than in PowerPoint and rows come out shorter.
-- **Estimate:** 1–2 h in craft-fonts (swap in the metric-compatible Caladea), then update the test.
-
-### Windows core fonts we can't ship lay out by measured widths, twenty-two families so far
+### Windows core fonts we can't ship lay out by measured widths, twenty-eight families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -276,7 +268,11 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   and Palatino Linotype and Bookman Old Style (with italic tables), Monotype Corsiva and Microsoft
   Sans Serif (one table for every style), pinned by `crates/fonts/tests/palatino_bookman_widths.rs`,
   and Segoe UI and Lucida Sans (with italic tables), Lucida Sans Unicode, Impact and Franklin Gothic
-  Medium (one table for every style), pinned by `crates/fonts/tests/segoe_lucida_widths.rs`.
+  Medium (one table for every style), pinned by `crates/fonts/tests/segoe_lucida_widths.rs`,
+  and Calibri Light (the default theme's heading font; Carlito has no Light weight), Cambria (Caladea
+  1.001 drew it 3–5 % narrower; `crates/text/tests/table_cambria_word_widths.rs` now matches
+  PowerPoint within 0.4 pt), Consolas, Gill Sans MT and Tw Cen MT (with italic tables) and Lucida
+  Console, pinned by `crates/fonts/tests/office_family_widths.rs`.
   Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
   A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
   Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana
