@@ -1,7 +1,7 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, Series, TimeUnit, Trendline, TrendlineType, View3d,
+    AxisCrossing, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, SecondaryXAxis, Series, TimeUnit, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -708,6 +708,27 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
             c.y2_hidden = deleted(a);
             c.y2_reversed = reversed(a);
         }
+    }
+    // A scatter group on the secondary axes has its own horizontal value axis (on top, say).
+    if c.kind == ChartType::Combo && c.series.iter().any(|s| s.secondary_axis && matches!(s.kind, Some(ChartType::Scatter | ChartType::Bubble))) {
+        let primary_id = val_ax.and_then(|a| a.child_val("axId"));
+        let ids = |g: &'a El| g.children_named("axId").filter_map(|a| a.attr("val"));
+        let x2 = pa
+            .elements()
+            .filter(|g| matches!(g.local(), "scatterChart" | "bubbleChart"))
+            .filter(|g| ids(g).all(|id| Some(id) != primary_id))
+            .flat_map(ids)
+            .find_map(|id| pa.children_named("valAx").find(|a| a.child_val("axId") == Some(id) && !vertical(a)));
+        c.x2_axis = x2.map(|a| {
+            let sc = a.child("scaling");
+            SecondaryXAxis {
+                min: sc.and_then(|s| num(s, "min")),
+                max: sc.and_then(|s| num(s, "max")),
+                major: num(a, "majorUnit").filter(|v| *v > 0.0),
+                hidden: deleted(a),
+                top: a.child_val("axPos") == Some("t"),
+            }
+        });
     }
     let cat_ax = pa.child("catAx").or_else(|| pa.child("dateAx")).or_else(|| pa.children_named("valAx").find(|a| !vertical(a)));
     if let Some(v) = val_ax {

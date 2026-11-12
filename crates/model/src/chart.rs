@@ -482,6 +482,20 @@ pub struct DateAxis {
     pub lbl_offset: Option<u32>,
 }
 
+/// A combo chart's horizontal secondary value axis (ECMA-376 Part 1, 21.2.2.226 `c:valAx`): the x
+/// axis of its scatter series on the secondary axes. `None` bounds and unit are automatic.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SecondaryXAxis {
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub major: Option<f64>,
+    /// No labels (`c:delete`, or `c:tickLblPos val="none"`).
+    pub hidden: bool,
+    /// The axis sits above the plot (`axPos="t"`), else below it.
+    pub top: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chart {
@@ -612,6 +626,10 @@ pub struct Chart {
     pub y2_major: Option<f64>,
     pub y2_format: Option<String>,
     pub y2_hidden: bool,
+    /// A combo chart's horizontal secondary value axis: the x axis of a scatter group plotted on
+    /// the secondary axes (a `c:valAx` with `axPos` `t` or `b`). `None`: the chart has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x2_axis: Option<SecondaryXAxis>,
     /// The chart's language (`c:lang`, e.g. `ru-RU`): digit grouping and decimal mark.
     pub lang: Option<String>,
     /// A waterfall's total points (`cx:subtotals`): bars that stand on the axis and restart
@@ -918,6 +936,7 @@ impl Default for Chart {
             y2_major: None,
             y2_format: None,
             y2_hidden: false,
+            x2_axis: None,
             lang: None,
             subtotals: vec![],
             waterfall_connectors: false,
@@ -1165,6 +1184,25 @@ impl Chart {
         let scale = axis_scale(lo, hi, fmin, fmax, major, max_intervals, !full_percent);
         // Keep the major-unit choice: removing the padding must not introduce extra half-unit ticks.
         Some(if three_d_bar { axis_scale(lo, hi, fmin, fmax, Some(scale.2), max_intervals, false) } else { scale })
+    }
+
+    /// A combo chart's horizontal secondary value axis' scale — (min, max, major unit) — over the x
+    /// values of its scatter and bubble series on the secondary axes (points without x values are
+    /// numbered 1, 2, 3…), from zero as a scatter chart's x axis, with the bounds and unit the file
+    /// fixes. `None` without such an axis or such points.
+    pub fn secondary_x_scale(&self, max_intervals: usize) -> Option<(f64, f64, f64)> {
+        let ax = self.x2_axis.as_ref().filter(|_| self.kind == ChartType::Combo)?;
+        let mut range: Option<(f64, f64)> = None;
+        for s in self.series.iter().filter(|s| self.on_secondary(s) && matches!(self.series_kind(s), ChartType::Scatter | ChartType::Bubble)) {
+            let any_x = s.x_values.iter().flatten().next().is_some();
+            let xs: Box<dyn Iterator<Item = f64> + '_> =
+                if any_x { Box::new(s.x_values.iter().flatten().copied()) } else { Box::new((1..=s.values.len()).map(|i| i as f64)) };
+            for x in xs.filter(|x| x.is_finite()) {
+                range = Some(range.map_or((x, x), |(a, b)| (a.min(x), b.max(x))));
+            }
+        }
+        let (lo, hi) = range?;
+        Some(axis_scale(lo.min(0.0), hi, ax.min, ax.max, ax.major, max_intervals, true))
     }
 
     /// A logarithmic value axis' scale in exponents — (min, max, unit), so its labels are
@@ -1483,6 +1521,23 @@ mod tests {
         assert!(step > 0.0 && max >= min, "{min} {max} {step}");
         let (min, max, step) = nice_scale(0.0, f64::from_bits(1));
         assert!(min.is_finite() && max.is_finite() && step > 0.0 && step.is_finite() && max > min, "{min} {max} {step}");
+    }
+
+    #[test]
+    fn a_combo_scatters_secondary_x_axis_numbers_points_without_x() {
+        let mut c = Chart::sample(ChartType::Column);
+        c.kind = ChartType::Combo;
+        c.series.truncate(2);
+        c.series[0].kind = Some(ChartType::Column);
+        c.series[1].kind = Some(ChartType::Scatter);
+        c.series[1].secondary_axis = true;
+        c.series[1].x_values = vec![];
+        c.series[1].values = vec![Some(44.0), Some(77.0), Some(79.0), Some(20.0)];
+        assert_eq!(c.secondary_x_scale(8), None, "no secondary x axis");
+        c.x2_axis = Some(SecondaryXAxis { top: true, ..Default::default() });
+        assert_eq!(c.secondary_x_scale(8), Some((0.0, 5.0, 1.0)));
+        c.x2_axis = Some(SecondaryXAxis { max: Some(10.0), major: Some(2.0), ..Default::default() });
+        assert_eq!(c.secondary_x_scale(8), Some((0.0, 10.0, 2.0)));
     }
 
     #[test]

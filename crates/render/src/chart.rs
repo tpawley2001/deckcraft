@@ -880,6 +880,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     );
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
+    let (plot, x2scale, top_x2) = secondary_x_layout(rctx, c, plot, area, base, horiz);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -936,7 +937,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // Scatter and bubble charts have a value x axis: one scale over every series' x values, with its
     // own tick labels in place of category names.
     let xscale = if horiz { None } else { xy_axis_scales(c, xy_plot(plot.width(), axis_len), base).map(|(x, _)| x) };
-    let to_x = |v: f64| xscale.map(|(lo, hi, _)| plot.x0 + (v - lo) / positive_span(hi - lo) * plot.width());
+    let to_x = |v: f64| xscale.or(x2scale).map(|(lo, hi, _)| plot.x0 + (v - lo) / positive_span(hi - lo) * plot.width());
     // A scatter chart's vertical axis line, where it meets the X axis.
     let val_x = value_axis_x(c, xscale, plot);
     let label_y = if labels_moved { cross } else { plot.y1 };
@@ -1039,6 +1040,55 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v });
     draw_value_labels(ctx, &grid_drawing);
     draw_category_labels(ctx, &category_drawing);
+    if let Some(sc) = x2scale.filter(|_| top_x2) {
+        draw_top_value_labels(ctx, rctx, c, m, plot, sc, base, text_col);
+    }
+}
+
+/// A combo chart's scatter on the secondary axes: its horizontal value axis' scale, and the plot
+/// with room for that axis' labels when it is shown on top (a label row above the plot). Returns
+/// (plot, scale, labels on top).
+fn secondary_x_layout(rctx: &Ctx, c: &Chart, plot: Rect, area: Rect, base: f64, horiz: bool) -> (Rect, Option<(f64, f64, f64)>, bool) {
+    if horiz {
+        return (plot, None, false);
+    }
+    let top = c.x2_axis.as_ref().is_some_and(|a| a.top && !a.hidden);
+    let plot = if top { Rect::new(plot.x0, (plot.y0 + base * TOP_VALUE_AXIS_BAND).min(plot.y1 - 1.0), plot.x1, plot.y1) } else { plot };
+    // One interval per 3.5 label heights at most (as a bubble chart's x axis: 1..4 gives 0..5 by 1
+    // across a 346 pt plot with 12 pt labels).
+    let scale = c.secondary_x_scale((plot.width() / (base * 3.5)).floor().clamp(2.0, 12.0) as usize);
+    match scale.filter(|_| top) {
+        Some(sc) => (top_label_overhang(rctx, c, plot, area, sc, base), scale, true),
+        None => (plot, scale, false),
+    }
+}
+
+/// The plot narrowed so the top x axis' first and last labels, centred on its ends, stay inside
+/// `area` (PowerPoint pulls the plot's right edge in by half the last label's width).
+fn top_label_overhang(rctx: &Ctx, c: &Chart, plot: Rect, area: Rect, sc: (f64, f64, f64), base: f64) -> Rect {
+    let half = |v: f64| axis_label_extent(rctx, &fmt_num(v), base, &c.cat_label_text).0 / 2.0;
+    let x0 = plot.x0.max(area.x0 + half(sc.0));
+    let x1 = plot.x1.min(area.x1 - half(sc.1)).max(x0 + 1.0);
+    Rect::new(x0, plot.y0, x1, plot.y1)
+}
+
+/// A combo chart's top secondary x axis labels: centred above their positions, a row above the plot
+/// (label centres 1.2 em above its top, as measured on PowerPoint with 12 pt text).
+#[allow(clippy::too_many_arguments)]
+fn draw_top_value_labels(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, plot: Rect, sc: (f64, f64, f64), base: f64, col: Rgba) {
+    let mid = plot.y0 - base * 1.2;
+    for v in axis_ticks(sc) {
+        let pos = plot.x0 + (v - sc.0) / positive_span(sc.1 - sc.0) * plot.width();
+        label_with_axis(
+            ctx,
+            rctx,
+            m,
+            &fmt_num(v),
+            Rect::new(pos - 30.0, mid - base, pos + 30.0, mid + base),
+            LabelStyle { size: base, align: Align::Center, anchor: Anchor::Middle, col, bold: false },
+            &c.cat_label_text,
+        );
+    }
 }
 
 /// The category axis' date layout (when it is a time scale), its forecast padding and the number
@@ -1275,6 +1325,9 @@ const VALUE_LABEL_GAP: f64 = 0.93;
 const HIDDEN_LABEL_INSET: f64 = 0.5;
 /// Half a value label's height, in multiples of the text size.
 const VALUE_LABEL_HALF_HEIGHT: f64 = 0.53;
+/// The label row a combo chart's top secondary x axis takes above the plot, in ems (the plot's top
+/// moves down 14.2 pt with 11.97 pt text in PowerPoint: a label line plus its gap).
+const TOP_VALUE_AXIS_BAND: f64 = 1.19;
 /// The category labels' band along the plot (the gap to the axis and the label line), in
 /// multiples of the text size.
 const CATEGORY_LABEL_BAND: f64 = 1.84;
