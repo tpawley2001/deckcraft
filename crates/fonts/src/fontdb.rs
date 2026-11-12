@@ -167,12 +167,13 @@ fn has_metric_twin(family: &str) -> bool {
 /// Caladea, Arimo and Tinos are not mapped and draw in Calibri), and Windows' standard font
 /// substitutes (Arial CE, Times New Roman CYR…). Arial Unicode MS, which current Office no longer
 /// ships, draws in Arial, and the Mac system fonts Geneva and New York draw in Arial and Times New
-/// Roman (both observed in PowerPoint's PDF export).
+/// Roman (both observed in PowerPoint's PDF export). The Times clone CG Times draws in Times New
+/// Roman and Helvetica-Narrow in full-width (not condensed) Arial, as PowerPoint for Windows does.
 fn office_twin(family: &str) -> Option<&'static str> {
     let f = family.to_ascii_lowercase();
     Some(match f.as_str() {
-        "liberation sans" | "helvetica" | "helv" | "arial unicode ms" | "geneva" => "Arial",
-        "liberation serif" | "times" | "tms rmn" | "new york" => "Times New Roman",
+        "liberation sans" | "helvetica" | "helv" | "arial unicode ms" | "geneva" | "helvetica-narrow" => "Arial",
+        "liberation serif" | "times" | "tms rmn" | "new york" | "cg times" => "Times New Roman",
         _ => {
             let base = f
                 .strip_suffix(" baltic")
