@@ -898,6 +898,13 @@ impl<'a> Ctx<'a> {
             // whatever back colour the drawing defaults give newly drawn shapes.
             props.set(prop::FILL_BACK_COLOR, 0x00FF_FFFF);
         }
+        if props.get(prop::SHADOW_BOOLS).is_none() {
+            // A stored shape without `shadowStyleBooleanProperties` of its own or from its master
+            // shape has no shadow, the property's default (fShadow = 0, [MS-ODRAW] 2.3.13.23),
+            // whatever shadow the drawing defaults give newly drawn shapes. Only fShadow is fixed:
+            // the defaults' other shadow bits still apply.
+            props.set(prop::SHADOW_BOOLS, 0x0002_0000);
+        }
         props.inherit(&self.defaults);
         props
     }
