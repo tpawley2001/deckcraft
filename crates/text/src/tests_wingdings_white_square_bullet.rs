@@ -48,8 +48,11 @@ fn lay(char: &str, font: &str) -> TextLayout {
 fn check(char: &str, side: f64, frame: f64) {
     let l = lay(char, "Wingdings");
     let em = SIZE * PCT;
-    let d = l.decos.iter().find(|d| matches!(d.line, DecoLine::Frame { .. })).unwrap_or_else(|| panic!("{char:?}: no square ring: {:?}", l.decos));
-    let DecoLine::Frame { width } = d.line else { unreachable!() };
+    let (d, width) = l
+        .decos
+        .iter()
+        .find_map(|d| if let DecoLine::Frame { width } = d.line { Some((d, width)) } else { None })
+        .unwrap_or_else(|| panic!("{char:?}: no square ring: {:?}", l.decos));
     assert!((width - frame * em).abs() < 0.006 * em, "{char:?} frame {width} vs {}", frame * em);
     assert!((d.rect.width() - side * em).abs() < 0.01 * em && (d.rect.height() - side * em).abs() < 0.01 * em, "{char:?} side {:?}", d.rect);
     let origin = l.inner.x0 + MARL + INDENT;
