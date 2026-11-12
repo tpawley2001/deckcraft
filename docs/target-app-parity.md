@@ -289,6 +289,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0351: Fonts: a missing family whose name ends in a heavy weight (Arial Rounded MT Bold, Britannic Bold, Rockwell Extra Bold…) draws in its stand-in's bold face in every style, as PowerPoint draws it bold. Scores unchanged |
 | 2026-11-12 | trivial | D0330: Fonts: a missing CG Times draws as Times New Roman and Helvetica-Narrow as full-width Arial, as PowerPoint for Windows draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged |
 | 2026-11-12 | trivial | D0329: Fonts: the Mac system fonts Geneva and New York, when missing, draw as Arial and Times New Roman, as PowerPoint draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged |
 | 2026-11-12 | trivial | D0328: Fonts: a missing Lucida Grande (the macOS UI font, named by Mac decks) takes Segoe UI's measured widths and stand-in faces, as PowerPoint for Windows draws it in Segoe UI; before, it drew 12% narrower in the generic sans default. Scores unchanged |

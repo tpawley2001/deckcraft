@@ -479,3 +479,22 @@ fn disabling_system_fallback_gates_automatic_family_loads() {
     db.set_system_fallback(false);
     assert!(!db.system_fallback_enabled());
 }
+
+#[test]
+fn family_name_weight_reads_the_last_words() {
+    use fontdb::family_name_weight as w;
+    assert_eq!(w("Arial Rounded MT Bold"), Some(700.0));
+    assert_eq!(w("Britannic bold"), Some(700.0));
+    assert_eq!(w("Rockwell Extra Bold"), Some(800.0));
+    assert_eq!(w("Gill Sans Ultra Bold"), Some(800.0));
+    assert_eq!(w("Some ExtraBold"), Some(800.0));
+    assert_eq!(w("Some UltraBold"), Some(800.0));
+    assert_eq!(w("Arial Black"), Some(900.0));
+    assert_eq!(w("Some Heavy"), Some(900.0));
+    assert_eq!(w("Some Semibold"), Some(600.0));
+    assert_eq!(w("Some Demibold"), Some(600.0));
+    assert_eq!(w("Franklin Gothic Demi"), Some(600.0));
+    for none in ["Arial", "Boldface Sans", "Bold Sans", "Arial Boldface", "Blackletter", "", "   "] {
+        assert_eq!(w(none), None, "{none:?}");
+    }
+}

@@ -214,7 +214,9 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   Verdana lists DejaVu Sans (the Bitstream Vera design, within ~1.1 % of its widths) first, so it
   draws in DejaVu Sans where that is installed (`crates/fonts/tests/verdana_dejavu_stand_in.rs`).
   Arial Black, black (900) in every style, takes its stand-in's black face or weight-900 instance
-  (`crates/fonts/tests/heavy_family_stand_in.rs`).
+  (`crates/fonts/tests/heavy_family_stand_in.rs`). A missing family whose name ends in a heavy
+  weight (Arial Rounded MT Bold, Britannic Bold, Rockwell Extra Bold…) takes its stand-in's bold
+  face in every style (`crates/fonts/tests/family_name_weight_stand_in.rs`).
   Measured serif families without other substitutes (Century Schoolbook, Century, Bookman Old Style,
   Lucida Fax, Rockwell, Elephant, Footlight MT Light, Felix Titling) choose only between Merriweather
   and Liberation Serif, so they stay serif (`crates/fonts/tests/serif_measured_stand_in.rs`); so do
@@ -469,6 +471,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0351: a missing family named for a heavy weight (Arial Rounded MT Bold, Britannic Bold, Copperplate Gothic Bold, Rockwell Extra Bold…) draws in its stand-in's bold face in every style, as PowerPoint draws it bold, not regular. Scores unchanged. |
 | 2026-11-12 | minor | D0344: vector PDF export writes tiled picture fills (`a:blipFill` + `a:tile`) as one PDF tiling pattern over the picture embedded once (mirrored tiles in a 2-tile cell), as PowerPoint's PDF does, instead of one image per tile or, past 4000 tiles, a raster of the whole fill. Tests `crates/pdf/src/tests_vector_tile.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0339: an inner shadow over a see-through fill (alpha `a`) is one layer at `a` times the blurred inverse coverage (1 outside the outline, `1 - a` inside), as measured on PowerPoint's PDF export (edge `a(1 - a/2)`, plateau `a(1 - a)`); edges were drawn at full strength before. Opaque fills unchanged; gradients use the mean stop alpha. Tests `crates/render/tests/inner_shadow_see_through.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0336: vector PDF export keeps the fill and outline of a shape with an inner shadow (alone or with an outer shadow/glow) vector; the inner shadow alone is a local picture drawn between the fill and the outline, as in PowerPoint's own PDF. Pictures with an inner shadow, soft edge, reflection, fill overlay and bevel/3-D still rasterize the whole shape. Tests `crates/pdf/src/tests_vector_inner_shadow.rs`. Scores unchanged. |
