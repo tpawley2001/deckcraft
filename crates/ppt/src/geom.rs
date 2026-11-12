@@ -350,11 +350,7 @@ fn guide_values(props: &Props) -> Vec<f64> {
 /// A 32-bit vertex coordinate: a literal, or the value of guide `n` when its bits are
 /// `0x8000_0000 | n`.
 fn coord(raw: u32, guides: &[f64]) -> f64 {
-    if raw & 0xFFFF_0000 == 0x8000_0000 {
-        guides.get((raw & 0xFFFF) as usize).copied().unwrap_or(0.0)
-    } else {
-        f64::from(raw as i32)
-    }
+    if raw & 0xFFFF_0000 == 0x8000_0000 { guides.get((raw & 0xFFFF) as usize).copied().unwrap_or(0.0) } else { f64::from(raw as i32) }
 }
 
 /// A path's d-string under construction, with its current point.
