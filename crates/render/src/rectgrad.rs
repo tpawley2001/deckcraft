@@ -39,6 +39,7 @@ pub(crate) struct Wedge {
 
 impl Wedge {
     /// The colour position of `p` along this wedge's axis (unclamped).
+    #[cfg(test)]
     pub fn position(&self, p: Point) -> f64 {
         let d = self.end - self.start;
         let len2 = d.hypot2();
@@ -57,6 +58,7 @@ impl Wedge {
     }
 
     /// Whether `p` lies in the trapezoid (edges included).
+    #[cfg(test)]
     fn contains(&self, p: Point) -> bool {
         let q = self.quad;
         let mut sign = 0.0f64;
@@ -90,6 +92,7 @@ impl Geometry {
     }
 
     /// The colour position at `p` (0..1) as the wedges draw it.
+    #[cfg(test)]
     pub fn position(&self, p: Point) -> f64 {
         let f = self.focus;
         if p.x >= f.x0 && p.x <= f.x1 && p.y >= f.y0 && p.y <= f.y1 {
