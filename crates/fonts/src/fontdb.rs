@@ -41,7 +41,7 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
             &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"]
         }
         "times new roman" | "times" => &["Liberation Serif", "Times New Roman", "Times", "Merriweather"],
-        "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" => {
+        "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" | "lucida grande" => {
             &["Inter", "Helvetica Neue", "Arial", "Liberation Sans"]
         }
         // DejaVu Sans (the Bitstream Vera design) is within ~1.1 % of Verdana's advance widths.

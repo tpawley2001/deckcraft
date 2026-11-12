@@ -982,6 +982,14 @@ const ROCKWELL: &[(char, u16)] = &[
     ('D', 729), ('H', 708), ('h', 573), ('i', 292), ('o', 573), ('s', 458),
 ];
 
+/// Families PowerPoint draws with another family's widths when the font is missing: (named family,
+/// measured family). Exact names only (trimmed, ASCII case-insensitive).
+const WIDTH_ALIASES: &[(&str, &str)] = &[
+    // The macOS UI font: PowerPoint for Windows draws it in Segoe UI (its PDF export embeds only
+    // Segoe UI, and 42 pt bold "Compression" is Segoe UI Bold's width).
+    ("Lucida Grande", "Segoe UI"),
+];
+
 /// The table for `family` in the bold/italic style: an italic style without its own table shares
 /// the upright one (bold italic -> bold, italic -> regular).
 /// Family names PowerPoint for Windows resolves to another family's measured widths: a deck
