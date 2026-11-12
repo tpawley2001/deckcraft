@@ -368,7 +368,7 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     ctx.set_paint(color);
     let as_text = match glyph_at {
         Some(cm) if x_scale == 1.0 => {
-            let done = offer_text(ctx, &shaped, (t, &chars), em, (bold, italic), at, cm);
+            let done = offer_text(ctx, &shaped, t, em, (bold, italic), at, cm);
             ctx.set_paint(color);
             ctx.set_fill_rule(peniko::Fill::NonZero);
             done
@@ -444,28 +444,19 @@ fn draw_outlines(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], as_text: &[boo
 /// Offer runs of `shaped` glyphs (one face each, discs excluded) to the canvas as text, `at`
 /// mapping text space to the output and `cm` the output to the canvas. Per glyph: whether the
 /// canvas drew it.
-fn offer_text(
-    ctx: &mut dyn Canvas,
-    shaped: &[(Glyph, usize)],
-    text: (&Text, &[char]),
-    em: f64,
-    style: (bool, bool),
-    at: Affine,
-    cm: Affine,
-) -> Vec<bool> {
-    let (t, drawn) = text;
+fn offer_text(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], t: &Text, em: f64, style: (bool, bool), at: Affine, cm: Affine) -> Vec<bool> {
     let mut as_text = vec![false; shaped.len()];
     // Characters for the text layer: Symbol's ASCII-identical codes and its minus sign as real
-    // characters, its Greek letters as the Greek characters drawn, and Wingdings dots and arrows as
-    // the characters PowerPoint writes (one character each; the glyphs are unchanged).
+    // characters, its letters (drawn as Greek) as the private-use U+F000 + code PowerPoint's PDF
+    // export writes, and Wingdings dots and arrows as the characters PowerPoint writes (one
+    // character each; the glyphs drawn are unchanged).
     let symbol = is_symbol_family(&t.font.family);
     let originals: Vec<char> = t
         .text
         .chars()
-        .enumerate()
-        .map(|(i, c)| match drawn.get(i) {
-            Some(d) if symbol && is_greek(*d) => *d,
-            _ => deckcraft_text::symbol_text_char(&t.font.family, c),
+        .map(|c| {
+            let c = if symbol { deckcraft_text::symbol_run_text_char(c) } else { c };
+            deckcraft_text::symbol_text_char(&t.font.family, c)
         })
         .collect();
     let layer: String = originals.iter().collect();
