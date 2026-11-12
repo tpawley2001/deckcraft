@@ -429,6 +429,10 @@ impl FontFace {
         v.dedup_by_key(|x| x.0);
         v
     }
+    /// Horizontal scale glyphs of this face are drawn with (1.0 = as designed). Stub for D0356.
+    pub fn x_scale(&self) -> f64 {
+        1.0
+    }
     /// Advance width of glyph `gid` in font units.
     pub fn advance(&self, gid: u32) -> f64 {
         self.skrifa()
