@@ -25,3 +25,21 @@ fn other_codes_and_fonts_keep_their_text() {
     assert_eq!(wingdings_text("\u{2022}", Some("Wingdings")), None);
     assert_eq!(wingdings_text("", Some("Wingdings")), None);
 }
+
+#[test]
+fn symbol_bullets_outside_the_table_are_private_use() {
+    use super::symbol::symbol_bullet_text;
+    assert_eq!(symbol_bullet_text("n", Some("Wingdings"), None).as_deref(), Some("\u{25FC}"));
+    assert_eq!(symbol_bullet_text("w", Some("Wingdings"), None).as_deref(), Some("\u{F077}"));
+    assert_eq!(symbol_bullet_text("\u{F06F}", Some("Wingdings"), None).as_deref(), Some("\u{F06F}"));
+    assert_eq!(symbol_bullet_text("l", Some(" monotype sorts "), None).as_deref(), Some("\u{F06C}"));
+    assert_eq!(symbol_bullet_text("n", Some("Wingdings 2"), None).as_deref(), Some("\u{F06E}"));
+    assert_eq!(symbol_bullet_text("\u{C8}", Some("Other"), Some(2)).as_deref(), Some("\u{F0C8}"));
+    assert_eq!(symbol_bullet_text("l", Some("Symbol"), Some(2)), None);
+    assert_eq!(symbol_bullet_text("l", Some("ZapfDingbats"), Some(2)), None);
+    assert_eq!(symbol_bullet_text("-", Some("Arial"), None), None);
+    assert_eq!(symbol_bullet_text("ww", Some("Wingdings"), None), None);
+    assert_eq!(symbol_bullet_text("\u{10}", Some("Wingdings"), None), None);
+    assert_eq!(symbol_bullet_text("\u{2022}", Some("Wingdings"), None), None);
+    assert_eq!(symbol_bullet_text("", Some("Wingdings"), None), None);
+}
