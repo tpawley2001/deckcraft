@@ -410,3 +410,7 @@ mod tests {
         assert_eq!(geometry_in(9999, &Props::default(), 1.0, 1.0), Geom::default());
     }
 }
+
+#[cfg(test)]
+#[path = "tests_stored_geometry.rs"]
+mod tests_stored_geometry;
