@@ -1885,12 +1885,15 @@ impl Map {
 }
 
 /// A box in points from an anchor. A shape turned by 45–135° or 225–315° stores the box of its
-/// turned outline: swap it back.
+/// turned outline: swap it back. A binary shape is flipped after it is turned ([MS-ODRAW]
+/// 2.2.40), a DrawingML one before (ECMA-376 20.1.7.6): with exactly one flip the same picture
+/// turns the other way.
 fn xfrm(a: &draw::Anchor, m: Map, rot: f64, flip_h: bool, flip_v: bool) -> Xfrm {
     let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
     let (l, t, r, b) = (finite(a.left * m.sx + m.ox), finite(a.top * m.sy + m.oy), finite(a.right * m.sx + m.ox), finite(a.bottom * m.sy + m.oy));
     let (mut x, mut y, mut w, mut h) = (l.min(r), t.min(b), (r - l).abs(), (b - t).abs());
     let rot = if rot.is_finite() { rot.rem_euclid(360.0) } else { 0.0 };
+    let rot = if flip_h != flip_v { (360.0 - rot).rem_euclid(360.0) } else { rot };
     if (45.0..135.0).contains(&rot) || (225.0..315.0).contains(&rot) {
         let (cx, cy) = (x + w / 2.0, y + h / 2.0);
         std::mem::swap(&mut w, &mut h);
