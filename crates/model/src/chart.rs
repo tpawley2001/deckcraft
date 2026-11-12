@@ -1161,6 +1161,13 @@ impl Chart {
         self.data_label(s, v)
     }
 
+    /// The data label of point `idx` of series `series` on a pie, doughnut or 3-D pie: the parts the
+    /// labels ask for (series name, category name, value, percentage) joined by their separator.
+    pub fn pie_label_text(&self, series: usize, idx: usize) -> Option<String> {
+        let _ = (series, idx);
+        None
+    }
+
     /// Does series `s` show its data labels? The series' own `c:dLbls/c:showVal` wins — an
     /// explicit `false` hides them even when the chart-wide setting is on (#868).
     pub fn series_data_labels(&self, s: &Series) -> bool {

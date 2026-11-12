@@ -1057,6 +1057,10 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 mod chart_text_inherit_tests;
 
 #[cfg(test)]
+#[path = "pie_label_parts_tests.rs"]
+mod pie_label_parts_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
