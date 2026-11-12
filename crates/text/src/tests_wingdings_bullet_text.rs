@@ -8,6 +8,8 @@ fn wingdings_codes_map_to_powerpoints_characters() {
     let w = Some("Wingdings");
     assert_eq!(wingdings_text("l", w).as_deref(), Some("\u{26AB}"));
     assert_eq!(wingdings_text("n", w).as_deref(), Some("\u{25FC}"));
+    assert_eq!(wingdings_text("q", w).as_deref(), Some("\u{2751}"));
+    assert_eq!(wingdings_text("\u{F071}", w).as_deref(), Some("\u{2751}"));
     assert_eq!(wingdings_text("v", w).as_deref(), Some("\u{2756}"));
     assert_eq!(wingdings_text("\u{A7}", w).as_deref(), Some("\u{25AA}"));
     assert_eq!(wingdings_text("\u{D8}", w).as_deref(), Some("\u{27A2}"));
@@ -17,7 +19,7 @@ fn wingdings_codes_map_to_powerpoints_characters() {
 
 #[test]
 fn other_codes_and_fonts_keep_their_text() {
-    assert_eq!(wingdings_text("q", Some("Wingdings")), None);
+    assert_eq!(wingdings_text("w", Some("Wingdings")), None);
     assert_eq!(wingdings_text("n", Some("Wingdings 2")), None);
     assert_eq!(wingdings_text("n", Some("Arial")), None);
     assert_eq!(wingdings_text("n", None), None);
