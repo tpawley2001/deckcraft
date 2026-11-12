@@ -1013,6 +1013,37 @@ fn is_heavy_family(family: &str) -> bool {
     family.trim().eq_ignore_ascii_case("Arial Black")
 }
 
+/// The weight a family's NAME implies by its last word(s), whole words, case-insensitive:
+/// "Britannic Bold" 700, "Rockwell Extra Bold" 800, "Arial Black" 900, "Franklin Gothic Demi"
+/// 600. None when the name ends in no weight word ("Boldface Sans", "Bold Sans", "Arial").
+pub(crate) fn family_name_weight(family: &str) -> Option<f32> {
+    let mut words = family.split_whitespace().rev().map(str::to_ascii_lowercase);
+    let last = words.next()?;
+    let previous = words.next();
+    match last.as_str() {
+        "bold" => Some(match previous.as_deref() {
+            Some("extra" | "ultra") => 800.0,
+            Some("semi" | "demi") => 600.0,
+            _ => 700.0,
+        }),
+        "extrabold" | "ultrabold" => Some(800.0),
+        "black" | "heavy" => Some(900.0),
+        "semibold" | "demibold" | "demi" => Some(600.0),
+        _ => None,
+    }
+}
+
+/// The style a missing family's stand-in is looked up in: bold (keeping italic) when the family's
+/// name says it is a heavy design ("Arial Rounded MT Bold", "Britannic Bold"), whose glyphs are
+/// bold in every style; `style` otherwise. Black families keep `style` and go through
+/// [`FontDb::heavy_stand_in`].
+fn stand_in_style(family: &str, style: &str) -> String {
+    if is_heavy_family(family) || family_name_weight(family).is_none_or(|w| w < 600.0) {
+        return style.to_string();
+    }
+    if style_italic(style) { "Bold Italic".to_string() } else { "Bold".to_string() }
+}
+
 /// Weight implied by a style name.
 fn style_weight(style: &str) -> f32 {
     let s = norm(style);
@@ -1329,6 +1360,8 @@ impl FontDb {
         if is_monospace_family(family) {
             return self.face(family, style);
         }
+        // A family named for a heavy weight is drawn bold in every style.
+        let style = &stand_in_style(family, style);
         if crate::has_measured_widths(family)
             && let Some(face) = self.closest_width_stand_in(family, style)
         {
