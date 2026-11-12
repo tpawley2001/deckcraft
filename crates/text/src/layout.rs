@@ -752,6 +752,7 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
         upright: false,
         label: Some(label),
         measured: None,
+        symbol_font: false,
     };
     if shape.is_some() {
         // Drawn as a shape: the look-alike's glyphs only carry the bullet's text, invisibly.
@@ -846,6 +847,7 @@ fn new_run(cell: &Cell, st: &Style, face: &Arc<FontFace>, para: usize, pos: &Cel
         label: None,
         // The measured widths apply only to the style's own (stand-in) face, not a fallback.
         measured: st.measured.filter(|_| Arc::ptr_eq(&st.face, face)),
+        symbol_font: st.symbol_font,
     }
 }
 

@@ -813,7 +813,9 @@ impl Exporter<'_> {
                     pt.body.paragraphs.get(run.para).map(|p| p.runs.iter().flat_map(|r| r.content().chars()).collect()).unwrap_or_default()
                 });
                 let (a, b) = (run.chars.0.min(chars.len()), run.chars.1.min(chars.len()));
-                chars.get(a..b.max(a)).unwrap_or_default().iter().collect()
+                let text = chars.get(a..b.max(a)).unwrap_or_default().iter();
+                // Greek letters typed in the Symbol font copy as PowerPoint writes them (U+F000 + code).
+                if run.symbol_font { text.map(|&c| deckcraft_text::symbol_run_text_char(c)).collect() } else { text.collect() }
             };
             if text.trim().is_empty() {
                 continue;

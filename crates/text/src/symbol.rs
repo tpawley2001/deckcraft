@@ -334,6 +334,14 @@ pub fn symbol_char(face: &FontFace, font: &str, c: char) -> Option<char> {
     Some(symbol_font_char(face, &s, Some(font)).unwrap_or_else(|| map_symbol_bullet(&s, Some(font)).chars().next().unwrap_or('•')))
 }
 
+/// The text-layer character for `c` in a run whose font is Symbol: the Latin letters (0x41–0x5A,
+/// 0x61–0x7A), which are Greek letters in the Adobe Symbol encoding, become their private-use form
+/// U+F000 + code, as PowerPoint's PDF export writes them. Every other character is returned as is,
+/// so one character maps to one character.
+pub fn symbol_run_text_char(c: char) -> char {
+    if c.is_ascii_alphabetic() { char::from_u32(0xF000 | c as u32).unwrap_or(c) } else { c }
+}
+
 /// The character the text layer of an exported document (PDF copy and search) carries for `c`, a
 /// character of text set in `font`, when `font` is the Symbol font: codes whose Adobe Symbol
 /// character is the same ASCII character (`=`, `+`, `(`, digits…) become that character and code
@@ -588,4 +596,19 @@ pub(crate) fn symbol_bullet_text(c: &str, font: Option<&str>, charset: Option<i8
         return None;
     }
     char::from_u32(0xF000 | (cp & 0xFF)).map(String::from)
+}
+
+#[cfg(test)]
+mod run_text_tests {
+    use super::symbol_run_text_char;
+
+    #[test]
+    fn latin_letters_become_private_use_others_stay() {
+        assert_eq!(symbol_run_text_char('g'), '\u{F067}');
+        assert_eq!(symbol_run_text_char('D'), '\u{F044}');
+        assert_eq!(symbol_run_text_char('\u{F067}'), '\u{F067}');
+        assert_eq!(symbol_run_text_char('1'), '1');
+        assert_eq!(symbol_run_text_char(' '), ' ');
+        assert_eq!(symbol_run_text_char('é'), 'é');
+    }
 }

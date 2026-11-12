@@ -430,6 +430,8 @@ impl Canvas for PdfCanvas<'_, '_> {
         let hi = run.chars.1.clamp(lo, chars.len());
         let sub: String = match label {
             Some(l) => l.to_string(),
+            // Greek letters typed in the Symbol font copy as PowerPoint writes them (U+F000 + code).
+            None if run.symbol_font => chars.get(lo..hi).unwrap_or_default().iter().map(|&c| deckcraft_text::symbol_run_text_char(c)).collect(),
             None => chars.get(lo..hi).unwrap_or_default().iter().collect(),
         };
         let label_ranges = label.map(|l| crate::label_text_ranges(l, run.glyphs.len()));
