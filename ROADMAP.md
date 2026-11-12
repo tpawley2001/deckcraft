@@ -153,6 +153,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
 | 2026-11-12 | D0357: a line fits when its glyph advances, each rounded to 1/8 pt (PowerPoint's 1/576-inch layout unit), fit the line: "Interns are useful computer savvy individuals." in 30 pt Arial stays on one 606.6 pt line, as in PowerPoint. Drawn widths stay exact. Scores unchanged. |
 | 2026-11-12 | D0352: `.ppt` elbow and curved connectors keep their adjust values, so org-chart lines bend where PowerPoint bends them. Scores unchanged. |

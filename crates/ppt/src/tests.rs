@@ -713,3 +713,7 @@ mod textbox_env_style;
 
 #[path = "tests_adjust_connectors.rs"]
 mod tests_adjust_connectors;
+/// .ppt Rotation with one flip turns the other way in DrawingML ([MS-ODRAW] 2.2.40). Protected acceptance test.
+#[rustfmt::skip]
+#[path = "tests_flip_rotation.rs"]
+mod flip_rotation;
