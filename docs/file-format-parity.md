@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0314: `.ppt` shapes that store their own outline (vertices, segments, guides, arcs) draw it instead of their type's preset, as PowerPoint does. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0310: PDF row: Wingdings bullets (discs, squares, diamonds, arrowheads) export as the Unicode characters PowerPoint's PDF writes for them. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0307: PDF row: `=`, `+`, `(`, `)` and minus signs in Symbol-font metafile text (equation pictures) are real characters in the text layer, as in PowerPoint's PDF. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0306: PDF row: pattern fills export as PDF tiling patterns, sharp at any zoom, as in PowerPoint's PDF. Scores unchanged.)
@@ -294,6 +295,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0314: `.ppt` shapes whose type maps to a preset but which store their own geometry (`pVertices`/`pSegmentInfo`, [MS-ODRAW] 2.3.6) draw that geometry, as PowerPoint does, instead of the preset (813 type-100 shapes in 53 corpus decks drew a circular-arrow swoosh). Guide formulas (`pGuides`, 2.2.59 MSOSG), guide references in 32-bit vertices and the `arcTo`/`arc`/`clockwiseArcTo`/`clockwiseArc` escapes (2.2.58) are resolved; other escapes consume their vertices. Arcs (`msosptArc`) keep their preset handling. Tests `crates/ppt/src/tests_stored_geometry.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0310: PDF export writes Wingdings bullets 0x6C, 0x6E, 0x76, 0xA7 and 0xD8 (plain or U+F0xx form) as U+26AB, U+25FC, U+2756, U+25AA and U+27A2, the characters PowerPoint's Export to PDF writes, measured from its PDFs; bullets drawn as shapes without Wingdings get invisible text under the shape. Drawing unchanged. Tests `crates/pdf/tests/pdf_wingdings_bullet_text.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0307: PDF export puts Symbol-font metafile text (SYMBOL_CHARSET, [MS-WMF] 2.1.1.5) in the text layer with the Adobe Symbol codes that are ASCII characters (`=`, `+`, `(`, `)`, digits…) as those characters and code 0x2D as U+2212, as PowerPoint's Export to PDF does; it wrote U+F000 + code. Glyphs drawn are unchanged. Tests `crates/pdf/tests/pdf_metafile_symbol_text.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0306: vector PDF export writes preset pattern fills (`a:pattFill`, ECMA-376 §20.1.8.47) of shapes, chart bars and legend keys as PDF tiling patterns (ISO 32000-1 §8.7.3, `/PatternType 1`): an 8 x 8 cell tile, 6 pt square at 100 % (0.75 pt per cell), in the resolved foreground and background, as PowerPoint's Export to PDF does, instead of a local raster per filled area. Cells lie where the slide render puts them. Tests `crates/pdf/tests/pdf_pattern_fill.rs`. Scores unchanged. |
