@@ -2225,3 +2225,18 @@ fn symbol_text_char_maps_wingdings_codes_like_bullets() {
     assert_eq!(symbol_text_char("Wingdings 3", '\u{F06C}'), '\u{F06C}');
     assert_eq!(symbol_text_char("Arial", '\u{F06C}'), '\u{F06C}');
 }
+
+#[test]
+fn marlett_codes_map_to_their_look_alikes() {
+    use crate::symbol::{SymbolCodes, map_symbol_bullet, marlett_unicode, symbol_code_char};
+    assert_eq!(symbol_code_char('h', SymbolCodes::Marlett), '\u{2022}');
+    assert_eq!(symbol_code_char('\u{F068}', SymbolCodes::Marlett), '\u{2022}');
+    assert_eq!(symbol_code_char('a', SymbolCodes::Marlett), '\u{2713}');
+    assert_eq!(symbol_code_char('r', SymbolCodes::Marlett), '\u{2715}');
+    // No entry: drawn as itself.
+    assert_eq!(symbol_code_char('z', SymbolCodes::Marlett), 'z');
+    assert_eq!(marlett_unicode(0x7A), None);
+    assert_eq!(map_symbol_bullet("h", Some("Marlett")), "\u{2022}");
+    assert_eq!(map_symbol_bullet("\u{F068}", Some(" marlett ")), "\u{2022}");
+    assert_eq!(map_symbol_bullet("z", Some("Marlett")), "z");
+}

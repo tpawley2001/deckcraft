@@ -19,6 +19,26 @@ pub(crate) enum SymbolCodes {
     Symbol,
     /// The Adobe ZapfDingbats encoding ([`zapf_unicode`]).
     Zapf,
+    /// The Windows "Marlett" caption and menu glyph font ([`marlett_unicode`]).
+    Marlett,
+}
+
+/// Is `family` the Windows "Marlett" caption and menu glyph font?
+pub(crate) fn is_marlett_font(family: &str) -> bool {
+    family.trim().eq_ignore_ascii_case("marlett")
+}
+
+/// The real-Unicode character drawn for the Marlett font's code `code` when Marlett is not
+/// installed. Old .ppt decks put a Marlett "h" (0x68, a small round dot) in front of list lines;
+/// PowerPoint draws the dot. Only the codes listed have a look-alike; `None` for the rest, which
+/// draw as themselves.
+pub(crate) const fn marlett_unicode(code: u32) -> Option<u32> {
+    Some(match code {
+        0x61 => 0x2713,
+        0x68 => 0x2022,
+        0x72 => 0x2715,
+        _ => return None,
+    })
 }
 
 /// The real-Unicode character the Zapf Dingbats font's code `code` (0x20–0xFE) maps to, in the
@@ -92,6 +112,9 @@ pub(crate) fn symbol_code_char(ch: char, codes: SymbolCodes) -> char {
     };
     if codes == SymbolCodes::Zapf {
         return zapf_unicode(code).and_then(char::from_u32).unwrap_or(ch);
+    }
+    if codes == SymbolCodes::Marlett {
+        return marlett_unicode(code).and_then(char::from_u32).unwrap_or(ch);
     }
     if let Some(mapped) = symbol_unicode(code).and_then(char::from_u32) {
         return mapped;
@@ -492,7 +515,7 @@ pub fn wingdings_advance(font: Option<&str>, c: &str) -> Option<f64> {
     })
 }
 
-/// The Unicode bullet for a symbol-font bullet character (Wingdings, Symbol, Zapf Dingbats), or the character.
+/// The Unicode bullet for a symbol-font bullet character (Wingdings, Symbol, Zapf Dingbats, Marlett), or the character.
 pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     let f = font.unwrap_or("").to_ascii_lowercase();
     let first = c.chars().next().unwrap_or('•');
@@ -503,6 +526,12 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
     }
     if is_zapf_font(&f) {
         return zapf_unicode((first as u32) & 0xff).and_then(char::from_u32).unwrap_or('•').to_string();
+    }
+    // Marlett codes with no look-alike keep today's behaviour below (drawn as themselves).
+    if is_marlett_font(&f)
+        && let Some(m) = marlett_unicode((first as u32) & 0xff).and_then(char::from_u32)
+    {
+        return m.to_string();
     }
     if f.starts_with("webdings") {
         let m = match (first as u32) & 0xff {

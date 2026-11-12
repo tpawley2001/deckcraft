@@ -153,13 +153,15 @@ fn style_name(bold: bool, italic: bool) -> &'static str {
 }
 
 /// The legacy encoding a run in `family` stores its codes in, when that font is not installed:
-/// "Symbol" and "Zapf Dingbats" draw their codes as the Unicode characters they stand for.
+/// "Symbol", "Zapf Dingbats" and "Marlett" draw their codes as the Unicode characters they stand for.
 fn symbol_codes(family: &str) -> Option<crate::symbol::SymbolCodes> {
-    use crate::symbol::{SymbolCodes, is_zapf_font};
+    use crate::symbol::{SymbolCodes, is_marlett_font, is_zapf_font};
     let codes = if family.trim().eq_ignore_ascii_case("symbol") {
         SymbolCodes::Symbol
     } else if is_zapf_font(family) {
         SymbolCodes::Zapf
+    } else if is_marlett_font(family) {
+        SymbolCodes::Marlett
     } else {
         return None;
     };
