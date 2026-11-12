@@ -246,16 +246,32 @@ fn streams_full_env(
     dgg_extra: &[Vec<u8>],
     env_extra: &[Vec<u8>],
 ) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let mut font = utf16("Arial");
+    font.resize(68, 0);
+    let mut wing = utf16("Wingdings");
+    wing.resize(68, 0);
+    streams_full_fonts(token, master_record, slide_record, doc_extra, outline, dgg_extra, env_extra, &[font, wing])
+}
+
+/// [`streams_full_env`] with the given `FontEntityAtom` bodies as the document's font collection.
+#[allow(clippy::too_many_arguments)]
+fn streams_full_fonts(
+    token: u32,
+    master_record: Vec<u8>,
+    slide_record: Vec<u8>,
+    doc_extra: &[Vec<u8>],
+    outline: &[Vec<u8>],
+    dgg_extra: &[Vec<u8>],
+    env_extra: &[Vec<u8>],
+    fonts: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let pictures = atom(0xF01E, 0x6E0, &[&[0u8; 17][..], &png()].concat());
     let mut fbse = vec![0u8; 36];
     fbse[0] = 6;
     fbse[1] = 6;
     fbse[20..24].copy_from_slice(&(pictures.len() as u32).to_le_bytes());
     let bstore = container(rt::BSTORE, 1, &[atom(rt::FBSE, 6, &fbse)]);
-    let mut font = utf16("Arial");
-    font.resize(68, 0);
-    let mut wing = utf16("Wingdings");
-    wing.resize(68, 0);
+    let entities: Vec<Vec<u8>> = fonts.iter().zip(0u16..).map(|(f, i)| atom(rt::FONT_ENTITY, i, f)).collect();
     let mut doc_atom = le32(&[5760, 4320, 4320, 5760, 1, 2, 0, 0]);
     doc_atom.extend_from_slice(&1u16.to_le_bytes());
     doc_atom.resize(40, 0);
@@ -283,12 +299,7 @@ fn streams_full_env(
         0,
         &[
             atom(rt::DOCUMENT_ATOM, 0, &doc_atom),
-            container(
-                rt::ENVIRONMENT,
-                0,
-                &[vec![container(rt::FONT_COLLECTION, 0, &[atom(rt::FONT_ENTITY, 0, &font), atom(rt::FONT_ENTITY, 1, &wing)])], env_extra.to_vec()]
-                    .concat(),
-            ),
+            container(rt::ENVIRONMENT, 0, &[vec![container(rt::FONT_COLLECTION, 0, &entities)], env_extra.to_vec()].concat()),
             container(rt::DRAWING_GROUP, 0, &[container(rt::DGG_CONTAINER, 0, &[vec![bstore], dgg_extra.to_vec()].concat())]),
             container(rt::SLIDE_LIST_WITH_TEXT, 1, &[persist(2)]),
             container(rt::SLIDE_LIST_WITH_TEXT, 0, &[vec![persist(3)], outline.to_vec()].concat()),
@@ -472,6 +483,9 @@ mod tests_adjust;
 mod tests_anim;
 #[path = "tests_anim_follow.rs"]
 mod tests_anim_follow;
+/// .ppt bullet fonts keep the font entity's charset and pitch/family ([MS-PPT] 2.9.8).
+#[path = "tests_bullet_font_charset.rs"]
+mod tests_bullet_font_charset;
 #[path = "tests_pid_hlinks.rs"]
 mod tests_pid_hlinks;
 

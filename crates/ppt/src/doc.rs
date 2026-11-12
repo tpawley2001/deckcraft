@@ -433,3 +433,20 @@ pub fn fonts(doc: &Doc) -> Vec<String> {
         })
         .collect()
 }
+
+/// The character set and pitch/family of each font entity, in the same order as [`fonts`]:
+/// `lfCharSet` (byte 64) and `lfPitchAndFamily` (byte 67) of each `FontEntityAtom` ([MS-PPT]
+/// 2.9.8). A field the atom is too short to hold is `None`.
+pub fn font_attrs(doc: &Doc) -> Vec<FontAttrs> {
+    let Some(coll) = doc.document.child(rt::ENVIRONMENT).and_then(|e| e.child(rt::FONT_COLLECTION)) else { return vec![] };
+    coll.children_of(rt::FONT_ENTITY).map(|f| FontAttrs { charset: f.u8(64), pitch_family: f.u8(67) }).collect()
+}
+
+/// The encoding hints of one font entity ([`font_attrs`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FontAttrs {
+    /// `lfCharSet`: 0 ANSI, 2 SYMBOL, 0x80 SHIFTJIS, ...
+    pub charset: Option<u8>,
+    /// `lfPitchAndFamily`: pitch in the low bits, family in the high nibble.
+    pub pitch_family: Option<u8>,
+}
