@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-12 | D0338: `.ppt` embedded objects (Word and Excel tables) keep their preview's crop and fill their frame as in PowerPoint, on screen, in PDF and after a `.pptx` save. Scores unchanged. |
 | 2026-11-12 | D0333: dark text in `.ppt` files casts a light grey shadow (black at 25%) like PowerPoint; light text keeps the hard black one. Scores unchanged. |
 | 2026-11-11 | D0307: equals, plus, brackets and minus signs in equation pictures (Symbol-font WMF/EMF text) can be searched and copied in exported PDFs, like PowerPoint's |
 | 2026-11-11 | D0306: PDF export keeps pattern fills of shapes and chart bars as real PDF patterns like PowerPoint, sharp at any zoom, instead of a picture of each filled area. Scores unchanged. |

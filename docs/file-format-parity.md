@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-12 · **Change:** minor (D0338: `.ppt` embedded objects keep their preview's crop, so Word and Excel tables fill their frame as in PowerPoint. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0327: fonts: a missing "Palatino" takes Palatino Linotype's measured widths and serif stand-in, as PowerPoint for Windows draws it. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0323: `.ppt` slides and title masters that keep the master background but use their own colour scheme draw that background's scheme colours from their own scheme, as PowerPoint does. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0321: PDF row: Symbol-font letters in metafile pictures copy as U+F000 + code, as in PowerPoint's PDF, not as Greek. Scores unchanged.)
@@ -308,6 +309,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | minor | D0338: a `.ppt` embedded OLE object keeps its preview's picture crop ([MS-ODRAW] 2.3.23 cropFromTop/Bottom/Left/Right) as `a:srcRect` in its frame's `p:pic/p:blipFill`, and the renderer draws an object preview with that crop (also after a `.pptx` save and reopen); Word tables saved with large crops drew tiny in the frame's corner. Tests `crates/ppt/src/tests_ole_crop.rs`, `crates/render/src/tests_object_preview_crop.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0333: a `.ppt` text shadow of dark text (Rec. 601 luma of the run's colour below 0.52; the scheme text colour when the run has none) is black at 25% opacity, as PowerPoint draws it (light grey on white); light text keeps the opaque black shadow. Geometry unchanged. Tests `crates/ppt/src/tests_text_shadow_tone.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0323: a `.ppt` slide or title master that follows its master's background (SlideFlags fMasterBackground) but not its colour scheme (fMasterScheme off, [MS-PPT] 2.4.4) draws that background with its scheme colours ([MS-ODRAW] 2.2.2 fSchemeIndex) taken from its own `ColorSchemeAtom`, as PowerPoint does; it inherited the master's colours. Backgrounds in fixed colours, and slides following the master scheme, are unchanged. Tests `crates/ppt/src/tests_slide_scheme_background.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0321: vector PDF export writes the Latin letters (0x41–0x5A, 0x61–0x7A, plain or U+F0xx form) of Symbol-font WMF/EMF text into the text layer as U+F000 + code, as PowerPoint's Export to PDF does (25 measured decks: no Greek in its text layer); it wrote the Greek characters drawn (D0313). Glyphs drawn (Greek, serif, slant) unchanged. Tests `crates/pdf/tests/pdf_metafile_symbol_greek_text.rs`, `crates/pdf/tests/pdf_metafile_symbol_italic.rs`. Scores unchanged. |

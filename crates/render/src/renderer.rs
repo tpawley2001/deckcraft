@@ -907,8 +907,8 @@ impl Renderer {
                 }
                 // An embedded object casts from its preview picture, stretched over the frame as
                 // its face is drawn.
-                (ShapeKind::Opaque { preview: Some(media), .. }, _) => {
-                    let pf = deckcraft_model::style::PictureFill { media: *media, ..Default::default() };
+                (ShapeKind::Opaque { xml, preview: Some(media), .. }, _) => {
+                    let pf = deckcraft_model::style::PictureFill { media: *media, crop: preview_crop(xml), ..Default::default() };
                     Some(paint::resolved(rctx, &pf, None).into_owned())
                 }
                 _ => None,
@@ -1012,7 +1012,7 @@ impl Renderer {
             }
             // An object DeckCraft doesn't model (an embedded OLE object, an unknown graphic): its
             // preview picture, stretched over the frame, as PowerPoint draws it.
-            ShapeKind::Opaque { preview: Some(media), .. } => {
+            ShapeKind::Opaque { xml, preview: Some(media), .. } => {
                 // An embedded object's fallback picture can carry a fill (old equation objects
                 // drawn on coloured boxes): behind the preview, as for a picture.
                 if s.fill.as_ref().is_some_and(|f| !f.is_none())
@@ -1021,7 +1021,7 @@ impl Renderer {
                     self.fill_geometry(ctx, f, rctx, fl, fill_ph, geo, (w, h), m, pt_xy, &fade);
                 }
                 ctx.set_transform(m);
-                let pf = deckcraft_model::style::PictureFill { media: *media, ..Default::default() };
+                let pf = deckcraft_model::style::PictureFill { media: *media, crop: preview_crop(xml), ..Default::default() };
                 paint::picture(ctx, f.pres, &pf, Rect::new(0.0, 0.0, w, h), m, None);
             }
             ShapeKind::Media(mc) => {
@@ -1495,4 +1495,31 @@ impl Renderer {
             ctx.pop_layer();
         }
     }
+}
+
+/// The crop of a kept object frame's preview picture: the `srcRect` of its first `blipFill`
+/// (ECMA-376 Part 1 §20.1.8.55, in 1/1000 percent) as fractions (left, top, right, bottom), as a
+/// picture's crop is drawn; zeros when it has none. The XML keeps the file's own prefixes.
+fn preview_crop(xml: &str) -> [f64; 4] {
+    let mut crop = [0.0; 4];
+    // The first blipFill start tag, and its content up to the next mention (its end tag).
+    let Some(start) = xml.find(":blipFill").or_else(|| xml.find("<blipFill")) else { return crop };
+    let Some(fill) = xml.get(start + "blipFill".len() + 1..) else { return crop };
+    let fill = fill.find("blipFill").and_then(|end| fill.get(..end)).unwrap_or(fill);
+    let Some(at) = fill.find("srcRect") else { return crop };
+    let Some(tag) = fill.get(at..) else { return crop };
+    let tag = tag.find('>').and_then(|end| tag.get(..end)).unwrap_or(tag);
+    for (slot, name) in crop.iter_mut().zip(["l", "t", "r", "b"]) {
+        let key = format!(" {name}=\"");
+        let Some(v) = tag.find(&key).and_then(|i| tag.get(i + key.len()..)).and_then(|rest| rest.get(..rest.find('"')?)) else { continue };
+        // ST_Percentage: 1/1000 percent, or a percentage with a sign ("50%").
+        let v = match v.trim().strip_suffix('%') {
+            Some(pc) => pc.trim().parse::<f64>().ok().map(|x| x / 100.0),
+            None => v.trim().parse::<f64>().ok().map(|x| x / 100_000.0),
+        };
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            *slot = v.clamp(-1.0, 1.0);
+        }
+    }
+    crop
 }
