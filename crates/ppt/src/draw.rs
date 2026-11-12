@@ -83,6 +83,14 @@ pub mod prop {
     pub const SHADOW_OFFSET_X: u16 = 0x0205;
     pub const SHADOW_OFFSET_Y: u16 = 0x0206;
     pub const SHADOW_BOOLS: u16 = 0x023F;
+    /// 3D Object properties ([MS-ODRAW] 2.3.16): extrusion depths in EMU, colour, booleans.
+    pub const C3D_EXTRUDE_FORWARD: u16 = 0x0284;
+    pub const C3D_EXTRUDE_BACKWARD: u16 = 0x0285;
+    pub const C3D_EXTRUSION_COLOR: u16 = 0x0287;
+    pub const THREE_D_OBJECT_BOOLS: u16 = 0x02BF;
+    /// 3D Style properties ([MS-ODRAW] 2.3.17): skew angle (16.16 degrees) and amount (percent).
+    pub const C3D_SKEW_ANGLE: u16 = 0x02D0;
+    pub const C3D_SKEW_AMOUNT: u16 = 0x02D1;
     pub const HSP_MASTER: u16 = 0x0301;
     pub const NAME: u16 = 0x0380;
     pub const DESCRIPTION: u16 = 0x0381;
