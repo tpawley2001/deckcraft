@@ -172,8 +172,8 @@ fn shown(bytes: &[u8]) -> Vec<Shown> {
 fn greek(bytes: &[u8]) -> Vec<Shown> {
     let all = shown(bytes);
     let text: String = all.iter().map(|s| s.text.as_str()).collect();
-    assert!(text.contains("\u{3B2}\u{3C0}"), "beta and pi in the text layer: {text:?}");
-    all.into_iter().filter(|s| s.text == "\u{3B2}" || s.text == "\u{3C0}").collect()
+    assert!(text.contains("\u{F062}\u{F070}"), "U+F062 U+F070 in the text layer, as PowerPoint writes Symbol letters: {text:?}");
+    all.into_iter().filter(|s| s.text == "\u{F062}" || s.text == "\u{F070}").collect()
 }
 
 fn is_sans(base: &str) -> bool {
