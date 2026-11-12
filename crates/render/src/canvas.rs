@@ -2,7 +2,7 @@
 //!
 //! The renderer draws through [`Canvas`]: `vello_cpu`'s `RenderContext` for pixels, or a vector
 //! backend (the PDF export) that turns paths, paints, pictures and glyph runs into its own
-//! primitives. What a vector canvas can't express (blur-based effects, pattern fills) is drawn by
+//! primitives. What a vector canvas can't express (blur-based effects, path gradients) is drawn by
 //! `vello_cpu` into a pixmap covering just that element and placed as an image
 //! ([`Canvas::fallback`]).
 
@@ -29,6 +29,10 @@ pub enum Paint {
     /// circles in between moving from one to the other; padded beyond. `focus == center` is a
     /// plain radial gradient.
     Radial { focus: Point, center: Point, radius: f64, stops: Vec<(f32, Rgba)> },
+    /// An 8 × 8 two-colour tile repeated in both directions: bit 7 of `bits[y]` is cell (0, y), a
+    /// set bit is `fg`, a clear one `bg` (straight RGBA, alpha included). `transform` maps tile
+    /// space (one unit per cell, the tile from (0, 0) to (8, 8)) to the coordinates of the path.
+    Tile { bits: [u8; 8], fg: Rgba, bg: Rgba, transform: Affine },
 }
 
 impl From<peniko::Color> for Paint {
@@ -59,6 +63,7 @@ impl Paint {
                 };
                 g.with_stops(stops(s).as_slice()).into()
             }
+            Paint::Tile { bits, fg, bg, .. } => crate::pattern::image(bits, *fg, *bg, 1.0).into(),
         }
     }
 }
@@ -171,6 +176,11 @@ impl Canvas for RenderContext {
         RenderContext::set_transform(self, t);
     }
     fn set_paint_to(&mut self, p: Paint) {
+        // A tile is laid out by the paint transform; every other paint by the path's own.
+        match &p {
+            Paint::Tile { transform, .. } => RenderContext::set_paint_transform(self, *transform),
+            _ => RenderContext::reset_paint_transform(self),
+        }
         RenderContext::set_paint(self, p.to_vello());
     }
     fn set_stroke(&mut self, s: kurbo::Stroke) {

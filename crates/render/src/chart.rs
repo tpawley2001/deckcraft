@@ -149,9 +149,7 @@ fn fill_with(ctx: &mut dyn Canvas, p: &Paint, r: Rect, m: Affine) {
             ctx.set_paint(color(*c, 1.0));
             ctx.fill_rect(&r);
         }
-        Paint::Pattern(name, fg, bg) => {
-            crate::canvas::pixels(ctx, m.transform_rect_bbox(r), &mut |v, pre| crate::pattern::fill(v, name, *fg, *bg, 1.0, &r.to_path(0.1), pre * m))
-        }
+        Paint::Pattern(name, fg, bg) => crate::pattern::fill_on(ctx, name, *fg, *bg, 1.0, &r.to_path(0.1), m),
         Paint::Nothing => {}
         Paint::Gradient(shape, stops, _) => {
             ctx.set_transform(m);
@@ -169,9 +167,7 @@ fn fill_path_with(ctx: &mut dyn Canvas, p: &Paint, path: &BezPath, m: Affine) {
             ctx.set_paint(color(*c, 1.0));
             ctx.fill_path(path);
         }
-        Paint::Pattern(name, fg, bg) => crate::canvas::pixels(ctx, m.transform_rect_bbox(path.bounding_box()), &mut |v, pre| {
-            crate::pattern::fill(v, name, *fg, *bg, 1.0, path, pre * m)
-        }),
+        Paint::Pattern(name, fg, bg) => crate::pattern::fill_on(ctx, name, *fg, *bg, 1.0, path, m),
         Paint::Nothing => {}
         Paint::Gradient(shape, stops, _) => {
             ctx.set_transform(m);
@@ -2247,9 +2243,7 @@ fn draw_bubbles(
                 ctx.fill_path(&circle);
             }
             Paint::Pattern(name, fg, bg) => {
-                crate::canvas::pixels(ctx, m.transform_rect_bbox(circle.bounding_box()), &mut |v, pre| {
-                    crate::pattern::fill(v, name, *fg, *bg, 1.0, &circle, pre * m)
-                });
+                crate::pattern::fill_on(ctx, name, *fg, *bg, 1.0, &circle, m);
                 ctx.set_transform(m);
             }
             Paint::Nothing => {}

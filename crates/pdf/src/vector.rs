@@ -2,9 +2,9 @@
 //!
 //! Paths become PDF paths, solid colours and linear/radial gradients PDF paints (with their
 //! transparency), glyph runs real text in the embedded font subsets, pictures image XObjects (an
-//! unchanged JPEG embedded as it is, other pictures losslessly). Whatever the renderer can only
-//! draw as pixels (blur-based effects, pattern fills) arrives through [`Canvas::draw_pixels`],
-//! rasterized for that element alone.
+//! unchanged JPEG embedded as it is, other pictures losslessly), pattern fills tiling patterns.
+//! Whatever the renderer can only draw as pixels (blur-based effects, path gradients) arrives
+//! through [`Canvas::draw_pixels`], rasterized for that element alone.
 
 use std::collections::HashMap;
 
@@ -15,10 +15,10 @@ use krilla::color::rgb;
 use krilla::geom::{Point, Size, Transform};
 use krilla::image::Image;
 use krilla::num::NormalizedF32;
-use krilla::paint::{Fill, FillRule, LineCap, LineJoin, LinearGradient, RadialGradient, SpreadMethod, Stop, Stroke, StrokeDash};
+use krilla::paint::{Fill, FillRule, LineCap, LineJoin, LinearGradient, Pattern, RadialGradient, SpreadMethod, Stop, Stroke, StrokeDash};
 use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph};
-use kurbo::{Affine, BezPath, Rect};
+use kurbo::{Affine, BezPath, Rect, Shape as _};
 
 use crate::tags::Tagger;
 use crate::{tf, to_path};
@@ -127,6 +127,9 @@ fn paint(p: &Paint) -> (krilla::paint::Paint, NormalizedF32) {
             .into(),
             NormalizedF32::ONE,
         ),
+        // Fills build their tiling pattern on the surface ([`PdfCanvas::tile`]); a stroke takes the
+        // foreground.
+        Paint::Tile { fg, .. } => (rgb_of(fg).into(), norm(fg.a as f64 / 255.0)),
         Paint::Radial { focus, center, radius, stops: s } => (
             RadialGradient {
                 fx: focus.x as f32,
@@ -241,6 +244,56 @@ impl<'a, 'b> PdfCanvas<'a, 'b> {
     }
 }
 
+/// The cells of tile `bits` that are (`fg`) or are not the foreground, as one path of a rectangle
+/// per run of cells in a row, in tile space (one unit per cell).
+fn cells(bits: &[u8; 8], fg: bool) -> BezPath {
+    let mut p = BezPath::new();
+    for y in 0..8 {
+        let mut x = 0;
+        while x < 8 {
+            if deckcraft_render::pattern_is_fg(bits, x, y) != fg {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < 8 && deckcraft_render::pattern_is_fg(bits, x, y) == fg {
+                x += 1;
+            }
+            let r = Rect::new(start as f64, y as f64, x as f64, y as f64 + 1.0);
+            p.extend(r.path_elements(0.1));
+        }
+    }
+    p
+}
+
+impl PdfCanvas<'_, '_> {
+    /// A PDF tiling pattern (ISO 32000-1 §8.7.3) repeating the 8 × 8 tile `bits` of
+    /// [`Paint::Tile`], its cells laid out by `transform` in the space of the path it fills.
+    fn tile(&mut self, bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color::Rgba, transform: Affine) -> Option<Pattern> {
+        if !finite(transform) {
+            return None;
+        }
+        let colour = |c: &deckcraft_color::Rgba| Fill { paint: rgb_of(c).into(), opacity: norm(c.a as f64 / 255.0), rule: FillRule::NonZero };
+        // An opaque foreground goes over a background covering the whole tile (no seams between
+        // neighbouring cells); a translucent one only on its own cells, as the pixels have it.
+        let under = if fg.a == 255 { Rect::new(0.0, 0.0, 8.0, 8.0).to_path(0.1) } else { cells(bits, false) };
+        let layers = [(bg, under), (fg, cells(bits, true))];
+        let mut sb = self.s.stream_builder();
+        let mut surface = sb.surface();
+        for (c, p) in layers {
+            if c.a == 0 {
+                continue;
+            }
+            let Some(path) = to_path(&p) else { continue };
+            surface.set_fill(Some(colour(c)));
+            surface.draw_path(&path);
+        }
+        surface.set_fill(None);
+        surface.finish();
+        Some(Pattern { stream: sb.finish(), transform: tf(transform), width: 8.0, height: 8.0 })
+    }
+}
+
 impl Canvas for PdfCanvas<'_, '_> {
     fn set_transform(&mut self, t: Affine) {
         self.t = t;
@@ -255,11 +308,20 @@ impl Canvas for PdfCanvas<'_, '_> {
         self.even_odd = matches!(r, Rule::EvenOdd);
     }
     fn fill_path(&mut self, p: &BezPath) {
+        let rule = if self.even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
+        if let Paint::Tile { bits, fg, bg, transform } = self.paint.clone() {
+            if (fg.a == 0 && bg.a == 0) || !finite(self.t) || p.elements().is_empty() {
+                return;
+            }
+            if let Some(pattern) = self.tile(&bits, &fg, &bg, transform) {
+                self.draw(p, Some(Fill { paint: pattern.into(), opacity: NormalizedF32::ONE, rule }), None);
+            }
+            return;
+        }
         let (paint, opacity) = paint(&self.paint);
         if opacity == NormalizedF32::ZERO {
             return;
         }
-        let rule = if self.even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
         self.draw(p, Some(Fill { paint, opacity, rule }), None);
     }
     fn stroke_path(&mut self, p: &BezPath) {

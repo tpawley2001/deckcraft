@@ -90,9 +90,8 @@ pub fn fill_path(
         Fill::Pattern(p) => {
             let fg = rctx.color(&p.fg, ph);
             let bg = rctx.color(&p.bg, ph);
-            // Pixels (an 8 x 8 tile); vector canvases get this path's area rasterized.
-            let area = m.transform_rect_bbox(path.bounding_box());
-            canvas::pixels(ctx, area, &mut |v, pre| crate::pattern::fill(v, &p.preset, fg, bg, alpha, path, pre * m));
+            // An 8 x 8 tile: pixels, or a pattern of the vector canvas's own.
+            crate::pattern::fill_on(ctx, &p.preset, fg, bg, alpha, path, m);
         }
     }
 }

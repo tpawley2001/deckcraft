@@ -11,6 +11,8 @@ use deckcraft_color::Rgba;
 use kurbo::{Affine, BezPath};
 use vello_cpu::{Pixmap, RenderContext, peniko};
 
+use crate::canvas::{Canvas, Paint};
+
 /// Side of one pattern cell, in points.
 pub const CELL: f64 = 0.75;
 
@@ -97,19 +99,13 @@ fn premul(c: Rgba, alpha: f64) -> vello_cpu::color::PremulRgba8 {
     vello_cpu::color::PremulRgba8 { r: m(c.r), g: m(c.g), b: m(c.b), a: a as u8 }
 }
 
-/// Fill `path` (in the space `m` maps to the output) with preset `name` in `fg` on `bg`, faded by
-/// `alpha`.
-pub fn fill(ctx: &mut RenderContext, name: &str, fg: Rgba, bg: Rgba, alpha: f64, path: &BezPath, m: Affine) {
-    let det = m.determinant();
-    if !det.is_finite() || det.abs() <= 1e-12 {
-        return;
-    }
-    let t = tile(name);
+/// The repeating 8 × 8 pixel image of tile `t` in `fg` on `bg`, faded by `alpha`: one pixel per
+/// cell.
+pub(crate) fn image(t: &[u8; 8], fg: Rgba, bg: Rgba, alpha: f64) -> vello_cpu::Image {
     let (f, b) = (premul(fg, alpha), premul(bg, alpha));
-    let data: Vec<vello_cpu::color::PremulRgba8> = (0..64).map(|i| if is_fg(&t, i % 8, i / 8) { f } else { b }).collect();
+    let data: Vec<vello_cpu::color::PremulRgba8> = (0..64).map(|i| if is_fg(t, i % 8, i / 8) { f } else { b }).collect();
     let pm = Arc::new(Pixmap::from_parts(data, 8, 8));
-    ctx.set_transform(m);
-    ctx.set_paint(vello_cpu::Image {
+    vello_cpu::Image {
         image: vello_cpu::ImageSource::Pixmap(pm),
         sampler: peniko::ImageSampler {
             x_extend: peniko::Extend::Repeat,
@@ -120,14 +116,51 @@ pub fn fill(ctx: &mut RenderContext, name: &str, fg: Rgba, bg: Rgba, alpha: f64,
             quality: peniko::ImageQuality::Medium,
             alpha: 1.0,
         },
-    });
-    // Cells are laid out on the output from its origin (the slide's top-left corner), so
-    // neighbouring shapes' patterns line up, as in PowerPoint.
+    }
+}
+
+/// Where the cells of a pattern filling a path under `m` lie: the map from tile space (one unit
+/// per cell) to the path's coordinates. Cells are laid out on the output from its origin (the
+/// slide's top-left corner), so neighbouring shapes' patterns line up, as in PowerPoint; each is
+/// [`CELL`] points times the output's scale. `None` for a degenerate `m`.
+fn layout(m: Affine) -> Option<Affine> {
+    let det = m.determinant();
+    if !det.is_finite() || det.abs() <= 1e-12 {
+        return None;
+    }
     let k = crate::scale_of(m);
     let k = if k.is_finite() && k > 0.0 { k } else { 1.0 };
-    ctx.set_paint_transform(m.inverse() * Affine::scale(CELL * k));
+    Some(m.inverse() * Affine::scale(CELL * k))
+}
+
+/// `c` faded by `alpha`.
+fn faded(c: Rgba, alpha: f64) -> Rgba {
+    let a = (c.a as f64 * alpha.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8;
+    Rgba { a, ..c }
+}
+
+/// Fill `path` (in the space `m` maps to the output) with preset `name` in `fg` on `bg`, faded by
+/// `alpha`.
+pub fn fill(ctx: &mut RenderContext, name: &str, fg: Rgba, bg: Rgba, alpha: f64, path: &BezPath, m: Affine) {
+    let Some(cells) = layout(m) else { return };
+    ctx.set_transform(m);
+    ctx.set_paint(image(&tile(name), fg, bg, alpha));
+    ctx.set_paint_transform(cells);
     ctx.fill_path(path);
     ctx.reset_paint_transform();
+}
+
+/// [`fill`] on any canvas: the pixel context draws it directly, a vector canvas gets a
+/// [`Paint::Tile`] it can write as a pattern of its own (a PDF tiling pattern).
+pub(crate) fn fill_on(ctx: &mut dyn Canvas, name: &str, fg: Rgba, bg: Rgba, alpha: f64, path: &BezPath, m: Affine) {
+    if let Some(px) = ctx.raster() {
+        fill(px, name, fg, bg, alpha, path, m);
+        return;
+    }
+    let Some(transform) = layout(m) else { return };
+    ctx.set_transform(m);
+    ctx.set_paint(Paint::Tile { bits: tile(name), fg: faded(fg, alpha), bg: faded(bg, alpha), transform });
+    ctx.fill_path(path);
 }
 
 #[cfg(test)]

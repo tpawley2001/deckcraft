@@ -206,7 +206,7 @@ fn a_shadow_rasterizes_that_shape_only() {
 }
 
 #[test]
-fn pattern_fills_rasterize_their_area_only() {
+fn pattern_fills_are_tiling_patterns() {
     let mut p = deck(1);
     let pat = deckcraft_model::style::PatternFill {
         preset: "dkHorz".into(),
@@ -215,8 +215,10 @@ fn pattern_fills_rasterize_their_area_only() {
     };
     add(&mut p, 0, rect(900, 100.0, 300.0, ShapeFill::Pattern(pat)));
     let pdf = plain(&p, &PdfOptions { dpi: 72.0, ..opts(PageLayout::Slides) });
-    let imgs = images(&pdf);
-    assert!(!imgs.is_empty() && imgs.iter().all(|(w, h)| *w <= 201 && *h <= 101), "{imgs:?}");
+    // A tiling pattern of 8 x 8 cells, no picture of the filled area.
+    assert!(count(&pdf, b"/PatternType 1") > 0, "a tiling pattern");
+    assert!(count(&pdf, b"/XStep 8") > 0 && count(&pdf, b"/YStep 8") > 0, "an 8 x 8 cell tile");
+    assert_eq!(images(&pdf), Vec::<(u32, u32)>::new());
 }
 
 #[test]
@@ -987,9 +989,9 @@ fn half_red_wmf() -> Vec<u8> {
     f
 }
 
-/// What the renderer draws only as pixels (pattern fills, rectangle path gradients, text shadows,
-/// WMF pictures, colour emoji) exports as local images in a vector PDF: nothing panics, nothing is
-/// dropped, and the text around stays text.
+/// What the renderer draws only as pixels (rectangle path gradients, text shadows, WMF pictures,
+/// colour emoji) exports as local images in a vector PDF, beside a pattern fill (a tiling
+/// pattern): nothing panics, nothing is dropped, and the text around stays text.
 #[test]
 fn pixel_only_drawing_exports_as_local_images() {
     use deckcraft_model::style::{PatternFill, Shadow};
@@ -1025,9 +1027,10 @@ fn pixel_only_drawing_exports_as_local_images() {
     add(&mut p, 0, pic);
     let pdf = plain(&p, &PdfOptions { dpi: 72.0, ..opts(PageLayout::Slides) });
     let imgs = images(&pdf);
-    // Pattern, path gradient, text shadow, metafile (emoji when a colour font is installed),
-    // each a local image well under the page size, soft masks included.
-    assert!(imgs.len() >= 4, "{imgs:?}");
+    // Path gradient, text shadow, metafile (emoji when a colour font is installed), each a local
+    // image well under the page size, soft masks included.
+    assert!(imgs.len() >= 3, "{imgs:?}");
+    assert!(count(&pdf, b"/PatternType 1") > 0, "the pattern fill is a tiling pattern");
     assert!(imgs.iter().all(|(w, h)| *w < 600 && *h < 300), "{imgs:?}");
     for c in "Shademe".chars() {
         assert!(count(&pdf, format!("<{:04X}>", c as u32).as_bytes()) > 0, "{c} is text");

@@ -357,3 +357,21 @@ fn chart_style_shadows_reach_vector_canvases_as_local_pixels() {
     std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     assert_close("chart style shadow", &p, 1, 400);
 }
+
+/// Pattern fills reach a vector canvas as a tile paint (a PDF tiling pattern), not as a local
+/// raster, and draw the same cells as the pixel route: straight, turned and flipped, and faded.
+#[test]
+fn pattern_fills_are_tile_paints() {
+    let pattern = |preset: &str| {
+        Fill::Pattern(deckcraft_model::style::PatternFill { preset: preset.into(), fg: rgb(0x20, 0x60, 0x20), bg: rgb(0xF0, 0xF0, 0xD0) })
+    };
+    assert_same("dkVert", &deck_with(vec![box_shape(50, pattern("dkVert"))]), 0);
+    let mut turned = box_shape(51, pattern("divot"));
+    turned.xfrm = Some(Xfrm { rot: 30.0, flip_h: true, ..Xfrm::new(213.0, 147.0, 300.0, 120.0) });
+    assert_same("turned and flipped", &deck_with(vec![turned]), 0);
+    let mut faded = box_shape(52, pattern("dkDnDiag"));
+    if let Some(Fill::Pattern(p)) = faded.fill.as_mut() {
+        p.fg = ColorRef::rgb(Rgba { r: 0x20, g: 0x60, b: 0x20, a: 128 });
+    }
+    assert_same("translucent foreground", &deck_with(vec![faded]), 0);
+}
