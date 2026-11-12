@@ -436,7 +436,8 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
 
 /// Wingdings bullet codes and the character PowerPoint's Export to PDF writes for each in its
 /// text layer (measured from its PDFs: the first character of each bullet line).
-const WINGDINGS_TEXT: &[(u32, char)] = &[(0x6c, '\u{26AB}'), (0x6e, '\u{25FC}'), (0x76, '\u{2756}'), (0xa7, '\u{25AA}'), (0xd8, '\u{27A2}')];
+const WINGDINGS_TEXT: &[(u32, char)] =
+    &[(0x6c, '\u{26AB}'), (0x6e, '\u{25FC}'), (0x71, '\u{2751}'), (0x76, '\u{2756}'), (0xa7, '\u{25AA}'), (0xd8, '\u{27A2}')];
 
 /// The text a bullet `c` in `font` stands for in exported text (PDF search, selection and copy),
 /// when `font` is exactly Wingdings and the code is in [`WINGDINGS_TEXT`]: the same character
