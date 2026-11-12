@@ -375,19 +375,24 @@ fn stored_body_props(props: &Props, body: &mut BodyProps) {
             }
         }
     }
-    if let Some(v) = props.get(prop::ANCHOR_TEXT) {
-        body.anchor = Some(text_anchor(v));
-        body.anchor_ctr = Some(anchor_centred(v));
-    }
+    stored_anchor(props, body);
     if let Some(v) = props.get(prop::WRAP_TEXT) {
         body.wrap = Some(v != 2);
     }
 }
 
-/// A date, footer, slide-number or header placeholder that stores no `AnchorText`, neither itself nor
+/// Overrides `body`'s anchor with the `AnchorText` a shape's own FOPT stores, if any.
+fn stored_anchor(props: &Props, body: &mut BodyProps) {
+    if let Some(v) = props.get(prop::ANCHOR_TEXT) {
+        body.anchor = Some(text_anchor(v));
+        body.anchor_ctr = Some(anchor_centred(v));
+    }
+}
+
+/// A master placeholder (title, body, footer...) that stores no `AnchorText`, neither itself nor
 /// through its master shape, takes the property's default, `msoanchorTop` ([MS-ODRAW] 2.3.21.2), as
-/// PowerPoint draws it, rather than the template master's anchor.
-fn footer_default_anchor(stores_anchor: bool, body: &mut BodyProps) {
+/// PowerPoint draws it, rather than the template master's anchor (a centred title).
+fn default_anchor(stores_anchor: bool, body: &mut BodyProps) {
     if !stores_anchor {
         body.anchor = Some(TextAnchor::Top);
         body.anchor_ctr = Some(false);
@@ -428,9 +433,7 @@ impl<'a> Ctx<'a> {
                     && let Some(s) = master.shapes.iter_mut().find(|s| s.ph_type().is_some_and(|t| same_family(t, kind)))
                     && let Some(text) = s.text.as_mut()
                 {
-                    if is_footer_family(kind) {
-                        footer_default_anchor(self.stores_anchor(raw), &mut text.body);
-                    }
+                    default_anchor(self.stores_anchor(raw), &mut text.body);
                     stored_body_props(&raw.props, &mut text.body);
                     if is_footer_family(kind) {
                         self.own_footer_format(raw, &scope).apply(&mut text.list_style);
@@ -461,12 +464,13 @@ impl<'a> Ctx<'a> {
         // The layouts' date, footer, slide number and header placeholders follow the master's, so
         // slides (whose footers carry no xfrm of their own) sit where the deck's master puts them.
         let footers: Vec<(PhType, Xfrm)> = master.shapes.iter().filter_map(|s| s.ph_type().filter(|t| is_footer_family(*t)).zip(s.xfrm)).collect();
-        // So do the text-box properties (anchor, insets, wrap) the master's own footers store.
+        // So do the text-box properties (anchor, insets, wrap) the master's own footers store; the
+        // other placeholders (title, body...) follow the master's anchor only.
         let stored: Vec<(PhType, &Props<'a>, bool, FooterFormat)> = drawing
             .shapes
             .iter()
             .filter_map(|r| {
-                let kind = r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?;
+                let kind = r.placeholder.filter(|p| p.kind != 0).and_then(|p| ph_type(p.kind))?;
                 Some((kind, &r.props, self.stores_anchor(r), self.own_footer_format(r, &scope)))
             })
             .collect();
@@ -475,13 +479,17 @@ impl<'a> Ctx<'a> {
                 if let Some(x) = s.ph_type().and_then(|t| footers.iter().find(|(k, _)| same_family(*k, t))).map(|(_, x)| *x) {
                     s.xfrm = Some(x);
                 }
-                if let Some((_, props, anchored, format)) = s.ph_type().and_then(|t| stored.iter().find(|(k, _, _, _)| same_family(*k, t)))
+                if let Some((kind, props, anchored, format)) = s.ph_type().and_then(|t| stored.iter().find(|(k, _, _, _)| same_family(*k, t)))
                     && let Some(text) = s.text.as_mut()
                 {
-                    footer_default_anchor(*anchored, &mut text.body);
-                    stored_body_props(props, &mut text.body);
-                    // And the text formatting their own first run and paragraph store.
-                    format.apply(&mut text.list_style);
+                    default_anchor(*anchored, &mut text.body);
+                    if is_footer_family(*kind) {
+                        stored_body_props(props, &mut text.body);
+                        // And the text formatting their own first run and paragraph store.
+                        format.apply(&mut text.list_style);
+                    } else {
+                        stored_anchor(props, &mut text.body);
+                    }
                 }
             }
         }
@@ -522,12 +530,13 @@ impl<'a> Ctx<'a> {
             .and_then(|m| m.layouts.iter().find(|l| l.kind == LayoutType::Title))
             .map(|l| l.shapes.clone())
             .unwrap_or_default();
-        // Its own date, footer, slide number and header anchors win over the main master's.
+        // Its own date, footer, slide number and header anchors win over the main master's; so does
+        // the text anchor of its other placeholders (title, subtitle...).
         let own: Vec<(PhType, Option<Xfrm>, &Props<'a>, bool, FooterFormat)> = drawing
             .shapes
             .iter()
             .filter_map(|r| {
-                let kind = r.placeholder.and_then(|p| ph_type(p.kind)).filter(|t| is_footer_family(*t))?;
+                let kind = r.placeholder.filter(|p| p.kind != 0).and_then(|p| ph_type(p.kind))?;
                 let x = r.anchor.map(|a| xfrm(&a, TOP, 0.0, false, false));
                 Some((kind, x, &r.props, self.stores_anchor(r), self.own_footer_format(r, &scope)))
             })
@@ -536,18 +545,25 @@ impl<'a> Ctx<'a> {
         for mut s in base {
             let Some(id) = self.alloc() else { break };
             s.id = ShapeId(id);
-            if let Some(x) =
-                s.ph_type().and_then(|t| own.iter().find(|(k, x, _, _, _)| x.is_some() && same_family(*k, t))).and_then(|(_, x, _, _, _)| *x)
+            if let Some(x) = s
+                .ph_type()
+                .filter(|t| is_footer_family(*t))
+                .and_then(|t| own.iter().find(|(k, x, _, _, _)| x.is_some() && same_family(*k, t)))
+                .and_then(|(_, x, _, _, _)| *x)
             {
                 s.xfrm = Some(x);
             }
             // And so do the text-box properties and text formatting they store themselves.
-            if let Some((_, _, props, anchored, format)) = s.ph_type().and_then(|t| own.iter().find(|(k, _, _, _, _)| same_family(*k, t)))
+            if let Some((kind, _, props, anchored, format)) = s.ph_type().and_then(|t| own.iter().find(|(k, _, _, _, _)| same_family(*k, t)))
                 && let Some(text) = s.text.as_mut()
             {
-                footer_default_anchor(*anchored, &mut text.body);
-                stored_body_props(props, &mut text.body);
-                format.apply(&mut text.list_style);
+                default_anchor(*anchored, &mut text.body);
+                if is_footer_family(*kind) {
+                    stored_body_props(props, &mut text.body);
+                    format.apply(&mut text.list_style);
+                } else {
+                    stored_anchor(props, &mut text.body);
+                }
             }
             placeholders.push(s);
         }
