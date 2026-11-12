@@ -1,5 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-12 · **Change:** trivial (D0329: Fonts: the Mac system fonts Geneva and New York, when missing, draw as Arial and Times New Roman, as PowerPoint draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-12 · **Change:** trivial (D0328: a missing Lucida Grande draws with Segoe UI's measured widths and stand-in, as PowerPoint for Windows draws it. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-11 · **Change:** trivial (D0300: missing Chinese and Japanese sans and Kai families draw their Han text in a bundled face of the same style, not a Mincho. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 > **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-11 · **Change:** trivial (D0299: Arial Black without the font draws in its stand-in's black (900) weight, as heavy as PowerPoint draws it, not the stand-in's regular face; PDF export embeds a variable font's instance (Montserrat Black) under its own name instead of the default Thin instance. Scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
@@ -294,6 +295,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0329: Fonts: the Mac system fonts Geneva and New York, when missing, draw as Arial and Times New Roman, as PowerPoint draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged |
 | 2026-11-12 | trivial | D0328: Fonts: a missing Lucida Grande (the macOS UI font, named by Mac decks) takes Segoe UI's measured widths and stand-in faces, as PowerPoint for Windows draws it in Segoe UI; before, it drew 12% narrower in the generic sans default. Scores unchanged |
 | 2026-11-11 | trivial | D0300: Fonts: a missing Chinese or Japanese sans family (Microsoft JhengHei, Microsoft YaHei, SimHei, DengXian, Meiryo, MS Gothic, Yu Gothic and their UI variants) draws its Han text in the bundled gothic (BIZ UDPGothic), and a Kai family (KaiTi, DFKai-SB, BiauKai) in LXGW WenKai Lite, as PowerPoint draws them in a sans or Kai face; before, they took the first loaded face covering Han, a Mincho. Song, Ming and Mincho families are unchanged. Scores unchanged |
 | 2026-11-11 | trivial | D0299: Arial Black without the font draws in its stand-in's black (900) weight, as heavy as PowerPoint draws it, not the stand-in's regular face; PDF export embeds a variable font's instance (Montserrat Black) under its own name instead of the default Thin instance. Scores unchanged |
