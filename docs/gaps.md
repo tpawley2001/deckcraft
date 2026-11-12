@@ -1,8 +1,8 @@
 # Where DeckCraft falls short of PowerPoint
 
 > **Last updated:** 2026-11-12 · **Change:** minor (D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged.)
-> **Last updated:** 2026-11-11 · **Change:** trivial (D0325: Verdana without the font draws in DejaVu Sans, its closest-width look-alike, where installed. Scores unchanged.)
 > **Last updated:** 2026-11-12 · **Change:** minor (D0332: in vector PDF export a shape with an outer shadow or glow keeps its fill, outline and text vector; only the blurred effect is a picture. D0336: an inner shadow is likewise a picture alone, between the vector fill and the vector outline. Scores unchanged.)
+> **Last updated:** 2026-11-11 · **Change:** trivial (D0325: Verdana without the font draws in DejaVu Sans, its closest-width look-alike, where installed. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0299: Arial Black without the font draws in its stand-in's black (900) weight, as heavy as PowerPoint draws it, not the stand-in's regular face; PDF export embeds a variable font's instance (Montserrat Black) under its own name instead of the default Thin instance. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0291: closed "PDF export rasterizes slide artwork": slides export as vector shapes and real text, upstream #1470; the ranked list is now 14.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0292: Georgia, Garamond, Book Antiqua and Palatino Linotype without the fonts draw in the closest serif stand-in, not a sans face. Scores unchanged.)
