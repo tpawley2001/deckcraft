@@ -182,6 +182,8 @@ mod tests_chart_sunburst_order;
 #[cfg(test)]
 mod tests_hit;
 #[cfg(test)]
+mod tests_object_preview_crop;
+#[cfg(test)]
 mod tests_object_preview_shadow;
 #[cfg(test)]
 mod tests_picture_bullet;

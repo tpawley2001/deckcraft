@@ -1081,7 +1081,12 @@ impl<'a> Ctx<'a> {
         }?;
         let x = shape.xfrm.unwrap_or_default();
         let emu = |v: f64| if v.is_finite() { (v * EMU).round() as i64 } else { 0 };
-        let xml = crate::ole::frame_xml(embed, &shape.name, "rIdOle", "rIdPreview", [emu(x.x), emu(x.y), emu(x.w), emu(x.h)]);
+        // The preview keeps the shape's picture crop, as PowerPoint draws it.
+        let crop = match &shape.kind {
+            ShapeKind::Picture { fill } => fill.crop,
+            _ => [0.0; 4],
+        };
+        let xml = crate::ole::frame_xml(embed, &shape.name, "rIdOle", "rIdPreview", [emu(x.x), emu(x.y), emu(x.w), emu(x.h)], crop);
         let label = [&embed.prog_id, &embed.menu_name].into_iter().find(|s| !s.is_empty()).cloned().unwrap_or_else(|| "Object".into());
         Some(ShapeKind::Opaque {
             xml,

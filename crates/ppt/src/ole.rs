@@ -86,10 +86,20 @@ fn esc(s: &str) -> String {
 }
 
 /// The `p:graphicFrame` of an embedded object, its storage at relationship `ole_rid` and its
-/// preview at `preview_rid`; the box is in EMUs (`x`, `y`, `cx`, `cy`).
-pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y, cx, cy]: [i64; 4]) -> String {
+/// preview at `preview_rid`; the box is in EMUs (`x`, `y`, `cx`, `cy`). The preview's `crop`
+/// (fractions: left, top, right, bottom; negative pads) is its `a:srcRect` (ECMA-376 Part 1
+/// §20.1.8.55, in 1/1000 percent), written only for the sides that are cropped.
+pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y, cx, cy]: [i64; 4], crop: [f64; 4]) -> String {
     let attr = |k: &str, v: &str| if v.is_empty() { String::new() } else { format!(" {k}=\"{}\"", esc(v)) };
     let icon = if e.draw_aspect == ASPECT_ICON { " showAsIcon=\"1\"" } else { "" };
+    let mut src = String::new();
+    for (k, v) in ["l", "t", "r", "b"].into_iter().zip(crop) {
+        let v = if v.is_finite() { (v.clamp(-1.0, 1.0) * 100_000.0).round() as i64 } else { 0 };
+        if v != 0 {
+            src.push_str(&format!(" {k}=\"{v}\""));
+        }
+    }
+    let src_rect = if src.is_empty() { String::new() } else { format!("<a:srcRect{src}/>") };
     let off = format!("<a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/>");
     format!(
         concat!(
@@ -101,7 +111,7 @@ pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y,
             "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/presentationml/2006/ole\">",
             "<p:oleObj{menu} r:id=\"{ole}\"{prog}{icon}><p:embed/>",
             "<p:pic><p:nvPicPr><p:cNvPr id=\"0\" name=\"\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>",
-            "<p:blipFill><a:blip r:embed=\"{preview}\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>",
+            "<p:blipFill><a:blip r:embed=\"{preview}\"/>{src_rect}<a:stretch><a:fillRect/></a:stretch></p:blipFill>",
             "<p:spPr><a:xfrm>{off}</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
             "</p:oleObj></a:graphicData></a:graphic></p:graphicFrame>"
         ),
@@ -112,5 +122,6 @@ pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y,
         prog = attr("progId", &e.prog_id),
         icon = icon,
         preview = esc(preview_rid),
+        src_rect = src_rect,
     )
 }
