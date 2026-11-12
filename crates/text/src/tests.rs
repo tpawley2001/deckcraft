@@ -2217,7 +2217,9 @@ fn symbol_text_char_maps_wingdings_codes_like_bullets() {
     assert_eq!(symbol_text_char("Wingdings", '\u{F076}'), '\u{2756}');
     assert_eq!(symbol_text_char("Wingdings", '\u{F0A7}'), '\u{25AA}');
     assert_eq!(symbol_text_char("Wingdings", '\u{00D8}'), '\u{27A2}');
-    assert_eq!(symbol_text_char("Wingdings", '\u{F0FC}'), '\u{F0FC}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{F0FC}'), '\u{2713}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{00FC}'), '\u{2713}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{F0FB}'), '\u{F0FB}');
     assert_eq!(symbol_text_char("Wingdings", '\u{016C}'), '\u{016C}');
     assert_eq!(symbol_text_char("Wingdings 2", '\u{F06C}'), '\u{F06C}');
     assert_eq!(symbol_text_char("Wingdings 3", '\u{F06C}'), '\u{F06C}');
