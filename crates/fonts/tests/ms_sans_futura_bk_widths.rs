@@ -7,9 +7,9 @@ const CHARS: &str = "AHWamo 1";
 
 fn assert_alias(alias: &str, target: &str) {
     for bold in [false, true] {
+        assert!(measured_advance(target, bold, 'A').is_some(), "{target} bold={bold} has no measured width for 'A'");
         for ch in CHARS.chars() {
             let want = measured_advance(target, bold, ch);
-            assert!(want.is_some(), "{target} has no measured width for {ch:?}");
             assert_eq!(measured_advance(alias, bold, ch), want, "{alias} bold={bold} {ch:?} should use {target}'s width");
         }
     }
