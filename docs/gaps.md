@@ -254,7 +254,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   lines and grey text explicitly, so they reopen unchanged. Tick-mark style (`c:majorTickMark`) is not yet read.
 - A vertical value axis without a fixed unit allows PowerPoint's number of major intervals (one per
   1.3 label heights, at most 10): a tall chart of 1.8..5.0 draws 0..6 in steps of 1, not halves.
-  Horizontal value axes keep the older, unmeasured rule.
+  A bar chart's horizontal value axis allows one interval per 3.1 label heights along the plot's
+  width, at most 10 (an 18 pt axis 274 pt long draws 0, 2, 4, 6, not 0, 5, 10).
 - A category axis hidden in the file (`c:tickLblPos val="none"` or `c:delete`) draws no labels and saves
   `tickLblPos none`; the empty label band is not yet reclaimed for the plot (D0134).
 - Box and whisker charts include the lowest whisker or outlier in automatic axis scaling;

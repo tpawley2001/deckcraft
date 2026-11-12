@@ -1351,16 +1351,19 @@ pub fn axis_scale(
 /// least 1 (PowerPoint then draws only the ends, e.g. "0" and "10") and at most 10. `axis_len` is the
 /// distance between the lowest and highest tick-label centres. The factor is fitted to PowerPoint's
 /// renders: above 1.156 (a 228.8 pt axis with 18 pt labels keeps 9 intervals) and at most 1.19 (a
-/// 235.6 pt bubble-chart axis with 18 pt labels gets 10). A horizontal axis keeps one interval per
-/// six label heights, at least 2 and at most 12. Degenerate inputs give 2.
+/// 235.6 pt bubble-chart axis with 18 pt labels gets 10). A horizontal axis (a bar chart's) allows
+/// one interval per 3.1 label heights, `floor(axis_len / (3.1 * label_pt))`, at least 2 and at most
+/// 10: fitted to PowerPoint's renders of bar charts, every one of which fits a factor above 2.82 and
+/// at most 3.46 (a 273.9 pt axis with 18 pt labels draws 0..6 by 2, not by 1; a 556 pt axis with
+/// 12 pt labels still draws 0..6 by 1, so at most 10). Degenerate inputs give 2.
 pub fn value_axis_max_intervals(axis_len: f64, label_pt: f64, horizontal: bool) -> usize {
-    let pitch = if horizontal { 6.0 } else { 1.18 };
+    let pitch = if horizontal { 3.1 } else { 1.18 };
     let n = axis_len / (label_pt * pitch);
     if !(axis_len.is_finite() && label_pt.is_finite() && axis_len > 0.0 && label_pt > 0.0 && n.is_finite()) {
         return 2;
     }
     if horizontal {
-        n.floor().clamp(2.0, 12.0) as usize
+        n.floor().clamp(2.0, 10.0) as usize
     } else {
         // n + 1 labels must fit, so one interval fewer than label slots.
         (n.floor() - 1.0).clamp(1.0, 10.0) as usize

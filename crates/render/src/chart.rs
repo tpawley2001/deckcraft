@@ -833,7 +833,15 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let (cat_pt, val_pt) = (axis_label_size(&c.cat_label_text, base), axis_label_size(&c.val_label_text, base));
     // A vertical axis's top label is centred on the plot's top, so half of it takes room too.
     let top_label = if auto && !c.y_hidden { val_pt * VALUE_LABEL_HALF_HEIGHT } else { 0.0 };
-    let axis_len = if horiz { area.width() - cat_pt * 4.5 } else { area.height() - cat_pt * 1.8 - top_label };
+    // A horizontal value axis' labels are centred on the plot's left and right edges, so its
+    // length is the plot's width, laid out as below (the category gutter doesn't depend on the scale).
+    let axis_len = if horiz {
+        let gutters = value_gutters(rctx, c, &[], None, GutterLayout { area, base, horiz, auto });
+        let plot = plot_rect(area, gutters, base, (horiz, false, auto), (c.x_hidden, c.y_hidden));
+        cat_label_offset_plot(c, plot, base, horiz, false).width()
+    } else {
+        area.height() - cat_pt * 1.8 - top_label
+    };
     let max_intervals = value_axis_max_intervals(axis_len, val_pt, horiz);
     // A logarithmic axis is scaled in exponents of its base.
     let log = c.log_axis_scale(max_intervals).map(|sc| (c.y_log_base.unwrap_or(10.0), sc));
