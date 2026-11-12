@@ -42,9 +42,9 @@ fn zapf_dingbats_text_maps_without_the_font() {
 
 #[test]
 fn other_fonts_are_unchanged() {
-    // Controls: Wingdings keeps its own shapes, Monotype Sorts is not Zapf Dingbats, Arial is no symbol font.
+    // Controls: Wingdings keeps its own shapes, Monotype Sorts (a Zapf Dingbats clone) maps the same, Arial is no symbol font.
     assert_eq!(map_symbol_bullet("q", Some("Wingdings")), "\u{2751}");
-    assert_ne!(map_symbol_bullet("u", Some("Monotype Sorts")), "\u{25C6}");
+    assert_eq!(map_symbol_bullet("u", Some("Monotype Sorts")), "\u{25C6}");
     let face = FontDb::global().face("Inter", "Regular");
     assert_eq!(symbol_char(&face, "Arial", 'u'), None);
 }
