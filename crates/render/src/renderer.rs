@@ -83,6 +83,12 @@ fn inner_shadow_interior(d: &ShapeDraw) -> Option<(Rgba, f64)> {
     (k > 1.0 / 512.0).then_some((Rgba::rgb(c.r, c.g, c.b), k))
 }
 
+/// Does the shape's inner shadow show? PowerPoint draws none on a shape with no fill (no edge
+/// darkening, no interior tint); a picture's blip is its fill.
+fn shows_inner_shadow(d: &ShapeDraw) -> bool {
+    d.is_pic || !matches!(d.fill, None | Some(Fill::None))
+}
+
 /// A shape being drawn: its resolved geometry, fill, line and effects, in shape space `m` at size
 /// `w` x `h`, shared by the stages of `Renderer::geometry_shape`.
 #[derive(Clone)]
@@ -694,8 +700,8 @@ impl Renderer {
         // geometry only). A shape whose only such effects are an outer shadow, a glow and/or an
         // inner shadow keeps its fill and outline vector: the outer shadow and glow are one
         // picture placed first, the inner shadow another between the fill and the outline (as
-        // PowerPoint's own PDF draws it). Pictures with an inner shadow stay one picture.
-        let pixel_only = d.effects.as_ref().is_some_and(|e| draws_effects(e) || e.fill_overlay.is_some());
+        // PowerPoint's own PDF draws it; a shape with no fill shows no inner shadow). Pictures with an inner shadow stay one picture.
+        let pixel_only = d.effects.as_ref().is_some_and(|e| draws_effects(e, shows_inner_shadow(&d)) || e.fill_overlay.is_some());
         let split = d.effects.as_ref().is_some_and(|e| effects_behind_only(e) || (!d.is_pic && effects_vector_split(e)));
         match ctx.fallback().filter(|_| pixel_only) {
             Some(fb) if split => {
@@ -704,7 +710,7 @@ impl Renderer {
                         self.in_local_view(pre, &d, |r, local| r.cast_effects(v, local))
                     });
                 }
-                if d.effects.as_ref().is_some_and(|e| e.inner_shadow.is_some()) {
+                if shows_inner_shadow(&d) && d.effects.as_ref().is_some_and(|e| e.inner_shadow.is_some()) {
                     // The fill and outline as on a vector canvas without effects, with the inner
                     // shadow alone as a picture between them.
                     let pt = self.point_scale(&d);
@@ -795,7 +801,9 @@ impl Renderer {
         {
             self.draw_feather(px, d, r);
         }
-        if let Some(px) = ctx.raster() {
+        if let Some(px) = ctx.raster()
+            && shows_inner_shadow(d)
+        {
             self.draw_inner_shadow(px, d);
         }
     }

@@ -194,9 +194,14 @@ pub(crate) fn shadow_local(sh: &deckcraft_model::style::Shadow, w: f64, h: f64) 
 }
 
 /// Does this shape show blur-based effects (shadows, glow, soft edges, reflection)? Bevels and
-/// 3-D face lighting are drawn on their own (local pixels on vector canvases).
-pub(crate) fn draws_effects(e: &Effects) -> bool {
-    e.outer_shadow.is_some() || e.inner_shadow.is_some() || e.glow.is_some() || e.soft_edge.is_some_and(|r| r > 0.0) || e.reflection.is_some()
+/// 3-D face lighting are drawn on their own (local pixels on vector canvases). `inner` says whether
+/// the shape's inner shadow shows at all (it does not on a shape with no fill).
+pub(crate) fn draws_effects(e: &Effects, inner: bool) -> bool {
+    e.outer_shadow.is_some()
+        || (inner && e.inner_shadow.is_some())
+        || e.glow.is_some()
+        || e.soft_edge.is_some_and(|r| r > 0.0)
+        || e.reflection.is_some()
 }
 
 /// Whether a shape's pixel-only effects are all drawn behind it and leave its own pixels alone:
