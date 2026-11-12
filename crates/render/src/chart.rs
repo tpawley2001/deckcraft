@@ -2628,7 +2628,7 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
         let items: Vec<(BezPath, Rgba)> = slices.iter().map(|(i, _, _, _, p, ..)| (p.clone(), pie_slice_color(rctx, c, s, *i))).collect();
         cast_shadows(ctx, rctx, sh, m, &items);
     }
-    for (i, v, mid, slice_cen, p, a0, sweep) in slices {
+    for (i, _, mid, slice_cen, p, a0, sweep) in slices {
         let at = |radius: f64, angle: f64| Point::new(slice_cen.x + radius * angle.cos(), slice_cen.y + radius * angle.sin());
         ctx.set_transform(m);
         let point_fill = s.point_fills.iter().find(|(k, _)| *k == i).map(|(_, f)| f);
@@ -2676,14 +2676,15 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
         } else {
             ctx.stroke_path(&p);
         }
-        if c.series_data_labels(s) {
+        if let Some(text) = c.pie_label_text(0, i) {
             let lp = at(r * 0.65, mid);
+            let h = pie_label_half_height(&text, base);
             label(
                 ctx,
                 rctx,
                 m,
-                &c.point_data_label(s, i, v),
-                Rect::new(lp.x - 30.0, lp.y - 10.0, lp.x + 30.0, lp.y + 10.0),
+                &text,
+                Rect::new(lp.x - 30.0, lp.y - h, lp.x + 30.0, lp.y + h),
                 LabelStyle {
                     size: base,
                     align: Align::Center,
@@ -2695,6 +2696,14 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
             );
         }
     }
+}
+
+/// Half the height of a pie label's box: 10 pt (as for one line at most 16 pt) per line, or the
+/// line's own height when the text is larger, so every line of a multi-part label fits.
+pub(crate) fn pie_label_half_height(text: &str, base: f64) -> f64 {
+    let lines = text.split('\n').count().max(1) as f64;
+    let line = if base.is_finite() { (base * 0.6).max(10.0) } else { 10.0 };
+    lines * line
 }
 
 /// How far slice `i` of a pie is pulled out, as a fraction of the radius (`c:explosion`, at most 4).

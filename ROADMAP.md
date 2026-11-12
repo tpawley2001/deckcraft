@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-12 | D0342: pie and doughnut data labels show the parts the file asks for (series name, category name, value, percentage; `c:showSerName`/`showCatName`/`showVal`/`showPercent`, `c:separator`), e.g. "Approve" over "37%" as in PowerPoint; they were missing unless the value was shown. Kept on save. Scores unchanged. |
 | 2026-11-12 | D0337: a chart axis without its own text size uses the whole chart's (`c:chartSpace/c:txPr`), not the other axis's; the value axis's automatic unit follows its own label size (an 18 pt axis on a small chart shows 0 and 10). Scores unchanged. |
 | 2026-11-12 | D0338: `.ppt` embedded objects (Word and Excel tables) keep their preview's crop and fill their frame as in PowerPoint, on screen, in PDF and after a `.pptx` save. Scores unchanged. |
 | 2026-11-12 | D0333: dark text in `.ppt` files casts a light grey shadow (black at 25%) like PowerPoint; light text keeps the hard black one. Scores unchanged. |

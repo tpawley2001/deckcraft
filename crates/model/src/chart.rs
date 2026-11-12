@@ -260,6 +260,10 @@ pub struct Series {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub point_explosion: Vec<(usize, u32)>,
     pub data_labels: Option<bool>,
+    /// The parts this series' own `c:dLbls` shows (series name, category, value, percentage) and
+    /// their separator; `None`: the plot group's ([`Chart::label_parts`]) apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_parts: Option<LabelParts>,
     pub smooth: bool,
     /// Marker symbol; scatter series retain "none" to distinguish hidden markers from defaults.
     pub marker: Option<String>,
@@ -295,6 +299,27 @@ pub struct Series {
     /// `c:errBars` on the values (y bars; a bar chart's run along its value axis).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_bars: Option<ErrorBars>,
+}
+
+/// What a data label shows (`c:dLbls`: `c:showSerName`, `c:showCatName`, `c:showVal`,
+/// `c:showPercent`, `c:separator`; ECMA-376 Part 1 §21.2.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LabelParts {
+    pub series_name: bool,
+    pub category: bool,
+    pub value: bool,
+    pub percent: bool,
+    /// The text between the parts; `None`: a line break on pies and doughnuts, else ", ".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub separator: Option<String>,
+}
+
+impl LabelParts {
+    /// Does the label show anything?
+    pub fn any(&self) -> bool {
+        self.series_name || self.category || self.value || self.percent
+    }
 }
 
 /// Error bars (`c:errBars`): how far each point's bar reaches below and above it.
@@ -493,6 +518,10 @@ pub struct Chart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_bold: Option<bool>,
     pub data_labels: bool,
+    /// The parts the plot group's `c:dLbls` shows and their separator; `None`: the value only,
+    /// when [`Chart::data_labels`] is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_parts: Option<LabelParts>,
     pub gridlines: bool,
     /// `c:minorGridlines` on the value axis: five to a major unit, between the major ones.
     pub minor_gridlines: bool,
@@ -828,6 +857,7 @@ impl Default for Chart {
             chart_text_size: None,
             title_bold: None,
             data_labels: false,
+            label_parts: None,
             gridlines: true,
             minor_gridlines: false,
             gridline_line: None,
@@ -1164,8 +1194,38 @@ impl Chart {
     /// The data label of point `idx` of series `series` on a pie, doughnut or 3-D pie: the parts the
     /// labels ask for (series name, category name, value, percentage) joined by their separator.
     pub fn pie_label_text(&self, series: usize, idx: usize) -> Option<String> {
-        let _ = (series, idx);
-        None
+        let s = self.series.get(series)?;
+        let v = *s.values.get(idx)?;
+        if !self.series_data_labels(s) {
+            return None;
+        }
+        let value_only = LabelParts { value: true, ..Default::default() };
+        let parts = s.label_parts.as_ref().or(self.label_parts.as_ref()).unwrap_or(&value_only);
+        if !parts.any() {
+            return None;
+        }
+        let mut out: Vec<String> = Vec::with_capacity(4);
+        if parts.series_name {
+            out.push(s.name.clone());
+        }
+        if parts.category {
+            out.push(self.categories.get(idx).cloned().unwrap_or_default());
+        }
+        if parts.value {
+            out.push(v.map(|v| self.point_data_label(s, idx, v)).unwrap_or_default());
+        }
+        if parts.percent {
+            let total: f64 = s.values.iter().flatten().filter(|v| v.is_finite() && **v > 0.0).sum();
+            let share = match v {
+                Some(v) if v.is_finite() && v > 0.0 && total > 0.0 => v / total,
+                _ => 0.0,
+            };
+            let code = s.number_format.as_deref().filter(|f| s.label_format_explicit && f.contains('%')).unwrap_or("0%");
+            out.push(crate::numfmt::format(code, share, self.lang.as_deref()));
+        }
+        let pie = matches!(self.kind, ChartType::Pie | ChartType::Doughnut);
+        let sep = parts.separator.as_deref().unwrap_or(if pie { "\n" } else { ", " });
+        Some(out.join(sep))
     }
 
     /// Does series `s` show its data labels? The series' own `c:dLbls/c:showVal` wins — an
