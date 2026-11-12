@@ -1130,6 +1130,19 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// The cell of a pattern fill's bitmap (inline or a BStore index, as [`Self::fill_media`]
+    /// finds it), when it is an 8 × 8 one-bit DIB.
+    fn fill_pattern_mask(&self, props: &Props<'a>) -> Option<[u8; 8]> {
+        let blip = match props.complex(prop::FILL_BLIP) {
+            Some(bytes) => crate::record::Rec::at(bytes, 0)?,
+            None => {
+                let index = (props.get(prop::FILL_BLIP)? & 0xFFFF) as usize;
+                self.blips.record(index.checked_sub(1)?)?
+            }
+        };
+        crate::pattern::mask(&blip)
+    }
+
     fn color(&self, v: u32, props: &Props, scope: &Scope, depth: u8) -> Rgba {
         let [r, g, b, flags] = v.to_le_bytes();
         if flags & 0x08 != 0 {
@@ -1218,6 +1231,15 @@ impl<'a> Ctx<'a> {
                         .map(|c| (self.color_value(c, None, props, scope), ColorRef::rgb(Rgba::WHITE)));
                     let adjust = PictureAdjust { duotone, ..Default::default() };
                     Fill::Picture(PictureFill { media, mode, adjust, ..Default::default() })
+                }
+                None => Fill::solid(fg),
+            },
+            // Pattern: an 8 x 8 two-colour bitmap.
+            1 => match self.fill_pattern_mask(props) {
+                Some(mask) => {
+                    let (preset, swap) = crate::pattern::preset(mask);
+                    let (fg, bg) = if swap { (bg, fg) } else { (fg, bg) };
+                    Fill::Pattern(deckcraft_model::style::PatternFill { preset: preset.into(), fg, bg })
                 }
                 None => Fill::solid(fg),
             },

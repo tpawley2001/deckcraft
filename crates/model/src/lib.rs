@@ -14,6 +14,7 @@ pub mod chart;
 pub mod defaults;
 pub mod edit;
 pub mod numfmt;
+pub mod pattern;
 pub mod resolve;
 pub mod style;
 pub mod table;
