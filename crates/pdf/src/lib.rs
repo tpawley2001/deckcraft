@@ -22,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 mod instance;
+mod measured;
 mod tags;
 mod vector;
 
@@ -659,7 +660,7 @@ fn raster_scale(box_width: f64, slide: (f64, f64), dpi: f64) -> f64 {
 
 impl Exporter<'_> {
     fn font(&mut self, face: &deckcraft_fonts::FontFace) -> Result<Font> {
-        Ok(self.cache.font(face)?)
+        Ok(self.cache.font(face, None)?)
     }
 
     /// Slide `i` drawn into `b` (page points). On a slide page its shapes are tagged one by one;
@@ -817,18 +818,19 @@ impl Exporter<'_> {
             if text.trim().is_empty() {
                 continue;
             }
-            let font = self.font(&run.face)?;
+            let (font, metrics) = self.cache.font_metrics(&run.face, run.measured.as_ref())?;
             let n = run.glyphs.len();
             let ranges = if run.cells.is_empty() { label_text_ranges(&text, n) } else { glyph_text_ranges(&text, run.chars, &run.cells, n) };
-            let (x0, y0) = (run.glyphs[0].1, run.glyphs[0].2);
+            let pen = measured::pen(run, metrics.as_deref());
+            let (x0, y0) = (pen.first().map_or(run.glyphs[0].1, |p| p.0), run.glyphs[0].2);
             let kg: Vec<KrillaGlyph> = run
                 .glyphs
                 .iter()
                 .enumerate()
                 .map(|(gi, g)| {
-                    let next = run.glyphs.get(gi + 1).map_or(g.1 + run.face.advance(g.0) * run.size / run.face.upem.max(1.0), |nx| nx.1);
+                    let adv = pen.get(gi).map_or(0.0, |p| p.1);
                     let range = ranges.get(gi).cloned().unwrap_or(text.len()..text.len());
-                    KrillaGlyph::new(GlyphId::new(g.0), ((next - g.1) / run.size) as f32, 0.0, ((g.2 - y0) / run.size) as f32, 0.0, range, None)
+                    KrillaGlyph::new(GlyphId::new(g.0), adv as f32, 0.0, ((g.2 - y0) / run.size) as f32, 0.0, range, None)
                 })
                 .collect();
             if let Some(t) = tags.as_deref_mut() {

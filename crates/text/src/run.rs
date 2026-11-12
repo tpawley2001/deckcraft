@@ -32,6 +32,10 @@ pub struct GlyphRun {
     /// The text a bullet run draws (its character(s) or number, e.g. "•", "1.", "iv)"), so
     /// exporters can write it as real text; `None` on every other run.
     pub label: Option<String>,
+    /// PowerPoint's measured advances the layout used for this run, when its face is a stand-in
+    /// for a missing family that has them (Broadway drawn in a substitute); `None` otherwise.
+    /// Exporters that embed the face give it these advances so the text's spacing is the font's own.
+    pub measured: Option<deckcraft_fonts::MeasuredWidths>,
 }
 
 /// Share of the size the ideographic em box's centre sits above the baseline (CJK fonts put the

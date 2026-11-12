@@ -26,7 +26,8 @@ use crate::{tf, to_path};
 /// Fonts and pictures already handed to krilla, shared by every page.
 #[derive(Default)]
 pub(crate) struct Cache {
-    fonts: HashMap<u32, Font>,
+    /// Keyed by face and, for a stand-in, the measured widths it carries.
+    fonts: HashMap<(u32, Option<usize>), (Font, Option<std::sync::Arc<crate::measured::Metrics>>)>,
     images: HashMap<usize, Option<Image>>,
     /// The pixmaps `images` is keyed by, kept alive so a freed one's address is never reused as a key.
     held: Vec<Box<dyn std::any::Any>>,
@@ -35,23 +36,41 @@ pub(crate) struct Cache {
 impl Cache {
     /// The embedded font for `face`. A face that can't be embedded is an error: the export
     /// reports it rather than dropping or substituting text. A variable font's instance (Bold,
-    /// Black…) is embedded as that instance, under its own PostScript name.
-    pub fn font(&mut self, face: &deckcraft_fonts::FontFace) -> Result<Font, WriteError> {
-        if let Some(font) = self.fonts.get(&face.id()) {
-            return Ok(font.clone());
+    /// Black…) is embedded as that instance, under its own PostScript name. A stand-in for a
+    /// family with `measured` widths is embedded with those widths as its advances (once per
+    /// face and family), so its text needs no word-sized positioning gaps.
+    pub fn font(&mut self, face: &deckcraft_fonts::FontFace, measured: Option<&deckcraft_fonts::MeasuredWidths>) -> Result<Font, WriteError> {
+        Ok(self.font_metrics(face, measured)?.0)
+    }
+
+    /// [`Cache::font`] and, for a stand-in embedded with measured widths, the glyphs it changed
+    /// (place the run with [`crate::measured::pen`]).
+    pub fn font_metrics(
+        &mut self,
+        face: &deckcraft_fonts::FontFace,
+        measured: Option<&deckcraft_fonts::MeasuredWidths>,
+    ) -> Result<(Font, Option<std::sync::Arc<crate::measured::Metrics>>), WriteError> {
+        let key = (face.id(), measured.map(|m| m.table_id()));
+        if let Some(found) = self.fonts.get(&key) {
+            return Ok(found.clone());
         }
-        let font = if face.coords.is_empty() {
-            write::font(face.data(), face.index(), None)?
-        } else {
-            let renamed = crate::instance::renamed(face.data(), face.index(), &face.style);
-            let (data, index) = match &renamed {
-                Some(bytes) => (bytes.as_slice(), 0),
-                None => (face.data(), face.index()),
-            };
-            write::font(data, index, Some(face.coords.as_slice()))?
+        let renamed = if face.coords.is_empty() { None } else { crate::instance::renamed(face.data(), face.index(), &face.style) };
+        let (data, index) = match &renamed {
+            Some(bytes) => (bytes.as_slice(), 0),
+            None => (face.data(), face.index()),
         };
-        self.fonts.insert(face.id(), font.clone());
-        Ok(font)
+        let coords = (!face.coords.is_empty()).then_some(face.coords.as_slice());
+        // A stand-in whose variant can't be built or embedded is embedded as it is.
+        let variant = measured.and_then(|m| crate::measured::stand_in(face, data, index, m)).and_then(|(bytes, metrics)| {
+            let font = write::font(&bytes, 0, coords).ok()?;
+            Some((font, Some(std::sync::Arc::new(metrics))))
+        });
+        let found = match variant {
+            Some(v) => v,
+            None => (write::font(data, index, coords)?, None),
+        };
+        self.fonts.insert(key, found.clone());
+        Ok(found)
     }
 
     fn image(&mut self, img: &CanvasImage) -> Option<Image> {
@@ -395,15 +414,16 @@ impl Canvas for PdfCanvas<'_, '_> {
         if label.is_none() && run.cells.len() != run.glyphs.len() {
             return false;
         }
-        let font = match self.cache.font(&run.face) {
-            Ok(font) => font,
+        let (font, metrics) = match self.cache.font_metrics(&run.face, run.measured.as_ref()) {
+            Ok(found) => found,
             Err(e) => {
                 // The export fails with this error; nothing more to draw for the run.
                 self.error.get_or_insert(e);
                 return true;
             }
         };
-        let (x0, y0) = (first.1, first.2);
+        let pen = crate::measured::pen(run, metrics.as_deref());
+        let (x0, y0) = (pen.first().map_or(first.1, |p| p.0), first.2);
         // The characters the run covers, and each glyph's cluster within them.
         let chars: Vec<char> = text.chars().collect();
         let lo = run.chars.0.min(chars.len());
@@ -428,16 +448,12 @@ impl Canvas for PdfCanvas<'_, '_> {
             let (a, b) = (offs.get(h - lo).copied().unwrap_or(0), offs.get(end - lo).copied().unwrap_or(sub.len()));
             a.min(b)..b
         };
-        let upem = run.face.upem.max(1.0);
         let glyphs: Vec<KrillaGlyph> = run
             .glyphs
             .iter()
             .enumerate()
             .map(|(gi, g)| {
-                let adv = match run.glyphs.get(gi + 1) {
-                    Some(n) => (n.1 - g.1) / run.size,
-                    None => run.face.advance(g.0) / upem,
-                };
+                let adv = pen.get(gi).map_or(0.0, |p| p.1);
                 KrillaGlyph::new(GlyphId::new(g.0), adv as f32, 0.0, (-(g.2 - y0) / run.size) as f32, 0.0, range(gi), None)
             })
             .collect();

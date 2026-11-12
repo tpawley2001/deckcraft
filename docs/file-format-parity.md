@@ -1,5 +1,6 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** minor (D0312: PDF export: text in a missing font with measured widths (Broadway, Stencil, Elephant…) copies and searches as whole words, as in PowerPoint's PDF. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0313: PDF row: Symbol-font Greek in metafile pictures copies as Greek and draws serif, slanted when italic. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0310: PDF row: Wingdings bullets (discs, squares, diamonds, arrowheads) export as the Unicode characters PowerPoint's PDF writes for them. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0307: PDF row: `=`, `+`, `(`, `)` and minus signs in Symbol-font metafile text (equation pictures) are real characters in the text layer, as in PowerPoint's PDF. Scores unchanged.)
@@ -295,6 +296,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | minor | D0312: PDF export embeds a stand-in face drawing a family with measured widths (`has_measured_widths`: Broadway, Stencil, Elephant…) as a variant whose `hmtx` advances are those widths and whose `glyf` outlines sit where the layout centres them, so the `/W` widths match the laid-out text and `TJ` arrays carry no word-sized gaps ("Tex t0_1" in pdftotext and viewer search); the glyphs draw where they did, unscaled. One variant per face and family (`crates/pdf/src/measured.rs`). Tests `crates/pdf/tests/pdf_stand_in_word_gaps.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0313: Symbol-font (SYMBOL_CHARSET) metafile text: Greek letters copy as Unicode Greek in the PDF text layer and, when Symbol is not installed, draw in the face used for Times New Roman (serif) rather than the sans stand-in; an italic LOGFONT slants them (real italic face or 0.2 shear) on the PDF and raster paths. Tests `crates/pdf/tests/pdf_metafile_symbol_italic.rs`, `crates/render/src/tests.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0310: PDF export writes Wingdings bullets 0x6C, 0x6E, 0x76, 0xA7 and 0xD8 (plain or U+F0xx form) as U+26AB, U+25FC, U+2756, U+25AA and U+27A2, the characters PowerPoint's Export to PDF writes, measured from its PDFs; bullets drawn as shapes without Wingdings get invisible text under the shape. Drawing unchanged. Tests `crates/pdf/tests/pdf_wingdings_bullet_text.rs`. Scores unchanged. |
 | 2026-11-11 | minor | D0307: PDF export puts Symbol-font metafile text (SYMBOL_CHARSET, [MS-WMF] 2.1.1.5) in the text layer with the Adobe Symbol codes that are ASCII characters (`=`, `+`, `(`, `)`, digits…) as those characters and code 0x2D as U+2212, as PowerPoint's Export to PDF does; it wrote U+F000 + code. Glyphs drawn are unchanged. Tests `crates/pdf/tests/pdf_metafile_symbol_text.rs`. Scores unchanged. |
