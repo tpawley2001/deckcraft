@@ -699,6 +699,10 @@ mod tests_default_back_colour;
 #[path = "tests_default_shadow.rs"]
 mod tests_default_shadow;
 
+/// .ppt 3-D extrusion (ODRAW 3D Object properties) imports as scene3d + sp3d. Protected acceptance test.
+#[path = "tests_three_d.rs"]
+mod tests_three_d;
+
 /// .ppt linear gradient direction (fillAngle).
 #[path = "tests_fill_angle.rs"]
 mod tests_fill_angle;
