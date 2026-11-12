@@ -615,6 +615,9 @@ mod tests_legacy_arc;
 /// .ppt main master placeholders keep their stored text anchor and insets ([MS-ODRAW] 2.3.21).
 #[path = "tests_master_ph_body.rs"]
 mod master_ph_body;
+/// .ppt master placeholders that store no AnchorText are top-anchored ([MS-ODRAW] 2.3.21.2).
+#[path = "tests_master_ph_default_anchor.rs"]
+mod master_ph_default_anchor;
 /// .ppt main master placeholders override only the text-box properties they store.
 #[path = "tests_master_ph_props.rs"]
 mod master_ph_props;
