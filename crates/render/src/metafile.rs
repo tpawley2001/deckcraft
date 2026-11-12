@@ -432,7 +432,8 @@ fn offer_text(
     let (t, drawn) = text;
     let mut as_text = vec![false; shaped.len()];
     // Characters for the text layer: Symbol's ASCII-identical codes and its minus sign as real
-    // characters, and its Greek letters as the Greek characters drawn (the glyphs are unchanged).
+    // characters, its Greek letters as the Greek characters drawn, and Wingdings dots and arrows as
+    // the characters PowerPoint writes (one character each; the glyphs are unchanged).
     let symbol = is_symbol_family(&t.font.family);
     let originals: Vec<char> = t
         .text
