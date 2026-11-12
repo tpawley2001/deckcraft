@@ -578,22 +578,28 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
 /// the bullet font is Wingdings, Wingdings 2/3, Webdings or Monotype Sorts, or any font whose
 /// charset is SYMBOL_CHARSET (2), a single code U+0020–U+00FF or U+F020–U+F0FF is written as the
 /// private-use character U+F000 + code, as PowerPoint's Export to PDF does (measured from its PDFs).
-/// Symbol and Zapf Dingbats keep their own mappings: `None` for them, and for text fonts.
+/// The Symbol font does the same (its diamond 0xA8 copies as U+F0A8, nabla 0xD1 as U+F0D1, measured
+/// from PowerPoint's PDFs), except the round bullet 0xB7, which keeps its own mapping (U+2022).
+/// Zapf Dingbats keeps its own mappings: `None` for it, for Symbol 0xB7, and for text fonts.
 pub(crate) fn symbol_bullet_text(c: &str, font: Option<&str>, charset: Option<i8>) -> Option<String> {
     if let Some(t) = wingdings_text(c, font) {
         return Some(t);
     }
     let name = font.map(|f| f.trim().to_ascii_lowercase()).unwrap_or_default();
-    if name == "symbol" || name.replace(' ', "").contains("zapfdingbats") {
+    if name.replace(' ', "").contains("zapfdingbats") {
         return None;
     }
-    let named = matches!(name.as_str(), "wingdings" | "wingdings 2" | "wingdings 3" | "webdings" | "monotype sorts");
+    let symbol = name == "symbol";
+    let named = symbol || matches!(name.as_str(), "wingdings" | "wingdings 2" | "wingdings 3" | "webdings" | "monotype sorts");
     if !named && charset != Some(2) {
         return None;
     }
     let mut chars = c.chars();
     let cp = chars.next()? as u32;
     if chars.next().is_some() || !((0x20..=0xFF).contains(&cp) || (0xF020..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    if symbol && cp & 0xFF == 0xB7 {
         return None;
     }
     char::from_u32(0xF000 | (cp & 0xFF)).map(String::from)

@@ -37,7 +37,13 @@ fn symbol_bullets_outside_the_table_are_private_use() {
     assert_eq!(symbol_bullet_text("l", Some(" monotype sorts "), None).as_deref(), Some("\u{F06C}"));
     assert_eq!(symbol_bullet_text("n", Some("Wingdings 2"), None).as_deref(), Some("\u{F06E}"));
     assert_eq!(symbol_bullet_text("\u{C8}", Some("Other"), Some(2)).as_deref(), Some("\u{F0C8}"));
-    assert_eq!(symbol_bullet_text("l", Some("Symbol"), Some(2)), None);
+    // Symbol bullets copy as U+F000 + code too (PowerPoint's PDFs: 0xA8 as U+F0A8, 0xD1 as U+F0D1),
+    // except the round bullet 0xB7, which keeps U+2022.
+    assert_eq!(symbol_bullet_text("l", Some("Symbol"), Some(2)).as_deref(), Some("\u{F06C}"));
+    assert_eq!(symbol_bullet_text("\u{A8}", Some(" symbol "), None).as_deref(), Some("\u{F0A8}"));
+    assert_eq!(symbol_bullet_text("\u{F0D1}", Some("Symbol"), Some(2)).as_deref(), Some("\u{F0D1}"));
+    assert_eq!(symbol_bullet_text("\u{B7}", Some("Symbol"), None), None);
+    assert_eq!(symbol_bullet_text("\u{F0B7}", Some("Symbol"), Some(2)), None);
     assert_eq!(symbol_bullet_text("l", Some("ZapfDingbats"), Some(2)), None);
     assert_eq!(symbol_bullet_text("-", Some("Arial"), None), None);
     assert_eq!(symbol_bullet_text("ww", Some("Wingdings"), None), None);
