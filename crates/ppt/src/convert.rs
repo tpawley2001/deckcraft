@@ -207,7 +207,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         cx.p.masters.push(Arc::new(m));
     }
     for m in d.masters.iter().filter(|m| m.rec.kind == rt::SLIDE) {
-        cx.title_master(m, &mut masters);
+        cx.title_master(d, m, &mut masters);
     }
     if let Some(hf) = &header_footer {
         let flags = HeaderFooterFlags {
@@ -494,7 +494,7 @@ impl<'a> Ctx<'a> {
     }
 
     /// A title master: a layout of its main master holding its background and shapes.
-    fn title_master(&mut self, m: &Listed<'a>, masters: &mut HashMap<u32, MasterInfo>) {
+    fn title_master(&mut self, d: &Doc<'a>, m: &Listed<'a>, masters: &mut HashMap<u32, MasterInfo>) {
         let atom = doc::slide_atom(&m.rec);
         let Some(parent) = masters.get(&atom.master_id).cloned() else { return };
         let scheme = if atom.follow_master_scheme { parent.scheme } else { scheme_of(&m.rec).unwrap_or(parent.scheme) };
@@ -505,7 +505,12 @@ impl<'a> Ctx<'a> {
         let pp9 = if own9.is_empty() { parent.pp9.clone() } else { Arc::new(own9) };
         let scope =
             Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9, outline_id: Some(m.slide_id) };
-        let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
+        let background = if atom.follow_master_background {
+            let inherited = self.p.masters.get(parent.index).and_then(|m| m.background.clone());
+            self.rescheme_master_background(d, &atom, &scope, inherited)
+        } else {
+            drawing.background.as_ref().and_then(|b| self.background(b, &scope))
+        };
         let mut shapes: Vec<Shape> =
             drawing.shapes.iter().filter(|r| r.placeholder.is_none_or(|p| p.kind == 0)).filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
         self.glue_connectors(&mut shapes, &drawing.rules);
@@ -557,6 +562,33 @@ impl<'a> Ctx<'a> {
             ..Default::default()
         });
         masters.insert(m.slide_id, MasterInfo { layout: Some(LayoutId(id)), scheme, pp9, ..parent });
+    }
+
+    /// The background of a slide or title master that follows its master's background
+    /// (`fMasterBackground`) but not its colour scheme (`fMasterScheme`, [MS-PPT] 2.4.4): the
+    /// followed master's background shape with its scheme colours taken from `scope`'s scheme.
+    /// `None` when that is what it inherits anyway.
+    fn rescheme_master_background(&mut self, d: &Doc<'a>, atom: &doc::SlideAtom, scope: &Scope, inherited: Option<Background>) -> Option<Background> {
+        if atom.follow_master_scheme {
+            return None;
+        }
+        // The master whose stored background is shown: a title master that follows its own
+        // master's background passes it on. Bounded, as master ids in the file may form a cycle.
+        let mut id = atom.master_id;
+        let mut source = None;
+        for _ in 0..4 {
+            let Some(m) = d.masters.iter().find(|m| m.slide_id == id) else { break };
+            let a = doc::slide_atom(&m.rec);
+            if m.rec.kind != rt::MAIN_MASTER && a.follow_master_background {
+                id = a.master_id;
+                continue;
+            }
+            source = Some(m);
+            break;
+        }
+        let raw = draw::drawing(&source?.rec).background?;
+        let own = self.background(&raw, scope)?;
+        (Some(&own) != inherited.as_ref()).then_some(own)
     }
 
     /// Glue each connector of a just-converted drawing to the shapes its connector rule names
@@ -685,7 +717,16 @@ impl<'a> Ctx<'a> {
             pp9: &pp9,
             outline_id: Some(s.slide_id),
         };
-        let background = if atom.follow_master_background { None } else { drawing.background.as_ref().and_then(|b| self.background(b, &scope)) };
+        let background = if atom.follow_master_background {
+            let inherited = self
+                .p
+                .masters
+                .get(index)
+                .and_then(|m| m.layouts.iter().find(|l| l.id == layout).and_then(|l| l.background.clone()).or_else(|| m.background.clone()));
+            self.rescheme_master_background(d, &atom, &scope, inherited)
+        } else {
+            drawing.background.as_ref().and_then(|b| self.background(b, &scope))
+        };
         self.builds.clear();
         self.master_builds = info.as_ref().map_or_else(|| Arc::new([]) as Arc<[_]>, |m| m.builds.clone());
         self.pp10_spids.clear();
