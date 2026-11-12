@@ -36,7 +36,7 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
     }
     match f.as_str() {
         "calibri" | "calibri light" => &["Carlito", "Liberation Sans", "Arial", "Inter"],
-        "cambria" | "cambria math" => &["Caladea", "Liberation Serif", "Times New Roman", "Merriweather"],
+        "cambria" | "cambria math" | "new century schoolbook" => &["Caladea", "Liberation Serif", "Times New Roman", "Merriweather"],
         "arial" | "arial unicode ms" | "helvetica" | "helvetica neue" | "arial nova" => {
             &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"]
         }
@@ -46,11 +46,10 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         }
         // DejaVu Sans (the Bitstream Vera design) is within ~1.1 % of Verdana's advance widths.
         "verdana" => &["DejaVu Sans", "Inter", "Helvetica Neue", "Arial", "Liberation Sans"],
-        "tahoma" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
+        "tahoma" | "ms sans serif" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
         "georgia" | "garamond" | "book antiqua" | "palatino" | "palatino linotype" | "constantia" => &["Merriweather", "Liberation Serif", "Georgia"],
-        "century gothic" | "avenir" | "avenir next" | "futura" | "gill sans" | "gill sans mt" | "trebuchet ms" | "corbel" | "candara" => {
-            &["Montserrat", "Poppins", "Avenir Next", "Inter"]
-        }
+        "century gothic" | "futura bk bt" | "futura lt bt" | "avenir" | "avenir next" | "futura" | "gill sans" | "gill sans mt" | "trebuchet ms"
+        | "corbel" | "candara" => &["Montserrat", "Poppins", "Avenir Next", "Inter"],
         "franklin gothic" | "franklin gothic book" | "franklin gothic medium" | "univers" => &["Open Sans", "Inter"],
         "open sans" | "lato" | "roboto" | "montserrat" | "poppins" | "nunito sans" => &["Inter"],
         "playfair display" | "merriweather" | "source serif 4" | "source serif pro" => &["Merriweather", "Liberation Serif", "Georgia"],
