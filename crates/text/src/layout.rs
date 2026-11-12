@@ -726,9 +726,10 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
     }
     let Some((_, st)) = p.bullet.as_ref() else { return };
     let (_, g) = measure_str(&st.face, st.size, s);
-    if let Some(shape) = p.bullet_shape.filter(|_| !to_empty) {
+    let label = p.bullet_text.clone().unwrap_or_else(|| s.clone());
+    let shape = p.bullet_shape.filter(|_| !to_empty);
+    if let Some(shape) = shape {
         out.decos.push(shape_bullet(st, &g, shift_x + bx, line.baseline, shape, line.para));
-        return;
     }
     let run = GlyphRun {
         face: st.face.clone(),
@@ -749,9 +750,12 @@ fn emit_bullet(out: &mut TextLayout, p: &ParaShaped, pl: &PlacedLine, shift_x: f
         // The bullet casts the shadow of the run it follows (PowerPoint draws it under the bullet too).
         effects: st.effects.filter(|fx| fx.shadow.is_some()).map(|fx| RunEffects { shadow: fx.shadow, glow: None, reflection: None }),
         upright: false,
-        label: Some(s.clone()),
+        label: Some(label),
     };
-    if to_empty {
+    if shape.is_some() {
+        // Drawn as a shape: the look-alike's glyphs only carry the bullet's text, invisibly.
+        out.bullet_text.push(GlyphRun { alpha: 0.0, effects: None, ..run });
+    } else if to_empty {
         out.empty_bullets.push(run);
     } else {
         out.runs.push(run);

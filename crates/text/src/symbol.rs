@@ -420,6 +420,26 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
     }
 }
 
+/// Wingdings bullet codes and the character PowerPoint's Export to PDF writes for each in its
+/// text layer (measured from its PDFs: the first character of each bullet line).
+const WINGDINGS_TEXT: &[(u32, char)] = &[(0x6c, '\u{26AB}'), (0x6e, '\u{25FC}'), (0x76, '\u{2756}'), (0xa7, '\u{25AA}'), (0xd8, '\u{27A2}')];
+
+/// The text a bullet `c` in `font` stands for in exported text (PDF search, selection and copy),
+/// when `font` is exactly Wingdings and the code is in [`WINGDINGS_TEXT`]: the same character
+/// whether the bullet is drawn with Wingdings, a look-alike or a shape. The code is the
+/// character's low byte, for both the plain and the private-use (U+F0xx) forms.
+pub(crate) fn wingdings_text(c: &str, font: Option<&str>) -> Option<String> {
+    if !font?.trim().eq_ignore_ascii_case("wingdings") {
+        return None;
+    }
+    let mut chars = c.chars();
+    let cp = chars.next()? as u32;
+    if chars.next().is_some() || !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    WINGDINGS_TEXT.iter().find(|w| w.0 == cp & 0xff).map(|w| w.1.to_string())
+}
+
 /// The advance width, in em, of Wingdings' own glyph for bullet `c` in `font`, when `font` is
 /// exactly Wingdings (not Wingdings 2 or 3, whose glyphs differ) and the code is one we measured
 /// from PowerPoint's PDF export (the embedded font's `/W` array). `None` otherwise: the bullet is

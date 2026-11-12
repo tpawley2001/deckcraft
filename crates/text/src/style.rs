@@ -130,6 +130,9 @@ pub(crate) struct ParaShaped {
     /// The bullet is drawn as a shape (Wingdings 3's arrowhead, a Wingdings square, with the
     /// font not installed) rather than its look-alike glyph, which still sets its width.
     pub(crate) bullet_shape: Option<crate::symbol::VectorBullet>,
+    /// The text the bullet stands for in exported text, when it differs from the character drawn
+    /// (Wingdings codes PowerPoint writes as a Unicode symbol).
+    pub(crate) bullet_text: Option<String>,
     /// A picture bullet (`a:buBlip`), in place of `bullet`.
     pub(crate) bullet_picture: Option<PictureBulletShaped>,
     #[allow(dead_code)]
