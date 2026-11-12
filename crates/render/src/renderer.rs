@@ -1,6 +1,6 @@
 use super::geometry::{
-    Caster, blur, border_outside, camera_turn, color, drawable, draws_effects, effects_behind_only, fill_opacity, outside_line, scale_of,
-    shadow_local, shape_geometry,
+    Caster, blur, border_outside, camera_turn, color, drawable, draws_effects, effects_behind_only, effects_vector_split, fill_opacity, outside_line,
+    scale_of, shadow_local, shape_geometry,
 };
 use super::opts::{RenderOpts, ShapeState, SlideFields, TextStates};
 use super::raster::Image;
@@ -691,37 +691,41 @@ impl Renderer {
         let d = ShapeDraw { f, rctx, s, st, m, w, h, depth, geo, fades, fill, fill_ph, line, line_ph, effects, fx_ph, outline, is_pic, empty_ph };
         // Vector canvases get the art of a shape with blur-based effects or a blended fill overlay
         // as pixels covering it and its effects; its text stays vector (effects follow the
-        // geometry only). A shape whose only such effects are an outer shadow and/or a glow
-        // (drawn behind it, never over its own pixels) keeps its fill and outline vector: only
-        // the blurred effect layer is a picture, placed first.
+        // geometry only). A shape whose only such effects are an outer shadow, a glow and/or an
+        // inner shadow keeps its fill and outline vector: the outer shadow and glow are one
+        // picture placed first, the inner shadow another between the fill and the outline (as
+        // PowerPoint's own PDF draws it). Pictures with an inner shadow stay one picture.
         let pixel_only = d.effects.as_ref().is_some_and(|e| draws_effects(e) || e.fill_overlay.is_some());
-        let behind_only = d.effects.as_ref().is_some_and(effects_behind_only);
+        let split = d.effects.as_ref().is_some_and(|e| effects_behind_only(e) || (!d.is_pic && effects_vector_split(e)));
         match ctx.fallback().filter(|_| pixel_only) {
-            Some(fb) => {
-                canvas::rasterize(ctx, fb, m.transform_rect_bbox(area), &mut |v, pre| {
-                    // Lines and `useBgFill` backgrounds are placed through the slide-level view.
-                    let saved = (self.view, self.bg.clone(), self.group_fill.clone());
-                    self.view = pre * self.view;
-                    if let Some(bg) = self.bg.as_mut() {
-                        bg.2 = pre * bg.2;
-                    }
-                    // `grpFill`: the group's fill is laid out through the same view.
-                    if let Some(gf) = self.group_fill.as_mut() {
-                        gf.1 = pre * gf.1;
-                    }
-                    let local = ShapeDraw { m: pre * d.m, ..d.clone() };
-                    if behind_only {
-                        self.cast_effects(v, &local);
-                    } else {
-                        self.geometry_art(v, &local);
-                    }
-                    (self.view, self.bg, self.group_fill) = saved;
-                });
-                if behind_only {
+            Some(fb) if split => {
+                if d.effects.as_ref().is_some_and(|e| e.outer_shadow.is_some() || e.glow.is_some()) {
+                    canvas::rasterize(ctx, fb, m.transform_rect_bbox(area), &mut |v, pre| {
+                        self.in_local_view(pre, &d, |r, local| r.cast_effects(v, local))
+                    });
+                }
+                if d.effects.as_ref().is_some_and(|e| e.inner_shadow.is_some()) {
+                    // The fill and outline as on a vector canvas without effects, with the inner
+                    // shadow alone as a picture between them.
+                    let pt = self.point_scale(&d);
+                    self.draw_extrusion(ctx, &d, pt);
+                    self.draw_contour(ctx, &d, pt);
+                    self.draw_fill(ctx, &d);
+                    let bounds = Rect::new(0.0, 0.0, w, h).union(d.outline.bounding_box());
+                    canvas::rasterize(ctx, fb, m.transform_rect_bbox(bounds), &mut |v, pre| {
+                        self.in_local_view(pre, &d, |r, local| r.inner_shadow_picture(v, local))
+                    });
+                    self.draw_lines(ctx, &d, pt);
+                } else {
                     // The fill and outline, exactly as on a vector canvas without effects (the
                     // effects below draw on pixel canvases only).
                     self.geometry_art(ctx, &d);
                 }
+            }
+            Some(fb) => {
+                canvas::rasterize(ctx, fb, m.transform_rect_bbox(area), &mut |v, pre| {
+                    self.in_local_view(pre, &d, |r, local| r.geometry_art(v, local))
+                });
             }
             None => self.geometry_art(ctx, &d),
         }
@@ -730,7 +734,7 @@ impl Renderer {
 
     /// A shape's effects, fill and outline.
     fn geometry_art(&mut self, ctx: &mut dyn Canvas, d: &ShapeDraw) {
-        let (s, f, m, w, h) = (d.s, d.f, d.m, d.w, d.h);
+        let m = d.m;
         self.cast_effects(ctx, d);
         let soft = d.effects.as_ref().and_then(|e| e.soft_edge).filter(|r| *r > 0.0);
         let soft = soft.filter(|_| ctx.raster().is_some());
@@ -785,6 +789,49 @@ impl Renderer {
             }
             ctx.pop_layer();
         }
+        self.draw_lines(ctx, d, pt);
+        if let Some(r) = soft
+            && let Some(px) = ctx.raster()
+        {
+            self.draw_feather(px, d, r);
+        }
+        if let Some(px) = ctx.raster() {
+            self.draw_inner_shadow(px, d);
+        }
+    }
+
+    /// Draws `draw` with the shape placed through `pre` (a local picture's pixel space): lines and
+    /// `useBgFill` backgrounds are placed through the slide-level view, and a group's `grpFill`
+    /// is laid out through the same view.
+    fn in_local_view(&mut self, pre: Affine, d: &ShapeDraw, draw: impl FnOnce(&mut Self, &ShapeDraw)) {
+        let saved = (self.view, self.bg.clone(), self.group_fill.clone());
+        self.view = pre * self.view;
+        if let Some(bg) = self.bg.as_mut() {
+            bg.2 = pre * bg.2;
+        }
+        if let Some(gf) = self.group_fill.as_mut() {
+            gf.1 = pre * gf.1;
+        }
+        let local = ShapeDraw { m: pre * d.m, ..d.clone() };
+        draw(self, &local);
+        (self.view, self.bg, self.group_fill) = saved;
+    }
+
+    /// A shape's inner shadow alone, to lay over its vector fill: over a see-through fill the
+    /// uniform interior tint (see `inner_shadow_interior`), then the blurred edge shadow.
+    fn inner_shadow_picture(&mut self, px: &mut RenderContext, d: &ShapeDraw) {
+        if let Some((c, k)) = inner_shadow_interior(d) {
+            px.set_transform(d.m);
+            px.set_paint(color(c, k));
+            px.fill_path(&d.outline);
+        }
+        self.draw_inner_shadow(px, d);
+    }
+
+    /// A shape's bevel, outline and (for a missing picture) frame hairline: what goes over its
+    /// fill and inner shadow.
+    fn draw_lines(&mut self, ctx: &mut dyn Canvas, d: &ShapeDraw, pt: f64) {
+        let (s, f, m, w, h) = (d.s, d.f, d.m, d.w, d.h);
         self.draw_bevel(ctx, d, pt);
         self.draw_outline(ctx, d);
         if let ShapeKind::Picture { fill } = &s.kind
@@ -808,14 +855,6 @@ impl Renderer {
             ctx.set_paint(peniko::Color::from_rgba8(0, 0, 0, 255));
             ctx.set_stroke(kurbo::Stroke::new(1.0));
             ctx.stroke_path(&frame);
-        }
-        if let Some(r) = soft
-            && let Some(px) = ctx.raster()
-        {
-            self.draw_feather(px, d, r);
-        }
-        if let Some(px) = ctx.raster() {
-            self.draw_inner_shadow(px, d);
         }
     }
 

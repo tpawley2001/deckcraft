@@ -3509,3 +3509,30 @@ fn only_outer_shadow_and_glow_leave_a_shapes_own_pixels_alone() {
     assert!(!effects_behind_only(&Effects { bevel: Some("circle".into()), ..outer.clone() }));
     assert!(!effects_behind_only(&Effects { raw3d: Some("<a:scene3d/>".into()), ..outer }));
 }
+
+#[test]
+fn inner_shadow_splits_from_the_vector_fill_and_outline() {
+    use crate::geometry::effects_vector_split;
+    use deckcraft_model::style::{Effects, Shadow};
+    let sh = Shadow {
+        color: ColorRef::rgb(Rgba::BLACK),
+        blur: 9.0,
+        dist: 0.0,
+        dir: 45.0,
+        inner: true,
+        sx: 1.0,
+        sy: 1.0,
+        kx: 0.0,
+        ky: 0.0,
+        align: String::new(),
+        rotate_with_shape: false,
+    };
+    let inner = Effects { inner_shadow: Some(sh.clone()), ..Default::default() };
+    assert!(effects_vector_split(&inner));
+    assert!(effects_vector_split(&Effects { outer_shadow: Some(Shadow { inner: false, ..sh }), ..inner.clone() }));
+    assert!(!effects_vector_split(&Effects::default()));
+    assert!(!effects_vector_split(&Effects { soft_edge: Some(4.0), ..inner.clone() }));
+    assert!(!effects_vector_split(&Effects { reflection: Some(Default::default()), ..inner.clone() }));
+    assert!(!effects_vector_split(&Effects { bevel: Some("circle".into()), ..inner.clone() }));
+    assert!(!effects_vector_split(&Effects { raw3d: Some("<a:scene3d/>".into()), ..inner }));
+}

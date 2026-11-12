@@ -213,6 +213,20 @@ pub(crate) fn effects_behind_only(e: &Effects) -> bool {
         && e.raw3d.is_none()
 }
 
+/// Whether a vector canvas can keep a shape's fill and outline vector and take only its blurred
+/// effects as pictures: its blur-based effects are an outer shadow (ECMA-376 20.1.8.49), a glow
+/// (20.1.8.32) and/or an inner shadow (20.1.8.40), with no soft edge, reflection, fill overlay,
+/// bevel or 3-D. The outer shadow and glow go behind the shape; the inner shadow is a picture
+/// over the vector fill and under the vector outline, the order PowerPoint's own PDF uses.
+pub(crate) fn effects_vector_split(e: &Effects) -> bool {
+    (e.outer_shadow.is_some() || e.glow.is_some() || e.inner_shadow.is_some())
+        && !e.soft_edge.is_some_and(|r| r > 0.0)
+        && e.reflection.is_none()
+        && e.fill_overlay.is_none()
+        && e.bevel.is_none()
+        && e.raw3d.is_none()
+}
+
 pub(crate) fn pre_translate(m: Affine, d: Vec2) -> Affine {
     Affine::translate(d) * m
 }
