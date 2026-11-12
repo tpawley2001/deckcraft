@@ -991,6 +991,13 @@ const WIDTH_ALIASES: &[(&str, &str)] = &[
     // The macOS UI font: PowerPoint for Windows draws it in Segoe UI (its PDF export embeds only
     // Segoe UI, and 42 pt bold "Compression" is Segoe UI Bold's width).
     ("Lucida Grande", "Segoe UI"),
+    // The old Windows bitmap UI font: drawn (and embedded) as Microsoft Sans Serif.
+    ("MS Sans Serif", "Microsoft Sans Serif"),
+    // Bitstream's Futura Book / Light: drawn in Century Gothic (regular and bold).
+    ("Futura Bk BT", "Century Gothic"),
+    ("Futura Lt BT", "Century Gothic"),
+    // Drawn in Cambria; the abbreviated "NewCenturySchlbk" is not mapped.
+    ("New Century Schoolbook", "Cambria"),
 ];
 
 /// The table for `family` in the bold/italic style: an italic style without its own table shares
