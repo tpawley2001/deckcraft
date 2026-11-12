@@ -858,14 +858,15 @@ impl<'a> Ctx<'a> {
     /// The shape's properties with what it inherits: its master shape's, then (for placeholders
     /// and text boxes) no fill and no line, then the drawing defaults (except the text anchor of a
     /// text box, which is top unless the box or its master shape stores one, and the fill colour of
-    /// a background or text box, which is white unless the shape or its master shape stores one).
+    /// a background, text box or autoshape, i.e. any stored shape that is not a placeholder, which
+    /// is white unless the shape or its master shape stores one).
     fn props_of(&self, raw: &RawShape<'a>, unfilled: bool) -> Props<'a> {
-        let text_box = raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0);
-        self.props_with(raw, unfilled, raw.background || text_box)
+        let stored = raw.placeholder.is_none_or(|p| p.kind == 0);
+        self.props_with(raw, unfilled, raw.background || stored)
     }
 
     /// A table cell's properties: as [`Self::props_of`], with the fill colour white unless the
-    /// cell or its master shape stores one, as for a background or text box.
+    /// cell or its master shape stores one, as for a background, text box or autoshape.
     pub(crate) fn cell_props(&self, raw: &RawShape<'a>) -> Props<'a> {
         self.props_with(raw, false, true)
     }
@@ -903,9 +904,10 @@ impl<'a> Ctx<'a> {
             props.set(prop::ANCHOR_TEXT, 0);
         }
         if white_fill && props.get(prop::FILL_COLOR).is_none() {
-            // A stored background, text box or table cell without a `fillColor` of its own or from
-            // its master shape is filled in that property's default, white ([MS-ODRAW] 2.3.7.2),
-            // whatever fill colour the drawing defaults give newly drawn shapes.
+            // A stored background, text box, autoshape or table cell without a `fillColor` of its
+            // own or from its master shape is filled in that property's default, white
+            // ([MS-ODRAW] 2.3.7.2), whatever fill colour the drawing defaults give newly drawn
+            // shapes. Whether it is filled at all still follows fFilled as resolved below.
             props.set(prop::FILL_COLOR, 0x00FF_FFFF);
         }
         if props.get(prop::FILL_BACK_COLOR).is_none() {

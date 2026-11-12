@@ -5,7 +5,7 @@
 //! PowerPoint draws a stored rectangle with a gradient from its `fillColor` and no `fillBackColor` of
 //! its own as fading to white, even when the drawing defaults store a back colour (observed in
 //! PowerPoint's PDF export of a legacy deck whose defaults store scheme colour 0, black). Autoshapes
-//! still take the defaults' `fillColor`.
+//! without a `fillColor` of their own fill white, the property's default, too.
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::style::{Fill, Gradient};
@@ -98,5 +98,7 @@ fn default_back_colour_own_back_colour_wins() {
 #[test]
 fn default_back_colour_solid_rectangle_keeps_the_defaults_fill_colour() {
     let p = import(&[(prop::FILL_BOOLS, FILLED)], &[(prop::FILL_COLOR, DEFAULT_BLUE), (prop::FILL_BACK_COLOR, SCHEME_BLACK)]);
-    assert_eq!(fill_of(&p), Fill::solid(rgb(0x33, 0x66, 0x99)));
+    // The defaults' fill colour describes newly drawn shapes only: a stored rectangle without a
+    // `fillColor` of its own fills white ([MS-ODRAW] 2.3.7.2), as PowerPoint draws it.
+    assert_eq!(fill_of(&p), Fill::solid(rgb(0xFF, 0xFF, 0xFF)));
 }
