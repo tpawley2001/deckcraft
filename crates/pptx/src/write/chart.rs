@@ -1667,6 +1667,20 @@ mod tests {
     }
 
     #[test]
+    fn rebuilt_chart_keeps_each_axis_text_size() {
+        // As read from a chart space at 18 pt whose category axis alone says 10 pt.
+        let mut c = Chart::sample(ChartType::Column);
+        c.text_size = Some(10.0);
+        c.chart_text_size = Some(18.0);
+        c.cat_label_text.size = Some(10.0);
+        c.val_label_text.size = Some(18.0);
+        c.raw = None;
+        let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
+        assert_eq!((back.val_label_text.size, back.cat_label_text.size), (Some(18.0), Some(10.0)));
+        assert_eq!(back.chart_text_size, Some(18.0));
+    }
+
+    #[test]
     fn rebuilt_chart_keeps_date_categories() {
         let mut c = Chart::sample(ChartType::Line);
         c.categories = vec!["35799".into(), "35800".into()];

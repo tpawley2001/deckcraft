@@ -398,6 +398,11 @@ pub(crate) fn placed_text(rctx: &Ctx, c: &Chart, m: Affine, w: f64, h: f64) -> V
     TEXT_SINK.with(|sink| sink.try_borrow_mut().ok().map(|mut s| std::mem::replace(&mut *s, outer))).flatten().unwrap_or_default()
 }
 
+/// The size an axis's labels are drawn at: its own, else `base` (as [`label_body`] draws them).
+fn axis_label_size(axis: &deckcraft_model::chart::AxisLabelText, base: f64) -> f64 {
+    axis.size.filter(|v| v.is_finite()).map_or(base, |v| v.clamp(1.0, 400.0))
+}
+
 fn label_angle(axis: &deckcraft_model::chart::AxisLabelText) -> f64 {
     axis.rotation.filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-90.0, 90.0)
 }
@@ -417,7 +422,7 @@ fn label_body(text: &str, style: &LabelStyle, axis: &deckcraft_model::chart::Axi
         p.props.margin_left = Some(0.0);
         p.props.indent = Some(0.0);
         for run in &mut p.runs {
-            run.props.size = Some(axis.size.filter(|v| v.is_finite()).map(|v| v.clamp(1.0, 400.0)).unwrap_or(size));
+            run.props.size = Some(axis_label_size(axis, size));
             run.props.bold = Some(axis.bold.unwrap_or(bold));
             run.props.italic = axis.italic;
             run.props.font = axis.typeface.clone();
@@ -807,13 +812,17 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         return;
     }
     // As many major units as the value axis has room for labels (PowerPoint's automatic unit).
-    let axis_len = if horiz { area.width() - base * 4.5 } else { area.height() - base * 1.8 };
-    let max_intervals = value_axis_max_intervals(axis_len, base, horiz);
+    // Each axis's labels at its own size (an axis without one takes `base`).
+    let (cat_pt, val_pt) = (axis_label_size(&c.cat_label_text, base), axis_label_size(&c.val_label_text, base));
+    // A vertical axis's top label is centred on the plot's top, so half of it takes room too.
+    let top_label = if auto && !c.y_hidden { val_pt * VALUE_LABEL_HALF_HEIGHT } else { 0.0 };
+    let axis_len = if horiz { area.width() - cat_pt * 4.5 } else { area.height() - cat_pt * 1.8 - top_label };
+    let max_intervals = value_axis_max_intervals(axis_len, val_pt, horiz);
     // A logarithmic axis is scaled in exponents of its base.
     let log = c.log_axis_scale(max_intervals).map(|sc| (c.y_log_base.unwrap_or(10.0), sc));
     let (min, max, step) = match log {
         Some((_, sc)) => sc,
-        None => primary_value_scale(c, xy_plot(area.width(), axis_len), base, horiz, max_intervals),
+        None => primary_value_scale(c, xy_plot(area.width(), axis_len), val_pt, horiz, max_intervals),
     };
     let to_e = |v: f64| match log {
         Some((b, _)) => v.max(f64::MIN_POSITIVE).log(b).max(min - 1.0),
