@@ -166,13 +166,21 @@ pub fn is_connector(shape_type: u16) -> bool {
     (32..=40).contains(&shape_type)
 }
 
-/// The geometry of a shape of size `w` x `h` (any unit, only the ratio matters): its preset with
-/// its OfficeArt adjust values mapped to DrawingML's, else its freeform path, else a rectangle.
+/// The geometry of a shape of size `w` x `h` (any unit, only the ratio matters): its
+/// stored freeform path when it has one (except for arcs), else its preset with its OfficeArt
+/// adjust values mapped to DrawingML's, else a rectangle.
 pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
     // A legacy arc with the default angles spans its whole anchor; only non-default angles keep
     // the preset mapping.
     if shape_type == 19 && props.get(prop::ADJUST_VALUE).is_none() && props.get(prop::ADJUST2_VALUE).is_none() {
         return legacy_arc(w, h);
+    }
+    // Stored geometry (vertices and segments) is what PowerPoint draws, whatever the shape type;
+    // legacy arcs keep their own handling.
+    if shape_type != 19
+        && let Some(paths) = custom_path(props)
+    {
+        return Geom::custom(paths);
     }
     if let Some(name) = preset_name(shape_type).filter(|n| deckcraft_geom::preset::build(n, 100.0, 100.0, &[]).is_some()) {
         return Geom::Preset { name: name.into(), adj: adjust(shape_type, props, w, h) };
@@ -259,17 +267,177 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
 
 /// Segments followed at most in one path.
 const MAX_SEGMENTS: usize = 1 << 16;
+/// Guides evaluated at most for one shape.
+const MAX_GUIDES: usize = 1024;
+/// `pGuides` ([MS-ODRAW] 2.3.6.1): the shape's guide formulas.
+const GUIDES: u16 = 0x0156;
 
-/// A freeform's path in its geometry box.
+/// The values of a shape's guide formulas ([MS-ODRAW] 2.2.59 MSOSG), in order; a guide may refer
+/// to the geometry box, the adjust values and earlier guides.
+fn guide_values(props: &Props) -> Vec<f64> {
+    let Some((8, raw)) = props.array(GUIDES) else { return vec![] };
+    let geo = |id: u16, default: u32| f64::from(props.get(id).unwrap_or(default) as i32);
+    let (left, top, right, bottom) = (geo(prop::GEO_LEFT, 0), geo(prop::GEO_TOP, 0), geo(prop::GEO_RIGHT, 21600), geo(prop::GEO_BOTTOM, 21600));
+    let mut vals: Vec<f64> = Vec::new();
+    for c in raw.as_chunks::<8>().0.iter().take(MAX_GUIDES) {
+        let word = |i: usize| u16::from_le_bytes([c[i], c[i + 1]]);
+        let sgf = word(0);
+        let param = |i: usize, calculated: bool| -> f64 {
+            let v = word(i);
+            if !calculated {
+                return f64::from(v);
+            }
+            match v {
+                prop::GEO_LEFT => left,
+                prop::GEO_TOP => top,
+                prop::GEO_RIGHT => right,
+                prop::GEO_BOTTOM => bottom,
+                0x0147..=0x0150 => props.get(v).map_or(0.0, |x| f64::from(x as i32)),
+                0x0400.. => vals.get(usize::from(v - 0x0400)).copied().unwrap_or(0.0),
+                _ => 0.0,
+            }
+        };
+        let a = param(2, sgf & 0x2000 != 0);
+        let b = param(4, sgf & 0x4000 != 0);
+        let c3 = param(6, sgf & 0x8000 != 0);
+        let deg = |fixed: f64| (fixed / 65536.0).to_radians();
+        let v = match sgf & 0x1FFF {
+            0 => a + b - c3,
+            1 => {
+                if c3 == 0.0 {
+                    0.0
+                } else {
+                    a * b / c3
+                }
+            }
+            2 => (a + b) / 2.0,
+            3 => a.abs(),
+            4 => a.min(b),
+            5 => a.max(b),
+            6 => {
+                if a > 0.0 {
+                    b
+                } else {
+                    c3
+                }
+            }
+            7 => (a * a + b * b + c3 * c3).sqrt(),
+            8 => b.atan2(a).to_degrees() * 65536.0,
+            9 => a * deg(b).sin(),
+            10 => a * deg(b).cos(),
+            11 => a * c3.atan2(b).cos(),
+            12 => a * c3.atan2(b).sin(),
+            13 => {
+                if a < 0.0 {
+                    0.0
+                } else {
+                    a.sqrt()
+                }
+            }
+            14 => a + b * 65536.0 - c3 * 65536.0,
+            15 => {
+                let r = 1.0 - (a / b) * (a / b);
+                if b == 0.0 || r < 0.0 { 0.0 } else { c3 * r.sqrt() }
+            }
+            16 => a * deg(b).tan(),
+            _ => 0.0,
+        };
+        vals.push(if v.is_finite() { v } else { 0.0 });
+    }
+    vals
+}
+
+/// A 32-bit vertex coordinate: a literal, or the value of guide `n` when its bits are
+/// `0x8000_0000 | n`.
+fn coord(raw: u32, guides: &[f64]) -> f64 {
+    if raw & 0xFFFF_0000 == 0x8000_0000 { guides.get((raw & 0xFFFF) as usize).copied().unwrap_or(0.0) } else { f64::from(raw as i32) }
+}
+
+/// A path's d-string under construction, with its current point.
+struct PathBuilder {
+    d: String,
+    cur: (f64, f64),
+    start: (f64, f64),
+}
+
+impl PathBuilder {
+    fn push(&mut self, cmd: &str, ps: &[(f64, f64)]) {
+        self.d.push_str(cmd);
+        for (x, y) in ps {
+            self.d.push_str(&format!(" {x} {y}"));
+        }
+        self.d.push(' ');
+        if let Some(&p) = ps.last() {
+            self.cur = p;
+        }
+        match cmd {
+            "M" => self.start = self.cur,
+            "Z" => self.cur = self.start,
+            _ => {}
+        }
+    }
+
+    /// An elliptical arc in the box `(l, t)`-`(r, b)` from the direction of `from` to the
+    /// direction of `to` (both seen from the centre), clockwise on screen (y down) when
+    /// `clockwise`. A new sub-path starts at the arc's start when `jump`, else a line leads there.
+    fn arc(&mut self, corners: [(f64, f64); 4], clockwise: bool, jump: bool) {
+        let [(l, t), (r, b), from, to] = corners;
+        let (cx, cy) = ((l + r) / 2.0, (t + b) / 2.0);
+        let (rx, ry) = (((r - l) / 2.0).abs(), ((b - t) / 2.0).abs());
+        let near = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).abs() < 1e-6 && (p.1 - q.1).abs() < 1e-6;
+        if !(rx > 0.0 && ry > 0.0 && rx.is_finite() && ry.is_finite()) {
+            // A degenerate ellipse: straight to its end point.
+            if jump {
+                self.push("M", &[from]);
+            } else if !near(self.cur, from) {
+                self.push("L", &[from]);
+            }
+            self.push("L", &[to]);
+            return;
+        }
+        let angle = |p: (f64, f64)| ((p.1 - cy) / ry).atan2((p.0 - cx) / rx);
+        let at = |a: f64| (cx + rx * a.cos(), cy + ry * a.sin());
+        let (a0, a1) = (angle(from), angle(to));
+        let tau = std::f64::consts::TAU;
+        let mut sweep = if clockwise { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
+        if sweep.abs() < 1e-9 || !sweep.is_finite() {
+            sweep = if clockwise { tau } else { -tau };
+        }
+        let p0 = at(a0);
+        if jump {
+            self.push("M", &[p0]);
+        } else if !near(self.cur, p0) {
+            self.push("L", &[p0]);
+        }
+        let n = (sweep.abs() / std::f64::consts::FRAC_PI_2 - 1e-9).ceil().clamp(1.0, 4.0);
+        let step = sweep / n;
+        let k = 4.0 / 3.0 * (step / 4.0).tan();
+        let tangent = |a: f64| (-rx * a.sin(), ry * a.cos());
+        // n is 1..=4.
+        for i in 0..(n as u32) {
+            let s = a0 + step * f64::from(i);
+            let e = s + step;
+            let (ps, pe) = (at(s), at(e));
+            let (ts, te) = (tangent(s), tangent(e));
+            self.push("C", &[(ps.0 + k * ts.0, ps.1 + k * ts.1), (pe.0 - k * te.0, pe.1 - k * te.1), pe]);
+        }
+    }
+}
+
+/// A freeform's path in its geometry box: its vertices (which may refer to guides) followed along
+/// its segments ([MS-ODRAW] 2.2.58 MSOPATHINFO), arcs included.
 fn custom_path(props: &Props) -> Option<Vec<CustomPath>> {
     let (size, verts) = props.array(prop::VERTICES)?;
     let points: Vec<(f64, f64)> = match size {
-        8 => verts
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|c| (f64::from(i32::from_le_bytes([c[0], c[1], c[2], c[3]])), f64::from(i32::from_le_bytes([c[4], c[5], c[6], c[7]]))))
-            .collect(),
+        8 => {
+            let guides = guide_values(props);
+            verts
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|c| (coord(u32::from_le_bytes([c[0], c[1], c[2], c[3]]), &guides), coord(u32::from_le_bytes([c[4], c[5], c[6], c[7]]), &guides)))
+                .collect()
+        }
         4 => verts
             .as_chunks::<4>()
             .0
@@ -287,14 +455,7 @@ fn custom_path(props: &Props) -> Option<Vec<CustomPath>> {
     let bottom = f64::from(props.get(prop::GEO_BOTTOM).unwrap_or(21600) as i32);
     let (w, h) = ((right - left).abs().max(1.0), (bottom - top).abs().max(1.0));
     let mut pts = points.iter().map(|(x, y)| (x - left, y - top));
-    let mut d = String::new();
-    let mut push = |cmd: &str, ps: &[(f64, f64)]| {
-        d.push_str(cmd);
-        for (x, y) in ps {
-            d.push_str(&format!(" {x} {y}"));
-        }
-        d.push(' ');
-    };
+    let mut path = PathBuilder { d: String::new(), cur: (0.0, 0.0), start: (0.0, 0.0) };
     match props.array(prop::SEGMENT_INFO) {
         Some((2, segs)) => {
             for c in segs.as_chunks::<2>().0.iter().take(MAX_SEGMENTS) {
@@ -305,7 +466,7 @@ fn custom_path(props: &Props) -> Option<Vec<CustomPath>> {
                     0 => {
                         for _ in 0..count.max(1) {
                             let Some(p) = pts.next() else { break };
-                            push("L", &[p]);
+                            path.push("L", &[p]);
                         }
                     }
                     // curveTo: three points per segment
@@ -315,16 +476,35 @@ fn custom_path(props: &Props) -> Option<Vec<CustomPath>> {
                             if ps.len() < 3 {
                                 break;
                             }
-                            push("C", &ps);
+                            path.push("C", &ps);
                         }
                     }
                     2 => {
                         let Some(p) = pts.next() else { break };
-                        push("M", &[p]);
+                        path.push("M", &[p]);
                     }
-                    3 => push("Z", &[]),
+                    3 => path.push("Z", &[]),
                     4 => break,
-                    // Escapes (arcs, fill/stroke switches) carry no points we draw.
+                    // Escape: bits 8-12 the code, bits 0-7 the vertices it consumes.
+                    5 => {
+                        let code = (v >> 8) & 0x1F;
+                        let used = usize::from(v & 0xFF);
+                        match code {
+                            // arcTo, arc, clockwiseArcTo, clockwiseArc: four vertices per arc.
+                            3..=6 => {
+                                for _ in 0..(used / 4).max(1) {
+                                    let ps: Vec<_> = pts.by_ref().take(4).collect();
+                                    let Ok(corners) = <[(f64, f64); 4]>::try_from(ps) else { break };
+                                    path.arc(corners, code >= 5, code == 4 || code == 6);
+                                }
+                            }
+                            _ => {
+                                for _ in 0..used {
+                                    pts.next();
+                                }
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -332,14 +512,14 @@ fn custom_path(props: &Props) -> Option<Vec<CustomPath>> {
         // No segments: a polyline through every vertex.
         _ => {
             if let Some(p) = pts.next() {
-                push("M", &[p]);
+                path.push("M", &[p]);
             }
             for p in pts {
-                push("L", &[p]);
+                path.push("L", &[p]);
             }
         }
     }
-    let d = d.trim_end().to_string();
+    let d = path.d.trim_end().to_string();
     if !d.starts_with('M') {
         return None;
     }
@@ -410,3 +590,7 @@ mod tests {
         assert_eq!(geometry_in(9999, &Props::default(), 1.0, 1.0), Geom::default());
     }
 }
+
+#[cfg(test)]
+#[path = "tests_stored_geometry.rs"]
+mod tests_stored_geometry;
