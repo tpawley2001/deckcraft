@@ -402,6 +402,42 @@ impl Canvas for PdfCanvas<'_, '_> {
         }
         self.s.pop();
     }
+    fn fill_picture_tiles(&mut self, area: &Rect, img: &CanvasImage, tile: Rect, mirror: (bool, bool), alpha: f64) -> bool {
+        let (w, h) = (tile.width(), tile.height());
+        if !(finite(self.t) && w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite() && tile.x0.is_finite() && tile.y0.is_finite()) {
+            return false;
+        }
+        let Some(size) = Size::from_wh(w as f32, h as f32) else { return false };
+        let Some(image) = self.cache.image(img) else { return false };
+        if alpha <= 0.0 {
+            return true;
+        }
+        // A tiling pattern (ISO 32000-1 §8.7.3.1) only repeats: a mirrored axis makes the cell two
+        // tiles long, the second copy drawn flipped.
+        let (nx, ny) = (if mirror.0 { 2 } else { 1 }, if mirror.1 { 2 } else { 1 });
+        let mut sb = self.s.stream_builder();
+        let mut surface = sb.surface();
+        for j in 0..ny {
+            for i in 0..nx {
+                let (fx, fy) = (i == 1, j == 1);
+                let place = Affine::translate((if fx { 2.0 * w } else { 0.0 }, if fy { 2.0 * h } else { 0.0 }))
+                    * Affine::scale_non_uniform(if fx { -1.0 } else { 1.0 }, if fy { -1.0 } else { 1.0 });
+                surface.push_transform(&tf(place));
+                surface.draw_image(image.clone(), size);
+                surface.pop();
+            }
+        }
+        surface.finish();
+        let pattern = Pattern {
+            stream: sb.finish(),
+            transform: tf(Affine::translate(tile.origin().to_vec2())),
+            width: (w * nx as f64) as f32,
+            height: (h * ny as f64) as f32,
+        };
+        let rule = if self.even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
+        self.draw(&area.to_path(0.1), Some(Fill { paint: pattern.into(), opacity: norm(alpha), rule }), None);
+        true
+    }
     fn glyph_run(&mut self, run: &GlyphRun, text: &str, at: Affine, opacity: f64) -> bool {
         let (Some(first), true) = (run.glyphs.first(), run.size > 0.0 && run.size.is_finite()) else { return true };
         if let Some(tags) = self.tags.as_deref_mut() {
