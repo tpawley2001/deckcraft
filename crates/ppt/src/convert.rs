@@ -1691,9 +1691,11 @@ impl<'a> Ctx<'a> {
             bold: Some(cf.bold.unwrap_or(false)),
             italic: Some(cf.italic.unwrap_or(false)),
             underline: Some(if cf.underline.unwrap_or(false) { "sng" } else { "none" }.into()),
-            // Legacy text shadows use a fixed hard black offset, independent of the colour scheme.
+            // Legacy text shadows are a hard black offset, toned by the text colour: PowerPoint draws
+            // the shadow of light text opaque black but that of dark text (Rec. 601 luma below 0.52)
+            // black at 25% opacity. A run without its own colour takes the scheme's text colour.
             shadow: (cf.shadow == Some(true)).then(|| Shadow {
-                color: ColorRef::rgb(Rgba::BLACK),
+                color: ColorRef::rgb(legacy_shadow_color(text_color(cf.color.unwrap_or(TextColor::Scheme(1)), scheme))),
                 blur: 0.0,
                 dist: 2.74,
                 dir: 45.0,
@@ -1820,6 +1822,13 @@ fn modify_sys_color(c: Rgba, op: u8, param: u8) -> Rgba {
         out.round().clamp(0.0, 255.0) as u8
     };
     Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
+}
+
+/// The colour of a legacy `.ppt` text shadow for text drawn in `text`: opaque black under light
+/// text, black at 25% opacity (64/255) under dark text, split at a Rec. 601 luma of 0.52.
+fn legacy_shadow_color(text: Rgba) -> Rgba {
+    let luma = (0.299 * f64::from(text.r) + 0.587 * f64::from(text.g) + 0.114 * f64::from(text.b)) / 255.0;
+    if luma < 0.52 { Rgba::rgba(0, 0, 0, 64) } else { Rgba::BLACK }
 }
 
 fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {
