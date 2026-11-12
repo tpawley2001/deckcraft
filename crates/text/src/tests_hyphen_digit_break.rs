@@ -1,0 +1,24 @@
+//! A hyphen-minus between a space and a digit ends the line, as PowerPoint wraps "9/1/87 -7/4/94"
+//! into "9/1/87 -" and "7/4/94" (measured from PowerPoint's PDF of a real deck: four table cells
+//! agree), although UAX #14 (LB25) keeps a hyphen with the digit after it.
+
+use super::break_opportunities;
+
+#[test]
+fn a_spaced_hyphen_before_a_digit_breaks_after_the_hyphen() {
+    // Chars: 9 / 1 / 8 7 ' ' - 7 / 4 / 9 4; `allowed[i]` is a break before char i.
+    let (allowed, _) = break_opportunities("9/1/87 -7/4/94", false);
+    assert!(allowed[8], "no break between '-' and '7': {allowed:?}");
+    assert!(allowed[7], "the break after the space is kept: {allowed:?}");
+    let (allowed, _) = break_opportunities("from 12/1/91 -12/28/99", false);
+    assert!(allowed[14], "no break between '-' and '1': {allowed:?}");
+}
+
+#[test]
+fn other_hyphens_are_unchanged() {
+    // Guards (pass today): an unspaced hyphen before a digit, and a hyphen between letters.
+    let (allowed, _) = break_opportunities("x-7", false);
+    assert!(!allowed[2], "x-7: {allowed:?}");
+    let (allowed, _) = break_opportunities("a-b", false);
+    assert!(allowed[2], "a-b: {allowed:?}");
+}

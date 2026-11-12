@@ -163,6 +163,16 @@ pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, 
         {
             *a = true;
         }
+        // PowerPoint breaks after a hyphen-minus that follows a space and precedes a digit
+        // ("9/1/87 -" / "7/4/94"), where UAX #14 (LB25, HY × NU) keeps "-7" together as a
+        // negative number. The break at the space stays too.
+        if prev == '-'
+            && next.is_ascii_digit()
+            && i.checked_sub(1).and_then(|j| chars.get(j)) == Some(&' ')
+            && let Some(a) = allowed.get_mut(i + 1)
+        {
+            *a = true;
+        }
     }
     (allowed, mandatory)
 }
