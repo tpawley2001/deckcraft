@@ -21,11 +21,13 @@ pub struct ExHyperlink {
 /// The document's hyperlinks by `exHyperlinkId`.
 pub type Links = HashMap<u32, ExHyperlink>;
 
-/// Read the `ExObjListContainer` of the document container.
-pub fn links(document: &Rec) -> Links {
+/// Read the `ExObjListContainer` of the document container. `hlinks` is the document's
+/// `_PID_HLINKS` list of `(target, location)` pairs: the i-th `ExHyperlinkContainer` (in record
+/// order) that stores neither a target nor a location takes both from its i-th entry.
+pub fn links(document: &Rec, hlinks: &[(String, String)]) -> Links {
     let mut out = Links::new();
     let Some(list) = document.child(rt::EX_OBJ_LIST) else { return out };
-    for h in list.children_of(rt::EX_HYPERLINK) {
+    for (index, h) in list.children_of(rt::EX_HYPERLINK).enumerate() {
         let Some(id) = h.child(rt::EX_HYPERLINK_ATOM).and_then(|a| a.u32(0)) else { continue };
         let mut link = ExHyperlink::default();
         for s in h.children_of(rt::CSTRING) {
@@ -35,6 +37,13 @@ pub fn links(document: &Rec) -> Links {
                 3 => link.location = cstring(&s),
                 _ => {}
             }
+        }
+        if link.target.is_empty()
+            && link.location.is_empty()
+            && let Some((target, location)) = hlinks.get(index)
+        {
+            link.target.clone_from(target);
+            link.location.clone_from(location);
         }
         out.entry(id).or_insert(link);
     }
