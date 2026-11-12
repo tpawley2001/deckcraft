@@ -338,9 +338,15 @@ pub fn symbol_char(face: &FontFace, font: &str, c: char) -> Option<char> {
 /// character of text set in `font`, when `font` is the Symbol font: codes whose Adobe Symbol
 /// character is the same ASCII character (`=`, `+`, `(`, digits…) become that character and code
 /// 0x2D the minus sign U+2212, whether stored as the code or as U+F000 + code. Every other
-/// character, and every character of other fonts, is returned as is (PowerPoint's PDF export keeps
-/// the Greek letters and other Symbol codes in their private-use form too).
+/// character is returned as is (PowerPoint's PDF export keeps the Greek letters and other Symbol
+/// codes in their private-use form too). When `font` is exactly Wingdings (not Wingdings 2 or 3),
+/// codes in [`WINGDINGS_TEXT`] become the character PowerPoint writes for them, as for bullets
+/// (0x6C, the round dot, is U+26AB). Every other character, and every character of other fonts,
+/// is returned as is. One character in, one character out.
 pub fn symbol_text_char(font: &str, c: char) -> char {
+    if font.trim().eq_ignore_ascii_case("wingdings") {
+        return wingdings_text_char(c).unwrap_or(c);
+    }
     if !font.trim().eq_ignore_ascii_case("symbol") {
         return c;
     }
@@ -433,11 +439,21 @@ pub(crate) fn wingdings_text(c: &str, font: Option<&str>) -> Option<String> {
         return None;
     }
     let mut chars = c.chars();
-    let cp = chars.next()? as u32;
-    if chars.next().is_some() || !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+    let first = chars.next()?;
+    if chars.next().is_some() {
         return None;
     }
-    WINGDINGS_TEXT.iter().find(|w| w.0 == cp & 0xff).map(|w| w.1.to_string())
+    wingdings_text_char(first).map(|w| w.to_string())
+}
+
+/// The [`WINGDINGS_TEXT`] character for Wingdings character `c` (its code is the low byte, for
+/// both the plain and the private-use U+F0xx forms), if the code is in the table.
+fn wingdings_text_char(c: char) -> Option<char> {
+    let cp = c as u32;
+    if !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    WINGDINGS_TEXT.iter().find(|w| w.0 == cp & 0xff).map(|w| w.1)
 }
 
 /// The advance width, in em, of Wingdings' own glyph for bullet `c` in `font`, when `font` is

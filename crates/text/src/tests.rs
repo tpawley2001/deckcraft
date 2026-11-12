@@ -2207,3 +2207,19 @@ fn symbol_text_char_maps_ascii_identical_codes_and_minus() {
     assert_eq!(symbol_text_char("Times New Roman", '-'), '-');
     assert_eq!(symbol_text_char("Wingdings", '\u{F03D}'), '\u{F03D}');
 }
+
+#[test]
+fn symbol_text_char_maps_wingdings_codes_like_bullets() {
+    use crate::symbol_text_char;
+    assert_eq!(symbol_text_char("Wingdings", '\u{F06C}'), '\u{26AB}');
+    assert_eq!(symbol_text_char(" wingdings ", 'l'), '\u{26AB}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{F06E}'), '\u{25FC}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{F076}'), '\u{2756}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{F0A7}'), '\u{25AA}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{00D8}'), '\u{27A2}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{F0FC}'), '\u{F0FC}');
+    assert_eq!(symbol_text_char("Wingdings", '\u{016C}'), '\u{016C}');
+    assert_eq!(symbol_text_char("Wingdings 2", '\u{F06C}'), '\u{F06C}');
+    assert_eq!(symbol_text_char("Wingdings 3", '\u{F06C}'), '\u{F06C}');
+    assert_eq!(symbol_text_char("Arial", '\u{F06C}'), '\u{F06C}');
+}
