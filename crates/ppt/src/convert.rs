@@ -1475,9 +1475,11 @@ impl<'a> Ctx<'a> {
             };
             let first = self.run_props(&cf_at(start), &scope.scheme);
             // The StyleTextProp9 entry is the one `pp9rt` of the character run at the paragraph's
-            // first character names; files whose runs carry no pp9rt index it by paragraph run.
+            // first character names; a run whose exception leaves pp9rt unset has the default 0
+            // ([MS-PPT] 2.9.13). Files whose runs carry no pp9rt index it by paragraph run.
             let entry = if uses_pp9rt {
-                run_at(&char_starts, start).and_then(|k| block.char_runs.get(k)).and_then(|r| r.1.pp9rt).map(usize::from)
+                let rt = run_at(&char_starts, start).and_then(|k| block.char_runs.get(k)).and_then(|r| r.1.pp9rt);
+                Some(rt.map_or(0, usize::from))
             } else {
                 run
             };
