@@ -11,7 +11,7 @@ use std::sync::Arc;
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::style::{Dash, LineCap, LineEnd, LineJoin, PictureAdjust, PictureFill, PictureMode, Shadow};
 use deckcraft_model::text::{
-    Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, Strike, TabStop, TextDir,
+    Align, Anchor as TextAnchor, AutoFit, BodyProps, Bullet, FontAttrs, LevelStyle, ListStyle, ParaProps, RunKind, Spacing, Strike, TabStop, TextDir,
 };
 use deckcraft_model::{
     Background, ColorRef, Effects, Fill, HeaderFooter, HeaderFooterFlags, Layout, LayoutId, LayoutType, Line, Master, MasterId, MediaId, Paragraph,
@@ -77,6 +77,8 @@ struct Scope<'s, 'a> {
 struct Ctx<'a> {
     p: Presentation,
     fonts: Vec<String>,
+    /// Charset and pitch/family of each entry of `fonts`, same order.
+    font_attrs: Vec<doc::FontAttrs>,
     blips: crate::blip::Store<'a>,
     media: HashMap<usize, Option<MediaId>>,
     /// Pictures stored inline in a fill's `fillBlip`, by the address and length of their bytes.
@@ -129,6 +131,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
     let mut cx = Ctx {
         p,
         fonts: doc::fonts(d),
+        font_attrs: doc::font_attrs(d),
         blips: crate::blip::Store::new(dgg, pictures),
         media: HashMap::new(),
         inline_media: HashMap::new(),
@@ -1663,6 +1666,20 @@ impl<'a> Ctx<'a> {
             Bullet::None
         };
         let has_bullet = matches!(bullet, Bullet::Char { .. } | Bullet::AutoNum { .. });
+        let bullet_font =
+            if has_bullet && pf.bullet_has_font == Some(true) { pf.bullet_font.and_then(|i| self.fonts.get(usize::from(i))).cloned() } else { None };
+        // The bullet font's charset and pitch/family, kept as DrawingML's signed bytes
+        // (ECMA-376 21.1.2.4.10: SHIFTJIS 0x80 is -128).
+        let bullet_font_attrs = bullet_font
+            .as_ref()
+            .and(pf.bullet_font)
+            .and_then(|i| self.font_attrs.get(usize::from(i)))
+            .map(|a| FontAttrs {
+                charset: a.charset.map(|c| i8::from_le_bytes([c])),
+                pitch_family: a.pitch_family.map(|p| i8::from_le_bytes([p])),
+                panose: None,
+            })
+            .filter(|a| !a.is_empty());
         ParaProps {
             align: Some(align_of(pf.align.unwrap_or(0))),
             margin_left: Some(margin),
@@ -1671,11 +1688,8 @@ impl<'a> Ctx<'a> {
             space_before: Some(spacing(pf.space_before.unwrap_or(0))),
             space_after: Some(spacing(pf.space_after.unwrap_or(0))),
             bullet: Some(bullet),
-            bullet_font: if has_bullet && pf.bullet_has_font == Some(true) {
-                pf.bullet_font.and_then(|i| self.fonts.get(usize::from(i))).cloned()
-            } else {
-                None
-            },
+            bullet_font_attrs,
+            bullet_font,
             bullet_color: if has_bullet && pf.bullet_has_color == Some(true) {
                 pf.bullet_color.map(|c| ColorRef::rgb(text_color(c, scheme)))
             } else {
