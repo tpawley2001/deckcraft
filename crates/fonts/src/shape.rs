@@ -14,7 +14,8 @@ use skrifa::instance::Size;
 use crate::FontFace;
 use crate::script::ScriptTag;
 
-/// One shaped glyph, in font units.
+/// One shaped glyph, in font units. Horizontal values include the face's
+/// [`FontFace::x_scale`] (a condensed face advances by its narrowed glyphs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapedGlyph {
     pub gid: u32,
@@ -110,7 +111,7 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
     });
     if shaped.is_none() {
         // No shaper for this face: one glyph per character from the cmap, in visual order.
-        return cmap_glyphs(face, para, range, params.rtl, &map);
+        return condense(face, cmap_glyphs(face, para, range, params.rtl, &map));
     }
     // Each piece is in visual order; right to left, the later pieces come first.
     if params.rtl {
@@ -120,7 +121,19 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
     for p in pieces {
         out.extend(p);
     }
-    out
+    condense(face, out)
+}
+
+/// `glyphs` with their horizontal advances and offsets times the face's x scale.
+fn condense(face: &FontFace, mut glyphs: Vec<ShapedGlyph>) -> Vec<ShapedGlyph> {
+    let k = face.x_scale();
+    if k != 1.0 && k.is_finite() && k > 0.0 {
+        for g in &mut glyphs {
+            g.x_advance = (f64::from(g.x_advance) * k).round() as i32;
+            g.x_offset = (f64::from(g.x_offset) * k).round() as i32;
+        }
+    }
+    glyphs
 }
 
 /// One glyph per character of `para[range]` from the cmap, in visual order.

@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-12 · **Change:** minor (D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged; earlier: D0332: in vector PDF export a shape with an outer shadow or glow keeps its fill, outline and text vector; only the blurred effect is a picture. D0336: an inner shadow is likewise a picture alone, between the vector fill and the vector outline. Scores unchanged)
+> **Last updated:** 2026-11-12 · **Change:** trivial (D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 %, not Carlito. Scores unchanged; earlier: D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged; earlier: D0332: in vector PDF export a shape with an outer shadow or glow keeps its fill, outline and text vector; only the blurred effect is a picture. D0336: an inner shadow is likewise a picture alone, between the vector fill and the vector outline. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
 
@@ -190,7 +190,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   `crates/fonts/tests/verdana_widths.rs`), Arial Black (48 decks; one table for every style, as
   PowerPoint embeds only the regular face; `crates/fonts/tests/arial_black_widths.rs`), Tahoma (78
   reference PDFs; drawn in Liberation Sans, ~1.5 % off before) and Arial Narrow (31; drawn in the
-  generic fallback, far wider before), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`, and
+  generic fallback, far wider before; now Liberation Sans condensed to 82 %, its glyphs as well as
+  its advances, `crates/fonts/tests/arial_narrow_condensed.rs`), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`, and
   Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS and Aptos (with italic tables),
   Aptos Display and Arial Rounded MT Bold, pinned by `crates/fonts/tests/serif_modern_widths.rs`,
   and Palatino Linotype and Bookman Old Style (with italic tables), Monotype Corsiva and Microsoft
@@ -471,6 +472,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 % in x (render and PDF), as PowerPoint draws narrow Arial, instead of in Carlito's shapes. Line breaks unchanged. Scores unchanged. |
 | 2026-11-12 | trivial | D0351: a missing family named for a heavy weight (Arial Rounded MT Bold, Britannic Bold, Copperplate Gothic Bold, Rockwell Extra Bold…) draws in its stand-in's bold face in every style, as PowerPoint draws it bold, not regular. Scores unchanged. |
 | 2026-11-12 | minor | D0344: vector PDF export writes tiled picture fills (`a:blipFill` + `a:tile`) as one PDF tiling pattern over the picture embedded once (mirrored tiles in a 2-tile cell), as PowerPoint's PDF does, instead of one image per tile or, past 4000 tiles, a raster of the whole fill. Tests `crates/pdf/src/tests_vector_tile.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0339: an inner shadow over a see-through fill (alpha `a`) is one layer at `a` times the blurred inverse coverage (1 outside the outline, `1 - a` inside), as measured on PowerPoint's PDF export (edge `a(1 - a/2)`, plateau `a(1 - a)`); edges were drawn at full strength before. Opaque fills unchanged; gradients use the mean stop alpha. Tests `crates/render/tests/inner_shadow_see_through.rs`. Scores unchanged. |
