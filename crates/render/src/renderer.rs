@@ -1279,7 +1279,7 @@ impl Renderer {
             };
             let tr = geo.text_rect;
             let editing = f.opts.edit && f.opts.editing_text == Some(s.id);
-            if !body.is_empty() || editing {
+            if deckcraft_text::body_draws_text(body, &f.fields) || editing {
                 // Imported placeholders can have no paragraph until the first keystroke.
                 let mut empty;
                 let body = if editing && body.paragraphs.is_empty() {

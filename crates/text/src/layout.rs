@@ -1,7 +1,7 @@
 use super::breaking::{BreakParams, RawLine, Tab, break_lines, line_metrics, measure_str, tab_advance, tab_segment, tabs_of};
 use super::run::{Deco, DecoLine, GlyphRun, RunEffects};
 use super::shape::{SUB_SUPER, SUB_SUPER_LINE, Upright, shape_para};
-use super::style::{Cell, Opts, ParaShaped, Style, spacing_pts};
+use super::style::{Cell, Opts, ParaShaped, Style, para_draws_text, spacing_pts};
 use super::symbol::VectorBullet;
 use super::{
     Align, Anchor, Arc, AutoFit, BodyProps, Bullet, Caps, Ctx, FontDb, FontFace, LineInfo, PictureBullet, Rect, Rgba, Shape, Spacing, Strike,
@@ -232,7 +232,7 @@ fn shape_paragraphs(ctx: &Ctx, shape: &Shape, body: &TextBody, opts: &Opts, scal
             Some(Bullet::AutoNum { start_at, .. }) => Some(*start_at),
             _ => None,
         };
-        let number = next_number(&mut numbering, &mut run_start, lvl, start_at, para.is_empty());
+        let number = next_number(&mut numbering, &mut run_start, lvl, start_at, !para_draws_text(para, opts.fields));
         shaped_paras.push(shape_para(ctx, shape, body, pi, scale, opts, number, upright));
     }
     shaped_paras
@@ -300,7 +300,7 @@ pub(crate) fn layout_scaled(ctx: &Ctx, shape: &Shape, body: &TextBody, bp: &Body
     for mut pl in lines {
         position_line(&mut pl.info, ox, oy, &g);
         if let Some(p) = shaped_paras.get(pl.info.para) {
-            let to_empty = body.paragraphs.get(pl.info.para).is_some_and(|p| p.is_empty()) && opts.prompt_color.is_none();
+            let to_empty = body.paragraphs.get(pl.info.para).is_some_and(|p| !para_draws_text(p, opts.fields)) && opts.prompt_color.is_none();
             emit_bullet(&mut out, p, &pl, ox + g.col_x(pl.info.column), to_empty);
             emit_line_runs(&mut out, p, &pl.info, &pl.place);
         }
