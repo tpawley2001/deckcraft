@@ -226,6 +226,8 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
     let pin = |v: f64, max: f64| if v.is_finite() { v.clamp(0.0, max) } else { 0.0 };
     // A block arrow's shaft thickness from the shaft's top (or left) edge.
     let shaft = |edge: f64| pin((SPACE - 2.0 * edge) / SPACE * FULL, FULL);
+    // A connector adjust, 10800 (the middle) when absent.
+    let conn = |id: u16| a(id, SPACE / 2.0) / SPACE * FULL;
     match shape_type {
         // Rounded rectangle: the corner radius, a fraction of the shorter side.
         2 => props.get(prop::ADJUST_VALUE).map(|v| vec![f64::from(v as i32).clamp(0.0, 10800.0) / SPACE * FULL]).unwrap_or_default(),
@@ -261,6 +263,11 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
             let off = |v: f64| if v.is_finite() { (v - SPACE / 2.0) / SPACE * FULL } else { 0.0 };
             vec![off(a1(1350.0)), off(a2(25920.0))]
         }
+        // Elbow and curved connectors: each adjust places a segment along the connector's own box
+        // (adj1, adj3 in widths, adj2 in heights). Not pinned: a segment may run outside the box.
+        34 | 38 => vec![conn(prop::ADJUST_VALUE)],
+        35 | 39 => vec![conn(prop::ADJUST_VALUE), conn(prop::ADJUST2_VALUE)],
+        36 | 40 => vec![conn(prop::ADJUST_VALUE), conn(prop::ADJUST2_VALUE), conn(prop::ADJUST3_VALUE)],
         _ => vec![],
     }
 }

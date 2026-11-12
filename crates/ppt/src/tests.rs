@@ -710,3 +710,6 @@ mod para_end_props;
 /// .ppt non-placeholder Other text takes the document environment's text style. Protected acceptance test.
 #[path = "tests_textbox_env_style.rs"]
 mod textbox_env_style;
+
+#[path = "tests_adjust_connectors.rs"]
+mod tests_adjust_connectors;
