@@ -601,3 +601,7 @@ mod tests {
 #[cfg(test)]
 #[path = "tests_stored_geometry.rs"]
 mod tests_stored_geometry;
+
+#[cfg(test)]
+#[path = "tests_geo_box_guides.rs"]
+mod tests_geo_box_guides;
