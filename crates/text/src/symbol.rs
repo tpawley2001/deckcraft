@@ -6,10 +6,10 @@ pub(crate) fn is_symbol_font(family: &str) -> bool {
     f.starts_with("wingdings") || f == "symbol" || f.starts_with("webdings") || f.starts_with("marlett") || is_zapf_font(family)
 }
 
-/// Is `family` the legacy "Zapf Dingbats" font (also named "ZapfDingbats", "ITC Zapf Dingbats")?
+/// Is `family` the legacy "Zapf Dingbats" font (also named "ZapfDingbats", "ITC Zapf Dingbats"), or its clone "Monotype Sorts"?
 /// Its codes follow the Adobe ZapfDingbats encoding ([`zapf_unicode`]), not the Symbol one.
 pub(crate) fn is_zapf_font(family: &str) -> bool {
-    matches!(family.trim().to_ascii_lowercase().as_str(), "zapf dingbats" | "zapfdingbats" | "itc zapf dingbats")
+    matches!(family.trim().to_ascii_lowercase().as_str(), "zapf dingbats" | "zapfdingbats" | "itc zapf dingbats" | "monotype sorts")
 }
 
 /// Which legacy encoding a run's codes are in when its symbol font is not installed.
