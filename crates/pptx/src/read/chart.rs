@@ -1,8 +1,8 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, SecondaryXAxis, Series, TickMark,
-    TimeUnit, Trendline, TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit,
+    Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
