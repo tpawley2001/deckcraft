@@ -296,7 +296,7 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
         ShapeKind::Chart(c) => out.texts.extend(crate::chart::placed_text(rctx, c, m, x.w, x.h)),
         ShapeKind::Ink { .. } => {}
         _ => {
-            let Some(body) = s.text.as_ref().filter(|b| !b.is_empty()) else { return };
+            let Some(body) = s.text.as_ref().filter(|b| deckcraft_text::body_draws_text(b, fields)) else { return };
             let tr = shape_geometry(s, x.w, x.h).text_rect;
             place_text(out, rctx, fields, s.id, s, body, tr, m);
         }

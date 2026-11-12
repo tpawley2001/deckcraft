@@ -101,6 +101,11 @@ pub use text_draw::{draw_layout, draw_layout_states, draw_layout_with, draw_text
 #[cfg(test)]
 mod tests;
 
+// Protected acceptance test, kept as written.
+#[cfg(test)]
+#[rustfmt::skip]
+mod tests_empty_field_text;
+
 #[cfg(test)]
 mod tests_wild;
 

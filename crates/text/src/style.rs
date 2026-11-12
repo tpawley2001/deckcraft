@@ -13,6 +13,22 @@ pub trait Fields {
     }
 }
 
+/// Whether paragraph `para` draws any text: a field run whose saved text is empty still draws
+/// the value `fields` gives it (ECMA-376 Part 1 §21.1.2.2.4: `.ppt` imports save automatic dates
+/// with no text, and PowerPoint shows the date anyway).
+pub fn para_draws_text(para: &deckcraft_model::text::Paragraph, fields: &dyn Fields) -> bool {
+    !para.is_empty()
+        || para.runs.iter().any(|r| match &r.kind {
+            deckcraft_model::text::RunKind::Field { field } => fields.field(field).is_some_and(|v| !v.is_empty()),
+            _ => false,
+        })
+}
+
+/// Whether `body` draws any text, counting field values as [`para_draws_text`] does.
+pub fn body_draws_text(body: &deckcraft_model::text::TextBody, fields: &dyn Fields) -> bool {
+    body.paragraphs.iter().any(|p| para_draws_text(p, fields))
+}
+
 pub struct NoFields;
 
 impl Fields for NoFields {

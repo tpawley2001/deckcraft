@@ -85,7 +85,7 @@ fn matches(a: &[Token], b: &[Token]) -> Vec<Option<usize>> {
 }
 
 fn layout(ctx: &Ctx, s: &Shape, x: Xfrm, fields: &dyn Fields) -> Option<TextLayout> {
-    let body = s.text.as_ref().filter(|b| !b.is_empty())?;
+    let body = s.text.as_ref().filter(|b| deckcraft_text::body_draws_text(b, fields))?;
     let rect = shape_geometry(s, x.w, x.h).text_rect;
     Some(deckcraft_text::layout(ctx, s, body, &Opts { rect, fields, prompt_color: None, no_shrink: false }))
 }
