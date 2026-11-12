@@ -235,3 +235,7 @@ fn an_embedded_worksheet_survives_a_pptx_round_trip() {
     let ole = o.parts.iter().find(|(_, kind, _)| kind == OLE_REL).expect("oleObject part after the round trip");
     assert_eq!(*back.media(ole.2).unwrap().data, storage());
 }
+
+/// The preview's crop on an object frame ([MS-ODRAW] 2.3.23 cropFrom*).
+#[path = "tests_ole_crop.rs"]
+mod crop;
