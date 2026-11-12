@@ -323,7 +323,9 @@ pub(crate) fn layout_scaled(ctx: &Ctx, shape: &Shape, body: &TextBody, bp: &Body
     out
 }
 
-/// Where the first line's text starts: past the bullet when there is one.
+/// Where the first line's text starts: past the bullet when there is one. With a hanging
+/// indent the text starts at the hang's stop, or right after the bullet's advance when the
+/// bullet does not fit in the hang.
 fn first_line_start(has_bullet: bool, margin: f64, indent: f64, bullet_w: f64) -> f64 {
     if !has_bullet {
         return (margin + indent).max(0.0);
@@ -332,8 +334,10 @@ fn first_line_start(has_bullet: bool, margin: f64, indent: f64, bullet_w: f64) -
     // A hanging bullet's text starts at the margin. When the hang reaches left of the box
     // (marL + indent < 0), PowerPoint pins the bullet to the box's edge and keeps the
     // hang: the first line's text starts at -indent (later lines stay at the margin).
+    // A bullet wider than the hang pushes the text out by its advance only: the text starts
+    // right after the bullet, with no gap.
     let stop = margin.max(-indent);
-    if indent < 0.0 && bx + bullet_w <= stop { stop } else { bx + bullet_w + if indent >= 0.0 { 0.0 } else { 3.0 } }
+    if indent < 0.0 && bx + bullet_w <= stop { stop } else { bx + bullet_w }
 }
 
 /// Breaks one paragraph into lines and stacks them onto `flow`. `spacing` is
