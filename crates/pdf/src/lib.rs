@@ -1060,3 +1060,5 @@ mod tests;
 mod tests_vector_effects;
 #[cfg(test)]
 mod tests_vector_inner_shadow;
+#[cfg(test)]
+mod tests_vector_pathgrad;
