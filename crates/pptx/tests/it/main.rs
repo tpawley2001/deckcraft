@@ -3,6 +3,7 @@ mod anim_auto_reverse;
 mod anim_kept_edits;
 mod background_meta;
 mod chart_area_picture;
+mod chart_combo_scatter_secondary;
 mod chart_embed;
 mod chart_line_markers;
 mod chart_vary_default;
