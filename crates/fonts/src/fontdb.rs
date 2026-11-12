@@ -41,9 +41,11 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
             &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"]
         }
         "times new roman" | "times" => &["Liberation Serif", "Times New Roman", "Times", "Merriweather"],
-        "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" | "verdana" => {
+        "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" => {
             &["Inter", "Helvetica Neue", "Arial", "Liberation Sans"]
         }
+        // DejaVu Sans (the Bitstream Vera design) is within ~1.1 % of Verdana's advance widths.
+        "verdana" => &["DejaVu Sans", "Inter", "Helvetica Neue", "Arial", "Liberation Sans"],
         "tahoma" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
         "georgia" | "garamond" | "book antiqua" | "palatino" | "palatino linotype" | "constantia" => &["Merriweather", "Liberation Serif", "Georgia"],
         "century gothic" | "avenir" | "avenir next" | "futura" | "gill sans" | "gill sans mt" | "trebuchet ms" | "corbel" | "candara" => {
