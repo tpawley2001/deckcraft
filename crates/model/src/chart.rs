@@ -1326,19 +1326,25 @@ pub fn axis_scale(
 /// How many major intervals PowerPoint's automatic unit allows on a value axis `axis_len` points long
 /// whose tick labels are `label_pt` points.
 ///
-/// A vertical axis allows one interval per 1.3 label heights, at most 10; a horizontal one keeps one per
-/// six label heights, at most 12. A vertical axis too short for two pitches keeps one interval; a
-/// horizontal one, and degenerate inputs, give 2.
+/// A vertical axis needs room for every tick label at about 1.2 times its size: with `n` intervals
+/// there are `n + 1` labels, so it allows `floor(axis_len / (1.18 * label_pt)) - 1` intervals, at
+/// least 1 (PowerPoint then draws only the ends, e.g. "0" and "10") and at most 10. `axis_len` is the
+/// distance between the lowest and highest tick-label centres. The factor is fitted to PowerPoint's
+/// renders: above 1.156 (a 228.8 pt axis with 18 pt labels keeps 9 intervals) and at most 1.19 (a
+/// 235.6 pt bubble-chart axis with 18 pt labels gets 10). A horizontal axis keeps one interval per
+/// six label heights, at least 2 and at most 12. Degenerate inputs give 2.
 pub fn value_axis_max_intervals(axis_len: f64, label_pt: f64, horizontal: bool) -> usize {
-    let (pitch, cap) = if horizontal { (6.0, 12.0) } else { (1.3, 10.0) };
+    let pitch = if horizontal { 6.0 } else { 1.18 };
     let n = axis_len / (label_pt * pitch);
     if !(axis_len.is_finite() && label_pt.is_finite() && axis_len > 0.0 && label_pt > 0.0 && n.is_finite()) {
         return 2;
     }
-    // A vertical axis with room for less than two label pitches keeps a single interval
-    // (PowerPoint draws only its ends, e.g. "0" and "10").
-    let least = if horizontal { 2.0 } else { 1.0 };
-    n.floor().clamp(least, cap) as usize
+    if horizontal {
+        n.floor().clamp(2.0, 12.0) as usize
+    } else {
+        // n + 1 labels must fit, so one interval fewer than label slots.
+        (n.floor() - 1.0).clamp(1.0, 10.0) as usize
+    }
 }
 
 /// "Nice" axis scale: (min, max, major step) covering [lo, hi].
