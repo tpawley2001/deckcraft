@@ -205,10 +205,8 @@ pub fn draw_layout_states(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, 
             };
             let key = (lines_of.line_at(run.para, *y), ps.opacity.to_bits());
             if !grads.iter().any(|(k, _)| *k == key) {
-                let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
-                let stops = g.stops.iter().map(|s| (s.pos, s.color.resolve(&scheme, None))).collect();
                 let bounds = l.lines.get(key.0).and_then(line_bounds).unwrap_or(tr);
-                grads.push((key, paint::gradient(&g.shape, stops, bounds, run.alpha * ps.opacity)));
+                grads.push((key, text_gradient(g, bounds, run.alpha * ps.opacity)));
             }
             let fill = grads.iter().find(|(k, _)| *k == key).map(|(_, g)| (g, Affine::translate((-*x, -*y))));
             draw_glyph_with(ctx, run, *gid, at, ps.opacity, fill);
@@ -453,6 +451,13 @@ fn line_at_scan(l: &deckcraft_text::TextLayout, para: usize, y: f64) -> usize {
         .unwrap_or(0)
 }
 
+/// A run's gradient fill laid out over `bounds` (a line's text box), faded by `alpha`.
+pub(crate) fn text_gradient(g: &deckcraft_model::style::Gradient, bounds: Rect, alpha: f64) -> Paint {
+    let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
+    let stops = g.stops.iter().map(|s| (s.pos, s.color.resolve(&scheme, None))).collect();
+    paint::gradient(&g.shape, stops, bounds, alpha)
+}
+
 /// The box a line's text covers: its top and bottom, its first and last caret.
 pub(crate) fn line_bounds(li: &deckcraft_text::LineInfo) -> Option<Rect> {
     let (x0, x1) = li.caret_x.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(*x), b.max(*x)));
@@ -634,10 +639,8 @@ fn text_reflection_px(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, r
         let axis = info.map_or(first.2, |i| i.baseline) + rf.dist;
         let mirror = Affine::translate((0.0, 2.0 * axis - rf.dist)) * Affine::scale_non_uniform(1.0, -1.0);
         let grad = run.gradient.as_ref().filter(|g| !g.stops.is_empty()).map(|g| {
-            let scheme = deckcraft_color::ColorScheme { name: String::new(), colors: [Rgba::BLACK; 12], system_colors: Default::default() };
-            let stops = g.stops.iter().map(|s| (s.pos, s.color.resolve(&scheme, None))).collect();
             let bounds = info.and_then(line_bounds).unwrap_or(tr);
-            paint::gradient(&g.shape, stops, bounds, run.alpha * opacity)
+            text_gradient(g, bounds, run.alpha * opacity)
         });
         ctx.set_transform(Affine::IDENTITY);
         ctx.push_layer(None, None, None, None, Some(blur(rf.blur * 0.5 * scale_of(m))));

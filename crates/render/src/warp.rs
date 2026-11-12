@@ -11,7 +11,8 @@ use vello_cpu::peniko;
 
 use crate::canvas::Canvas;
 
-use crate::text_draw::LineIndex;
+use crate::canvas::Paint;
+use crate::text_draw::{LineIndex, line_bounds, text_gradient};
 use crate::{ParaState, TextStates, color, glyph, scale_of, text_transform};
 
 /// Most points one warped glyph may have (a hostile size or zoom can't explode the work).
@@ -101,6 +102,55 @@ fn warp_path(path: &BezPath, tol: f64, seg: f64, f: &dyn Fn(Point) -> Point) -> 
     out
 }
 
+/// `paint` (laid out in unwarped space) carried through the warp `f` around the glyph whose
+/// unwarped box is `b`: the warp is replaced by its first-order (affine) approximation at the
+/// glyph's centre, so every point of the warped glyph takes about the colour of its unwarped
+/// position. Solid and tiled paints are returned as they are.
+fn warp_paint(paint: Paint, b: Rect, f: &dyn Fn(Point) -> Point) -> Paint {
+    let c = b.center();
+    let h = (b.width().max(b.height()) * 0.25).max(1e-3);
+    let (px, nx) = (f(Point::new(c.x + h, c.y)), f(Point::new(c.x - h, c.y)));
+    let (py, ny) = (f(Point::new(c.x, c.y + h)), f(Point::new(c.x, c.y - h)));
+    let (jxx, jyx) = ((px.x - nx.x) / (2.0 * h), (px.y - nx.y) / (2.0 * h));
+    let (jxy, jyy) = ((py.x - ny.x) / (2.0 * h), (py.y - ny.y) / (2.0 * h));
+    let det = jxx * jyy - jxy * jyx;
+    let wc = f(c);
+    if !(det.is_finite() && det.abs() > 1e-9 && wc.x.is_finite() && wc.y.is_finite()) {
+        return paint;
+    }
+    // The local affine map: p ↦ wc + J (p − c).
+    let lin = |p: Point| {
+        let (dx, dy) = (p.x - c.x, p.y - c.y);
+        Point::new(wc.x + jxx * dx + jxy * dy, wc.y + jyx * dx + jyy * dy)
+    };
+    match paint {
+        Paint::Linear { start, end, stops } => {
+            // t(p) = (p − start)·g with g = d / |d|²; in warped space t(q) = t(c) + g'·(q − wc)
+            // with g' = J⁻ᵀ g.
+            let (dx, dy) = (end.x - start.x, end.y - start.y);
+            let d2 = dx * dx + dy * dy;
+            if !(d2.is_finite() && d2 > 1e-18) {
+                return Paint::Linear { start, end, stops };
+            }
+            let (gx, gy) = (dx / d2, dy / d2);
+            let tc = (c.x - start.x) * gx + (c.y - start.y) * gy;
+            let (wx, wy) = ((jyy * gx - jyx * gy) / det, (-jxy * gx + jxx * gy) / det);
+            let w2 = wx * wx + wy * wy;
+            let (sx, sy) = (wx / w2, wy / w2);
+            let s = Point::new(wc.x - tc * sx, wc.y - tc * sy);
+            let e = Point::new(s.x + sx, s.y + sy);
+            if !(w2 > 1e-18 && s.x.is_finite() && s.y.is_finite() && e.x.is_finite() && e.y.is_finite()) {
+                return Paint::Linear { start: lin(start), end: lin(end), stops };
+            }
+            Paint::Linear { start: s, end: e, stops }
+        }
+        Paint::Radial { focus, center, radius, stops } => {
+            Paint::Radial { focus: lin(focus), center: lin(center), radius: radius * det.abs().sqrt(), stops }
+        }
+        other => other,
+    }
+}
+
 struct Item<'a> {
     run: &'a GlyphRun,
     path: BezPath,
@@ -185,7 +235,17 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, l: &TextLayout, tr: Rect, m: Affine, st
         }
         let path = warp_path(&it.path, tol, seg, &|p| mapper.map(it.line, p));
         ctx.set_transform(m * Affine::translate(ps.offset));
-        if alpha > 0.0 && run.color.a > 0 {
+        let grad = run.gradient.as_ref().filter(|g| !g.stops.is_empty());
+        if let Some(g) = grad
+            && alpha > 0.0
+        {
+            // Laid out over the line's unwarped text, as unwarped text, then carried through the
+            // warp around this glyph (the warp is not affine: a local linearisation).
+            let bounds = l.lines.get(it.line).and_then(line_bounds).unwrap_or(tr);
+            let paint = text_gradient(g, bounds, alpha);
+            ctx.set_paint(warp_paint(paint, it.path.bounding_box(), &|p| mapper.map(it.line, p)));
+            ctx.fill_path(&path);
+        } else if alpha > 0.0 && run.color.a > 0 {
             ctx.set_paint(color(run.color, alpha));
             ctx.fill_path(&path);
             if run.fake_bold {
@@ -208,6 +268,27 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, l: &TextLayout, tr: Rect, m: Affine, st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn warp_paint_follows_an_affine_warp_exactly() {
+        // Vertical gradient from y=0 to y=10; the warp shears and scales, so a point keeps the
+        // colour of its pre-warp position.
+        let f = |p: Point| Point::new(2.0 * p.x + 0.5 * p.y + 3.0, 3.0 * p.y - 4.0);
+        let paint = Paint::Linear { start: Point::new(0.0, 0.0), end: Point::new(0.0, 10.0), stops: Vec::new() };
+        let Paint::Linear { start, end, .. } = warp_paint(paint, Rect::new(2.0, 2.0, 6.0, 8.0), &f) else {
+            panic!("not linear");
+        };
+        let t = |q: Point| {
+            let (dx, dy) = (end.x - start.x, end.y - start.y);
+            ((q.x - start.x) * dx + (q.y - start.y) * dy) / (dx * dx + dy * dy)
+        };
+        for p in [Point::new(0.0, 0.0), Point::new(4.0, 5.0), Point::new(-3.0, 10.0), Point::new(7.0, 2.5)] {
+            assert!((t(f(p)) - p.y / 10.0).abs() < 1e-9, "{p:?}");
+        }
+        // A degenerate warp leaves the paint as it was.
+        let paint = Paint::Linear { start: Point::new(0.0, 0.0), end: Point::new(0.0, 10.0), stops: Vec::new() };
+        assert!(matches!(warp_paint(paint, Rect::new(0.0, 0.0, 1.0, 1.0), &|_| Point::ZERO), Paint::Linear { end, .. } if end.y == 10.0));
+    }
 
     #[test]
     fn warp_path_subdivides_and_maps_every_point() {
