@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-11 · **Change:** trivial (D0325: Verdana without the font draws in DejaVu Sans, its closest-width look-alike, where installed. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0306: PDF export writes pattern fills as PDF tiling patterns; they no longer rasterize. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0299: Arial Black without the font draws in its stand-in's black (900) weight, as heavy as PowerPoint draws it, not the stand-in's regular face; PDF export embeds a variable font's instance (Montserrat Black) under its own name instead of the default Thin instance. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** minor (D0291: closed "PDF export rasterizes slide artwork": slides export as vector shapes and real text, upstream #1470; the ranked list is now 14.)
@@ -280,6 +281,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
   Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana
   and Comic Sans MS no longer look letter-spaced (`crates/fonts/tests/measured_stand_in.rs`).
+  Verdana lists DejaVu Sans (the Bitstream Vera design, within ~1.1 % of its widths) first, so it
+  draws in DejaVu Sans where that is installed (`crates/fonts/tests/verdana_dejavu_stand_in.rs`).
   Arial Black, black (900) in every style, takes its stand-in's black face or weight-900 instance
   (`crates/fonts/tests/heavy_family_stand_in.rs`).
   Measured serif families without other substitutes (Century Schoolbook, Century, Bookman Old Style,
@@ -535,6 +538,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-11 | trivial | D0325: Verdana without the font draws in DejaVu Sans (closest widths, ~1.1 %) where installed, instead of narrower Inter. Scores unchanged. |
 | 2026-11-11 | minor | D0306: vector PDF export writes shape and chart pattern fills (`a:pattFill`) as PDF tiling patterns instead of a local raster; the D0291 row no longer lists them among what rasterizes. Scores unchanged. |
 | 2026-11-11 | minor | D0299: Arial Black without the font draws in its stand-in's black (900) weight, as heavy as PowerPoint draws it, not the stand-in's regular face; PDF export embeds a variable font's instance (Montserrat Black) under its own name instead of the default Thin instance. Scores unchanged. |
 | 2026-11-11 | minor | D0294: `.ppt` import reads title, author and the other document properties from `\u{5}SummaryInformation` / `\u{5}DocumentSummaryInformation`, so exported PDFs and saved `.pptx` carry them as PowerPoint's do. Scores unchanged. |
