@@ -1,8 +1,8 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, SecondaryXAxis, Series, TimeUnit, Trendline,
-    TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit,
+    Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -696,6 +696,11 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
     let grid =
         |a: &El, k: &str| a.child(k).is_some_and(|g| !g.child("spPr").and_then(|p| p.child("ln")).is_some_and(|l| l.child("noFill").is_some()));
     let reversed = |a: &El| a.child("scaling").and_then(|s| s.child_val("orientation")) == Some("maxMin");
+    // Absent elements take the schema default, `cross`.
+    let tick_marks = |a: &El| {
+        let kind = |k: &str| a.child_val(k).and_then(TickMark::from_ooxml).unwrap_or_default();
+        AxisTicks { major: kind("majorTickMark"), minor: kind("minorTickMark") }
+    };
     let crossing = |a: &El| AxisCrossing::from_xml(a.child_val("crosses"), a.child_val("crossesAt").and_then(|v| v.parse().ok()));
     if c.kind == ChartType::Combo && c.series.iter().any(|s| s.secondary_axis) {
         let primary_id = val_ax.and_then(|a| a.child_val("axId"));
@@ -738,6 +743,8 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.gridline_line = v.child("majorGridlines").and_then(|g| simple_line(g.child("spPr")));
         c.minor_gridline_line = v.child("minorGridlines").and_then(|g| simple_line(g.child("spPr")));
         c.val_axis_line = simple_line(v.child("spPr"));
+        c.val_ticks = Some(tick_marks(v));
+        c.cat_ticks_mid = v.child_val("crossBetween") == Some("midCat");
         let sc = v.child("scaling");
         c.y_min = sc.and_then(|s| s.child_val("min")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
         c.y_max = sc.and_then(|s| s.child_val("max")).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite());
@@ -761,6 +768,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.cat_minor_gridline_line = a.child("minorGridlines").and_then(|g| simple_line(g.child("spPr")));
         // A category chart whose value axis crosses at the category centres (`midCat`).
         c.cat_cross_mid = (a.is("catAx") || a.is("dateAx")) && val_ax.and_then(|v| v.child_val("crossBetween")) == Some("midCat");
+        c.cat_ticks = Some(tick_marks(a));
         c.no_multi_level_labels = a.child("noMultiLvlLbl").and_then(|v| v.bool("val")) == Some(true);
         if a.is("catAx") || a.is("dateAx") {
             c.cat_label_offset = a.child_val("lblOffset").and_then(|v| v.trim().parse::<u32>().ok()).map(|v| v.min(1000));
@@ -1563,6 +1571,29 @@ mod tests {
         c.raw = None;
         let back = read_chart_xml(&crate::write::chart::chart_xml(&c).0).unwrap();
         assert_eq!((back.gridline_line, back.cat_axis_line, back.val_axis_line), (c.gridline_line, c.cat_axis_line, c.val_axis_line));
+    }
+
+    #[test]
+    fn tick_marks_are_read_and_written_back() {
+        let xml = |cat: &str, val: &str| {
+            format!(
+                r#"<c:chartSpace xmlns:c="{NS_C}" xmlns:a="{NS_A}"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/>{cat}</c:catAx><c:valAx><c:axId val="2"/>{val}<c:crossBetween val="midCat"/></c:valAx></c:plotArea></c:chart></c:chartSpace>"#
+            )
+        };
+        // Absent elements take the schema default, `cross`.
+        let c = read_chart_xml(xml("", "").as_bytes()).unwrap();
+        let cross = AxisTicks { major: TickMark::Cross, minor: TickMark::Cross };
+        assert_eq!((c.cat_ticks, c.val_ticks, c.cat_ticks_mid), (Some(cross), Some(cross), true));
+        let mut c = read_chart_xml(
+            xml(r#"<c:majorTickMark val="out"/><c:minorTickMark val="none"/>"#, r#"<c:majorTickMark val="in"/><c:minorTickMark val="out"/>"#)
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(c.cat_ticks, Some(AxisTicks { major: TickMark::Out, minor: TickMark::None }));
+        assert_eq!(c.val_ticks, Some(AxisTicks { major: TickMark::In, minor: TickMark::Out }));
+        c.raw = None;
+        let back = read_chart_xml(&crate::write::chart::chart_xml(&c).0).unwrap();
+        assert_eq!((back.cat_ticks, back.val_ticks), (c.cat_ticks, c.val_ticks));
     }
 
     #[test]
