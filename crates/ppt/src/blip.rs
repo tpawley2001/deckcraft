@@ -46,6 +46,12 @@ impl<'a> Store<'a> {
         Some(pic)
     }
 
+    /// The blip record at `index` (0-based), left in the store: for readers that use the record
+    /// itself rather than a picture (pattern fill bitmaps).
+    pub fn record(&self, index: usize) -> Option<Rec<'a>> {
+        self.entries.get(index).copied().flatten()
+    }
+
     /// Decode a blip record held outside the store (a fill's inline `fillBlip`), counted against
     /// the same budget as the store's own entries.
     pub fn decode_inline(&mut self, bytes: &[u8]) -> Option<Picture> {

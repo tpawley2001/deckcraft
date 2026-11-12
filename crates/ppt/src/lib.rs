@@ -21,6 +21,7 @@ mod geom;
 mod media;
 mod names;
 mod ole;
+mod pattern;
 mod pict;
 mod pict_emf;
 mod pp10;
