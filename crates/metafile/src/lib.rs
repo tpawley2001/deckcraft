@@ -39,6 +39,8 @@ mod tests_wmf_player_mode;
 mod tests_wmf_restore_dc;
 #[cfg(test)]
 mod tests_wmf_scale_viewport;
+#[cfg(test)]
+mod tests_wmf_trailing_viewport;
 
 use std::collections::HashMap;
 use std::sync::Arc;
