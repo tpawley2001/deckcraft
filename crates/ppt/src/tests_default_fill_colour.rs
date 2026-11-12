@@ -4,7 +4,7 @@
 //! The default shape properties in the `OfficeArtDggContainer` are the ones a newly drawn shape gets.
 //! PowerPoint paints a stored background, or a stored text box (`msosptTextBox`, 202), that has no
 //! `fillColor` of its own (or from its master shape) in `fillColor`'s default value, white, whatever
-//! fill colour the drawing defaults give newly drawn shapes. Autoshapes keep the defaults' colour.
+//! fill colour the drawing defaults give newly drawn shapes. Autoshapes too (tests_autoshape_default_fill.rs).
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::{Background, ColorRef, Fill, Presentation, Rgba, Shape};
@@ -93,9 +93,9 @@ fn default_fill_colour_text_box_own_colour_wins() {
 }
 
 #[test]
-fn default_fill_colour_rectangle_keeps_the_defaults_colour() {
+fn default_fill_colour_rectangle_without_colour_is_white() {
     let p = import(None, &[shape(2049, RECTANGLE, "Box", &[(prop::FILL_BOOLS, FILLED)])], &[(prop::FILL_COLOR, DEFAULT_BLUE), (prop::FILL_BOOLS, FILLED)]);
-    assert_eq!(shape_with(&p, "Box").fill, Some(solid(0x33, 0x66, 0x99)));
+    assert_eq!(shape_with(&p, "Box").fill, Some(solid(0xFF, 0xFF, 0xFF)));
 }
 
 #[test]

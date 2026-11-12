@@ -653,6 +653,10 @@ mod tests_title_footers;
 #[rustfmt::skip]
 #[path = "tests_default_fill_colour.rs"]
 mod tests_default_fill_colour;
+/// Stored autoshapes without a fill colour of their own fill white.
+#[rustfmt::skip]
+#[path = "tests_autoshape_default_fill.rs"]
+mod tests_autoshape_default_fill;
 /// Pattern fills (fillType 1) import as preset patterns.
 #[path = "tests_fill_pattern.rs"]
 mod tests_fill_pattern;
