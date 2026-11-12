@@ -337,6 +337,10 @@ fn pf9_cf9(c: &mut Cursor) -> Option<Pf9> {
 }
 
 #[cfg(test)]
+#[path = "tests_pp9_level_fields.rs"]
+mod tests_level_fields;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
