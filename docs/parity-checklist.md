@@ -198,7 +198,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Charts | Insert chart (column, bar, line, area, pie, doughnut, scatter; 100% stacked line and area read/save/draw) | P0 | D |
 | Charts | Other chart types (radar incl. lines-with-markers automatic symbols, stock, combo, waterfall, funnel, treemap, sunburst, histogram, box with automatic negative bounds at major units) | P2 | P |
 | Charts | Edit chart data | P0 | P |
-| Charts | Chart elements (title, legend with series-stroke line keys and capped markers, labels, axes without 3-D column/bar headroom, gridlines) | P1 | P |
+| Charts | Chart elements (title, legend with series-stroke line keys and capped markers, labels, axes without 3-D column/bar headroom, gridlines on the value and category/X axes) | P1 | P |
 | Charts | Chart styles and colours (chart theme override colours read, drawn and kept) | P2 | P |
 | Charts | Chart elements (title, legend, labels, axes, gridlines) | P1 | P |
 | Charts | Chart styles and colours (chart theme override colours read, drawn and kept; marker symbols, sizes, fills, outlines and per-point overrides read/save/draw) | P2 | P |

@@ -7,6 +7,7 @@ mod chart_combo_scatter_secondary;
 mod chart_embed;
 mod chart_line_markers;
 mod chart_vary_default;
+mod chart_x_gridlines;
 mod comments;
 mod corpus;
 mod corpus_charts;

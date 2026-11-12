@@ -755,6 +755,12 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.cat_crosses = crossing(a);
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
         c.cat_axis_line = simple_line(a.child("spPr"));
+        c.cat_gridlines = grid(a, "majorGridlines");
+        c.cat_minor_gridlines = grid(a, "minorGridlines");
+        c.cat_gridline_line = a.child("majorGridlines").and_then(|g| simple_line(g.child("spPr")));
+        c.cat_minor_gridline_line = a.child("minorGridlines").and_then(|g| simple_line(g.child("spPr")));
+        // A category chart whose value axis crosses at the category centres (`midCat`).
+        c.cat_cross_mid = (a.is("catAx") || a.is("dateAx")) && val_ax.and_then(|v| v.child_val("crossBetween")) == Some("midCat");
         c.no_multi_level_labels = a.child("noMultiLvlLbl").and_then(|v| v.bool("val")) == Some(true);
         if a.is("catAx") || a.is("dateAx") {
             c.cat_label_offset = a.child_val("lblOffset").and_then(|v| v.trim().parse::<u32>().ok()).map(|v| v.min(1000));

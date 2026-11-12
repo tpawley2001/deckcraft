@@ -549,6 +549,24 @@ pub struct Chart {
     /// The file's own line for the minor gridlines.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub minor_gridline_line: Option<Line>,
+    /// `c:majorGridlines` on the category axis (or a scatter chart's X value axis), ECMA-376
+    /// Part 1 §21.2.2.100: lines across the plot at the category boundaries (at the X ticks of a
+    /// scatter chart); vertical, or horizontal on a horizontal bar chart.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cat_gridlines: bool,
+    /// `c:minorGridlines` on that axis (§21.2.2.111).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cat_minor_gridlines: bool,
+    /// The file's own line for the category axis' major gridlines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cat_gridline_line: Option<Line>,
+    /// The file's own line for the category axis' minor gridlines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cat_minor_gridline_line: Option<Line>,
+    /// The value axis' `c:crossBetween val="midCat"` on a category chart: its category axis
+    /// crosses at the category centres, so the category gridlines run through them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cat_cross_mid: bool,
     /// The file's own category axis line (`c:catAx/c:spPr/a:ln`; `a:noFill`: no line).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cat_axis_line: Option<Line>,
@@ -900,6 +918,11 @@ impl Default for Chart {
             minor_gridlines: false,
             gridline_line: None,
             minor_gridline_line: None,
+            cat_gridlines: false,
+            cat_minor_gridlines: false,
+            cat_gridline_line: None,
+            cat_minor_gridline_line: None,
+            cat_cross_mid: false,
             cat_axis_line: None,
             val_axis_line: None,
             implicit_format: false,
