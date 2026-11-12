@@ -62,6 +62,9 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     // RestoreDC, and that final restore pops the state saved before the window was set, so the frame
     // comes from the mapping as it was before each RestoreDC, not from the state after the last record.
     let mut frame_map = cv.map;
+    // The mapping in effect at the last drawing record: mapping records after the drawing do not
+    // move the frame. `frame_map` above stays the frame of a file that never draws.
+    let mut draw_map = None;
     // The latched player viewport is the frame; a nested picture that scales the viewport later
     // does not change it.
     let mut latched_ve = None;
@@ -73,15 +76,18 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         if func == 0 {
             break;
         }
-        // The player viewport is the window in effect when the first record that is not part of the
-        // mapping set-up plays, so placeholder extents written before the real one do not count.
-        if !matches!(func, 0x020C | 0x020B | 0x0103) && !player_viewport && latch_player_viewport(&mut cv) {
+        // The player viewport is the window in effect when the first drawing record plays, so
+        // placeholder extents and the state records between them do not count.
+        let drawing = draws(func);
+        if drawing && !player_viewport && latch_player_viewport(&mut cv) {
             player_viewport = true;
             frame_map = cv.map;
             latched_ve = Some(cv.map.viewport_ext());
         }
         record(&mut cv, func, Bytes(rec));
-        if func != 0x0127 {
+        if drawing {
+            draw_map = Some((cv.map, cv.viewport_set));
+        } else if func != 0x0127 {
             frame_map = cv.map;
         }
         parsed += 1;
@@ -97,6 +103,12 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         frame_map = cv.map;
         latched_ve = Some(cv.map.viewport_ext());
     }
+    // Whether the file set its own viewport, as of the last drawing record.
+    let mut viewport_set = cv.viewport_set;
+    if let Some((m, v)) = draw_map {
+        frame_map = m;
+        viewport_set = v;
+    }
     let frame = match bounds {
         // Played into its target: the frame is the target.
         Some((_, size)) if !cv.viewport_set && cv.map.uses_extents() => Some(Frame { rect: [0.0, 0.0, size.0, size.1], size: Some(size) }),
@@ -107,7 +119,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             let rect = [a.0.min(b.0), a.1.min(b.1), (b.0 - a.0).abs(), (b.1 - a.1).abs()];
             (rect[2] > 0.0 && rect[3] > 0.0).then_some(Frame { rect, size: Some(size) })
         }
-        None if player_viewport && !cv.viewport_set && frame_map.uses_extents() => {
+        None if player_viewport && !viewport_set && frame_map.uses_extents() => {
             let ve = latched_ve.unwrap_or(frame_map.viewport_ext());
             Some(Frame { rect: [0.0, 0.0, ve.0, ve.1], size: None })
         }
@@ -115,6 +127,22 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         None => None,
     };
     Ok((cv, frame))
+}
+
+/// Whether a record puts marks on the page: the drawing records of [MS-WMF] 2.3.3 and the bitmap
+/// records of [MS-WMF] 2.3.1. State, object, clipping and mapping records (2.3.4, 2.3.5) do not.
+fn draws(func: u16) -> bool {
+    matches!(
+        func,
+        // Lines, shapes and arcs.
+        0x0213 | 0x0325 | 0x0324 | 0x0538 | 0x041B | 0x061C | 0x0418 | 0x0817 | 0x081A | 0x0830
+        // Text.
+        | 0x0521 | 0x0A32
+        // Fills, regions and pixels.
+        | 0x0419 | 0x0548 | 0x0228 | 0x0429 | 0x012A | 0x012B | 0x041F | 0x061D
+        // Bitmaps.
+        | 0x0922 | 0x0B23 | 0x0940 | 0x0B41 | 0x0D33 | 0x0F43
+    )
 }
 
 /// Plays a plain WMF into its current window when the file set a window but no viewport of its own.
