@@ -3480,3 +3480,32 @@ fn chart_theme_override_controls_default_palette_and_scheme_fills() {
     assert!(green_pixels(&palette) > 1000, "bars use override accent1");
     assert_eq!(palette.pixels, draw(true, true).pixels, "scheme fill uses the same override");
 }
+
+#[test]
+fn only_outer_shadow_and_glow_leave_a_shapes_own_pixels_alone() {
+    use crate::geometry::effects_behind_only;
+    use deckcraft_model::style::{Effects, Glow, Shadow};
+    let sh = Shadow {
+        color: ColorRef::rgb(Rgba::BLACK),
+        blur: 8.0,
+        dist: 6.0,
+        dir: 45.0,
+        inner: false,
+        sx: 1.0,
+        sy: 1.0,
+        kx: 0.0,
+        ky: 0.0,
+        align: String::new(),
+        rotate_with_shape: false,
+    };
+    let glow = Glow { color: ColorRef::rgb(Rgba::WHITE), radius: 5.0 };
+    let outer = Effects { outer_shadow: Some(sh.clone()), ..Default::default() };
+    assert!(effects_behind_only(&outer));
+    assert!(effects_behind_only(&Effects { glow: Some(glow.clone()), ..outer.clone() }));
+    assert!(!effects_behind_only(&Effects::default()));
+    // Anything that changes the shape's own pixels keeps the whole-shape picture.
+    assert!(!effects_behind_only(&Effects { inner_shadow: Some(Shadow { inner: true, ..sh }), ..outer.clone() }));
+    assert!(!effects_behind_only(&Effects { soft_edge: Some(4.0), ..outer.clone() }));
+    assert!(!effects_behind_only(&Effects { bevel: Some("circle".into()), ..outer.clone() }));
+    assert!(!effects_behind_only(&Effects { raw3d: Some("<a:scene3d/>".into()), ..outer }));
+}

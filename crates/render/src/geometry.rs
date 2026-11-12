@@ -199,6 +199,20 @@ pub(crate) fn draws_effects(e: &Effects) -> bool {
     e.outer_shadow.is_some() || e.inner_shadow.is_some() || e.glow.is_some() || e.soft_edge.is_some_and(|r| r > 0.0) || e.reflection.is_some()
 }
 
+/// Whether a shape's pixel-only effects are all drawn behind it and leave its own pixels alone:
+/// an outer shadow (ECMA-376 20.1.8.49) and/or a glow (20.1.8.32), with no inner shadow, soft
+/// edge, reflection, fill overlay, bevel or 3-D. A vector canvas can then keep the shape's fill
+/// and outline vector and take only the blurred effects as a picture.
+pub(crate) fn effects_behind_only(e: &Effects) -> bool {
+    (e.outer_shadow.is_some() || e.glow.is_some())
+        && e.inner_shadow.is_none()
+        && !e.soft_edge.is_some_and(|r| r > 0.0)
+        && e.reflection.is_none()
+        && e.fill_overlay.is_none()
+        && e.bevel.is_none()
+        && e.raw3d.is_none()
+}
+
 pub(crate) fn pre_translate(m: Affine, d: Vec2) -> Affine {
     Affine::translate(d) * m
 }

@@ -1,5 +1,6 @@
 use super::geometry::{
-    Caster, blur, border_outside, camera_turn, color, drawable, draws_effects, fill_opacity, outside_line, scale_of, shadow_local, shape_geometry,
+    Caster, blur, border_outside, camera_turn, color, drawable, draws_effects, effects_behind_only, fill_opacity, outside_line, scale_of,
+    shadow_local, shape_geometry,
 };
 use super::opts::{RenderOpts, ShapeState, SlideFields, TextStates};
 use super::raster::Image;
@@ -690,8 +691,11 @@ impl Renderer {
         let d = ShapeDraw { f, rctx, s, st, m, w, h, depth, geo, fades, fill, fill_ph, line, line_ph, effects, fx_ph, outline, is_pic, empty_ph };
         // Vector canvases get the art of a shape with blur-based effects or a blended fill overlay
         // as pixels covering it and its effects; its text stays vector (effects follow the
-        // geometry only).
+        // geometry only). A shape whose only such effects are an outer shadow and/or a glow
+        // (drawn behind it, never over its own pixels) keeps its fill and outline vector: only
+        // the blurred effect layer is a picture, placed first.
         let pixel_only = d.effects.as_ref().is_some_and(|e| draws_effects(e) || e.fill_overlay.is_some());
+        let behind_only = d.effects.as_ref().is_some_and(effects_behind_only);
         match ctx.fallback().filter(|_| pixel_only) {
             Some(fb) => {
                 canvas::rasterize(ctx, fb, m.transform_rect_bbox(area), &mut |v, pre| {
@@ -706,9 +710,18 @@ impl Renderer {
                         gf.1 = pre * gf.1;
                     }
                     let local = ShapeDraw { m: pre * d.m, ..d.clone() };
-                    self.geometry_art(v, &local);
+                    if behind_only {
+                        self.cast_effects(v, &local);
+                    } else {
+                        self.geometry_art(v, &local);
+                    }
                     (self.view, self.bg, self.group_fill) = saved;
                 });
+                if behind_only {
+                    // The fill and outline, exactly as on a vector canvas without effects (the
+                    // effects below draw on pixel canvases only).
+                    self.geometry_art(ctx, &d);
+                }
             }
             None => self.geometry_art(ctx, &d),
         }
