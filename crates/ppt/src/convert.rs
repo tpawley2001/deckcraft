@@ -1893,13 +1893,15 @@ fn xfrm(a: &draw::Anchor, m: Map, rot: f64, flip_h: bool, flip_v: bool) -> Xfrm 
     let (l, t, r, b) = (finite(a.left * m.sx + m.ox), finite(a.top * m.sy + m.oy), finite(a.right * m.sx + m.ox), finite(a.bottom * m.sy + m.oy));
     let (mut x, mut y, mut w, mut h) = (l.min(r), t.min(b), (r - l).abs(), (b - t).abs());
     let rot = if rot.is_finite() { rot.rem_euclid(360.0) } else { 0.0 };
-    let rot = if flip_h != flip_v { (360.0 - rot).rem_euclid(360.0) } else { rot };
+    // The stored angle decides the box swap: the ranges are half-open, so at exactly 45° the
+    // mirrored 315° would not swap.
     if (45.0..135.0).contains(&rot) || (225.0..315.0).contains(&rot) {
         let (cx, cy) = (x + w / 2.0, y + h / 2.0);
         std::mem::swap(&mut w, &mut h);
         x = cx - w / 2.0;
         y = cy - h / 2.0;
     }
+    let rot = if flip_h != flip_v { (360.0 - rot).rem_euclid(360.0) } else { rot };
     Xfrm { x, y, w, h, rot, flip_h, flip_v }
 }
 
