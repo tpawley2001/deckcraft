@@ -1,6 +1,6 @@
 use super::breaking::{BreakParams, RawLine, Tab, break_lines, line_metrics, measure_str, tab_advance, tab_segment, tabs_of};
 use super::run::{Deco, DecoLine, GlyphRun, RunEffects};
-use super::shape::{SUB_SUPER, Upright, shape_para};
+use super::shape::{SUB_SUPER, SUB_SUPER_LINE, Upright, shape_para};
 use super::style::{Cell, Opts, ParaShaped, Style, spacing_pts};
 use super::symbol::VectorBullet;
 use super::{
@@ -387,7 +387,8 @@ fn line_extent(p: &ParaShaped, rl: &RawLine) -> (f64, f64, f64) {
     let (mut asc, mut desc, mut size) = (0.0f64, 0.0f64, 0.0f64);
     for c in p.cells.get(rl.start..rl.end.max(rl.start)).unwrap_or(&[]) {
         if let (Some(st), Some(face)) = (p.styles.get(c.style), p.faces.get(c.face)) {
-            let sz = st.size;
+            // Superscript and subscript are as tall as their smaller drawn size.
+            let sz = if st.baseline != 0.0 { st.size * SUB_SUPER_LINE } else { st.size };
             // The run's own fonts set the line; a fallback face (emoji, a symbol or a
             // script the run's fonts lack) does not move the baseline in PowerPoint.
             let own = Arc::ptr_eq(face, &st.face)
@@ -947,13 +948,15 @@ fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInf
     if cell.ch.is_whitespace() && st.underline.is_none() {
         return;
     }
+    let drawn = if st.baseline != 0.0 { st.size * SUB_SUPER } else { st.size };
     if let Some((uc, u)) = st.underline {
-        // At the underline position and thickness of the run's own font.
-        let k = st.size / st.face.upem.max(1.0);
+        // At the underline position and thickness of the run's own font, under the drawn
+        // (shifted, smaller) glyphs of a superscript or subscript.
+        let k = drawn / st.face.upem.max(1.0);
         let (p, t) = (st.face.underline.0 * k, (st.face.underline.1 * k).max(0.5));
         for (y0, y1, kind) in u.boxes(p, t) {
             out.decos.push(Deco {
-                rect: Rect::new(cx, line.baseline + y0, cx1, line.baseline + y1),
+                rect: Rect::new(cx, pos.base_y + y0, cx1, pos.base_y + y1),
                 color: uc,
                 behind: false,
                 para: line.para,
@@ -963,10 +966,10 @@ fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInf
         }
     }
     if let Some(sk) = st.strike {
-        // At the strikeout position and thickness of the run's own font.
-        let k = st.size / st.face.upem.max(1.0);
+        // At the strikeout position and thickness of the run's own font, through the drawn glyphs.
+        let k = drawn / st.face.upem.max(1.0);
         let t = (st.face.strikeout.1 * k).max(0.5);
-        let sy = line.baseline - st.face.strikeout.0 * k;
+        let sy = pos.base_y - st.face.strikeout.0 * k;
         out.decos.push(Deco {
             rect: Rect::new(cx, sy, cx1, sy + t),
             color: st.color,
