@@ -886,8 +886,9 @@ fn smartart(imp: &mut Imp, part: &Part, gd: &El, frame: &Shape, depth: usize) ->
         }
         None => {
             // No pre-drawn drawing (Office 2007 and several libraries write none): keep the
-            // outline and leave the group empty for the opener to lay it out from its nodes.
-            let d = diagram_outline(imp, part, rel_ids, &data.root).filter(|d| !d.kind.is_empty())?;
+            // outline and leave the group empty for the opener to lay it out from its nodes. A
+            // diagram naming no layout maps to no layout of ours and stays an object.
+            let d = diagram_outline(imp, part, rel_ids, &data.root).filter(|d| !d.layout_id.is_empty() && !d.kind.is_empty())?;
             g.kind = ShapeKind::Group { children: vec![], child: Xfrm::new(0.0, 0.0, x.w, x.h) };
             g.diagram = Some(d);
         }
