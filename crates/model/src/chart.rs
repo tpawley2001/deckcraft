@@ -1221,7 +1221,15 @@ impl Chart {
         Some((lo, lo + ((hi - lo) / unit).ceil() * unit, unit))
     }
 
-    /// A value axis label in the axis' number format and the chart's language.
+    /// The language chart numbers (axis, data and percentage labels) are formatted in: the app's
+    /// number locale, as PowerPoint does, not the chart's `c:lang`, which only records the editing
+    /// language and is still read and written unchanged. There is no app number-locale setting
+    /// yet, so this is `None`: `.` decimal mark and `,` digit grouping.
+    pub fn number_lang(&self) -> Option<&str> {
+        None
+    }
+
+    /// A value axis label in the axis' number format and the app's number locale.
     pub fn axis_label(&self, secondary: bool, v: f64) -> String {
         let code = if secondary { &self.y2_format } else { &self.y_format };
         // A 100 % stacked chart's value axis counts in percent unless the file says otherwise.
@@ -1229,14 +1237,14 @@ impl Chart {
             None | Some("General") if !secondary && self.kind.percent() => "0%",
             c => c.unwrap_or("General"),
         };
-        crate::numfmt::format(code, v, self.lang.as_deref())
+        crate::numfmt::format(code, v, self.number_lang())
     }
 
-    /// A data label of series `s`: its number format, else its axis', in the chart's language.
+    /// A data label of series `s`: its number format, else its axis', in the app's number locale.
     pub fn data_label(&self, s: &Series, v: f64) -> String {
         let axis = if self.on_secondary(s) { &self.y2_format } else { &self.y_format };
         let code = s.number_format.as_ref().or(axis.as_ref());
-        crate::numfmt::format(code.map_or("General", String::as_str), v, self.lang.as_deref())
+        crate::numfmt::format(code.map_or("General", String::as_str), v, self.number_lang())
     }
 
     /// The data label of point `idx` of series `s`, in that point's own number format when it has one.
@@ -1244,7 +1252,7 @@ impl Chart {
         if !s.label_format_explicit
             && let Some((_, code)) = s.point_formats.iter().find(|(i, code)| *i == idx && !code.is_empty())
         {
-            return crate::numfmt::format(code, v, self.lang.as_deref());
+            return crate::numfmt::format(code, v, self.number_lang());
         }
         self.data_label(s, v)
     }
@@ -1279,7 +1287,7 @@ impl Chart {
                 _ => 0.0,
             };
             let code = s.number_format.as_deref().filter(|f| s.label_format_explicit && f.contains('%')).unwrap_or("0%");
-            out.push(crate::numfmt::format(code, share, self.lang.as_deref()));
+            out.push(crate::numfmt::format(code, share, self.number_lang()));
         }
         let pie = matches!(self.kind, ChartType::Pie | ChartType::Doughnut);
         let sep = parts.separator.as_deref().unwrap_or(if pie { "\n" } else { ", " });
