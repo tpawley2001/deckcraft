@@ -154,6 +154,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-12 | D0357: a line fits when its glyph advances, each rounded to 1/8 pt (PowerPoint's 1/576-inch layout unit), fit the line: "Interns are useful computer savvy individuals." in 30 pt Arial stays on one 606.6 pt line, as in PowerPoint. Drawn widths stay exact. Scores unchanged. |
 | 2026-11-12 | D0345: SmartArt saved without its pre-drawn shapes (Office 2007 and library decks) is drawn from its nodes with DeckCraft's layout instead of a blank frame. Scores unchanged. |
 | 2026-11-12 | D0342: pie and doughnut data labels show the parts the file asks for (series name, category name, value, percentage; `c:showSerName`/`showCatName`/`showVal`/`showPercent`, `c:separator`), e.g. "Approve" over "37%" as in PowerPoint; they were missing unless the value was shown. Kept on save. Scores unchanged. |
 | 2026-11-12 | D0341: short charts' value axes take PowerPoint's automatic unit: every tick label needs about 1.2 times its size (49.8 pt axis, 12 pt labels: 0..10 by 5, not 0..6 by 2). Scores unchanged. |
