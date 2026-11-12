@@ -3168,8 +3168,7 @@ fn assert_over(r: Rect, around: Rect) {
     assert!(r.x0 >= a.x0 && r.y0 >= a.y0 && r.x1 <= a.x1 && r.y1 <= a.y1 && r.area() > 0.0, "{r:?} not over {around:?}");
 }
 
-/// Drawing that only the pixel context does (rectangle and outline path gradients, blended fill
-/// overlays) reaches a vector canvas as pixels over that shape alone, never dropped; pattern tiles
+/// Drawing that only the pixel context does (outline path gradients, blended fill overlays) reaches a vector canvas as pixels over that shape alone, never dropped; pattern tiles
 /// and compound outlines stay vector paints and strokes.
 #[test]
 fn vector_canvases_get_pixel_only_fills_as_local_pixels() {
@@ -3189,11 +3188,21 @@ fn vector_canvases_get_pixel_only_fills_as_local_pixels() {
         fill_overlay: Some(FillOverlay { blend: "mult".into(), fill: Fill::solid(rgb(255, 128, 0)) }),
         ..Default::default()
     });
-    for (name, sh) in [("rect gradient", rect_gradient), ("fill overlay", overlay)] {
+    let outline_gradient = filled(Fill::Gradient(Gradient {
+        stops: vec![GradientStop { pos: 0.0, color: rgb(255, 0, 0) }, GradientStop { pos: 1.0, color: rgb(0, 0, 255) }],
+        shape: GradientShape::Path { path: "shape".into(), focus: [0.5, 0.5, 0.5, 0.5] },
+        rotate_with_shape: true,
+        tile: [0.0; 4],
+        flip: None,
+    }));
+    for (name, sh) in [("outline gradient", outline_gradient), ("fill overlay", overlay)] {
         let rec = record(&deck_with(vec![sh]));
         assert_eq!(rec.pixels.len(), 1, "{name}");
         assert_over(rec.pixels[0], area);
     }
+    // A rectangle path gradient is vector paint: four axial wedges (see `rectgrad`), no pixels.
+    let rec = record(&deck_with(vec![rect_gradient]));
+    assert!(rec.pixels.is_empty() && rec.fills >= 5, "{}", rec.fills);
     // A pattern is a tile paint.
     let rec = record(&deck_with(vec![pattern]));
     assert!(rec.pixels.is_empty() && rec.fills >= 2);
