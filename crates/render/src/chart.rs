@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use crate::canvas::Canvas;
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::Shape;
-use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, TrendlineType, axis_scale, value_axis_max_intervals};
+use deckcraft_model::chart::{AxisCrossing, AxisTicks, Chart, ChartType, TickMark, TrendlineType, axis_scale, value_axis_max_intervals};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::style::{ColorRef, Fill};
 use deckcraft_model::text::{Align, Anchor, Bullet, TextBody};
@@ -1061,7 +1061,13 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         ctx.set_stroke(kurbo::Stroke::new(0.75));
         ctx.stroke_path(&p);
     }
-    draw_axis_lines(ctx, rctx, c, m, AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v });
+    draw_axis_lines(
+        ctx,
+        rctx,
+        c,
+        m,
+        AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v, band, nspan, xscale, to_x: &to_x },
+    );
     draw_value_labels(ctx, &grid_drawing);
     draw_category_labels(ctx, &category_drawing);
     if let Some(sc) = x2scale.filter(|_| top_x2) {
@@ -1445,6 +1451,12 @@ struct AxisLines<'a> {
     val_x: f64,
     primary_ticks: &'a [f64],
     to_v: &'a dyn Fn(f64) -> f64,
+    /// One category's band along the category axis, and the number of bands.
+    band: f64,
+    nspan: f64,
+    /// A scatter chart's X axis scale (low, high, major unit) and its value-to-position map.
+    xscale: Option<(f64, f64, f64)>,
+    to_x: &'a dyn Fn(f64) -> Option<f64>,
 }
 
 /// The category axis line's colour and width.
@@ -1452,9 +1464,83 @@ fn category_axis_line(rctx: &Ctx, c: &Chart) -> Option<(Rgba, f64)> {
     chart_line(rctx, c.cat_axis_line.as_ref(), if c.implicit_format { IMPLICIT_LINE } else { (Rgba::rgb(0xBF, 0xBF, 0xBF), 0.75) })
 }
 
-/// The category and value axis lines, with the value axis' implicit tick marks.
+/// Most tick marks drawn on one axis.
+const MAX_AXIS_TICKS: usize = 10_000;
+
+/// One tick mark of kind `kind` and length `len` at `pos` along an axis line lying at `at` across
+/// it (`horizontal`: a horizontal line, `pos` an x); `out` is the sign of the direction away from
+/// the plot.
+fn add_tick(ax: &mut BezPath, kind: TickMark, len: f64, (horizontal, at, pos, out): (bool, f64, f64, f64)) {
+    let (a, b) = match kind {
+        TickMark::None => return,
+        TickMark::Out => (0.0, len),
+        TickMark::In => (-len, 0.0),
+        TickMark::Cross => (-len, len),
+    };
+    let (a, b) = (at + a * out, at + b * out);
+    if !(a.is_finite() && b.is_finite() && pos.is_finite()) {
+        return;
+    }
+    if horizontal {
+        ax.move_to((pos, a));
+        ax.line_to((pos, b));
+    } else {
+        ax.move_to((a, pos));
+        ax.line_to((b, pos));
+    }
+}
+
+/// The category axis' tick marks (`c:majorTickMark`): at the category boundaries, at the
+/// categories themselves when the value axis crosses at their centres, or at a scatter chart's X
+/// major values. Category axes take no minor ticks.
+fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLines<'_>) {
+    let AxisLines { plot, horiz, cross, band, nspan, xscale, to_x, .. } = *axes;
+    let (horizontal, out) = if horiz { (false, -1.0) } else { (true, 1.0) };
+    let mut tick = |pos: f64| add_tick(ax, ticks.major, IMPLICIT_TICK, (horizontal, cross, pos, out));
+    match xscale.filter(|_| !horiz) {
+        Some(sc) => {
+            for v in axis_ticks(sc) {
+                if let Some(x) = to_x(v) {
+                    tick(x);
+                }
+            }
+        }
+        None => {
+            let n = if nspan.is_finite() && nspan > 0.0 { (nspan.round() as usize).min(MAX_AXIS_TICKS) } else { 0 };
+            let start = if horiz { plot.y0 } else { plot.x0 };
+            if c.cat_ticks_mid {
+                (0..n).for_each(|k| tick(start + band * (k as f64 + 0.5)));
+            } else {
+                (0..=n).for_each(|k| tick(start + band * k as f64));
+            }
+        }
+    }
+}
+
+/// The value axis' tick marks: major ones at each major value, minor ones (half as long) five to
+/// a major unit.
+fn value_ticks(ax: &mut BezPath, ticks: AxisTicks, axes: &AxisLines<'_>) {
+    let AxisLines { plot, horiz, val_x, primary_ticks, to_v, .. } = *axes;
+    let (horizontal, at, out) = if horiz { (true, plot.y1, 1.0) } else { (false, val_x, -1.0) };
+    for &v in primary_ticks.iter().take(MAX_AXIS_TICKS) {
+        add_tick(ax, ticks.major, IMPLICIT_TICK, (horizontal, at, to_v(v), out));
+    }
+    if ticks.minor != TickMark::None {
+        for w in primary_ticks.windows(2).take(MAX_AXIS_TICKS) {
+            if let [a, b] = *w {
+                let (pa, pb) = (to_v(a), to_v(b));
+                for k in 1..5 {
+                    add_tick(ax, ticks.minor, IMPLICIT_TICK / 2.0, (horizontal, at, pa + (pb - pa) * f64::from(k) / 5.0, out));
+                }
+            }
+        }
+    }
+}
+
+/// The category and value axis lines with their tick marks: the file's (`c:majorTickMark`,
+/// `c:minorTickMark`), or on a chart without them the value axis' implicit outside ticks.
 fn draw_axis_lines(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, axes: AxisLines<'_>) {
-    let AxisLines { plot, horiz, cross, val_x, primary_ticks, to_v } = axes;
+    let AxisLines { plot, horiz, cross, val_x, primary_ticks, to_v, .. } = axes;
     let implicit = c.implicit_format;
     // Category axis line.
     if let Some(line) = category_axis_line(rctx, c) {
@@ -1465,6 +1551,9 @@ fn draw_axis_lines(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, axes:
         } else {
             ax.move_to((plot.x0, cross));
             ax.line_to((plot.x1, cross));
+        }
+        if let Some(t) = c.cat_ticks.filter(|_| !c.x_hidden) {
+            category_ticks(&mut ax, c, t, &axes);
         }
         stroke_chart_line(ctx, m, &ax, line);
     }
@@ -1483,17 +1572,21 @@ fn draw_axis_lines(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, axes:
             ax.move_to((val_x, plot.y0));
             ax.line_to((val_x, plot.y1));
         }
-        if c.val_axis_line.is_none() {
-            for &v in primary_ticks {
-                let pos = to_v(v);
-                if horiz {
-                    ax.move_to((pos, plot.y1));
-                    ax.line_to((pos, plot.y1 + IMPLICIT_TICK));
-                } else {
-                    ax.move_to((val_x - IMPLICIT_TICK, pos));
-                    ax.line_to((val_x, pos));
+        match c.val_ticks {
+            Some(t) => value_ticks(&mut ax, t, &axes),
+            None if c.val_axis_line.is_none() => {
+                for &v in primary_ticks {
+                    let pos = to_v(v);
+                    if horiz {
+                        ax.move_to((pos, plot.y1));
+                        ax.line_to((pos, plot.y1 + IMPLICIT_TICK));
+                    } else {
+                        ax.move_to((val_x - IMPLICIT_TICK, pos));
+                        ax.line_to((val_x, pos));
+                    }
                 }
             }
+            None => {}
         }
         stroke_chart_line(ctx, m, &ax, line);
     }

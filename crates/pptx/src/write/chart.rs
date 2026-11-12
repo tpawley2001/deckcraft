@@ -2,7 +2,7 @@
 //! An unchanged chart also keeps the embedded workbook and the other parts it points at.
 
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, DateAxis, ErrorBars, LabelParts, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{AxisCrossing, AxisTicks, Chart, ChartType, DateAxis, ErrorBars, LabelParts, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::opc::{NS_A, NS_C, NS_R};
@@ -777,6 +777,21 @@ fn crosses(w: &mut W, x: AxisCrossing) {
     }
 }
 
+/// An axis' `c:majorTickMark` and `c:minorTickMark` (after `c:numFmt`, before `c:tickLblPos`):
+/// the chart's own when it has them, else `major` and no minor ticks.
+fn tick_marks(w: &mut W, ticks: Option<AxisTicks>, major: &str) {
+    match ticks {
+        Some(t) => {
+            w.val("c:majorTickMark", t.major.to_ooxml());
+            w.val("c:minorTickMark", t.minor.to_ooxml());
+        }
+        None => {
+            w.val("c:majorTickMark", major);
+            w.val("c:minorTickMark", "none");
+        }
+    }
+}
+
 fn axes(w: &mut W, c: &Chart, g: Group) {
     let horizontal = c.kind.horizontal() && g == Group::Bar;
     let (cat_pos, val_pos) = if horizontal { ("l", "b") } else { ("b", "l") };
@@ -793,8 +808,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
             title(w, t, c);
         }
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
-        w.val("c:majorTickMark", "out");
-        w.val("c:minorTickMark", "none");
+        tick_marks(w, c.cat_ticks, "out");
         w.val("c:tickLblPos", "nextTo");
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         axis_tx_pr(w, c, &c.cat_label_text);
@@ -818,8 +832,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
             title(w, t, c);
         }
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
-        w.val("c:majorTickMark", "none");
-        w.val("c:minorTickMark", "none");
+        tick_marks(w, c.cat_ticks, "none");
         w.val("c:tickLblPos", if c.x_hidden { "none" } else { "nextTo" });
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         axis_tx_pr(w, c, &c.cat_label_text);
@@ -864,8 +877,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         Some(f) => w.empty("c:numFmt", A::new().a("formatCode", f).a("sourceLinked", 0)),
         None => w.empty("c:numFmt", A::new().a("formatCode", if c.kind.percent() { "0%" } else { "General" }).a("sourceLinked", 1)),
     }
-    w.val("c:majorTickMark", "none");
-    w.val("c:minorTickMark", "none");
+    tick_marks(w, c.val_ticks, "none");
     w.val("c:tickLblPos", "nextTo");
     sp_pr(w, None, chart_line(c, c.val_axis_line.as_ref(), None).as_ref());
     axis_tx_pr(w, c, &c.val_label_text);

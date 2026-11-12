@@ -573,6 +573,17 @@ pub struct Chart {
     /// The file's own value axis line (`c:valAx/c:spPr/a:ln`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub val_axis_line: Option<Line>,
+    /// The category (or scatter X) axis' tick marks (`c:majorTickMark` / `c:minorTickMark`);
+    /// `None` (charts made here): no category ticks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cat_ticks: Option<AxisTicks>,
+    /// The value axis' tick marks; `None` (charts made here): the implicit outside ticks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub val_ticks: Option<AxisTicks>,
+    /// The value axis crosses at category centres (`c:crossBetween val="midCat"`): category ticks
+    /// sit on the categories rather than between them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cat_ticks_mid: bool,
     /// Imported from a file: gridlines, axes and text without formatting of their own take
     /// PowerPoint's implicit defaults (dark grey lines with tick marks, text in `tx1`) instead of
     /// the look of the charts PowerPoint 2013 and later make.
@@ -712,6 +723,47 @@ pub struct Chart {
     /// The PPTX writer clears this before comparing modelled state. Native saves keep it too.
     #[serde(skip_serializing_if = "ChartKept::is_empty")]
     pub kept: ChartKept,
+}
+
+/// An axis tick mark kind (ST_TickMark, ECMA-376 Part 1 §21.2.3.48).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TickMark {
+    None,
+    In,
+    Out,
+    /// Across the axis line (the schema default when the element is absent).
+    #[default]
+    Cross,
+}
+
+impl TickMark {
+    pub fn from_ooxml(v: &str) -> Option<Self> {
+        match v.trim() {
+            "none" => Some(Self::None),
+            "in" => Some(Self::In),
+            "out" => Some(Self::Out),
+            "cross" => Some(Self::Cross),
+            _ => None,
+        }
+    }
+
+    pub fn to_ooxml(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::In => "in",
+            Self::Out => "out",
+            Self::Cross => "cross",
+        }
+    }
+}
+
+/// An axis' major and minor tick marks (`c:majorTickMark`, §21.2.2.95; `c:minorTickMark`, §21.2.2.111).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AxisTicks {
+    pub major: TickMark,
+    pub minor: TickMark,
 }
 
 /// Where an axis meets the axis it crosses (`c:crosses`, ECMA-376 §21.2.2.33, or
@@ -925,6 +977,9 @@ impl Default for Chart {
             cat_cross_mid: false,
             cat_axis_line: None,
             val_axis_line: None,
+            cat_ticks: None,
+            val_ticks: None,
+            cat_ticks_mid: false,
             implicit_format: false,
             axis_titles: (None, None),
             style: 2,
