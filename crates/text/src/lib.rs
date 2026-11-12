@@ -589,6 +589,9 @@ mod tests_fit_slack;
 #[rustfmt::skip]
 mod tests_fit_576;
 #[cfg(test)]
+#[rustfmt::skip]
+mod tests_subscript_line_height;
+#[cfg(test)]
 mod tests_tab_stop_at_line_start;
 #[cfg(test)]
 mod tests_tab_word_wrap;

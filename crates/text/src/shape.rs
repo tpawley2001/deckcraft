@@ -414,6 +414,12 @@ pub(crate) enum Upright {
 /// Size of superscript and subscript text relative to the run's size.
 pub(crate) const SUB_SUPER: f64 = 0.66;
 
+/// Size, relative to the run's size, that sets the height of a line of superscript or subscript
+/// text. PowerPoint spaces lines of 24 pt text at baseline -25 % 19.2 pt apart, as plain 16 pt
+/// text: the line is as tall as two thirds of the nominal size, and the shift moves the glyphs
+/// within it without adding height.
+pub(crate) const SUB_SUPER_LINE: f64 = 2.0 / 3.0;
+
 /// The OpenType features to change from the shaper's defaults for an item, as PowerPoint draws
 /// it: kerning only where the run asks for it (`kern`), and no standard or contextual ligatures or
 /// contextual alternates (`calt`) in Latin, Greek and Cyrillic ("fi", "ffi" and Calibri's "ti"
