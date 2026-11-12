@@ -160,11 +160,15 @@ struct Glyph {
     face: Arc<FontFace>,
     gid: u32,
     disc: Option<Circle>,
+    /// The disc stands in for this shaped glyph (`gid`), which keeps its advance and goes to a
+    /// vector canvas only as invisible text.
+    behind: bool,
     x: f64,
     y: f64,
 }
 
-/// Only a substituted Webdings filled circle needs measured geometry instead of a glyph.
+/// Only a substituted Webdings filled circle needs measured geometry instead of a glyph and its
+/// cell.
 fn webdings_disc(family: &str, original: char, drawn: char, em: f64, cell: f64) -> Option<Circle> {
     if family.to_ascii_lowercase().starts_with("webdings") && matches!(original, 'n' | '\u{f06e}') && drawn == '\u{25cf}' {
         Some(Circle::new((cell / 2.0, -0.30 * em), em / 2.0))
@@ -173,12 +177,20 @@ fn webdings_disc(family: &str, original: char, drawn: char, em: f64, cell: f64) 
     }
 }
 
+/// A Wingdings round dot (code 0x6C) drawn with a stand-in '●' (Wingdings not installed): the disc
+/// Wingdings draws, 0.574 em across, its centre 0.372 em right of the pen and 0.369 em above the
+/// baseline (measured from PowerPoint's PDF export). Wingdings 2 and 3 have other shapes there.
+fn wingdings_dot(family: &str, original: char, drawn: char, em: f64) -> Option<Circle> {
+    (family.trim().eq_ignore_ascii_case("wingdings") && matches!(original, 'l' | '\u{f06c}') && drawn == '\u{25cf}')
+        .then(|| Circle::new((0.372 * em, -0.369 * em), 0.287 * em))
+}
+
 /// Apply LOGFONT width to glyphs while replacement discs keep their one-em cells.
 fn scale_text_width(shaped: &mut [(Glyph, usize)], width: f64, scale: f64, em: f64) -> f64 {
     let mut disc_adjustment = 0.0;
     for (g, _) in shaped {
         g.x = g.x * scale + disc_adjustment;
-        if g.disc.is_some() {
+        if g.disc.is_some() && !g.behind {
             disc_adjustment += em * (1.0 - scale);
         }
     }
@@ -238,6 +250,7 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
             webdings_disc(family, original, *drawn, em, cell)
         })
         .collect();
+    let dots: Vec<Option<Circle>> = t.text.chars().zip(&chars).map(|(original, drawn)| wingdings_dot(family, original, *drawn, em)).collect();
     // Symbol is a serif design: when it is not installed, its Greek letters (drawn as Unicode
     // Greek) take the serif face the app uses for Times New Roman before the stand-in or fallback.
     let stand_in = is_symbol_family(family) && !face.family.to_ascii_lowercase().contains("symbol");
@@ -262,7 +275,7 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     while i < chars.len() {
         let Some(f) = faces.get(i).cloned() else { break };
         if let Some(disc) = discs.get(i).copied().flatten() {
-            shaped.push((Glyph { face: f, gid: 0, disc: Some(disc), x: pen, y: 0.0 }, i));
+            shaped.push((Glyph { face: f, gid: 0, disc: Some(disc), behind: false, x: pen, y: 0.0 }, i));
             pen += em;
             if let Some(p) = char_pen.get_mut(i + 1) {
                 *p = pen;
@@ -281,7 +294,18 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
         for g in deckcraft_fonts::shape(&f, &run, &[], |c| c) {
             let ci = i + byte_char.partition_point(|b| *b < g.cluster).min(j - i - 1);
             let s = em / ku;
-            shaped.push((Glyph { face: f.clone(), gid: g.gid, disc: None, x: pen + f64::from(g.x_offset) * s, y: -f64::from(g.y_offset) * s }, ci));
+            let dot = dots.get(ci).copied().flatten();
+            shaped.push((
+                Glyph {
+                    face: f.clone(),
+                    gid: g.gid,
+                    disc: dot,
+                    behind: dot.is_some(),
+                    x: pen + f64::from(g.x_offset) * s,
+                    y: -f64::from(g.y_offset) * s,
+                },
+                ci,
+            ));
             pen += f64::from(g.x_advance) * s;
             if let Some(p) = char_pen.get_mut(ci + 1) {
                 *p = pen;
@@ -448,17 +472,21 @@ fn offer_text(
     let mut i = 0;
     while i < shaped.len() {
         let Some((g0, _)) = shaped.get(i) else { break };
-        if g0.disc.is_some() {
+        if g0.disc.is_some() && !g0.behind {
             i += 1;
             continue;
         }
         let mut j = i + 1;
-        while shaped.get(j).is_some_and(|(g, _)| g.disc.is_none() && g.face.id() == g0.face.id()) {
+        while shaped.get(j).is_some_and(|(g, _)| (g.disc.is_none() || g.behind) && g.behind == g0.behind && g.face.id() == g0.face.id()) {
             j += 1;
         }
         let part = shaped.get(i..j).unwrap_or(&[]);
-        if let Some(run) = text_run(part, &originals, em, t.color, style.0, style.1, at)
-            && ctx.glyph_run(&run, &layer, cm * at, 1.0)
+        // Glyphs a disc stands in for go as invisible text under the disc (an `upright` run: the
+        // canvas writes it unpainted and reports it not drawn, so the disc is drawn as a path).
+        if let Some(run) = text_run(part, &originals, em, t.color, style.0, style.1, at).map(|mut r| {
+            r.upright |= g0.behind;
+            r
+        }) && ctx.glyph_run(&run, &layer, cm * at, 1.0)
         {
             for done in as_text.iter_mut().skip(i).take(j - i) {
                 *done = true;
