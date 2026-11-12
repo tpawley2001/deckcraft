@@ -606,6 +606,8 @@ mod tests_quote_space_paren;
 #[rustfmt::skip]
 mod tests_vert_insets;
 #[cfg(test)]
+mod tests_marlett_text;
+#[cfg(test)]
 mod tests_picture_bullet;
 #[cfg(test)]
 mod tests_wingdings_bullet_text;
