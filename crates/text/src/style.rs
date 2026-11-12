@@ -62,6 +62,8 @@ pub(crate) struct Style {
     /// characters U+0020–U+00FF are that font's codes and draw as their Unicode equivalents ("a" as
     /// α in Symbol, "u" as ◆ in Zapf Dingbats).
     pub(crate) symbol_codes: Option<crate::symbol::SymbolCodes>,
+    /// The run's font is "Symbol" (installed or not): its Latin letters are Greek letters.
+    pub(crate) symbol_font: bool,
     /// Heading font (`+mj-…`): the theme's major font set applies.
     major: bool,
     /// Pair kerning on: `a:rPr/@kern` is set and the size reaches it.
@@ -241,6 +243,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         cs,
         sym: r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty()),
         symbol_codes: symbol_codes(&family),
+        symbol_font: family.trim().eq_ignore_ascii_case("symbol"),
         major,
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
         measured,

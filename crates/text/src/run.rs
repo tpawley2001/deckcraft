@@ -36,6 +36,9 @@ pub struct GlyphRun {
     /// for a missing family that has them (Broadway drawn in a substitute); `None` otherwise.
     /// Exporters that embed the face give it these advances so the text's spacing is the font's own.
     pub measured: Option<deckcraft_fonts::MeasuredWidths>,
+    /// The run's resolved font is "Symbol": exporters write its text through
+    /// [`crate::symbol_run_text_char`] (Greek letters typed as Latin keys become U+F000 + code).
+    pub symbol_font: bool,
 }
 
 /// Share of the size the ideographic em box's centre sits above the baseline (CJK fonts put the
