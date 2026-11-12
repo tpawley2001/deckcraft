@@ -131,6 +131,13 @@ pub trait Canvas {
     fn pop_layer(&mut self);
     /// Draw a picture on its pixel grid under the current transform, faded by `alpha`.
     fn draw_image(&mut self, img: &CanvasImage, alpha: f64);
+    /// Fill `area` (current transform) with `img` repeated as tiles of `tile.size()` from
+    /// `tile.origin()`, every other tile mirrored across the axes of `mirror`, faded by `alpha`.
+    /// Vector canvases write this as one repeating pattern over a single picture. `false`: not
+    /// supported, draw it another way.
+    fn fill_picture_tiles(&mut self, _area: &Rect, _img: &CanvasImage, _tile: Rect, _mirror: (bool, bool), _alpha: f64) -> bool {
+        false
+    }
     /// Draw a whole glyph run as text, its origin mapped by `at` (paragraph `text` gives the
     /// characters the run's cells index). `false`: draw it glyph by glyph as outlines instead.
     fn glyph_run(&mut self, _run: &GlyphRun, _text: &str, _at: Affine, _opacity: f64) -> bool {

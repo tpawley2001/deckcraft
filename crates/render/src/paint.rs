@@ -295,8 +295,15 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
             }
             return;
         }
-        // Vector canvases: one picture per tile covering `bounds` (the caller clips), mirrored
-        // tiles drawn flipped; past a few thousand tiles the fill is rasterized instead.
+        // Vector canvases: one repeating pattern over the picture, covering `bounds` (the caller
+        // clips), as PowerPoint's PDF export writes it.
+        ctx.set_transform(m);
+        let cell = Rect::new(o.x, o.y, o.x + tile_w, o.y + tile_h);
+        if ctx.fill_picture_tiles(&bounds, &image, cell, (mirror_x, mirror_y), alpha) {
+            return;
+        }
+        // Otherwise one picture per tile, mirrored tiles drawn flipped; past a few thousand
+        // tiles the fill is rasterized instead.
         let first = |o: f64, t: f64, lo: f64| ((lo - o) / t).floor() as i64;
         let (i0, j0) = (first(o.x, tile_w, bounds.x0), first(o.y, tile_h, bounds.y0));
         let (i1, j1) = (first(o.x, tile_w, bounds.x1), first(o.y, tile_h, bounds.y1));
