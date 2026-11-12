@@ -145,15 +145,17 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area:
     if !c.series_data_labels(s) {
         return;
     }
-    for (i, (&v, &(a0, sweep, sc))) in vals.iter().zip(&slices).enumerate() {
+    for (i, (_, &(a0, sweep, sc))) in vals.iter().zip(&slices).enumerate() {
         let mid = a0 + sweep / 2.0;
         let lp = Point::new(sc.x + r * 0.65 * mid.cos(), sc.y + ry * 0.65 * mid.sin());
+        let Some(text) = c.pie_label_text(0, i) else { continue };
+        let h = crate::chart::pie_label_half_height(&text, base);
         label(
             ctx,
             rctx,
             m,
-            &c.point_data_label(s, i, v),
-            Rect::new(lp.x - 30.0, lp.y - 10.0, lp.x + 30.0, lp.y + 10.0),
+            &text,
+            Rect::new(lp.x - 30.0, lp.y - h, lp.x + 30.0, lp.y + h),
             LabelStyle {
                 size: base,
                 align: Align::Center,

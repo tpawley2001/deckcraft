@@ -2,7 +2,7 @@
 //! An unchanged chart also keeps the embedded workbook and the other parts it points at.
 
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, DateAxis, ErrorBars, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{AxisCrossing, Chart, ChartType, DateAxis, ErrorBars, LabelParts, Series, Trendline, TrendlineType, View3d};
 use deckcraft_model::style::Fill;
 
 use crate::opc::{NS_A, NS_C, NS_R};
@@ -565,7 +565,9 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
     }
     point_fills(w, s, g);
     if let Some(d) = s.data_labels {
-        data_labels(w, c, d);
+        data_labels(w, c, d, s.label_parts.as_ref());
+    } else if s.label_parts.is_some() && s.label_parts != c.label_parts {
+        data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref());
     }
     // After labels, before the category and value caches (ECMA-376 series content order).
     if matches!(g, Group::Bar | Group::Line | Group::Area | Group::Scatter) {
@@ -654,18 +656,24 @@ fn trendline(w: &mut W, t: &Trendline) {
     w.close("c:trendline");
 }
 
-fn data_labels(w: &mut W, c: &Chart, show: bool) {
+/// `c:dLbls`: the value alone, or the parts `parts` names (with its separator), when `show`.
+fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>) {
+    let value_only = LabelParts { value: true, ..Default::default() };
+    let p = parts.unwrap_or(&value_only);
     w.open0("c:dLbls");
     tx_pr(w, c);
     for (n, v) in [
         ("c:showLegendKey", false),
-        ("c:showVal", show),
-        ("c:showCatName", false),
-        ("c:showSerName", false),
-        ("c:showPercent", false),
+        ("c:showVal", show && p.value),
+        ("c:showCatName", show && p.category),
+        ("c:showSerName", show && p.series_name),
+        ("c:showPercent", show && p.percent),
         ("c:showBubbleSize", false),
     ] {
         w.val(n, if v { 1 } else { 0 });
+    }
+    if show && let Some(sep) = &p.separator {
+        w.elt("c:separator", sep);
     }
     w.close("c:dLbls");
 }
@@ -943,7 +951,7 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
         series(w, c, s, *i, kind, g);
     }
     if c.data_labels {
-        data_labels(w, c, true);
+        data_labels(w, c, true, c.label_parts.as_ref());
     }
     group_settings(w, c, kind, g, v3);
     if !matches!(g, Group::Pie | Group::Doughnut) {
@@ -1671,6 +1679,21 @@ mod tests {
         assert_eq!(super::series_points(&c, &s, super::Group::Scatter), 1200);
         let s = Series { values: vec![Some(1.0); 600], x_values: vec![Some(1.0); 5], sizes: vec![Some(1.0); 7], ..Default::default() };
         assert_eq!(super::series_points(&c, &s, super::Group::Bubble), 612);
+    }
+
+    /// Pie label parts (category name and percentage, a separator) survive a save and reopen.
+    #[test]
+    fn pie_label_parts_round_trip() {
+        let mut c = Chart::sample(ChartType::Pie);
+        c.data_labels = true;
+        c.label_parts =
+            Some(deckcraft_model::chart::LabelParts { category: true, percent: true, separator: Some("; ".into()), ..Default::default() });
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        assert!(xml.contains(r#"<c:showCatName val="1"/>"#) && xml.contains("<c:separator>; </c:separator>"), "{xml}");
+        let back = crate::read::chart::read_chart_xml(xml.as_bytes()).unwrap();
+        let want = c.pie_label_text(0, 0);
+        assert!(want.as_deref().is_some_and(|t| t.contains("; ") && t.ends_with('%')), "{want:?}");
+        assert_eq!(back.pie_label_text(0, 0), want);
     }
 
     /// The chart's text colour is written where PowerPoint keeps it (`c:txPr` on the axes, legend,

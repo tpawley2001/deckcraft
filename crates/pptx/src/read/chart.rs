@@ -1,7 +1,7 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, BarShape, Chart, ChartType, DateAxis, ErrorBars, PointMarker, Series, TimeUnit, Trendline, TrendlineType, View3d,
+    AxisCrossing, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, Series, TimeUnit, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -475,11 +475,38 @@ fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
     // `<c:showVal/>` without a val attribute means true, as in the schema's default.
     // The setting belongs to this plot group: a group that asks for no labels keeps them
     // off, even when another group of a combo chart asks for them (#868).
-    let group_labels = g.path(&["dLbls", "showVal"]).map(|v| v.bool("val").unwrap_or(true));
+    // Labels are shown when any part is (value, category, series name or percentage).
+    let parts = g.child("dLbls").and_then(read_label_parts);
+    let group_labels = parts.as_ref().map(LabelParts::any);
     if group_labels == Some(true) {
         c.data_labels = true;
+        if c.label_parts.is_none() {
+            c.label_parts = parts.and_then(stored_parts);
+        }
     }
     group_labels
+}
+
+/// Longest `c:separator` kept, in characters.
+const MAX_SEPARATOR: usize = 64;
+
+/// The parts a `c:dLbls` shows (ECMA-376 Part 1 §21.2.2: `c:showSerName`, `c:showCatName`,
+/// `c:showVal`, `c:showPercent`, `c:separator`); `None` when it names none of the four flags.
+/// A bare flag means true; a missing one false.
+fn read_label_parts(d: &El) -> Option<LabelParts> {
+    let flag = |k: &str| d.child(k).map(|v| v.bool("val").unwrap_or(true));
+    let flags = [flag("showSerName"), flag("showCatName"), flag("showVal"), flag("showPercent")];
+    if flags.iter().all(Option::is_none) {
+        return None;
+    }
+    let [series_name, category, value, percent] = flags.map(|f| f.unwrap_or(false));
+    let separator = d.child("separator").map(|e| e.text().chars().take(MAX_SEPARATOR).collect());
+    Some(LabelParts { series_name, category, value, percent, separator })
+}
+
+/// Parts worth keeping in the model: anything but the plain value, which is the default.
+fn stored_parts(p: LabelParts) -> Option<LabelParts> {
+    (p != LabelParts { value: true, ..Default::default() }).then_some(p)
 }
 
 /// Data labels' number format: the series' labels', the group's, else the source data's; and
@@ -579,11 +606,16 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
         ser.line = Some(deckcraft_model::Line { fill: Some(Fill::None), ..Default::default() });
     }
     // `<c:showVal/>` without a val attribute means true, as in the schema's default.
-    if let Some(d) = s.child("dLbls").and_then(|d| d.child("showVal")).map(|v| v.bool("val").unwrap_or(true)) {
-        ser.data_labels = Some(d);
+    // The series' own `c:dLbls` replaces the group's.
+    if let Some(p) = s.child("dLbls").and_then(read_label_parts) {
+        ser.data_labels = Some(p.any());
+        ser.label_parts = stored_parts(p);
     } else if let Some(false) = group_labels {
         // The group asks for no labels and the series does not say otherwise.
         ser.data_labels = Some(false);
+    } else if let Some(p) = g.child("dLbls").and_then(read_label_parts) {
+        // The group's parts, kept on the series so another group of a combo chart can't change them.
+        ser.label_parts = stored_parts(p);
     }
     for t in s.children_named("trendline").take(16) {
         if let Some(t) = trendline(t) {
@@ -1099,6 +1131,10 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 #[cfg(test)]
 #[path = "chart_text_inherit_tests.rs"]
 mod chart_text_inherit_tests;
+
+#[cfg(test)]
+#[path = "pie_label_parts_tests.rs"]
+mod pie_label_parts_tests;
 
 #[cfg(test)]
 mod tests {
