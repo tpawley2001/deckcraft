@@ -960,6 +960,22 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         levels: levels.as_ref(),
     };
 
+    draw_category_gridlines(
+        ctx,
+        &CategoryGridlines {
+            rctx,
+            chart: c,
+            transform: m,
+            plot,
+            horiz,
+            band,
+            nspan,
+            date_ticks: dates.as_ref().map(|_| date_ticks.as_slice()),
+            backwards,
+            xscale,
+            implicit,
+        },
+    );
     if let Some(b) = boxes {
         crate::chartex::draw_boxes(ctx, rctx, c, b, m, plot, band, horiz, &to_v);
         draw_value_labels(ctx, &grid_drawing);
@@ -1732,6 +1748,104 @@ fn draw_gridlines(ctx: &mut dyn Canvas, draw: &GridlineDrawing<'_, '_>) {
         if let Some(line) = draw.grid_line.filter(|_| c.gridlines) {
             stroke_chart_line(ctx, m, &g, line);
         }
+    }
+}
+
+/// What the category (or X value) axis' gridlines are drawn from.
+struct CategoryGridlines<'a, 'b> {
+    rctx: &'a Ctx<'b>,
+    chart: &'a Chart,
+    transform: Affine,
+    plot: Rect,
+    horiz: bool,
+    /// One category's share of the category axis, in points.
+    band: f64,
+    /// Category slots along the axis.
+    nspan: f64,
+    /// A date axis' major ticks, as slots.
+    date_ticks: Option<&'a [f64]>,
+    /// The slots run against the axis (a reversed axis, or down a horizontal bar chart's).
+    backwards: bool,
+    /// A scatter or bubble chart's X axis scale (minimum, maximum, major unit).
+    xscale: Option<(f64, f64, f64)>,
+    implicit: bool,
+}
+
+/// Gridlines of the axis that runs along the categories (`c:majorGridlines`/`c:minorGridlines` on
+/// a `c:catAx`, `c:dateAx` or a scatter chart's X `c:valAx`): at every X tick of a scatter or
+/// bubble chart (minor: five to a major unit); at the category boundaries of a category chart, or
+/// at the category centres when the value axis crosses there (`midCat`). Vertical lines, or
+/// horizontal ones on a horizontal bar chart. Drawn under the series, as the value gridlines.
+fn draw_category_gridlines(ctx: &mut dyn Canvas, d: &CategoryGridlines<'_, '_>) {
+    let c = d.chart;
+    if !c.cat_gridlines && !c.cat_minor_gridlines {
+        return;
+    }
+    const MAX_LINES: f64 = 1000.0;
+    let plot = d.plot;
+    let line_at = |g: &mut BezPath, pos: f64| {
+        if !pos.is_finite() {
+            return;
+        }
+        if d.horiz {
+            g.move_to((plot.x0, pos));
+            g.line_to((plot.x1, pos));
+        } else {
+            g.move_to((pos, plot.y0));
+            g.line_to((pos, plot.y1));
+        }
+    };
+    let fallback = |modern: Rgba| if d.implicit { IMPLICIT_LINE } else { (modern, 0.75) };
+    let major_line = chart_line(d.rctx, c.cat_gridline_line.as_ref(), fallback(Rgba::rgb(0xD9, 0xD9, 0xD9))).filter(|_| c.cat_gridlines);
+    let minor_line = chart_line(d.rctx, c.cat_minor_gridline_line.as_ref(), fallback(Rgba::rgb(0xF2, 0xF2, 0xF2))).filter(|_| c.cat_minor_gridlines);
+    let (mut major, mut minor) = (BezPath::new(), BezPath::new());
+    if let Some((lo, hi, step)) = d.xscale.filter(|_| !d.horiz) {
+        let span = positive_span(hi - lo);
+        let to_x = |v: f64| plot.x0 + (v - lo) / span * plot.width();
+        if step > 0.0 && step.is_finite() {
+            let n = ((hi - lo) / step).round().clamp(0.0, MAX_LINES) as i64;
+            for k in 0..=n * 5 {
+                let v = lo + k as f64 * step / 5.0;
+                if k % 5 == 0 {
+                    line_at(&mut major, to_x(v));
+                } else {
+                    line_at(&mut minor, to_x(v));
+                }
+            }
+        }
+    } else if d.band > 0.0 && d.band.is_finite() {
+        // Slot `s` covers `s..s + 1` from the plot's left (or top) edge.
+        let at = |slot: f64| if d.horiz { plot.y0 + slot * d.band } else { plot.x0 + slot * d.band };
+        let n = d.nspan.round().clamp(0.0, MAX_LINES) as i64;
+        match d.date_ticks {
+            Some(ticks) => {
+                for &t in ticks.iter().take(MAX_LINES as usize) {
+                    // The tick's slot, and where its band starts along the axis' direction.
+                    let slot = if d.backwards { d.nspan - 1.0 - t } else { t };
+                    let pos = if c.cat_cross_mid {
+                        slot + 0.5
+                    } else if d.backwards {
+                        slot + 1.0
+                    } else {
+                        slot
+                    };
+                    line_at(&mut major, at(pos));
+                }
+                if !c.cat_cross_mid {
+                    line_at(&mut major, at(if d.backwards { 0.0 } else { d.nspan }));
+                }
+            }
+            None if c.cat_cross_mid => (0..n).for_each(|k| line_at(&mut major, at(k as f64 + 0.5))),
+            None => (0..=n).for_each(|k| line_at(&mut major, at(k as f64))),
+        }
+        // A category axis' minor unit is its major one: the minor lines fall on the major ones.
+        minor = major.clone();
+    }
+    if let Some(l) = minor_line {
+        stroke_chart_line(ctx, d.transform, &minor, l);
+    }
+    if let Some(l) = major_line {
+        stroke_chart_line(ctx, d.transform, &major, l);
     }
 }
 

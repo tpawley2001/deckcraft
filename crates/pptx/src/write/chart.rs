@@ -685,6 +685,14 @@ fn gridlines(w: &mut W, tag: &str, shown: bool, line: Option<&deckcraft_model::L
     }
 }
 
+/// The category (or X value) axis' own gridlines, right after its `c:axPos` (CT_CatAx, CT_ValAx).
+fn cat_gridlines(w: &mut W, c: &Chart) {
+    let grid = chart_line(c, c.cat_gridline_line.as_ref(), Some(Rgba::rgb(0xD9, 0xD9, 0xD9)));
+    gridlines(w, "c:majorGridlines", c.cat_gridlines, grid.as_ref());
+    let minor = chart_line(c, c.cat_minor_gridline_line.as_ref(), Some(Rgba::rgb(0xF2, 0xF2, 0xF2)));
+    gridlines(w, "c:minorGridlines", c.cat_minor_gridlines, minor.as_ref());
+}
+
 const AX_CAT: u32 = 50_001;
 const AX_VAL: u32 = 50_002;
 const AX_SER: u32 = 50_003;
@@ -772,6 +780,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.close("c:scaling");
         w.val("c:delete", 0);
         w.val("c:axPos", "b");
+        cat_gridlines(w, c);
         if let Some(t) = &c.axis_titles.0 {
             title(w, t, c);
         }
@@ -796,6 +805,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.close("c:scaling");
         w.val("c:delete", 0);
         w.val("c:axPos", cat_pos);
+        cat_gridlines(w, c);
         if let Some(t) = &c.axis_titles.0 {
             title(w, t, c);
         }
@@ -853,7 +863,8 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     axis_tx_pr(w, c, &c.val_label_text);
     w.val("c:crossAx", AX_CAT);
     crosses(w, c.val_crosses);
-    w.val("c:crossBetween", if g == Group::Area || g == Group::Scatter { "midCat" } else { "between" });
+    let mid = g == Group::Area || g == Group::Scatter || (c.cat_cross_mid && g != Group::Bubble);
+    w.val("c:crossBetween", if mid { "midCat" } else { "between" });
     w.close("c:valAx");
 }
 
