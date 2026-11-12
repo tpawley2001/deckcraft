@@ -1,4 +1,4 @@
-//! A missing "MS Sans Serif" / "Futura Bk BT" is drawn by PowerPoint in Microsoft Sans Serif /
+//! A missing "MS Sans Serif" / "Futura Bk BT" / "Futura Lt BT" is drawn by PowerPoint in Microsoft Sans Serif /
 //! Century Gothic, so text in those families must use those measured advance widths.
 
 use deckcraft_fonts::measured_advance;
@@ -25,11 +25,12 @@ fn ms_sans_serif_uses_microsoft_sans_serif_widths() {
 fn futura_bk_bt_uses_century_gothic_widths() {
     assert_alias("Futura Bk BT", "Century Gothic");
     assert_alias("FUTURA BK BT", "Century Gothic");
+    assert_alias("Futura Lt BT", "Century Gothic");
 }
 
 #[test]
 fn other_names_are_not_aliased() {
-    for name in ["Futura Md BT", "Futura Lt BT", "MS Serif", "Microsoft Sans"] {
+    for name in ["Futura Md BT", "Futura", "MS Serif", "Microsoft Sans"] {
         assert_eq!(measured_advance(name, false, 'W'), None, "{name} must stay unmeasured");
     }
 }
