@@ -471,3 +471,11 @@ fn cjk_stand_in_only_for_sans_and_kai_families() {
         assert!(db.document_face("Meiryo", "Regular").covers('\u{4E2D}'));
     }
 }
+
+#[test]
+fn disabling_system_fallback_gates_automatic_family_loads() {
+    let db = FontDb::with_font_dirs(Vec::new());
+    assert!(cfg!(target_arch = "wasm32") || db.system_fallback_enabled());
+    db.set_system_fallback(false);
+    assert!(!db.system_fallback_enabled());
+}
