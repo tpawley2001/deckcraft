@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-12 · **Change:** minor (D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 %, not Carlito. Scores unchanged; earlier: D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged)
+> **Last updated:** 2026-11-12 · **Change:** trivial (D0363: a hyphen-minus between a space and a digit may end the line ("9/1/87 -" / "7/4/94"), as PowerPoint wraps it. Scores unchanged; earlier: D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 %, not Carlito. Scores unchanged; earlier: D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
 
@@ -472,6 +472,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0363: a hyphen-minus after a space and before a digit allows a break after it, so `9/1/87 -7/4/94` wraps as `9/1/87 -` / `7/4/94` as in PowerPoint's PDF, where UAX #14 LB25 keeps `-7` together; the break at the space stays. Tests `crates/text/src/tests_hyphen_digit_break.rs`. Scores unchanged. |
 | 2026-11-12 | trivial | D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 % in x (render and PDF), as PowerPoint draws narrow Arial, instead of in Carlito's shapes. Line breaks unchanged. Scores unchanged. |
 | 2026-11-12 | minor | D0357: line breaking decides fit on the sum of glyph advances each rounded to the nearest 1/8 pt (PowerPoint's 1/576-inch layout unit), plus the 1/16 pt slack, as measured on PowerPoint's PDF export: "Interns are useful computer savvy individuals." in 30 pt Arial (606.958 pt exact, 606.125 pt rounded) stays on one 606.6 pt line instead of wrapping its last word. Glyph positions, widths and alignment keep exact advances. Tests `crates/text/src/tests_fit_576.rs`. Scores unchanged. |
 | 2026-11-12 | trivial | D0351: a missing family named for a heavy weight (Arial Rounded MT Bold, Britannic Bold, Copperplate Gothic Bold, Rockwell Extra Bold…) draws in its stand-in's bold face in every style, as PowerPoint draws it bold, not regular. Scores unchanged. |
