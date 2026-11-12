@@ -1,6 +1,6 @@
 //! Rectangle and shape path gradients of .ppt shapes ([MS-ODRAW] 2.3.7: fillType 5 msofillShadeCenter /
-//! 6 msofillShadeShape) start from the focus rectangle the deck stores as fillToLeft 0x0193, fillToTop
-//! 0x0194, fillToRight 0x0195, fillToBottom 0x0196 (16.16 fixed-point fractions of the shape, each
+//! 6 msofillShadeShape) start from the focus rectangle the deck stores as fillToLeft 0x018D, fillToTop
+//! 0x018E, fillToRight 0x018F, fillToBottom 0x0190 (16.16 fixed-point fractions of the shape, each
 //! measured from the shape's left or top edge; all default 0). PowerPoint draws a fillType 5 slide
 //! background with none of them stored as a gradient spreading from the top-left corner (observed in
 //! PowerPoint's PDF export of a legacy deck); DeckCraft always started from the centre.
@@ -15,10 +15,10 @@ use crate::doc::rt;
 use crate::draw::prop;
 use crate::record::build::container;
 
-const FILL_TO_LEFT: u16 = 0x0193;
-const FILL_TO_TOP: u16 = 0x0194;
-const FILL_TO_RIGHT: u16 = 0x0195;
-const FILL_TO_BOTTOM: u16 = 0x0196;
+const FILL_TO_LEFT: u16 = 0x018D;
+const FILL_TO_TOP: u16 = 0x018E;
+const FILL_TO_RIGHT: u16 = 0x018F;
+const FILL_TO_BOTTOM: u16 = 0x0190;
 
 fn import(fill_type: u32, extra: &[(u16, u32)]) -> Presentation {
     let mut props = vec![(prop::FILL_BOOLS, 0x0010_0010), (prop::FILL_TYPE, fill_type), (prop::FILL_COLOR, 0x0040_4040), (prop::FILL_BACK_COLOR, 0x00FF_FFFF)];
