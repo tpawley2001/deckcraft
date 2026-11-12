@@ -238,10 +238,20 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
             webdings_disc(family, original, *drawn, em, cell)
         })
         .collect();
+    // Symbol is a serif design: when it is not installed, its Greek letters (drawn as Unicode
+    // Greek) take the serif face the app uses for Times New Roman before the stand-in or fallback.
+    let stand_in = is_symbol_family(family) && !face.family.to_ascii_lowercase().contains("symbol");
+    let serif = stand_in.then(|| db.document_face("Times New Roman", style));
     let faces: Vec<Arc<FontFace>> = chars
         .iter()
         .map(|c| {
-            if c.is_whitespace() || c.is_control() || face.covers(*c) { face.clone() } else { db.cascade(&[*c], std::slice::from_ref(&face), style) }
+            if let Some(s) = serif.as_ref().filter(|s| is_greek(*c) && s.covers(*c)) {
+                s.clone()
+            } else if c.is_whitespace() || c.is_control() || face.covers(*c) {
+                face.clone()
+            } else {
+                db.cascade(&[*c], std::slice::from_ref(&face), style)
+            }
         })
         .collect();
     // Shape runs of one face; record each glyph's pen position and its character.
@@ -334,7 +344,7 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     ctx.set_paint(color);
     let as_text = match glyph_at {
         Some(cm) if x_scale == 1.0 => {
-            let done = offer_text(ctx, &shaped, t, em, (bold, italic), at, cm);
+            let done = offer_text(ctx, &shaped, t, &chars, em, (bold, italic), at, cm);
             ctx.set_paint(color);
             ctx.set_fill_rule(peniko::Fill::NonZero);
             done
@@ -360,6 +370,16 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     for r in lines.into_iter().flatten() {
         ctx.fill_path(&(at * r.to_path(0.1)));
     }
+}
+
+/// Whether `family` is the Symbol font (its codes are drawn as Greek and math characters).
+fn is_symbol_family(family: &str) -> bool {
+    family.trim().eq_ignore_ascii_case("symbol")
+}
+
+/// Whether `c` is in the Greek and Coptic block.
+fn is_greek(c: char) -> bool {
+    ('\u{0370}'..='\u{03FF}').contains(&c)
 }
 
 /// Draw the `shaped` glyphs the canvas did not take as text (`as_text`) as filled outlines.
@@ -400,11 +420,29 @@ fn draw_outlines(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], as_text: &[boo
 /// Offer runs of `shaped` glyphs (one face each, discs excluded) to the canvas as text, `at`
 /// mapping text space to the output and `cm` the output to the canvas. Per glyph: whether the
 /// canvas drew it.
-fn offer_text(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], t: &Text, em: f64, style: (bool, bool), at: Affine, cm: Affine) -> Vec<bool> {
+fn offer_text(
+    ctx: &mut dyn Canvas,
+    shaped: &[(Glyph, usize)],
+    t: &Text,
+    drawn: &[char],
+    em: f64,
+    style: (bool, bool),
+    at: Affine,
+    cm: Affine,
+) -> Vec<bool> {
     let mut as_text = vec![false; shaped.len()];
     // Characters for the text layer: Symbol's ASCII-identical codes and its minus sign as real
-    // characters (the glyphs drawn are unchanged).
-    let originals: Vec<char> = t.text.chars().map(|c| deckcraft_text::symbol_text_char(&t.font.family, c)).collect();
+    // characters, and its Greek letters as the Greek characters drawn (the glyphs are unchanged).
+    let symbol = is_symbol_family(&t.font.family);
+    let originals: Vec<char> = t
+        .text
+        .chars()
+        .enumerate()
+        .map(|(i, c)| match drawn.get(i) {
+            Some(d) if symbol && is_greek(*d) => *d,
+            _ => deckcraft_text::symbol_text_char(&t.font.family, c),
+        })
+        .collect();
     let layer: String = originals.iter().collect();
     let mut i = 0;
     while i < shaped.len() {
