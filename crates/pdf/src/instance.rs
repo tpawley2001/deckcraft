@@ -10,12 +10,12 @@
 /// Longest PostScript name written (OpenType limits name ID 6 to 63 characters).
 const MAX_PS_NAME: usize = 63;
 
-fn u16_at(data: &[u8], at: usize) -> Option<u16> {
+pub(crate) fn u16_at(data: &[u8], at: usize) -> Option<u16> {
     let b = data.get(at..at.checked_add(2)?)?;
     Some(u16::from_be_bytes([*b.first()?, *b.get(1)?]))
 }
 
-fn u32_at(data: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn u32_at(data: &[u8], at: usize) -> Option<u32> {
     let b = data.get(at..at.checked_add(4)?)?;
     Some(u32::from_be_bytes([*b.first()?, *b.get(1)?, *b.get(2)?, *b.get(3)?]))
 }
@@ -120,7 +120,7 @@ fn build_name_table(mut records: Vec<NameRecord>) -> Option<Vec<u8>> {
     Some(head)
 }
 
-fn table_checksum(table: &[u8]) -> u32 {
+pub(crate) fn table_checksum(table: &[u8]) -> u32 {
     table.chunks(4).fold(0u32, |sum, c| {
         let mut w = [0u8; 4];
         for (d, s) in w.iter_mut().zip(c) {

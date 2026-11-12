@@ -1088,6 +1088,12 @@ impl MeasuredWidths {
         }
     }
 
+    /// Identifies the width table in use (one per measured family and style), so callers can
+    /// cache what they derive from it: equal for the same family and style.
+    pub fn table_id(&self) -> usize {
+        self.table.as_ptr() as usize
+    }
+
     /// Does the table have `ch`?
     pub fn has(&self, ch: char) -> bool {
         self.table.binary_search_by_key(&ch, |e| e.0).is_ok()
