@@ -984,8 +984,15 @@ const ROCKWELL: &[(char, u16)] = &[
 
 /// The table for `family` in the bold/italic style: an italic style without its own table shares
 /// the upright one (bold italic -> bold, italic -> regular).
+/// Family names PowerPoint for Windows resolves to another family's measured widths: a deck
+/// naming plain "Palatino" draws (and exports to PDF) in Palatino Linotype. Matched exactly,
+/// trimmed and case-insensitively; no prefix matching.
+const WIDTH_ALIASES: &[(&str, &str)] = &[("Palatino", "Palatino Linotype")];
+
 fn table(family: &str, bold: bool, italic: bool) -> Option<&'static [(char, u16)]> {
-    let f = FAMILIES.iter().find(|f| f.name.eq_ignore_ascii_case(family.trim()))?;
+    let family = family.trim();
+    let family = WIDTH_ALIASES.iter().find(|(alias, _)| alias.eq_ignore_ascii_case(family)).map_or(family, |(_, target)| target);
+    let f = FAMILIES.iter().find(|f| f.name.eq_ignore_ascii_case(family))?;
     Some(match (bold, italic) {
         (true, true) => f.bold_italic.unwrap_or(f.bold),
         (false, true) => f.italic.unwrap_or(f.regular),
