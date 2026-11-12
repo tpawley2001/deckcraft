@@ -54,11 +54,16 @@ pub fn fill_path(
             let tile = tile_box(bounds, g.tile);
             let mut stops: Vec<(f64, Rgba)> = g.stops.iter().map(|s| (s.pos.clamp(0.0, 1.0), shade(rctx.color(&s.color, ph), mode))).collect();
             stops.sort_by(|a, b| a.0.total_cmp(&b.0));
-            // Rectangle and outline paths: rasterised (see `pathgrad`), on vector canvases too.
+            // Rectangle and outline paths: rasterised (see `pathgrad`); a rectangle path is drawn
+            // as axial wedges on vector canvases (see `rectgrad`), outline paths as a picture.
             if let GradientShape::Path { path: kind, focus } = &g.shape
                 && matches!(kind.as_str(), "rect" | "shape")
             {
                 let ramp = crate::ramp::expand(&stops);
+                if kind == "rect" && ctx.raster().is_none() {
+                    crate::rectgrad::fill_vector(ctx, *focus, &ramp, bounds, path, alpha);
+                    return;
+                }
                 let area = m.transform_rect_bbox(path.bounding_box());
                 canvas::pixels(ctx, area, &mut |v, pre| crate::pathgrad::fill(v, kind, *focus, &ramp, bounds, path, pre * m, alpha));
                 return;

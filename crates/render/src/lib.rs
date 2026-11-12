@@ -33,6 +33,7 @@ mod pathgrad;
 mod placed;
 mod radar;
 mod ramp;
+mod rectgrad;
 mod table;
 mod transition;
 mod warp;
