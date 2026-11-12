@@ -82,15 +82,19 @@ fn export_of(picture: Vec<u8>, adjust: PictureAdjust) -> Vec<u8> {
 }
 
 /// The text the first page shows, decoded through each font's ToUnicode map (two-byte CIDs).
+/// The text a page shows, in content-stream order, each string decoded through the ToUnicode map
+/// of the font selected for it (`Tf`).
 fn page_text(bytes: &[u8]) -> String {
     let pdf = hayro_syntax::Pdf::new(bytes.to_vec()).expect("pdf");
     let page = &pdf.pages()[0];
     let resources = page.raw().get::<Dict<'_>>(b"Resources").expect("resources");
     let Some(fonts) = resources.get::<Dict<'_>>(b"Font") else { return String::new() };
-    let mut mapping = HashMap::<u16, String>::new();
+    let mut maps = HashMap::<Vec<u8>, HashMap<u16, String>>::new();
     for key in fonts.keys() {
+        let name = key.as_ref().to_vec();
         let font = fonts.get::<Dict<'_>>(key).expect("font");
         let Some(cmap) = font.get::<Stream<'_>>(b"ToUnicode") else { continue };
+        let mapping = maps.entry(name).or_default();
         let cmap = cmap.decoded().expect("cmap").into_owned();
         let cmap = String::from_utf8_lossy(&cmap).into_owned();
         let mut in_map = false;
@@ -114,7 +118,9 @@ fn page_text(bytes: &[u8]) -> String {
         }
     }
     let mut text = String::new();
-    let mut append = |b: &[u8]| {
+    let mut current: Vec<u8> = Vec::new();
+    let append = |text: &mut String, current: &[u8], b: &[u8]| {
+        let Some(mapping) = maps.get(current) else { return };
         for pair in b.chunks(2).filter(|c| c.len() == 2) {
             if let Some(s) = mapping.get(&u16::from_be_bytes([pair[0], pair[1]])) {
                 text.push_str(s);
@@ -124,11 +130,12 @@ fn page_text(bytes: &[u8]) -> String {
     let mut ops = page.typed_operations();
     while let Some(op) = ops.next() {
         match op {
-            TypedInstruction::ShowText(v) => append(v.0.as_bytes()),
+            TypedInstruction::TextFont(v) => current = v.0.as_ref().to_vec(),
+            TypedInstruction::ShowText(v) => append(&mut text, &current, v.0.as_bytes()),
             TypedInstruction::ShowTexts(v) => {
                 for o in v.0.iter::<Object<'_>>() {
                     if let Object::String(s) = o {
-                        append(s.as_bytes());
+                        append(&mut text, &current, s.as_bytes());
                     }
                 }
             }
