@@ -2848,7 +2848,7 @@ pub(crate) fn bar_data_label(c: &Chart, bk: ChartType, s: &deckcraft_model::char
     let value = s.values.get(i).copied().flatten()?;
     if bk.percent() {
         let code = s.number_format.as_deref().unwrap_or("General");
-        return Some(deckcraft_model::numfmt::format(code, value, c.lang.as_deref()));
+        return Some(deckcraft_model::numfmt::format(code, value, c.number_lang()));
     }
     Some(c.point_data_label(s, i, value))
 }
