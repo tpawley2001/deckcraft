@@ -21,8 +21,6 @@ fn flatpak_update_permissions() {
     assert_eq!(args[0], args[1], "source and release permissions must agree");
     for permissions in args {
         // The fork ships no host update helper, so it needs no Flatpak talk-name.
-        for required in ["--share=network"] {
-            assert!(permissions.contains(&required), "missing update permission: {required}");
-        }
+        assert!(permissions.contains(&"--share=network"), "missing update permission: --share=network");
     }
 }
