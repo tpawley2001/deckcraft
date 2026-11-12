@@ -334,6 +334,28 @@ pub fn symbol_char(face: &FontFace, font: &str, c: char) -> Option<char> {
     Some(symbol_font_char(face, &s, Some(font)).unwrap_or_else(|| map_symbol_bullet(&s, Some(font)).chars().next().unwrap_or('•')))
 }
 
+/// The character the text layer of an exported document (PDF copy and search) carries for `c`, a
+/// character of text set in `font`, when `font` is the Symbol font: codes whose Adobe Symbol
+/// character is the same ASCII character (`=`, `+`, `(`, digits…) become that character and code
+/// 0x2D the minus sign U+2212, whether stored as the code or as U+F000 + code. Every other
+/// character, and every character of other fonts, is returned as is (PowerPoint's PDF export keeps
+/// the Greek letters and other Symbol codes in their private-use form too).
+pub fn symbol_text_char(font: &str, c: char) -> char {
+    if !font.trim().eq_ignore_ascii_case("symbol") {
+        return c;
+    }
+    let cp = c as u32;
+    let code = if (0xF000..=0xF0FF).contains(&cp) { cp & 0xFF } else { cp };
+    if !(0x20..=0x7E).contains(&code) {
+        return c;
+    }
+    if code == 0x2D {
+        return symbol_unicode(code).and_then(char::from_u32).unwrap_or(c);
+    }
+    // 0x60 is the radical extender, a fragment glyph with no ASCII meaning.
+    if symbol_unicode(code).is_none() && code != 0x60 { char::from_u32(code).unwrap_or(c) } else { c }
+}
+
 /// Whether bullet `c` in `font` is Wingdings 3's narrow arrowhead (code 0x7D pointing right, 0x7C
 /// pointing left), which no Unicode look-alike matches: `Some(true)` for the right-pointing one.
 /// PowerPoint draws it about 0.8 em tall and 0.4 em wide, a flat edge at the back.

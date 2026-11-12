@@ -402,7 +402,10 @@ fn draw_outlines(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], as_text: &[boo
 /// canvas drew it.
 fn offer_text(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], t: &Text, em: f64, style: (bool, bool), at: Affine, cm: Affine) -> Vec<bool> {
     let mut as_text = vec![false; shaped.len()];
-    let originals: Vec<char> = t.text.chars().collect();
+    // Characters for the text layer: Symbol's ASCII-identical codes and its minus sign as real
+    // characters (the glyphs drawn are unchanged).
+    let originals: Vec<char> = t.text.chars().map(|c| deckcraft_text::symbol_text_char(&t.font.family, c)).collect();
+    let layer: String = originals.iter().collect();
     let mut i = 0;
     while i < shaped.len() {
         let Some((g0, _)) = shaped.get(i) else { break };
@@ -416,7 +419,7 @@ fn offer_text(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], t: &Text, em: f64
         }
         let part = shaped.get(i..j).unwrap_or(&[]);
         if let Some(run) = text_run(part, &originals, em, t.color, style.0, style.1, at)
-            && ctx.glyph_run(&run, &t.text, cm * at, 1.0)
+            && ctx.glyph_run(&run, &layer, cm * at, 1.0)
         {
             for done in as_text.iter_mut().skip(i).take(j - i) {
                 *done = true;
