@@ -684,6 +684,10 @@ mod tests_footer_meta_char;
 #[path = "tests_default_back_colour.rs"]
 mod tests_default_back_colour;
 
+/// .ppt shapes storing no shadow flags: no shadow, whatever the drawing defaults say. Protected acceptance test.
+#[path = "tests_default_shadow.rs"]
+mod tests_default_shadow;
+
 /// .ppt linear gradient direction (fillAngle).
 #[path = "tests_fill_angle.rs"]
 mod tests_fill_angle;
