@@ -35,6 +35,16 @@ pub(crate) fn line_metrics(face: &FontFace, size: f64) -> (f64, f64) {
 /// for such rounding, far narrower than any glyph, so a real overflow still wraps.
 pub(crate) const FIT_SLACK: f64 = 1.0 / 16.0;
 
+/// An advance as the line breaker counts it: rounded to the nearest 1/8 pt. PowerPoint lays text
+/// out in 1/576-inch master units and rounds each glyph advance to one before deciding whether a
+/// line fits. Measured from its PDF export: "Interns are useful computer savvy individuals." in
+/// 30 pt Arial sums to 606.958 pt exactly but 606.125 pt rounded, and stays on one 606.6 pt line.
+/// Only where a line breaks uses this; glyph positions and drawn widths keep the exact advances.
+/// A non-finite advance stays non-finite, as before.
+fn fit_adv(adv: f64) -> f64 {
+    (adv * 8.0).round() / 8.0
+}
+
 /// Hangul syllables and jamo: PowerPoint wraps Korean at word boundaries (spaces), not between
 /// syllables.
 fn is_hangul(c: char) -> bool {
@@ -219,6 +229,8 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
         let avail = if lines.is_empty() { first_w } else { rest_w };
         let x0 = if lines.is_empty() { x0_first } else { x0_rest };
         let mut x = 0.0;
+        // Running width in rounded advances ([`fit_adv`]): decides the fit; `x` stays exact.
+        let mut fx = 0.0;
         let mut last_break: Option<usize> = None;
         let mut glue_until: Option<usize> = None;
         let mut i = start;
@@ -236,19 +248,20 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
             } else {
                 p.cells.get(i).map(|c| c.adv).unwrap_or(0.0)
             };
+            let fit = fx + fit_adv(adv);
             let breakable = |j: usize| p.cells.get(j).is_none_or(|c| c.breakable(j));
             if i > start && allowed.get(i).copied().unwrap_or(false) && breakable(i) {
                 last_break = Some(i);
             }
             // Closing East Asian punctuation hangs past the end instead of wrapping
             // (`hangingPunct`); the line breaks after it.
-            if wrap && hang && x + adv > avail + FIT_SLACK && x <= avail + FIT_SLACK && is_hanging_punct(c) && i > start {
+            if wrap && hang && fit > avail + FIT_SLACK && fx <= avail + FIT_SLACK && is_hanging_punct(c) && i > start {
                 end = i + 1;
                 next = i + 1;
                 break;
             }
             // A tab that would run past the end moves to the next line (and to its first stop there).
-            if wrap && c == '\t' && x + adv > avail + FIT_SLACK && i > start {
+            if wrap && c == '\t' && fit > avail + FIT_SLACK && i > start {
                 end = i;
                 next = i;
                 while end > start && p.cells.get(end - 1).is_some_and(|c| c.ch == ' ') {
@@ -258,11 +271,10 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
             }
             // A line that starts with a tab carries the word glued to it whole, even past the end,
             // as long as that word alone would fit the line (else it breaks mid-word as usual).
-            if wrap && glue_until.is_none() && x + adv > avail + FIT_SLACK && !c.is_whitespace() && i > start && last_break.is_none_or(|b| b <= start)
-            {
+            if wrap && glue_until.is_none() && fit > avail + FIT_SLACK && !c.is_whitespace() && i > start && last_break.is_none_or(|b| b <= start) {
                 glue_until = glued_word_end(p, &allowed, start, i, avail);
             }
-            if wrap && glue_until.is_none_or(|g| i >= g) && x + adv > avail + FIT_SLACK && !c.is_whitespace() && i > start {
+            if wrap && glue_until.is_none_or(|g| i >= g) && fit > avail + FIT_SLACK && !c.is_whitespace() && i > start {
                 // Break at the last opportunity, or force mid-word (between clusters).
                 let b = last_break
                     .filter(|b| *b > start)
@@ -276,6 +288,7 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
                 break;
             }
             x += adv;
+            fx = fit;
             i += 1;
         }
         if i >= n {
@@ -317,7 +330,7 @@ fn glued_word_end(p: &ParaShaped, allowed: &[bool], start: usize, i: usize, avai
     while end < p.cells.len() && !allowed.get(end).copied().unwrap_or(true) {
         end += 1;
     }
-    let w: f64 = p.cells.get(word..end)?.iter().filter(|c| !c.ch.is_whitespace()).map(|c| c.adv).sum();
+    let w: f64 = p.cells.get(word..end)?.iter().filter(|c| !c.ch.is_whitespace()).map(|c| fit_adv(c.adv)).sum();
     (w <= avail + FIT_SLACK).then_some(end)
 }
 

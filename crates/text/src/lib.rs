@@ -584,6 +584,10 @@ mod tests_autofit_exact;
 #[cfg(test)]
 #[rustfmt::skip]
 mod tests_fit_slack;
+// Kept exactly as written (a protected acceptance test), so rustfmt leaves it alone.
+#[cfg(test)]
+#[rustfmt::skip]
+mod tests_fit_576;
 #[cfg(test)]
 mod tests_tab_stop_at_line_start;
 #[cfg(test)]
