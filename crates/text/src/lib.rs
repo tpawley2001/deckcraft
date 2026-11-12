@@ -613,3 +613,5 @@ mod tests_marlett_text;
 mod tests_picture_bullet;
 #[cfg(test)]
 mod tests_wingdings_bullet_text;
+#[cfg(test)]
+mod tests_wingdings_white_square_bullet;
