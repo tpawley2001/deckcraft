@@ -344,7 +344,7 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     ctx.set_paint(color);
     let as_text = match glyph_at {
         Some(cm) if x_scale == 1.0 => {
-            let done = offer_text(ctx, &shaped, t, &chars, em, (bold, italic), at, cm);
+            let done = offer_text(ctx, &shaped, (t, &chars), em, (bold, italic), at, cm);
             ctx.set_paint(color);
             ctx.set_fill_rule(peniko::Fill::NonZero);
             done
@@ -423,13 +423,13 @@ fn draw_outlines(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], as_text: &[boo
 fn offer_text(
     ctx: &mut dyn Canvas,
     shaped: &[(Glyph, usize)],
-    t: &Text,
-    drawn: &[char],
+    text: (&Text, &[char]),
     em: f64,
     style: (bool, bool),
     at: Affine,
     cm: Affine,
 ) -> Vec<bool> {
+    let (t, drawn) = text;
     let mut as_text = vec![false; shaped.len()];
     // Characters for the text layer: Symbol's ASCII-identical codes and its minus sign as real
     // characters, and its Greek letters as the Greek characters drawn (the glyphs are unchanged).
