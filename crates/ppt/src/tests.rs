@@ -651,6 +651,9 @@ mod tests_default_fill_colour;
 /// Pattern fills (fillType 1) import as preset patterns.
 #[path = "tests_fill_pattern.rs"]
 mod tests_fill_pattern;
+/// Slides with their own colour scheme recolour the master background they follow.
+#[path = "tests_slide_scheme_background.rs"]
+mod tests_slide_scheme_background;
 #[path = "tests_table_cell_default_fill.rs"]
 mod tests_table_cell_default_fill;
 
