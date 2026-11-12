@@ -62,6 +62,9 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     // RestoreDC, and that final restore pops the state saved before the window was set, so the frame
     // comes from the mapping as it was before each RestoreDC, not from the state after the last record.
     let mut frame_map = cv.map;
+    // The latched player viewport is the frame; a nested picture that scales the viewport later
+    // does not change it.
+    let mut latched_ve = None;
     let mut parsed = 0usize;
     while !cv.full() {
         let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) else { break };
@@ -75,6 +78,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         if !matches!(func, 0x020C | 0x020B | 0x0103) && !player_viewport && latch_player_viewport(&mut cv) {
             player_viewport = true;
             frame_map = cv.map;
+            latched_ve = Some(cv.map.viewport_ext());
         }
         record(&mut cv, func, Bytes(rec));
         if func != 0x0127 {
@@ -91,6 +95,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     if !player_viewport && latch_player_viewport(&mut cv) {
         player_viewport = true;
         frame_map = cv.map;
+        latched_ve = Some(cv.map.viewport_ext());
     }
     let frame = match bounds {
         // Played into its target: the frame is the target.
@@ -103,7 +108,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             (rect[2] > 0.0 && rect[3] > 0.0).then_some(Frame { rect, size: Some(size) })
         }
         None if player_viewport && !cv.viewport_set && frame_map.uses_extents() => {
-            let ve = frame_map.viewport_ext();
+            let ve = latched_ve.unwrap_or(frame_map.viewport_ext());
             Some(Frame { rect: [0.0, 0.0, ve.0, ve.1], size: None })
         }
         None if cv.window_set => Some(Frame { rect: frame_map.window_rect(), size: None }),
@@ -136,6 +141,11 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
         0x020C => xy16(r, 6).map(|p| cv.set_window_ext(p)),
         0x020D => xy16(r, 6).map(|p| cv.set_viewport_org(p)),
         0x020E => xy16(r, 6).map(|p| cv.set_viewport_ext(p)),
+        // Scale records: yDenom, yNum, xDenom, xNum. Offset records: yOffset, xOffset.
+        0x0412 => scale16(r).map(|(n, d)| cv.scale_viewport_ext(n, d)),
+        0x0410 => scale16(r).map(|(n, d)| cv.scale_window_ext(n, d)),
+        0x020F => xy16(r, 6).map(|p| cv.offset_window_org(p)),
+        0x0211 => xy16(r, 6).map(|p| cv.offset_viewport_org(p)),
         0x001E => {
             cv.save_dc();
             Some(())
@@ -320,6 +330,12 @@ fn text_out(cv: &mut Canvas, r: Bytes) -> Option<()> {
 /// (x, y) from a Y-then-X pair stored at `off`.
 fn xy16(r: Bytes, off: usize) -> Option<P> {
     Some((f64::from(r.i16(off + 2)?), f64::from(r.i16(off)?)))
+}
+
+/// The (xNum, yNum) and (xDenom, yDenom) of a scale record, stored as yDenom, yNum, xDenom, xNum.
+fn scale16(r: Bytes) -> Option<(P, P)> {
+    let (yd, yn, xd, xn) = (r.i16(6)?, r.i16(8)?, r.i16(10)?, r.i16(12)?);
+    Some(((f64::from(xn), f64::from(yn)), (f64::from(xd), f64::from(yd))))
 }
 
 /// Rectangle stored as bottom, right, top, left (the order MS-WMF uses for RECTANGLE and ELLIPSE).

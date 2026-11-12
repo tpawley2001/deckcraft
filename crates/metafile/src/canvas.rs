@@ -448,6 +448,32 @@ impl Canvas {
         self.viewport_set = true;
     }
 
+    /// ScaleViewportExt: multiplies the viewport extent by `num / den` per axis. A zero denominator
+    /// leaves the mapping as it was. Only the extent changes: the viewport stays the player's.
+    pub fn scale_viewport_ext(&mut self, num: P, den: P) {
+        if let Some(e) = scaled(self.map.ve, num, den) {
+            self.map.ve = e;
+        }
+    }
+
+    /// ScaleWindowExt: multiplies the window extent by `num / den` per axis. A zero denominator
+    /// leaves the mapping as it was.
+    pub fn scale_window_ext(&mut self, num: P, den: P) {
+        if let Some(e) = scaled(self.map.we, num, den) {
+            self.map.we = e;
+        }
+    }
+
+    /// OffsetWindowOrg: moves the window origin by `d` logical units.
+    pub fn offset_window_org(&mut self, d: P) {
+        self.map.wo = (self.map.wo.0 + d.0, self.map.wo.1 + d.1);
+    }
+
+    /// OffsetViewportOrg: moves the viewport origin by `d` device units.
+    pub fn offset_viewport_org(&mut self, d: P) {
+        self.map.vo = (self.map.vo.0 + d.0, self.map.vo.1 + d.1);
+    }
+
     /// Sets up the mapping the way a player does before it plays a WMF into a target: anisotropic,
     /// `window` (`[x, y, w, h]` in logical units) onto a viewport of `size` at the origin. The file's
     /// own window records then replace the window; the viewport stays unless the file sets one.
@@ -1106,4 +1132,13 @@ fn cubics(pts: &[P]) -> Vec<Op> {
         ops.push(Op::C(a, b, e));
     }
     ops
+}
+
+/// `e * num / den` per axis, or `None` when a denominator is zero or the result is not finite.
+fn scaled(e: P, num: P, den: P) -> Option<P> {
+    if den.0 == 0.0 || den.1 == 0.0 {
+        return None;
+    }
+    let r = (e.0 * num.0 / den.0, e.1 * num.1 / den.1);
+    (r.0.is_finite() && r.1.is_finite()).then_some(r)
 }
