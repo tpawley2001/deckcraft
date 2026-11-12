@@ -798,8 +798,9 @@ fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: Vect
             let y0 = baseline + mid - h / 2.0;
             (Rect::new(x0, y0, x0 + w, y0 + h), DecoLine::Triangle { right })
         }
-        VectorBullet::Square { size, frame } => {
+        VectorBullet::Square { size, frame, left } => {
             let s = size * st.size;
+            let x0 = left.map_or(x0, |l| x + l * st.size);
             (Rect::new(x0, baseline - s, x0 + s, baseline), DecoLine::Frame { width: frame * st.size })
         }
         VectorBullet::Disc { size, centre } => {

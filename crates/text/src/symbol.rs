@@ -418,8 +418,9 @@ pub(crate) enum VectorBullet {
     /// Wingdings 3's narrow arrowhead ([`wingdings3_triangle`]): `right` points right.
     Triangle { right: bool },
     /// An axis-aligned square frame, `size` em across with a `frame` em thick border (filled
-    /// when `frame` is at least half of `size`), its bottom edge on the baseline.
-    Square { size: f64, frame: f64 },
+    /// when `frame` is at least half of `size`), its bottom edge on the baseline. Its left edge is
+    /// `left` em right of the bullet's origin, or at the look-alike glyph's ink when `None`.
+    Square { size: f64, frame: f64, left: Option<f64> },
     /// A filled circle `size` em across, its centre `centre` em above the baseline.
     Disc { size: f64, centre: f64 },
     /// Four filled diamonds meeting at the centre of an ink box `width` x `height` em, its left
@@ -433,7 +434,8 @@ const WINGDINGS_DIAMONDS: &[(u32, f64, f64, f64)] = &[(0x76, 0.088, 0.718, 0.722
 
 /// The shape bullet `c` in `font` is drawn as, if any: Wingdings 3's arrowheads, Wingdings 0xA8
 /// (a hollow square, 0.718 em across, 0.072 em stroke), Wingdings 0x6E (a filled square, 0.573 em
-/// across), Wingdings 0x6C (a disc 0.566 em across, centred 0.375 em above the baseline) and
+/// across), Wingdings 0x6F and 0x70 (square rings 0.722 em across, 0.095 and 0.143 em frames, 0.086 em
+/// right of the bullet's origin), Wingdings 0x6C (a disc 0.566 em across, centred 0.375 em above the baseline) and
 /// Wingdings 2 0xA4 (a square ring, 0.728 em across, 0.192 em frame) and Wingdings 0x76 (four
 /// diamonds, [`WINGDINGS_DIAMONDS`]), sizes as PowerPoint draws them.
 pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
@@ -446,9 +448,11 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
         return None;
     }
     match (f.as_str(), cp & 0xff) {
-        ("wingdings", 0xa8) => Some(VectorBullet::Square { size: 0.718, frame: 0.072 }),
-        ("wingdings", 0x6e) => Some(VectorBullet::Square { size: 0.573, frame: 0.573 }),
-        ("wingdings 2", 0xa4) => Some(VectorBullet::Square { size: 0.728, frame: 0.192 }),
+        ("wingdings", 0xa8) => Some(VectorBullet::Square { size: 0.718, frame: 0.072, left: None }),
+        ("wingdings", 0x6e) => Some(VectorBullet::Square { size: 0.573, frame: 0.573, left: None }),
+        ("wingdings 2", 0xa4) => Some(VectorBullet::Square { size: 0.728, frame: 0.192, left: None }),
+        ("wingdings", 0x6f) => Some(VectorBullet::Square { size: 0.722, frame: 0.095, left: Some(0.086) }),
+        ("wingdings", 0x70) => Some(VectorBullet::Square { size: 0.722, frame: 0.143, left: Some(0.086) }),
         ("wingdings", 0x6c) => Some(VectorBullet::Disc { size: 0.566, centre: 0.375 }),
         ("wingdings", code) => {
             WINGDINGS_DIAMONDS.iter().find(|d| d.0 == code).map(|&(_, left, width, height)| VectorBullet::Diamonds { left, width, height })
