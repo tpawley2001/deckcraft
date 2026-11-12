@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-12 · **Change:** minor (D0358: all-subscript lines are as tall as their drawn size; underlines sit under the shifted glyphs. Scores unchanged; earlier: D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged)
+> **Last updated:** 2026-11-12 · **Change:** minor (D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 %, not Carlito. Scores unchanged; earlier: D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
 
@@ -190,7 +190,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   `crates/fonts/tests/verdana_widths.rs`), Arial Black (48 decks; one table for every style, as
   PowerPoint embeds only the regular face; `crates/fonts/tests/arial_black_widths.rs`), Tahoma (78
   reference PDFs; drawn in Liberation Sans, ~1.5 % off before) and Arial Narrow (31; drawn in the
-  generic fallback, far wider before), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`, and
+  generic fallback, far wider before; now Liberation Sans condensed to 82 %, its glyphs as well as
+  its advances, `crates/fonts/tests/arial_narrow_condensed.rs`), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`, and
   Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS and Aptos (with italic tables),
   Aptos Display and Arial Rounded MT Bold, pinned by `crates/fonts/tests/serif_modern_widths.rs`,
   and Palatino Linotype and Bookman Old Style (with italic tables), Monotype Corsiva and Microsoft
@@ -471,6 +472,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 % in x (render and PDF), as PowerPoint draws narrow Arial, instead of in Carlito's shapes. Line breaks unchanged. Scores unchanged. |
 | 2026-11-12 | minor | D0357: line breaking decides fit on the sum of glyph advances each rounded to the nearest 1/8 pt (PowerPoint's 1/576-inch layout unit), plus the 1/16 pt slack, as measured on PowerPoint's PDF export: "Interns are useful computer savvy individuals." in 30 pt Arial (606.958 pt exact, 606.125 pt rounded) stays on one 606.6 pt line instead of wrapping its last word. Glyph positions, widths and alignment keep exact advances. Tests `crates/text/src/tests_fit_576.rs`. Scores unchanged. |
 | 2026-11-12 | trivial | D0351: a missing family named for a heavy weight (Arial Rounded MT Bold, Britannic Bold, Copperplate Gothic Bold, Rockwell Extra Bold…) draws in its stand-in's bold face in every style, as PowerPoint draws it bold, not regular. Scores unchanged. |
 | 2026-11-12 | minor | D0358: a line whose text is all superscript or subscript is as tall as its drawn size (24 pt at -25 % spaces 19.2 pt, as plain 16 pt), and underlines and strikethroughs follow the shifted, smaller glyphs instead of crossing them at the unshifted baseline, as measured on PowerPoint's PDF export. Lines mixing full-size text keep the full-size height. Tests `crates/text/src/tests_subscript_line_height.rs`. Scores unchanged. |

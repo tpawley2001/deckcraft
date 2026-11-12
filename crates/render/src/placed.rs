@@ -359,7 +359,7 @@ fn bullet_box(layout: &TextLayout, run: &deckcraft_text::GlyphRun) -> Option<Rec
     let upem = run.face.upem.max(1.0);
     let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
     for (gid, x, _) in &run.glyphs {
-        let adv = run.face.advance(*gid) * run.size / upem;
+        let adv = run.face.advance(*gid) * run.face.x_scale() * run.size / upem;
         x0 = x0.min(*x).min(x + adv);
         x1 = x1.max(*x).max(x + adv);
     }

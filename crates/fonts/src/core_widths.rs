@@ -1068,7 +1068,7 @@ impl MeasuredWidths {
             if g == 0 {
                 continue;
             }
-            let a = face.advance(g) / upem * 1000.0;
+            let a = face.advance(g) * face.x_scale() / upem * 1000.0;
             if a.is_finite() && a > 0.0 {
                 want += w as f64;
                 have += a;
@@ -1085,7 +1085,7 @@ impl MeasuredWidths {
     }
 
     /// The advance of `ch`, in the face's font units, where the substitute face advances it by
-    /// `substitute` font units.
+    /// `substitute` font units (as drawn: times its [`FontFace::x_scale`]).
     pub fn advance(&self, ch: char, substitute: f64) -> f64 {
         match self.table.binary_search_by_key(&ch, |e| e.0).ok().and_then(|i| self.table.get(i)) {
             Some(&(_, w)) => w as f64 / 1000.0 * self.upem,

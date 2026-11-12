@@ -450,7 +450,12 @@ impl Canvas for PdfCanvas<'_, '_> {
         if label.is_none() && run.cells.len() != run.glyphs.len() {
             return false;
         }
-        let (font, metrics) = match self.cache.font_metrics(&run.face, run.measured.as_ref()) {
+        // A condensed face (missing Arial Narrow as Liberation Sans at 82%) is embedded as it is
+        // and drawn under a horizontal scale: its own advances, scaled, are the measured ones.
+        let sx = run.face.x_scale();
+        let sx = if sx.is_finite() && sx > 0.0 { sx } else { 1.0 };
+        let measured = run.measured.as_ref().filter(|_| sx == 1.0);
+        let (font, metrics) = match self.cache.font_metrics(&run.face, measured) {
             Ok(found) => found,
             Err(e) => {
                 // The export fails with this error; nothing more to draw for the run.
@@ -492,11 +497,13 @@ impl Canvas for PdfCanvas<'_, '_> {
             .enumerate()
             .map(|(gi, g)| {
                 let adv = pen.get(gi).map_or(0.0, |p| p.1);
+                // Pen gaps between glyphs are drawn widths; under the scale they shrink by `sx`.
+                let adv = if gi + 1 < run.glyphs.len() { adv / sx } else { adv };
                 KrillaGlyph::new(GlyphId::new(g.0), adv as f32, 0.0, (-(g.2 - y0) / run.size) as f32, 0.0, range(gi), None)
             })
             .collect();
         let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
-        let t = at * Affine::translate((x0, y0)) * skew;
+        let t = at * Affine::translate((x0, y0)) * skew * Affine::scale_non_uniform(sx, 1.0);
         if !finite(t) {
             return true;
         }
@@ -572,7 +579,7 @@ pub(crate) fn run_box(run: &GlyphRun) -> Rect {
     let upem = run.face.upem.max(1.0);
     let (mut x0, mut x1, mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
     for (gid, x, y) in &run.glyphs {
-        let adv = run.face.advance(*gid) * run.size / upem;
+        let adv = run.face.advance(*gid) * run.face.x_scale() * run.size / upem;
         x0 = x0.min(*x).min(x + adv);
         x1 = x1.max(*x).max(x + adv);
         y0 = y0.min(*y);

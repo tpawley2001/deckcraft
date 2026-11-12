@@ -190,6 +190,17 @@ fn office_twin(family: &str) -> Option<&'static str> {
     })
 }
 
+/// Missing families drawn as a condensed metric twin: (family, twin, horizontal scale). Arial
+/// Narrow's measured advances (`core_widths.rs`) are Arial's times 0.82 in every style, so its
+/// glyphs are Arial's (Liberation Sans) narrowed to 82%, outlines and advances alike.
+const CONDENSED_TWINS: &[(&str, &str, f64)] = &[("Arial Narrow", "Liberation Sans", 0.82)];
+
+/// The condensed twin and scale a missing `family` is drawn with ([`CONDENSED_TWINS`]).
+fn condensed_twin(family: &str) -> Option<(&'static str, f64)> {
+    let f = family.trim();
+    CONDENSED_TWINS.iter().find(|(name, _, _)| f.eq_ignore_ascii_case(name)).map(|(_, twin, scale)| (*twin, *scale))
+}
+
 /// Tahoma is a Windows core font that PowerPoint always has. When it is missing, Liberation Sans
 /// is the closest bundled width stand-in; the narrower Calibri fallback wraps text too late.
 fn document_stand_in(family: &str) -> Option<&'static str> {
@@ -303,6 +314,8 @@ pub struct FontFace {
     bmp: std::sync::OnceLock<Box<[u64]>>,
     /// Colour glyph tables present (`is_color`), looked up on first use.
     color: std::sync::OnceLock<bool>,
+    /// Horizontal glyph scale (1 = as designed; see [`FontFace::x_scale`]).
+    x_scale: f64,
 }
 
 /// A cheap `Copy` handle to a face. Faces are never unloaded, so the handle lives for the rest of
@@ -429,7 +442,14 @@ impl FontFace {
         v.dedup_by_key(|x| x.0);
         v
     }
-    /// Advance width of glyph `gid` in font units.
+    /// Horizontal scale this face's glyphs are drawn with, about each glyph's origin: 1 for every
+    /// ordinary face, less for a condensed stand-in (missing Arial Narrow is
+    /// Liberation Sans at 0.82). [`FontDb::outline`] and shaping ([`crate::shape_range`]) apply it;
+    /// [`FontFace::advance`] does not.
+    pub fn x_scale(&self) -> f64 {
+        self.x_scale
+    }
+    /// Advance width of glyph `gid` in font units, as designed (not times [`FontFace::x_scale`]).
     pub fn advance(&self, gid: u32) -> f64 {
         self.skrifa()
             .and_then(|f| f.glyph_metrics(Size::unscaled(), self.location()).advance_width(GlyphId::new(gid)))
@@ -454,6 +474,9 @@ struct CatalogEntry {
 pub struct FontDb {
     faces: RwLock<Vec<Arc<FontFace>>>,
     outlines: Mutex<OutlineCache>,
+    /// Condensed copies of faces ([`FontDb::condensed`]), by (face id, scale bits): one per
+    /// loaded face and condensed-twin scale at most.
+    condensed: Mutex<std::collections::HashMap<(u32, u64), Arc<FontFace>>>,
     #[cfg(not(target_arch = "wasm32"))]
     catalog: RwLock<Vec<CatalogEntry>>,
     /// The folders the system font scan reads (the platform's font folders for [`FontDb::global`]).
@@ -959,6 +982,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, coords
         index,
         bmp: std::sync::OnceLock::new(),
         color: std::sync::OnceLock::new(),
+        x_scale: 1.0,
     })
 }
 
@@ -1086,6 +1110,7 @@ impl FontDb {
         Self {
             faces: RwLock::new(faces),
             outlines: Mutex::new(OutlineCache::default()),
+            condensed: Mutex::new(std::collections::HashMap::new()),
             #[cfg(not(target_arch = "wasm32"))]
             catalog: RwLock::new(Vec::new()),
             font_dirs,
@@ -1348,6 +1373,12 @@ impl FontDb {
         if family.eq_ignore_ascii_case(FALLBACK_FAMILY) || has_metric_twin(family) || is_office_cloud_font(family) || self.has_family(family) {
             return self.face(family, style);
         }
+        if let Some((twin, scale)) = condensed_twin(family) {
+            let face = self.face(twin, style);
+            if face.family.eq_ignore_ascii_case(twin) {
+                return self.condensed(&face, scale);
+            }
+        }
         if let Some(twin) = office_twin(family) {
             return self.face(twin, style);
         }
@@ -1371,6 +1402,30 @@ impl FontDb {
             return face;
         }
         self.face(MISSING_FONT_FAMILY, style)
+    }
+
+    /// A copy of `face` drawn at horizontal scale `scale` ([`FontFace::x_scale`]), with its own id
+    /// so no cache keyed by face mixes it with the full-width face. Made once per face and scale.
+    fn condensed(&self, face: &Arc<FontFace>, scale: f64) -> Arc<FontFace> {
+        if !(scale.is_finite() && scale > 0.0) || scale == face.x_scale {
+            return face.clone();
+        }
+        let key = (face.id, scale.to_bits());
+        let mut made = self.condensed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(f) = made.get(&key) {
+            return f.clone();
+        }
+        let bytes = match &face.bytes {
+            FontBytes::Static(b) => FontBytes::Static(b),
+            FontBytes::Owned(v) => FontBytes::Owned(v.clone()),
+        };
+        let Some(mut copy) = make_face(bytes, face.index, face.family.clone(), face.style.clone(), face.coords.clone()) else {
+            return face.clone();
+        };
+        copy.x_scale = scale;
+        let copy = Arc::new(copy);
+        made.insert(key, copy.clone());
+        copy
     }
 
     /// The black-weight face of `stand_in`'s family, for a heavy family whose every style is
@@ -1802,7 +1857,8 @@ impl FontDb {
         false
     }
 
-    /// Glyph outline in font units, y-down (flipped), cached per (face, glyph).
+    /// Glyph outline in font units, y-down (flipped), cached per (face, glyph). A condensed face's
+    /// outline is narrowed by its [`FontFace::x_scale`] about the glyph origin.
     pub fn outline(&self, face: &FontFace, gid: u32) -> Arc<BezPath> {
         let key = (face.id, gid);
         if let Some(p) = self.outlines.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key) {
@@ -1814,7 +1870,11 @@ impl FontDb {
         {
             let _ = g.draw(DrawSettings::unhinted(Size::unscaled(), face.location()), &mut pen);
         }
-        let p = Arc::new(pen.finish());
+        let mut p = pen.finish();
+        if face.x_scale != 1.0 && face.x_scale.is_finite() {
+            p.apply_affine(kurbo::Affine::scale_non_uniform(face.x_scale, 1.0));
+        }
+        let p = Arc::new(p);
         self.outlines.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key, p.clone());
         p
     }

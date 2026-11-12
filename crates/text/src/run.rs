@@ -52,7 +52,7 @@ impl GlyphRun {
         if !self.upright {
             return None;
         }
-        let adv = self.face.advance(gid) * self.size / self.face.upem.max(1.0);
+        let adv = self.face.advance(gid) * self.face.x_scale() * self.size / self.face.upem.max(1.0);
         Some((x + adv / 2.0, y - self.size * UPRIGHT_CENTRE))
     }
 }

@@ -37,7 +37,8 @@ fn expected_family(family: &str, style: &str) -> String {
 #[test]
 fn measured_families_take_the_closest_width_stand_in() {
     let db = FontDb::global();
-    for family in ["Verdana", "Comic Sans MS", "Arial Black", "Arial Narrow"] {
+    // Arial Narrow is drawn as condensed Liberation Sans instead: `arial_narrow_condensed.rs`.
+    for family in ["Verdana", "Comic Sans MS", "Arial Black"] {
         if db.has_family(family) {
             continue; // installed: drawn in itself
         }

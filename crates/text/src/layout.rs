@@ -922,7 +922,7 @@ fn push_cell_glyphs(r: &mut GlyphRun, p: &ParaShaped, line: &LineInfo, place: &L
 fn push_tatweel(r: &mut GlyphRun, face: Option<&Arc<FontFace>>, cell: &Cell, fill: (f64, f64), pos: &CellPos) {
     let (cl, kash) = fill;
     let tg = face.map(|f| f.glyph_for('\u{0640}')).unwrap_or(0);
-    let tw = face.map(|f| f.advance(tg) * pos.size / f.upem.max(1.0)).unwrap_or(0.0);
+    let tw = face.map(|f| f.advance(tg) * f.x_scale() * pos.size / f.upem.max(1.0)).unwrap_or(0.0);
     if tg != 0 && tw > 0.0 {
         let count = ((kash / tw).ceil() as usize).clamp(1, 256);
         for i in 0..count {
