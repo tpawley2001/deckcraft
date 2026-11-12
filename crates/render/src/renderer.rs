@@ -845,6 +845,12 @@ impl Renderer {
                     let pf = paint::tiled_picture_per_point(pf, self.per_point_xy(m, depth));
                     Some(paint::resolved(rctx, &pf, None).into_owned())
                 }
+                // An embedded object casts from its preview picture, stretched over the frame as
+                // its face is drawn.
+                (ShapeKind::Opaque { preview: Some(media), .. }, _) => {
+                    let pf = deckcraft_model::style::PictureFill { media: *media, ..Default::default() };
+                    Some(paint::resolved(rctx, &pf, None).into_owned())
+                }
                 _ => None,
             };
             // What casts the shadow: the fill as see-through as it is, and the outline.
