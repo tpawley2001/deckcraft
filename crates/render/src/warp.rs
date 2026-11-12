@@ -144,7 +144,9 @@ fn warp_paint(paint: Paint, b: Rect, f: &dyn Fn(Point) -> Point) -> Paint {
             }
             Paint::Linear { start: s, end: e, stops }
         }
-        Paint::Radial { focus, center, radius, stops } => Paint::Radial { focus: lin(focus), center: lin(center), radius: radius * det.abs().sqrt(), stops },
+        Paint::Radial { focus, center, radius, stops } => {
+            Paint::Radial { focus: lin(focus), center: lin(center), radius: radius * det.abs().sqrt(), stops }
+        }
         other => other,
     }
 }
