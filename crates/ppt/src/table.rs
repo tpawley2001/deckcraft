@@ -167,7 +167,7 @@ impl<'a> Ctx<'a> {
 
     /// One cell from its shape: text, fill, margins and text anchor.
     fn cell(&mut self, shape: &RawShape<'a>, scope: &Scope, p: &Placed) -> Cell {
-        let props = self.props_of(shape, false);
+        let props = self.cell_props(shape);
         let mut cell = Cell::new("");
         cell.grid_span = u32::try_from(p.cs).unwrap_or(1);
         cell.row_span = u32::try_from(p.rs).unwrap_or(1);
