@@ -1058,3 +1058,5 @@ fn to_path(bp: &kurbo::BezPath) -> Option<krilla::geom::Path> {
 mod tests;
 #[cfg(test)]
 mod tests_vector_effects;
+#[cfg(test)]
+mod tests_vector_inner_shadow;
