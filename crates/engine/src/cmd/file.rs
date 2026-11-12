@@ -166,6 +166,7 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
         let (mut p, lost_slides) = deckcraft_pptx::import_checked(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         deckcraft_format::repair(&mut p);
         probe_clips(&mut p);
+        draw_undrawn_smartart(&mut p);
         return Ok((p, lost_slides));
     }
     if deckcraft_pptx::is_encrypted(bytes) {
@@ -205,6 +206,53 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
         return Ok((p, vec![]));
     }
     Err(EngineError::Other(format!("{name}: not a presentation Broadside can read")))
+}
+
+/// Lay out each SmartArt graphic the file saved without a pre-drawn drawing (an empty group with
+/// its outline): PowerPoint draws those from their data, so they are drawn from their nodes with
+/// DeckCraft's own layout for the kind, with fresh ids.
+fn draw_undrawn_smartart(p: &mut Presentation) {
+    fn undrawn(shapes: &[Shape], depth: usize) -> bool {
+        depth <= 64
+            && shapes.iter().any(|s| match &s.kind {
+                ShapeKind::Group { children, .. } => (children.is_empty() && s.diagram.is_some()) || undrawn(children, depth + 1),
+                _ => false,
+            })
+    }
+    fn fill(shapes: &mut [Shape], p: &mut Presentation, depth: usize) {
+        if depth > 64 {
+            return;
+        }
+        for s in shapes {
+            let ShapeKind::Group { children, child } = &mut s.kind else { continue };
+            if !children.is_empty() {
+                fill(children, p, depth + 1);
+                continue;
+            }
+            let Some(d) = &s.diagram else { continue };
+            if !(child.w.is_finite() && child.h.is_finite() && child.w > 0.0 && child.h > 0.0) {
+                continue;
+            }
+            // `layout` draws at most the commands' shape cap.
+            let mut v = crate::cmd::smartart::layout(d, *child);
+            for sh in &mut v {
+                let Some(id) = p.alloc_id() else { return };
+                sh.id = deckcraft_model::ShapeId(id);
+            }
+            *children = v;
+        }
+    }
+    for i in 0..p.slides.len() {
+        let Some(slide) = p.slides.get(i) else { break };
+        if !undrawn(&slide.shapes, 0) {
+            continue;
+        }
+        let mut shapes = slide.shapes.clone();
+        fill(&mut shapes, p, 0);
+        if let Some(slide) = p.slides.get_mut(i) {
+            Arc::make_mut(slide).shapes = shapes;
+        }
+    }
 }
 
 /// Fill in each audio and video clip's length and picture size from its bytes: a `.pptx` doesn't

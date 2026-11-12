@@ -866,7 +866,8 @@ fn diagram_data(imp: &mut Imp, target: &str) -> Option<deckcraft_model::MediaId>
     Some(id)
 }
 
-/// SmartArt: read the pre-drawn shapes of its drawing part as a group.
+/// SmartArt: read the pre-drawn shapes of its drawing part as a group. Without a drawing part the
+/// group has the outline and no children: the engine lays it out on open.
 fn smartart(imp: &mut Imp, part: &Part, gd: &El, frame: &Shape, depth: usize) -> Option<Shape> {
     if depth > 8 {
         return None;
@@ -875,12 +876,22 @@ fn smartart(imp: &mut Imp, part: &Part, gd: &El, frame: &Shape, depth: usize) ->
     let dm = part.rels.get(rel_ids.attr("r:dm").unwrap_or(""))?;
     let data = imp.pkg.xml(&dm.target)?;
     let ext_rel = data.root.find("dataModelExt").and_then(|x| x.attr("relId"));
-    let (_, tree, mut sub, children) = drawing_shapes(imp, part, ext_rel, depth)?;
-    let children = smartart_text_rects(imp, &mut sub, &tree, children, depth + 1);
     let mut g = frame.clone();
     let x = frame.xfrm.unwrap_or_default();
-    g.kind = ShapeKind::Group { children, child: Xfrm::new(0.0, 0.0, x.w, x.h) };
-    g.diagram = diagram_outline(imp, part, rel_ids, &data.root);
+    match drawing_shapes(imp, part, ext_rel, depth) {
+        Some((_, tree, mut sub, children)) => {
+            let children = smartart_text_rects(imp, &mut sub, &tree, children, depth + 1);
+            g.kind = ShapeKind::Group { children, child: Xfrm::new(0.0, 0.0, x.w, x.h) };
+            g.diagram = diagram_outline(imp, part, rel_ids, &data.root);
+        }
+        None => {
+            // No pre-drawn drawing (Office 2007 and several libraries write none): keep the
+            // outline and leave the group empty for the opener to lay it out from its nodes.
+            let d = diagram_outline(imp, part, rel_ids, &data.root).filter(|d| !d.kind.is_empty())?;
+            g.kind = ShapeKind::Group { children: vec![], child: Xfrm::new(0.0, 0.0, x.w, x.h) };
+            g.diagram = Some(d);
+        }
+    }
     // Node pictures, from the blips of the data model's presentation points.
     if let Some(d) = &mut g.diagram {
         let rels = imp.pkg.rels(&dm.target);

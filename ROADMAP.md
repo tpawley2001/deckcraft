@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-12 | D0345: SmartArt saved without its pre-drawn shapes (Office 2007 and library decks) is drawn from its nodes with DeckCraft's layout instead of a blank frame. Scores unchanged. |
 | 2026-11-12 | D0341: short charts' value axes take PowerPoint's automatic unit: every tick label needs about 1.2 times its size (49.8 pt axis, 12 pt labels: 0..10 by 5, not 0..6 by 2). Scores unchanged. |
 | 2026-11-12 | D0337: a chart axis without its own text size uses the whole chart's (`c:chartSpace/c:txPr`), not the other axis's; the value axis's automatic unit follows its own label size (an 18 pt axis on a small chart shows 0 and 10). Scores unchanged. |
 | 2026-11-12 | D0338: `.ppt` embedded objects (Word and Excel tables) keep their preview's crop and fill their frame as in PowerPoint, on screen, in PDF and after a `.pptx` save. Scores unchanged. |
