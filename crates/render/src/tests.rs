@@ -2064,6 +2064,21 @@ fn metafile_symbol_text_draws_a_bullet_not_a_box() {
     }
 }
 
+/// Symbol "b" (beta) with an italic LOGFONT draws slanted: its ink differs from the upright one.
+#[test]
+fn metafile_italic_symbol_greek_is_slanted() {
+    let draw = |italic: bool| {
+        let mut f = i16s(&[-1080, 0, 0, 0, 400]);
+        f.extend([u8::from(italic), 0, 0, 2, 0, 0, 0, 0]);
+        f.extend(b"Symbol\0");
+        let recs = vec![(0x02FB, f), (0x012D, i16s(&[0])), (0x0102, i16s(&[1])), (0x012E, i16s(&[0])), text_record(360, 0, "b", &[])];
+        crate::metafile::rasterize(&wmf_with(2880, 1440, &recs), 288).expect("raster")
+    };
+    let (upright, slanted) = (draw(false), draw(true));
+    assert!(mf_ink(&upright).is_some() && mf_ink(&slanted).is_some(), "both draw");
+    assert_ne!(upright.as_raw(), slanted.as_raw(), "italic changes the drawing");
+}
+
 #[test]
 fn metafile_opaque_text_fills_its_cell() {
     // OPAQUE background in red behind a space.
