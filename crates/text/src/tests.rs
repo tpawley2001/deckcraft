@@ -2188,7 +2188,7 @@ fn zapf_dingbats_runs_draw_the_zapf_encoding() {
     assert_eq!(zapf_unicode(0xFE), Some(0x27BE));
     assert_eq!(zapf_unicode(0xF0), None);
     assert_eq!(zapf_unicode(0x7F), None);
-    assert!(is_zapf_font("ITC Zapf Dingbats") && !is_zapf_font("Monotype Sorts"));
+    assert!(is_zapf_font("ITC Zapf Dingbats") && is_zapf_font("Monotype Sorts") && !is_zapf_font("Monotype Sorts 2"));
 }
 
 #[test]
