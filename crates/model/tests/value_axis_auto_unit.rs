@@ -43,3 +43,10 @@ fn degenerate_inputs_give_two() {
         assert_eq!(value_axis_max_intervals(len, pt, false), 2, "{len} {pt}");
     }
 }
+
+#[test]
+fn short_vertical_axis_with_large_labels_keeps_one_interval() {
+    // 18 pt labels on a 46 pt axis, data up to 5: PowerPoint draws only "0" and "10".
+    assert_eq!(value_axis_max_intervals(46.0, 18.0, false), 1);
+    assert_eq!(auto(1.8, 5.0, 46.0, 18.0), (0.0, 10.0, 10.0));
+}

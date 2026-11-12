@@ -725,9 +725,13 @@ fn category_format(pa: &El, cat_ax: Option<&El>) -> Option<String> {
 fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_ax: Option<&El>) {
     // Text sizes as the file sets them (PowerPoint draws chart text at these sizes, not scaled to
     // the chart): the axes' and legend's, else the whole chart's; the title's own.
-    c.cat_label_text = axis_label_text(cat_ax.and_then(|a| a.child("txPr")));
-    c.val_label_text = axis_label_text(val_ax.and_then(|a| a.child("txPr")));
     let chart_size = text_size(root.child("txPr"));
+    // An axis's c:txPr is its own (§21.2.2.216); one without a size takes the chart space's
+    // (§21.2.2.29), never another axis's.
+    c.cat_label_text = axis_label_text(cat_ax.and_then(|a| a.child("txPr")));
+    c.cat_label_text.size = c.cat_label_text.size.or(chart_size);
+    c.val_label_text = axis_label_text(val_ax.and_then(|a| a.child("txPr")));
+    c.val_label_text.size = c.val_label_text.size.or(chart_size);
     c.text_size = [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or(chart_size);
     // Text colour likewise: the axes' and legend's, else the whole chart's.
     c.text_color = [val_ax, cat_ax, ch.child("legend"), Some(root)].into_iter().flatten().find_map(|e| text_color(e.child("txPr")));
@@ -1047,6 +1051,10 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
     imp.kept_sidecar_bytes += bytes.len();
     Some(deckcraft_model::chart::ChartThemeOverride { colors: doc.root.child("clrScheme").map(super::theme::read_color_scheme), raw: bytes.to_vec() })
 }
+
+#[cfg(test)]
+#[path = "chart_text_inherit_tests.rs"]
+mod chart_text_inherit_tests;
 
 #[cfg(test)]
 mod tests {

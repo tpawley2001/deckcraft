@@ -216,6 +216,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 |---|---|
+| 2026-11-12 | D0337: a chart axis without its own text size uses the whole chart's (`c:chartSpace/c:txPr`), not the other axis's; the value axis's automatic unit follows its own label size (an 18 pt axis on a small chart shows 0 and 10). Scores unchanged. |
 | 2026-11-12 | D0338: `.ppt` embedded objects (Word and Excel tables) keep their preview's crop and fill their frame as in PowerPoint, on screen, in PDF and after a `.pptx` save. Scores unchanged. |
 | 2026-11-12 | D0333: dark text in `.ppt` files casts a light grey shadow (black at 25%) like PowerPoint; light text keeps the hard black one. Scores unchanged. |
 | 2026-11-11 | D0307: equals, plus, brackets and minus signs in equation pictures (Symbol-font WMF/EMF text) can be searched and copied in exported PDFs, like PowerPoint's |
