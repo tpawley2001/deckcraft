@@ -71,18 +71,6 @@ pub(crate) struct Frame<'a> {
     pub(crate) fields: SlideFields,
 }
 
-/// The uniform part of a shape's inner shadow over a see-through fill, as PowerPoint draws it:
-/// the shadow is cut from the fill's inverted alpha, so a fill at alpha `a` gets the shadow colour
-/// at `(1 - a)` of its own alpha across its whole interior. `None` for an opaque fill, no fill or
-/// no inner shadow (the edges alone then carry the shadow).
-fn inner_shadow_interior(d: &ShapeDraw) -> Option<(Rgba, f64)> {
-    let sh = d.effects.as_ref()?.inner_shadow.as_ref()?;
-    let a = fill_opacity(d.rctx, &d.fill, d.fill_ph)?;
-    let c = d.rctx.color(&sh.color, d.fx_ph);
-    let k = (1.0 - a.clamp(0.0, 1.0)) * (c.a as f64 / 255.0);
-    (k > 1.0 / 512.0).then_some((Rgba::rgb(c.r, c.g, c.b), k))
-}
-
 /// Does the shape's inner shadow show? PowerPoint draws none on a shape with no fill (no edge
 /// darkening, no interior tint); a picture's blip is its fill.
 fn shows_inner_shadow(d: &ShapeDraw) -> bool {
@@ -753,14 +741,6 @@ impl Renderer {
         let pt = self.point_scale(d);
         self.draw_extrusion(ctx, d, pt);
         self.draw_contour(ctx, d, pt);
-        // A see-through fill takes its inner shadow across the whole interior: the fill (with any
-        // overlay group) gets its own layer so the shadow can tint it before it is laid over what
-        // is behind (pixels only: vector canvases draw such shapes as pixels).
-        let interior = inner_shadow_interior(d).filter(|_| ctx.raster().is_some());
-        if interior.is_some() {
-            ctx.set_transform(Affine::IDENTITY);
-            ctx.push_layer(None, None);
-        }
         // A fill overlay blends with the shape's own fill only (ECMA-376 20.1.8.29), not with the
         // slide behind a see-through fill: fill and overlay form one isolated group. Inside it the
         // fill is drawn over opaque white and the overlay blends with that; PowerPoint draws the
@@ -784,16 +764,6 @@ impl Renderer {
             ctx.pop_layer();
         } else {
             self.draw_fill(ctx, d);
-        }
-        if let Some((c, k)) = interior {
-            if let Some(px) = ctx.raster() {
-                px.set_transform(d.m);
-                px.push_blend_layer(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcAtop));
-                px.set_paint(color(c, k));
-                px.fill_path(&d.outline);
-                px.pop_layer();
-            }
-            ctx.pop_layer();
         }
         self.draw_lines(ctx, d, pt);
         if let Some(r) = soft
@@ -825,14 +795,8 @@ impl Renderer {
         (self.view, self.bg, self.group_fill) = saved;
     }
 
-    /// A shape's inner shadow alone, to lay over its vector fill: over a see-through fill the
-    /// uniform interior tint (see `inner_shadow_interior`), then the blurred edge shadow.
+    /// A shape's inner shadow alone, to lay over its vector fill (see `draw_inner_shadow`).
     fn inner_shadow_picture(&mut self, px: &mut RenderContext, d: &ShapeDraw) {
-        if let Some((c, k)) = inner_shadow_interior(d) {
-            px.set_transform(d.m);
-            px.set_paint(color(c, k));
-            px.fill_path(&d.outline);
-        }
         self.draw_inner_shadow(px, d);
     }
 
@@ -1253,19 +1217,27 @@ impl Renderer {
             ctx.set_transform(m);
             ctx.push_clip_layer(outline);
             let c = rctx.color(&sh.color, fx_ph);
-            let d = Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
+            let off = Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
             // As PowerPoint draws it (measured on its export): the shadow falls inside along the
             // edges it points to (45 degrees: the bottom and right), blurred by a third of the
-            // blur radius.
-            ctx.push_layer(None, None, None, None, Some(blur(sh.blur / 3.0 * scale_of(m))));
+            // blur radius. It is the blurred inverse coverage of the (offset) outline: 1 outside,
+            // `1 - a` inside for a fill at alpha `a`, laid over the fill at `a` times the shadow
+            // colour's alpha. An opaque fill so keeps just the edge ring; a see-through one gets
+            // lighter edges and a uniform interior tint. A gradient uses its mean stop alpha.
+            let a = fill_opacity(rctx, &d.fill, d.fill_ph).unwrap_or(1.0).clamp(0.0, 1.0);
+            ctx.push_layer(None, None, Some(a as f32), None, Some(blur(sh.blur / 3.0 * scale_of(m))));
             ctx.set_paint(color(c, 1.0));
             let mut ring = Rect::new(0.0, 0.0, w, h).inflate(w.max(h), w.max(h)).to_path(0.1);
             let mut hole = outline.clone();
-            hole.apply_affine(Affine::translate(-d));
+            hole.apply_affine(Affine::translate(-off));
             ring.extend(hole.iter());
             ctx.set_fill_rule(peniko::Fill::EvenOdd);
             ctx.fill_path(&ring);
             ctx.set_fill_rule(peniko::Fill::NonZero);
+            if a < 1.0 {
+                ctx.set_paint(color(c, 1.0 - a));
+                ctx.fill_path(&hole);
+            }
             ctx.pop_layer();
             ctx.pop_layer();
         }

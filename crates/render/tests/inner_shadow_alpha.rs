@@ -1,5 +1,6 @@
 //! `a:innerShdw` takes its mask from the fill's alpha: a see-through fill gets the shadow colour
-//! across its whole interior, as PowerPoint draws it.
+//! across its whole interior, as PowerPoint draws it: `a * (1 - a)` of it over the composited fill
+//! (see `inner_shadow_see_through.rs` for the measured model).
 
 use deckcraft_color::Rgba;
 use deckcraft_model::style::{Fill, Line, Shadow};
@@ -56,5 +57,6 @@ fn opaque_fill_keeps_a_clear_interior() {
 
 #[test]
 fn see_through_fill_gets_the_shadow_across_its_interior() {
-    assert_near(centre(166, true), 143, "65% fill: 35% of the shadow colour over the whole interior");
+    // 65% grey 128 over white is 172; the plateau shadow is a * (1 - a) = .227 of black: 133.
+    assert_near(centre(166, true), 133, "65% fill: 22.7% of the shadow colour over the whole interior");
 }

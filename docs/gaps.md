@@ -1,5 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-12 · **Change:** minor (D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged.)
 > **Last updated:** 2026-11-12 · **Change:** minor (D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged.)
 > **Last updated:** 2026-11-12 · **Change:** minor (D0332: in vector PDF export a shape with an outer shadow or glow keeps its fill, outline and text vector; only the blurred effect is a picture. D0336: an inner shadow is likewise a picture alone, between the vector fill and the vector outline. Scores unchanged.)
 > **Last updated:** 2026-11-11 · **Change:** trivial (D0325: Verdana without the font draws in DejaVu Sans, its closest-width look-alike, where installed. Scores unchanged.)
@@ -539,6 +540,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | minor | D0339: an inner shadow over a see-through fill (alpha `a`) is one layer at `a` times the blurred inverse coverage (1 outside the outline, `1 - a` inside), as measured on PowerPoint's PDF export (edge `a(1 - a/2)`, plateau `a(1 - a)`); edges were drawn at full strength before. Opaque fills unchanged; gradients use the mean stop alpha. Tests `crates/render/tests/inner_shadow_see_through.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0336: vector PDF export keeps the fill and outline of a shape with an inner shadow (alone or with an outer shadow/glow) vector; the inner shadow alone is a local picture drawn between the fill and the outline, as in PowerPoint's own PDF. Pictures with an inner shadow, soft edge, reflection, fill overlay and bevel/3-D still rasterize the whole shape. Tests `crates/pdf/src/tests_vector_inner_shadow.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0334: vector PDF export writes rectangle path gradients (`a:path path="rect"`) as up to four axial shadings meeting at the focus rectangle instead of a local raster; the D0291 row now lists only outline ("shape") path gradients among what rasterizes. Scores unchanged. |
 | 2026-11-12 | minor | D0332: vector PDF export keeps the fill, outline and text of a shape whose only blur effects are an outer shadow and/or glow as vectors; only the blurred effect is a local picture, placed behind the shape. Inner shadow, soft edge, reflection, fill overlay and bevel/3-D still rasterize the whole shape; the D0291 row says so. Scores unchanged. |
