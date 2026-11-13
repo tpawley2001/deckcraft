@@ -2,7 +2,7 @@ use super::breaking::{BreakParams, RawLine, Tab, break_lines, line_metrics, meas
 use super::run::{Deco, DecoLine, GlyphRun, RunEffects};
 use super::shape::{SUB_SUPER, SUB_SUPER_LINE, Upright, shape_para};
 use super::style::{Cell, Opts, ParaShaped, Style, para_draws_text, spacing_pts};
-use super::symbol::VectorBullet;
+use super::symbol::{VectorBullet, is_symbol_font};
 use super::{
     Align, Anchor, Arc, AutoFit, BodyProps, Bullet, Caps, Ctx, FontDb, FontFace, LineInfo, PictureBullet, Rect, Rgba, Shape, Spacing, Strike,
     TextBody, TextDir, TextLayout, bidi, joins_following, joins_preceding, resolve,
@@ -389,15 +389,40 @@ fn place_paragraph(p: &ParaShaped, pi: usize, g: &BoxGeom, spacing: (f64, bool),
 /// Max ascent / descent / size over the line's styles (or the lead style if empty).
 fn line_extent(p: &ParaShaped, rl: &RawLine) -> (f64, f64, f64) {
     let (mut asc, mut desc, mut size) = (0.0f64, 0.0f64, 0.0f64);
-    for c in p.cells.get(rl.start..rl.end.max(rl.start)).unwrap_or(&[]) {
+    let cells = p.cells.get(rl.start..rl.end.max(rl.start)).unwrap_or(&[]);
+    // The run's own fonts set the line; a fallback face (emoji, a symbol or a script the
+    // run's fonts lack) does not move the baseline in PowerPoint.
+    let metric_face = |st: &Style, face: &Arc<FontFace>, sz: f64| -> (Arc<FontFace>, f64) {
+        let sz = if st.baseline != 0.0 { sz * SUB_SUPER_LINE } else { sz };
+        let own = Arc::ptr_eq(face, &st.face)
+            || [st.ea.as_deref(), st.cs.as_deref(), st.sym.as_deref()].into_iter().flatten().any(|f| face.family.eq_ignore_ascii_case(f));
+        (if own { face.clone() } else { st.face.clone() }, sz)
+    };
+    // A run in a symbol font (Greek in Symbol, Wingdings marks) takes the ascent/descent split of
+    // the line's ordinary text, the face of its largest such run: PowerPoint keeps the plain line
+    // pitch, while a missing symbol font's stand-in splits the line differently. A line of symbol
+    // runs only keeps its own face.
+    let is_sym = |st: &Style| st.symbol_typeface || is_symbol_font(&st.face.family);
+    let mut text_face: Option<(Arc<FontFace>, f64)> = None;
+    for c in cells {
+        if let (Some(st), Some(face)) = (p.styles.get(c.style), p.faces.get(c.face))
+            && !is_sym(st)
+        {
+            let (f, sz) = metric_face(st, face, st.size);
+            if text_face.as_ref().is_none_or(|(_, s)| sz > *s) {
+                text_face = Some((f, sz));
+            }
+        }
+    }
+    for c in cells {
         if let (Some(st), Some(face)) = (p.styles.get(c.style), p.faces.get(c.face)) {
             // Superscript and subscript are as tall as their smaller drawn size.
-            let sz = if st.baseline != 0.0 { st.size * SUB_SUPER_LINE } else { st.size };
-            // The run's own fonts set the line; a fallback face (emoji, a symbol or a
-            // script the run's fonts lack) does not move the baseline in PowerPoint.
-            let own = Arc::ptr_eq(face, &st.face)
-                || [st.ea.as_deref(), st.cs.as_deref(), st.sym.as_deref()].into_iter().flatten().any(|f| face.family.eq_ignore_ascii_case(f));
-            let (a, d) = line_metrics(if own { face } else { &st.face }, sz);
+            let (f, sz) = metric_face(st, face, st.size);
+            let f = match &text_face {
+                Some((tf, _)) if is_sym(st) => tf,
+                _ => &f,
+            };
+            let (a, d) = line_metrics(f, sz);
             asc = asc.max(a);
             desc = desc.max(d);
             size = size.max(sz);

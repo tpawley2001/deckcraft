@@ -80,6 +80,9 @@ pub(crate) struct Style {
     pub(crate) symbol_codes: Option<crate::symbol::SymbolCodes>,
     /// The run's font is "Symbol" (installed or not): its Latin letters are Greek letters.
     pub(crate) symbol_font: bool,
+    /// The run's Latin typeface is a symbol font (Symbol, Wingdings, ...), installed or not: its
+    /// line height takes the ascent/descent split of the line's ordinary text.
+    pub(crate) symbol_typeface: bool,
     /// Heading font (`+mj-…`): the theme's major font set applies.
     major: bool,
     /// Pair kerning on: `a:rPr/@kern` is set and the size reaches it.
@@ -262,6 +265,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         sym: r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty()),
         symbol_codes: symbol_codes(&family),
         symbol_font: family.trim().eq_ignore_ascii_case("symbol"),
+        symbol_typeface: crate::symbol::is_symbol_font(family.trim()),
         major,
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
         measured,
