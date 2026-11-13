@@ -251,8 +251,8 @@ fn open_arrow_setback(wl: f64, ll: f64, lw: f64) -> f64 {
 }
 
 /// How much of a `lw`-wide line to leave off at its start and end, under its arrowheads: up to
-/// a triangle's base, into a stealth arrow's notch far enough for its barbs to cover the line's
-/// corners, and to where an open arrow's legs meet. Ovals and diamonds sit on the end itself.
+/// a triangle's base, to a stealth arrow's notch (the line's corners there lie inside the head's
+/// barbs, so the line runs solid into the notch), and to where an open arrow's legs meet. Ovals and diamonds sit on the end itself.
 pub(crate) fn head_trims(line: &Line, lw: f64) -> (f64, f64) {
     // A square cap reaches half a width past the line's end: leave that off too.
     let cap = if line.cap == Some(deckcraft_model::style::LineCap::Square) { lw / 2.0 } else { 0.0 };
@@ -261,7 +261,7 @@ pub(crate) fn head_trims(line: &Line, lw: f64) -> (f64, f64) {
         let (wl, ll) = head_size(e, lw);
         match e.kind.as_str() {
             "triangle" => ll + cap,
-            "stealth" => (ll * (0.6 + 0.4 * lw / wl.max(1e-9))).min(ll) + cap,
+            "stealth" => 0.6 * ll + cap,
             "arrow" => open_arrow_setback(wl, ll, lw.max(0.75)) + cap,
             _ => 0.0,
         }
