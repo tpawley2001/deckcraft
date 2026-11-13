@@ -1918,15 +1918,16 @@ impl<'a> Ctx<'a> {
             bold: Some(cf.bold.unwrap_or(false)),
             italic: Some(cf.italic.unwrap_or(false)),
             underline: Some(if cf.underline.unwrap_or(false) { "sng" } else { "none" }.into()),
-            // Legacy text shadows are a hard black offset, toned by the text colour: PowerPoint draws
-            // the shadow of light text opaque black 2.74 pt away but that of dark text (Rec. 601 luma
-            // below 0.52) black at 25% opacity and closer, 1.9 pt. A run without its own colour takes
-            // the scheme's text colour.
+            // Legacy text shadows are a soft black offset whose distance and softness grow with the
+            // font size, toned by the text colour (see `legacy_shadow`). The size is the run's
+            // resolved CF size: its own, else the text style's for its text type and level, else
+            // 18 pt. A run without its own colour takes the scheme's text colour.
             shadow: (cf.shadow == Some(true)).then(|| {
-                let (color, dist) = legacy_shadow(text_color(cf.color.unwrap_or(TextColor::Scheme(1)), scheme));
+                let size = cf.size.map(f64::from).filter(|s| (1.0..=4000.0).contains(s)).unwrap_or(18.0);
+                let (color, dist, blur) = legacy_shadow(text_color(cf.color.unwrap_or(TextColor::Scheme(1)), scheme), size);
                 Shadow {
                     color: ColorRef::rgb(color),
-                    blur: 0.0,
+                    blur,
                     dist,
                     dir: 45.0,
                     inner: false,
@@ -2092,13 +2093,18 @@ fn modify_sys_color(c: Rgba, op: u8, param: u8) -> Rgba {
     Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
 }
 
-/// The colour and distance (pt, at 45 degrees) of a legacy `.ppt` text shadow for text drawn in
-/// `text`: opaque black 2.74 pt away under light text, black at 25% opacity (64/255) 1.9 pt away
-/// under dark text, split at a Rec. 601 luma of 0.52. Measured on PowerPoint's PDF export: light
-/// text's shadow sits 1.94 pt right and down, dark text's about 1.3 pt right and 1.4 pt down.
-fn legacy_shadow(text: Rgba) -> (Rgba, f64) {
+/// The colour, distance (pt, at 45 degrees) and blur (pt) of a legacy `.ppt` text shadow for text
+/// drawn in `text` at `size` pt. Measured on PowerPoint's PDF export, the shadow edge sits
+/// 0.29 + 0.024 x size pt right and down with a 10-90% edge ramp of 0.04 x size pt, for light and
+/// dark text alike. The ramp is a Gaussian with sigma = ramp / 2.563, and the renderer's sigma is
+/// blur / 2. Colour: opaque black under light text, black at 54/255 under dark text, split at a
+/// Rec. 601 luma of 0.52.
+fn legacy_shadow(text: Rgba, size: f64) -> (Rgba, f64, f64) {
     let luma = (0.299 * f64::from(text.r) + 0.587 * f64::from(text.g) + 0.114 * f64::from(text.b)) / 255.0;
-    if luma < 0.52 { (Rgba::rgba(0, 0, 0, 64), 1.9) } else { (Rgba::BLACK, 2.74) }
+    let color = if luma < 0.52 { Rgba::rgba(0, 0, 0, 54) } else { Rgba::BLACK };
+    let dist = (0.29 + 0.024 * size) * std::f64::consts::SQRT_2;
+    let blur = 2.0 * 0.04 * size / 2.563;
+    (color, dist, blur)
 }
 
 fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {

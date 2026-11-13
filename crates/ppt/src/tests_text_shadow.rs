@@ -1,5 +1,5 @@
-//! .ppt text shadow: `TextCFException.fontStyle` bit 4 ([MS-PPT] 2.9.13). PowerPoint draws it as an
-//! unblurred black copy of the glyphs about 1.94 pt right and down (measured at 20 pt and 28 pt).
+//! .ppt text shadow: `TextCFException.fontStyle` bit 4 ([MS-PPT] 2.9.13). PowerPoint draws it as a
+//! soft black copy of the glyphs whose offset and blur grow with the font size.
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::{ColorRef, Rgba};
@@ -45,15 +45,15 @@ fn runs(p: &deckcraft_model::Presentation) -> Vec<deckcraft_model::text::Run> {
 }
 
 #[test]
-fn shadowed_run_gets_a_hard_black_outer_shadow() {
+fn shadowed_run_gets_a_soft_black_outer_shadow() {
     let r = runs(&import(true, false));
     let s = r[0].props.shadow.as_ref().expect("first run has a shadow");
     assert!(!s.inner);
     assert_eq!(s.color, ColorRef::rgb(Rgba::BLACK));
-    assert!(s.blur.abs() < 1e-9, "blur {}", s.blur);
     assert!((s.dir - 45.0).abs() < 1e-6, "dir {}", s.dir);
-    // Measured offset 1.94 pt each way: distance 2.74 pt (+/- 0.05).
-    assert!((s.dist - 2.74).abs() < 0.05, "dist {}", s.dist);
+    // 28 pt run: offset 0.29 + 0.024 x 28 pt per axis (dist 1.360 pt), blur 0.031215 x 28 = 0.874 pt.
+    assert!((s.dist - 1.360).abs() < 0.06, "dist {}", s.dist);
+    assert!((s.blur - 0.874).abs() < 0.06, "blur {}", s.blur);
 }
 
 #[test]

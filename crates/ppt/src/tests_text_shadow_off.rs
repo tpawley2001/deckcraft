@@ -43,7 +43,7 @@ fn run(shadow: Option<bool>) -> RunProps {
     p.slides[0].shapes[0].text.as_ref().unwrap().paragraphs[0].runs[0].props.clone()
 }
 
-/// A master-style run with a soft grey outer shadow (distinct from the legacy hard black one).
+/// A master-style run with a grey outer shadow (distinct from the legacy black one).
 fn shadowed_parent() -> RunProps {
     RunProps {
         shadow: Some(deckcraft_model::style::Shadow {
@@ -78,9 +78,10 @@ fn no_shadow_mask_still_inherits() {
 }
 
 #[test]
-fn explicit_shadow_on_keeps_its_own_hard_shadow() {
+fn explicit_shadow_on_keeps_its_own_shadow() {
     let mut own = run(Some(true));
     own.inherit(&shadowed_parent());
     let s = own.shadow.expect("own shadow");
-    assert!(s.blur.abs() < 1e-9 && (s.dist - 2.74).abs() < 0.05, "{s:?}");
+    // 28 pt run: dist 1.360 pt, blur 0.874 pt.
+    assert!((s.blur - 0.874).abs() < 0.06 && (s.dist - 1.360).abs() < 0.06, "{s:?}");
 }
