@@ -171,7 +171,11 @@ fn decode_raster(bytes: &[u8], max: u64) -> Option<image::RgbaImage> {
     {
         return None;
     }
-    let img = image::load_from_memory(bytes).ok()?;
+    let img = match image::load_from_memory(bytes) {
+        Ok(img) => img,
+        Err(_) if bytes.starts_with(PNG_SIGNATURE) => image::load_from_memory(&repair_png(bytes)?).ok()?,
+        Err(_) => return None,
+    };
     if !fits(img.width(), img.height(), max) {
         return None;
     }
@@ -317,6 +321,92 @@ fn png_crc(data: &[u8]) -> u32 {
         }
     }
     !c
+}
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// One PNG chunk: its type and data, with a correct CRC.
+fn png_chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) -> Option<()> {
+    out.extend_from_slice(&u32::try_from(data.len()).ok()?.to_be_bytes());
+    let start = out.len();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    let crc = png_crc(out.get(start..)?);
+    out.extend_from_slice(&crc.to_be_bytes());
+    Some(())
+}
+
+/// A valid PNG rebuilt from a damaged one, the way PowerPoint still draws it (PNG = ISO/IEC 15948):
+/// chunk CRCs and the zlib Adler-32 are ignored, a stream that ends early keeps what inflates (the
+/// missing rows are zero), and a row filter byte past 4 reads as 0 (None). Interlaced files and
+/// pictures past [`MAX_RGBA`] (by their IHDR, before inflating) give `None`.
+fn repair_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !bytes.starts_with(PNG_SIGNATURE) {
+        return None;
+    }
+    let (mut ihdr, mut plte, mut trns) = (None, None, None);
+    let mut idat = Vec::new();
+    let mut i = PNG_SIGNATURE.len();
+    // Each chunk is length (4), type (4), data, CRC (4); a chunk running past the end stops the walk.
+    while let Some(len) = be_u32(bytes, i) {
+        let Some(kind) = bytes.get(i + 4..i + 8) else { break };
+        let start = i + 8;
+        let Some(end) = start.checked_add(len as usize) else { break };
+        let Some(data) = bytes.get(start..end) else { break };
+        match kind {
+            b"IHDR" => ihdr = ihdr.or(Some(data)),
+            b"PLTE" => plte = Some(data),
+            b"tRNS" => trns = Some(data),
+            b"IDAT" => idat.extend_from_slice(data),
+            b"IEND" => break,
+            _ => {}
+        }
+        i = end.saturating_add(4);
+    }
+    let ihdr = ihdr.filter(|h| h.len() == 13)?;
+    let (w, h) = (be_u32(ihdr, 0)?, be_u32(ihdr, 4)?);
+    let (depth, colour) = (*ihdr.get(8)?, *ihdr.get(9)?);
+    if !fits(w, h, MAX_RGBA) || ihdr.get(12) != Some(&0) {
+        return None;
+    }
+    let channels: u64 = match (colour, depth) {
+        (0, 1 | 2 | 4 | 8 | 16) => 1,
+        (3, 1 | 2 | 4 | 8) => 1,
+        (2, 8 | 16) => 3,
+        (4, 8 | 16) => 2,
+        (6, 8 | 16) => 4,
+        _ => return None,
+    };
+    let row = usize::try_from((u64::from(w) * channels * u64::from(depth)).div_ceil(8)).ok()?;
+    let stride = row.checked_add(1)?;
+    let total = stride.checked_mul(usize::try_from(h).ok()?)?;
+    // Raw deflate after the 2-byte zlib header, into a buffer sized for exactly the rows: a short
+    // stream leaves zeros, anything past the last row is dropped.
+    let mut raw = vec![0u8; total];
+    let mut inflater = Box::<miniz_oxide::inflate::core::DecompressorOxide>::default();
+    let flags = miniz_oxide::inflate::core::inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+    let _ = miniz_oxide::inflate::core::decompress(&mut inflater, idat.get(2..).unwrap_or_default(), &mut raw, 0, flags);
+    for line in raw.chunks_mut(stride) {
+        if let Some(f) = line.first_mut()
+            && *f > 4
+        {
+            *f = 0;
+        }
+    }
+    let z = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6);
+    drop(raw);
+    let mut out = Vec::with_capacity(z.len().saturating_add(1024));
+    out.extend_from_slice(PNG_SIGNATURE);
+    png_chunk(&mut out, b"IHDR", ihdr)?;
+    if let Some(p) = plte {
+        png_chunk(&mut out, b"PLTE", p)?;
+    }
+    if let Some(t) = trns {
+        png_chunk(&mut out, b"tRNS", t)?;
+    }
+    png_chunk(&mut out, b"IDAT", &z)?;
+    png_chunk(&mut out, b"IEND", &[])?;
+    Some(out)
 }
 
 /// Pixel size of a JPEG or PNG file (other formats: `None`), without decoding it.
@@ -718,5 +808,34 @@ mod tests {
         let a = decode_anim(&out, &PictureAdjust::default()).expect("animated");
         assert_eq!(a.frames.len(), GIF_MAX_FRAMES);
         assert_eq!(a.ends.len(), GIF_MAX_FRAMES);
+    }
+
+    #[test]
+    fn repair_png_leaves_non_png_and_interlaced_files_alone() {
+        assert!(repair_png(b"GIF89a").is_none());
+        let good = grey_png(4, 3);
+        let mut interlaced = good.clone();
+        // IHDR's interlace byte: signature (8) + length and type (8) + 12.
+        if let Some(b) = interlaced.get_mut(28) {
+            *b = 1;
+        }
+        assert!(repair_png(&interlaced).is_none());
+    }
+
+    #[test]
+    fn repair_png_rebuilds_a_file_that_decodes_to_the_same_pixels() {
+        let good = grey_png(4, 3);
+        let fixed = repair_png(&good).expect("repairs");
+        assert_eq!(decode(&fixed), decode(&good));
+    }
+
+    #[test]
+    fn repair_png_refuses_a_huge_ihdr_before_inflating() {
+        let mut huge = grey_png(4, 3);
+        for (i, b) in 60_000u32.to_be_bytes().into_iter().enumerate() {
+            huge[16 + i] = b;
+            huge[20 + i] = b;
+        }
+        assert!(repair_png(&huge).is_none());
     }
 }
