@@ -488,6 +488,11 @@ pub(crate) enum VectorBullet {
     /// outer edges, `stroke` em thick. The box's left edge is `left` em right of the bullet's origin,
     /// its bottom on the baseline.
     ArrowHead3d { left: f64, width: f64, height: f64, notch: f64, stroke: f64 },
+    /// A filled triangle in its own `width` x `height` em box, its flat edge on the box's left and
+    /// its apex at the middle of the right edge (or mirrored when `right` is false). The box's
+    /// left edge is `left` em right of the bullet's origin, its bottom `bottom` em above the
+    /// baseline.
+    PlacedTriangle { left: f64, width: f64, height: f64, bottom: f64, right: bool },
 }
 
 /// Wingdings ornaments drawn as four diamonds (code, left, width, height in em), measured from
@@ -500,6 +505,11 @@ const WINGDINGS_DIAMONDS: &[(u32, f64, f64, f64)] = &[(0x76, 0.088, 0.718, 0.722
 /// about 0.025 em thick.
 const WINGDINGS_ARROWHEADS: &[(u32, f64, f64, f64, f64, f64)] = &[(0xd8, 0.084, 0.621, 0.720, 0.205, 0.025)];
 
+/// Webdings triangles (code, left, width, height, bottom in em), measured from PowerPoint's PDF
+/// export: 0x34 is a small right-pointing isosceles triangle 0.312 x 0.617 em, its flat left edge
+/// 0.371 em right of the bullet's origin and its bottom 0.012 em above the baseline (on it).
+const WEBDINGS_TRIANGLES: &[(u32, f64, f64, f64, f64)] = &[(0x34, 0.371, 0.312, 0.617, 0.012)];
+
 /// The shape bullet `c` in `font` is drawn as, if any: Wingdings 3's arrowheads, Wingdings 0xA8
 /// (a hollow square, 0.718 em across, 0.072 em stroke), Wingdings 0x6E (a filled square, 0.573 em
 /// across), Wingdings 0x6F and 0x70 (square rings 0.722 em across, 0.095 and 0.143 em frames, 0.086 em
@@ -509,7 +519,8 @@ const WINGDINGS_ARROWHEADS: &[(u32, f64, f64, f64, f64, f64)] = &[(0xd8, 0.084, 
 /// right of the origin, its bottom corner 0.145 em above the baseline) and Wingdings 3 0xB4 (a
 /// pentagon arrow 0.705 x 0.375 em, its point starting 0.527 em in, 0.082 em right of the bullet's
 /// origin and 0.170 em above the baseline) and Wingdings 0xD8 (a 3-D arrowhead,
-/// [`WINGDINGS_ARROWHEADS`]), sizes as PowerPoint draws them.
+/// [`WINGDINGS_ARROWHEADS`]) and Webdings 0x34 (a small right triangle, [`WEBDINGS_TRIANGLES`]),
+/// sizes as PowerPoint draws them.
 pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
     if let Some(right) = wingdings3_triangle(c, font) {
         return Some(VectorBullet::Triangle { right });
@@ -541,6 +552,31 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
                 },
             )
         }
+        ("webdings", code) => WEBDINGS_TRIANGLES.iter().find(|d| d.0 == code).map(|&(_, left, width, height, bottom)| VectorBullet::PlacedTriangle {
+            left,
+            width,
+            height,
+            bottom,
+            right: true,
+        }),
+        _ => None,
+    }
+}
+
+/// The advance width, in em, of Webdings' own glyph for bullet `c` in `font`, when `font` is
+/// exactly Webdings and the code is one we measured from PowerPoint's PDF export (the embedded
+/// font's widths): 0x34, the small right triangle, is 1.000 em. `None` otherwise. The code is the
+/// character's low byte, for both the plain and the private-use (U+F0xx) forms.
+pub fn webdings_advance(font: Option<&str>, c: &str) -> Option<f64> {
+    if !font?.trim().eq_ignore_ascii_case("webdings") {
+        return None;
+    }
+    let cp = c.chars().next()? as u32;
+    if !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    match cp & 0xff {
+        0x34 => Some(1.0),
         _ => None,
     }
 }

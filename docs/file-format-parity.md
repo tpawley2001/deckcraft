@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-13 · **Change:** minor (D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged; earlier: D0414: PDF pattern fill tiles are one 8 x 8 image, so they keep their lightness at low zoom. Scores unchanged; earlier: D0411: metafile cosmetic pens draw 0.24 pt in PDF export and thin pens keep their width. Scores unchanged)
+> **Last updated:** 2026-11-13 · **Change:** minor (D0438: Webdings 0x34 bullets draw PowerPoint's small right triangle without Webdings, with a 1.000 em advance. Scores unchanged; earlier: D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged; earlier: D0414: PDF pattern fill tiles are one 8 x 8 image, so they keep their lightness at low zoom. Scores unchanged)
 
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
@@ -174,6 +174,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-13 | minor | D0438: a Webdings bullet with code 0x34 (U+0034 or U+F034) draws, when Webdings is not installed, as PowerPoint's small filled right triangle (0.312 x 0.617 em, 0.371 em right of the bullet's origin, on the baseline) instead of the large look-alike `▶`, and advances 1.000 em (Webdings' width), as PowerPoint's PDF export measures it. Tests `crates/text/src/tests_webdings_triangle_bullet.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0423: a flat pie or doughnut with an automatic layout fills the plot's shorter side (no 5% inset) under a 1.5-title-size band, its right legend's entries end 10.5 pt from the frame's right edge, and chart styles 1–16 (2 is the default) draw slices with no white outline unless the series has its own `a:ln`, as PowerPoint's PDF export measures them. Tests `crates/render/src/tests_chart_pie_auto_layout.rs`, `tests_chart_pie_border.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0422: a plain WMF that scales the viewport (META_SCALEVIEWPORTEXT, [MS-WMF] 2.3.5.17) before drawing, then saves the state again (META_SAVEDC) and sets its window origin before the first drawing record, plays the nested window through the normal mapping: the nested origin is honoured and the picture fills the scaled viewport. Office 97-2003 logos in `.ppt` masters draw full size instead of shrunk and pushed off the left edge; D0394's case (no origin after a second SaveDC) is unchanged. Test `crates/metafile/src/tests_wmf_nested_reset_origin.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0416: `.ppt` slides with `SlideAtom.slideFlags.fMasterObjects` = 0 ([MS-PPT] 2.4.5), and `SL_TitleSlide` slides on the main master when `DocumentAtom.fOmitTitlePlace` is set, get no date, footer or slide-number shapes, as PowerPoint draws them; a main-master footer or date placeholder holding only white space no longer replaces the stored FooterAtom / user date. Tests `crates/ppt/src/tests_footer_slide_rules.rs`. Scores unchanged. |
