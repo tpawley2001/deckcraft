@@ -869,7 +869,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let (dates, (back, fwd), nspan) = category_span(c, boxes.is_none(), ncat);
     // Crossing at the categories (`midCat`), a line or area chart's first and last categories sit
     // on the plot's edges: `bands` gaps between them, and every slot half a band earlier.
-    let (bands, offset) = if midcat_edges(c) && nspan > 1.0 { (nspan - 1.0, 0.5) } else { (nspan, 0.0) };
+    let (bands, offset) = midcat_bands(c, nspan);
     let no_levels = labels_moved || dates.is_some() || c.x_hidden;
     let plot = cat_label_offset_plot(
         c,
@@ -879,13 +879,10 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         labels_top,
     );
     let labels = CategoryLabelFit { dates: dates.as_ref(), horiz, bands, base };
-    let (mut names, (mut date_ticks, mut label_units), mut cat_text) = labels.fit(rctx, c, plot);
-    // The end labels, centred on the plot's edges, stay inside the chart: the plot narrows.
-    let narrowed = if offset > 0.0 && auto && !c.x_hidden && !horiz { midcat_label_plot(rctx, c, &names, &cat_text, plot, area, base) } else { plot };
-    if narrowed != plot {
-        (names, (date_ticks, label_units), cat_text) = labels.fit(rctx, c, narrowed);
-    }
-    let plot = narrowed;
+    // The end labels of a `midCat` axis, centred on the plot's edges, stay inside the chart: the
+    // plot narrows.
+    let narrow = offset > 0.0 && auto && !c.x_hidden && !horiz;
+    let (plot, names, (date_ticks, label_units), cat_text) = labels.place(rctx, c, plot, narrow.then_some(area));
     let plot = axis_label_plot(
         rctx,
         &names,
@@ -1206,6 +1203,32 @@ impl CategoryLabelFit<'_> {
         let text = category_label_text(rctx, c, &names, plot.width() / self.bands * units, self.base, self.horiz);
         (names, (ticks, units), text)
     }
+
+    /// The labels along `plot` as [`Self::fit`], with the plot first narrowed to keep a `midCat`
+    /// axis' end labels inside `area` when one is given (see `midcat_label_plot`).
+    #[allow(clippy::type_complexity)]
+    fn place<'c>(
+        &self,
+        rctx: &Ctx,
+        c: &'c Chart,
+        plot: Rect,
+        area: Option<Rect>,
+    ) -> (Rect, Vec<String>, (Vec<f64>, f64), std::borrow::Cow<'c, deckcraft_model::chart::AxisLabelText>) {
+        let (names, ticks, text) = self.fit(rctx, c, plot);
+        let narrowed = area.map_or(plot, |area| midcat_label_plot(rctx, c, &names, &text, plot, area, self.base));
+        if narrowed == plot {
+            return (plot, names, ticks, text);
+        }
+        let (names, ticks, text) = self.fit(rctx, c, narrowed);
+        (narrowed, names, ticks, text)
+    }
+}
+
+/// The number of bands between a category axis' first and last slots' band starts, and the
+/// offset subtracted from every slot: `nspan` and none, or for an axis whose categories sit on
+/// the plot's edges (`midcat_edges`) one band fewer and half a band.
+fn midcat_bands(c: &Chart, nspan: f64) -> (f64, f64) {
+    if midcat_edges(c) && nspan > 1.0 { (nspan - 1.0, 0.5) } else { (nspan, 0.0) }
 }
 
 /// The plot narrowed so a `midCat` axis' end labels, centred on the plot's left and right edges,
