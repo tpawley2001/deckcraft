@@ -1968,10 +1968,6 @@ impl Map {
     }
 }
 
-/// A box in points from an anchor. A shape turned by 45–135° or 225–315° stores the box of its
-/// turned outline: swap it back. A binary shape is flipped after it is turned ([MS-ODRAW]
-/// 2.2.40), a DrawingML one before (ECMA-376 20.1.7.6): with exactly one flip the same picture
-/// turns the other way.
 /// PowerPoint draws a binary shape's linear gradient as stored, whatever the shape's own fFlipH /
 /// fFlipV ([MS-ODRAW] 2.2.40), while DrawingML mirrors a `rotWithShape` gradient with its shape's
 /// flips (ECMA-376 §20.1.8.33, §20.1.7.6). Mirroring the angle here cancels that out, so the
@@ -1992,6 +1988,10 @@ fn unflip_linear_gradient(fill: &mut Fill, flip_h: bool, flip_v: bool) {
     }
 }
 
+/// A box in points from an anchor. A shape turned by 45–135° or 225–315° stores the box of its
+/// turned outline: swap it back. A binary shape is flipped after it is turned ([MS-ODRAW]
+/// 2.2.40), a DrawingML one before (ECMA-376 20.1.7.6): with exactly one flip the same picture
+/// turns the other way.
 fn xfrm(a: &draw::Anchor, m: Map, rot: f64, flip_h: bool, flip_v: bool) -> Xfrm {
     let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
     let (l, t, r, b) = (finite(a.left * m.sx + m.ox), finite(a.top * m.sy + m.oy), finite(a.right * m.sx + m.ox), finite(a.bottom * m.sy + m.oy));
