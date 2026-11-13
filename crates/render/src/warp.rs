@@ -57,7 +57,7 @@ fn ref_offset(run: &GlyphRun) -> f64 {
 }
 
 /// `path` flattened with tolerance `tol`, cut into pieces of at most `seg` and mapped by `f`.
-fn warp_path(path: &BezPath, tol: f64, seg: f64, f: &dyn Fn(Point) -> Point) -> BezPath {
+pub(crate) fn warp_path(path: &BezPath, tol: f64, seg: f64, f: &dyn Fn(Point) -> Point) -> BezPath {
     let mut out = BezPath::new();
     let mut last: Option<Point> = None;
     let mut start: Option<Point> = None;
@@ -160,6 +160,21 @@ struct Item<'a> {
 
 /// Draw `l` (laid out in text rect `tr`, shape transform `m`) through `warp`.
 pub(crate) fn draw(ctx: &mut dyn Canvas, l: &TextLayout, tr: Rect, m: Affine, states: TextStates, warp: &Warp) {
+    draw_with(ctx, l, tr, m, states, Some(warp), None);
+}
+
+/// Draw `l` (laid out in text rect `tr`, shape transform `m`) through `warp`, if any, then seen
+/// through a legacy perspective camera, if any: the extrusion sides of every glyph first, then
+/// the glyphs' projected faces.
+pub(crate) fn draw_with(
+    ctx: &mut dyn Canvas,
+    l: &TextLayout,
+    tr: Rect,
+    m: Affine,
+    states: TextStates,
+    warp: Option<&Warp>,
+    persp: Option<&crate::legacy3d::TextPerspective>,
+) {
     let para = |i: usize| states.para(i);
     let m = text_transform(m, tr, l.rotation);
     let n = l.lines.len();
@@ -200,8 +215,14 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, l: &TextLayout, tr: Rect, m: Affine, st
             WarpLine { ink: ink.get(i).copied().flatten(), extent: li.extent, ref_y: li.baseline - o }
         })
         .collect();
-    let mapper = warp.mapper(&lines, l.inner);
-    let px = scale_of(m).max(1e-6) * mapper.zoom();
+    let mapper = warp.map(|w| w.mapper(&lines, l.inner));
+    // The warp alone (the extrusion is swept from this outline) and the warp seen in perspective.
+    let flat = |li: usize, p: Point| mapper.as_ref().map_or(p, |mp| mp.map(li, p));
+    let map = |li: usize, p: Point| {
+        let q = flat(li, p);
+        persp.map_or(q, |t| t.frame.map(q))
+    };
+    let px = scale_of(m).max(1e-6) * mapper.as_ref().map_or(1.0, |mp| mp.zoom());
     let tol = (0.1 / px).clamp(1e-4, 2.0);
     let seg = (2.0 / px).clamp(1e-3, 50.0);
     let deco = |ctx: &mut dyn Canvas, d: &deckcraft_text::Deco| {
@@ -214,13 +235,24 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, l: &TextLayout, tr: Rect, m: Affine, st
         ctx.set_transform(m * Affine::translate(ps.offset));
         ctx.set_paint(color(d.color, ps.opacity));
         if let Some(tri) = crate::text_draw::shape_path(d) {
-            ctx.fill_path(&warp_path(&tri, tol, seg, &|p| mapper.map(li, p)));
+            ctx.fill_path(&warp_path(&tri, tol, seg, &|p| map(li, p)));
         }
         for r in d.pieces() {
-            let path = warp_path(&r.to_path(0.1), tol, seg, &|p| mapper.map(li, p));
+            let path = warp_path(&r.to_path(0.1), tol, seg, &|p| map(li, p));
             ctx.fill_path(&path);
         }
     };
+    if let Some(t) = persp.filter(|t| t.depth > 0.0) {
+        for it in &items {
+            let (run, ps) = (it.run, it.state);
+            if !ps.visible || ps.opacity <= 0.001 || run.alpha <= 0.0 || run.color.a == 0 {
+                continue;
+            }
+            let path = warp_path(&it.path, tol, seg, &|p| flat(it.line, p));
+            let side = t.side.unwrap_or(run.color);
+            crate::legacy3d::draw_sides(ctx, &path, &t.frame, t.depth, m * Affine::translate(ps.offset), side, &t.lit);
+        }
+    }
     for d in l.decos.iter().filter(|d| d.behind) {
         deco(ctx, d);
     }
@@ -233,7 +265,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, l: &TextLayout, tr: Rect, m: Affine, st
         if (alpha <= 0.0 || run.color.a == 0) && run.outline.is_none() {
             continue;
         }
-        let path = warp_path(&it.path, tol, seg, &|p| mapper.map(it.line, p));
+        let path = warp_path(&it.path, tol, seg, &|p| map(it.line, p));
         ctx.set_transform(m * Affine::translate(ps.offset));
         let grad = run.gradient.as_ref().filter(|g| !g.stops.is_empty());
         if let Some(g) = grad
@@ -243,7 +275,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, l: &TextLayout, tr: Rect, m: Affine, st
             // warp around this glyph (the warp is not affine: a local linearisation).
             let bounds = l.lines.get(it.line).and_then(line_bounds).unwrap_or(tr);
             let paint = text_gradient(g, bounds, alpha);
-            ctx.set_paint(warp_paint(paint, it.path.bounding_box(), &|p| mapper.map(it.line, p)));
+            ctx.set_paint(warp_paint(paint, it.path.bounding_box(), &|p| map(it.line, p)));
             ctx.fill_path(&path);
         } else if alpha > 0.0 && run.color.a > 0 {
             ctx.set_paint(color(run.color, alpha));
