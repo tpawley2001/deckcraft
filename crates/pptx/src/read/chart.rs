@@ -606,9 +606,12 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
     if kind == ChartType::Scatter && ser.line.is_none() && matches!(g.child_val("scatterStyle"), Some("marker" | "none")) {
         ser.line = Some(deckcraft_model::Line { fill: Some(Fill::None), ..Default::default() });
     }
+    // `<c:dLbls><c:delete val="1"/>` hides every label of the series, whatever the group says.
+    if s.path(&["dLbls", "delete"]).map(|v| v.bool("val").unwrap_or(true)) == Some(true) {
+        ser.data_labels = Some(false);
     // `<c:showVal/>` without a val attribute means true, as in the schema's default.
     // The series' own `c:dLbls` replaces the group's.
-    if let Some(p) = s.child("dLbls").and_then(read_label_parts) {
+    } else if let Some(p) = s.child("dLbls").and_then(read_label_parts) {
         ser.data_labels = Some(p.any());
         ser.label_parts = stored_parts(p);
     } else if let Some(false) = group_labels {
