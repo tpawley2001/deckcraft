@@ -3670,3 +3670,37 @@ fn inner_shadow_splits_from_the_vector_fill_and_outline() {
     assert!(!effects_vector_split(&Effects { bevel: Some("circle".into()), ..inner.clone() }));
     assert!(!effects_vector_split(&Effects { raw3d: Some("<a:scene3d/>".into()), ..inner }));
 }
+
+#[test]
+fn pattern_lines_stroke_with_their_tile() {
+    // A 12 pt pct50 outline on an unfilled rectangle: the top edge alternates between the line's
+    // foreground and background colours like a pattern fill, rather than drawing solid or black.
+    use deckcraft_model::style::{Fill, Line, PatternFill};
+    let rgb = |r, g, b| ColorRef::rgb(deckcraft_color::Rgba::rgb(r, g, b));
+    let sh = Shape {
+        id: ShapeId(770),
+        xfrm: Some(Xfrm::new(60.0, 60.0, 300.0, 200.0)),
+        fill: Some(Fill::None),
+        line: Some(Line {
+            fill: Some(Fill::Pattern(PatternFill { preset: "pct50".into(), fg: rgb(255, 0, 0), bg: rgb(0, 0, 255) })),
+            width: Some(12.0),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let img = render_slide(&deck_with(vec![sh]), 0, &RenderOpts { scale: 4.0 / 3.0, ..Default::default() });
+    // The top edge runs along y = 60 pt = 80 px, from x = 80 px.
+    let red = |x: u32, y: u32| {
+        let p = img.pixel(x, y);
+        p[0] > 200 && p[2] < 60
+    };
+    let blue = |x: u32, y: u32| {
+        let p = img.pixel(x, y);
+        p[2] > 200 && p[0] < 60
+    };
+    let row: Vec<(bool, bool)> = (150..158).map(|x| (red(x, 80), blue(x, 80))).collect();
+    assert!(row.iter().all(|(r, b)| r != b), "every pixel is foreground or background: {row:?}");
+    for x in 150..157 {
+        assert_ne!(red(x, 80), red(x + 1, 80), "pct50 alternates along the line at {x}");
+    }
+}
