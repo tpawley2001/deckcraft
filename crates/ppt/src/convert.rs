@@ -807,14 +807,15 @@ impl<'a> Ctx<'a> {
     /// The paragraphs a master's slide number or date placeholder stores, when they hold text other
     /// than the field and white space (a slide number "VI - *", the `*` marked by its
     /// `SlideNumberMCAtom`). `None` keeps the default bare field, also when the text holds no field.
+    /// A footer counts its slide number field ("Module 3<TAB>Slide *").
     fn stored_field_text(&mut self, raw: &RawShape<'a>, scope: &Scope, kind: PhType) -> Option<Vec<Paragraph>> {
-        if !matches!(kind, PhType::SlideNum | PhType::Date) {
+        if !matches!(kind, PhType::SlideNum | PhType::Date | PhType::Footer) {
             return None;
         }
         let block = self.text_block(raw, scope)?;
         // Text without the placeholder's own field (no metacharacter atom) keeps the default field.
         let own_field = |k: &FieldKind| match kind {
-            PhType::SlideNum => *k == FieldKind::SlideNumber,
+            PhType::SlideNum | PhType::Footer => *k == FieldKind::SlideNumber,
             _ => matches!(k, FieldKind::DateTime(_)),
         };
         if !block.fields.iter().any(|(_, k)| own_field(k)) {
@@ -852,7 +853,8 @@ impl<'a> Ctx<'a> {
             let text = match kind {
                 PhType::SlideNum if numbered.is_some() => numbered.unwrap_or_default(),
                 PhType::Date if hf.atom.has_user_date() => TextBody::from_text(&hf.user_date),
-                PhType::Footer => TextBody::from_text(&hf.footer),
+                // Master footer text around a slide number field keeps the field, numbered.
+                PhType::Footer => numbered.filter(has_slide_number_field).unwrap_or_else(|| TextBody::from_text(&hf.footer)),
                 PhType::Header => TextBody::from_text(&hf.header),
                 _ => TextBody {
                     paragraphs: vec![Paragraph {
@@ -2180,6 +2182,10 @@ fn numbered_text(template: &Shape, number: u32) -> Option<TextBody> {
         }
     }
     Some(TextBody { paragraphs, ..Default::default() })
+}
+
+fn has_slide_number_field(body: &TextBody) -> bool {
+    body.paragraphs.iter().flat_map(|p| &p.runs).any(|r| matches!(&r.kind, RunKind::Field { field } if field == "slidenum"))
 }
 
 /// The date, footer, slide number and header placeholders, which every layout places like its master.

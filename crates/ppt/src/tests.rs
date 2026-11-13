@@ -692,6 +692,9 @@ mod blip_win_copy;
 mod tests_master_footer_kinds;
 #[path = "tests_footer_meta_char.rs"]
 mod tests_footer_meta_char;
+/// .ppt master footer text with a slide number field ("Slide *") keeps the field on every slide.
+#[path = "tests_footer_slide_number_field.rs"]
+mod tests_footer_slide_number_field;
 /// .ppt master slide number text around the field ("VI - *") is kept on every slide.
 #[path = "tests_slide_number_text.rs"]
 mod tests_slide_number_text;
