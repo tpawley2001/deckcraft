@@ -1,6 +1,6 @@
 //! 3-D column and bar charts (`c:bar3DChart`, ECMA-376 §21.2.2.16): the plot is a box seen
 //! through `c:view3D` (§21.2.2.228), with a back wall, a side wall and a floor, value gridlines on
-//! the walls, and every bar a box (front face in the series colour, top lighter, side darker).
+//! the walls, and every bar a box (front face in the series colour, top darker, side darker still).
 //! A `standard` grouping puts each series in its own row going back in depth.
 //!
 //! 3-D area charts (`c:area3DChart`, §21.2.2.4) share the box: every series (every band of a
@@ -473,6 +473,17 @@ fn collect_bars(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Bar3> {
     bars
 }
 
+/// Shade of a bar's top and bottom faces: the series colour times 0.75, as measured on
+/// PowerPoint's default 3-D clustered column (perspective 30, rotX 15, rotY 20): fronts
+/// (78,129,189), (193,80,76), (156,188,90) give tops (60,98,143), (145,60,58), (117,141,68).
+/// The bottom face (seen only with a negative rotX) is assumed to match the top.
+const BAR_TOP_SHADE: f64 = -0.25;
+
+/// Shade of a bar's side faces: the series colour times 0.635, measured on the same chart:
+/// fronts (78,129,189), (193,80,76), (156,188,90) give sides (50,82,121), (124,50,48),
+/// (100,119,56).
+const BAR_SIDE_SHADE: f64 = -0.365;
+
 /// Draws the faces of bar `b` that face the camera; returns its data label and where it goes.
 fn draw_box(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Option<(String, Point)> {
     let ([x0, y0, z0], [x1, y1, z1]) = (b.lo, b.hi);
@@ -480,10 +491,10 @@ fn draw_box(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Option
     let faces: [(V3, [V3; 4], f64); 6] = [
         ([0.0, 0.0, -1.0], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], 0.0),
         ([0.0, 0.0, 1.0], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], 0.0),
-        ([0.0, 1.0, 0.0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], 0.2),
-        ([0.0, -1.0, 0.0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], 0.2),
-        ([1.0, 0.0, 0.0], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], -0.25),
-        ([-1.0, 0.0, 0.0], [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], -0.25),
+        ([0.0, 1.0, 0.0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], BAR_TOP_SHADE),
+        ([0.0, -1.0, 0.0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], BAR_TOP_SHADE),
+        ([1.0, 0.0, 0.0], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], BAR_SIDE_SHADE),
+        ([-1.0, 0.0, 0.0], [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], BAR_SIDE_SHADE),
     ];
     ctx.set_transform(m);
     for (_, pts, t) in faces.iter().filter(|(n, pts, _)| sc.cam.faces(*n, pts[0])) {
