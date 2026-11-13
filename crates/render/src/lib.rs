@@ -110,6 +110,8 @@ mod tests_empty_field_text;
 #[cfg(test)]
 mod tests_legacy_oblique;
 #[cfg(test)]
+mod tests_metafile_hairline;
+#[cfg(test)]
 mod tests_wild;
 
 #[cfg(test)]
