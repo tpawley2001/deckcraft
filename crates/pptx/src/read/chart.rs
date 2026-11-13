@@ -699,10 +699,14 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
     let grid =
         |a: &El, k: &str| a.child(k).is_some_and(|g| !g.child("spPr").and_then(|p| p.child("ln")).is_some_and(|l| l.child("noFill").is_some()));
     let reversed = |a: &El| a.child("scaling").and_then(|s| s.child_val("orientation")) == Some("maxMin");
-    // Absent elements take the schema default, `cross`.
+    // An element without `val` takes the attribute's schema default, `cross`. A missing element
+    // draws as PowerPoint does: major ticks outside, no minor ticks.
     let tick_marks = |a: &El| {
-        let kind = |k: &str| a.child_val(k).and_then(TickMark::from_ooxml).unwrap_or_default();
-        AxisTicks { major: kind("majorTickMark"), minor: kind("minorTickMark") }
+        let kind = |k: &str, absent: TickMark| match a.child(k) {
+            Some(e) => e.attr("val").and_then(TickMark::from_ooxml).unwrap_or_default(),
+            None => absent,
+        };
+        AxisTicks { major: kind("majorTickMark", TickMark::Out), minor: kind("minorTickMark", TickMark::None) }
     };
     let crossing = |a: &El| AxisCrossing::from_xml(a.child_val("crosses"), a.child_val("crossesAt").and_then(|v| v.parse().ok()));
     if c.kind == ChartType::Combo && c.series.iter().any(|s| s.secondary_axis) {
@@ -1583,10 +1587,14 @@ mod tests {
                 r#"<c:chartSpace xmlns:c="{NS_C}" xmlns:a="{NS_A}"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/>{cat}</c:catAx><c:valAx><c:axId val="2"/>{val}<c:crossBetween val="midCat"/></c:valAx></c:plotArea></c:chart></c:chartSpace>"#
             )
         };
-        // Absent elements take the schema default, `cross`.
+        // Absent elements draw as PowerPoint does: major ticks outside, no minor ticks.
         let c = read_chart_xml(xml("", "").as_bytes()).unwrap();
+        let absent = AxisTicks { major: TickMark::Out, minor: TickMark::None };
+        assert_eq!((c.cat_ticks, c.val_ticks, c.cat_ticks_mid), (Some(absent), Some(absent), true));
+        // Present without `val`: the attribute's schema default, `cross`.
+        let c = read_chart_xml(xml("<c:majorTickMark/><c:minorTickMark/>", "<c:majorTickMark/>").as_bytes()).unwrap();
         let cross = AxisTicks { major: TickMark::Cross, minor: TickMark::Cross };
-        assert_eq!((c.cat_ticks, c.val_ticks, c.cat_ticks_mid), (Some(cross), Some(cross), true));
+        assert_eq!((c.cat_ticks, c.val_ticks), (Some(cross), Some(AxisTicks { major: TickMark::Cross, minor: TickMark::None })));
         let mut c = read_chart_xml(
             xml(r#"<c:majorTickMark val="out"/><c:minorTickMark val="none"/>"#, r#"<c:majorTickMark val="in"/><c:minorTickMark val="out"/>"#)
                 .as_bytes(),
