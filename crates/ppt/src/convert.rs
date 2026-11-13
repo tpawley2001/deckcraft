@@ -1772,7 +1772,9 @@ impl<'a> Ctx<'a> {
             if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) && para_props.bullet_font.is_none() {
                 para_props.bullet_font_follow_text = Some(true);
             }
-            auto_hang(&mut para_props, first.size.unwrap_or(18.0));
+            if block.ruler.present {
+                auto_hang(&mut para_props, first.size.unwrap_or(18.0));
+            }
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
@@ -2027,6 +2029,11 @@ impl<'a> Ctx<'a> {
 /// 13.8 to 14.2 pt at 16 pt and 17.75 pt (142 master units) at 24 pt. `hang_for` fits those
 /// rows. The paragraph is given the explicit hang (`marL` moves right by it, `indent` is its
 /// negative), so the bullet keeps its place and a saved .pptx draws the same way.
+///
+/// Only text boxes with their own `TextRulerAtom` ([MS-PPT] 2.9.39) are hung, such as
+/// PowerPoint's default one: a text box without a ruler draws its bullet at the paragraph's
+/// resolved position with the text right after it and wrapped lines under the bullet, so its
+/// margin and indent are kept as resolved.
 fn auto_hang(props: &mut ParaProps, text_size: f64) {
     let visible = match &props.bullet {
         Some(Bullet::Char { char }) => !char.trim().is_empty(),
