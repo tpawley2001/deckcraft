@@ -867,6 +867,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // forecast keep the old band.
     // A date axis is a time scale: one slot per base unit from the first date to the last.
     let (dates, (back, fwd), nspan) = category_span(c, boxes.is_none(), ncat);
+    // Crossing at the categories (`midCat`), a line or area chart's first and last categories sit
+    // on the plot's edges: `bands` gaps between them, and every slot half a band earlier.
+    let (bands, offset) = if midcat_edges(c) && nspan > 1.0 { (nspan - 1.0, 0.5) } else { (nspan, 0.0) };
     let no_levels = labels_moved || dates.is_some() || c.x_hidden;
     let plot = cat_label_offset_plot(
         c,
@@ -875,9 +878,14 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         horiz,
         labels_top,
     );
-    let mut names = category_names(c);
-    let (date_ticks, label_units) = date_axis_labels(rctx, c, dates.as_ref(), (plot, horiz, nspan, base), &mut names);
-    let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan * label_units, base, horiz);
+    let labels = CategoryLabelFit { dates: dates.as_ref(), horiz, bands, base };
+    let (mut names, (mut date_ticks, mut label_units), mut cat_text) = labels.fit(rctx, c, plot);
+    // The end labels, centred on the plot's edges, stay inside the chart: the plot narrows.
+    let narrowed = if offset > 0.0 && auto && !c.x_hidden && !horiz { midcat_label_plot(rctx, c, &names, &cat_text, plot, area, base) } else { plot };
+    if narrowed != plot {
+        (names, (date_ticks, label_units), cat_text) = labels.fit(rctx, c, narrowed);
+    }
+    let plot = narrowed;
     let plot = axis_label_plot(
         rctx,
         &names,
@@ -888,7 +896,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         (!horiz && !labels_top && !c.x_hidden).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)),
     );
     // A multi-level category axis: its bands take the room the labels had.
-    let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
+    let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, bands) };
     let (plot, x2scale, top_x2) = secondary_x_layout(rctx, c, plot, area, base, horiz);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
@@ -935,12 +943,12 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         to_axis: &to_axis,
     };
     draw_gridlines(ctx, &grid_drawing);
-    let band = if horiz { plot.height() / nspan } else { plot.width() / nspan };
+    let band = if horiz { plot.height() / bands } else { plot.width() / bands };
     // Where category `i`'s band starts along its axis: left to right, or bottom to top on a
     // horizontal bar chart, unless the axis is reversed. The forecast's empty slots stay on
     // their own side of the data.
     let backwards = horiz != c.cat_reversed;
-    let slots = CategorySlots { dates: dates.as_ref(), date_ticks: &date_ticks, ncat, pad: (back, fwd), nspan, backwards };
+    let slots = CategorySlots { dates: dates.as_ref(), date_ticks: &date_ticks, ncat, pad: (back, fwd), nspan, backwards, offset };
     let slot = |i: usize| slots.slot(i);
     let label_slot = |k: usize| slots.label_slot(k);
     // Scatter and bubble charts have a value x axis: one scale over every series' x values, with its
@@ -980,6 +988,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             horiz,
             band,
             nspan,
+            offset,
             date_ticks: dates.as_ref().map(|_| date_ticks.as_slice()),
             backwards,
             xscale,
@@ -1041,7 +1050,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         },
     );
     // A category position (0-based, fractional) as a slot, the way `slot` places the bars.
-    let slot_at = |x: f64| if backwards { ncat as f64 - 1.0 - x + fwd } else { x + back };
+    let slot_at = |x: f64| if backwards { ncat as f64 - 1.0 - x + fwd } else { x + back } - offset;
     draw_trendlines(ctx, rctx, c, m, TrendlineLayout { plot, band, slot: &slot_at, xscale, ncat, horiz, base, text_col, to_axis: &to_axis });
     if !err_marks.is_empty() {
         let mut p = BezPath::new();
@@ -1067,7 +1076,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         rctx,
         c,
         m,
-        AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v, band, nspan, xscale, to_x: &to_x },
+        AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v, band, nspan, offset, xscale, to_x: &to_x },
     );
     draw_value_labels(ctx, &grid_drawing);
     draw_category_labels(ctx, &category_drawing);
@@ -1156,6 +1165,80 @@ fn date_axis_labels(
     (ticks.iter().map(|t| t.pos).collect(), spacing)
 }
 
+/// Whether a category chart's first and last categories sit on the plot's left and right edges:
+/// a 2-D line or area chart whose value axis crosses at the categories (`c:crossBetween
+/// val="midCat"`, ECMA-376 Part 1 §21.2.2.32), as PowerPoint draws them. Category `k` of `n` is
+/// then `k / (n - 1)` across the plot; bar charts keep their bands.
+fn midcat_edges(c: &Chart) -> bool {
+    c.cat_cross_mid
+        && matches!(
+            c.kind,
+            ChartType::Line
+                | ChartType::LineMarkers
+                | ChartType::StackedLine
+                | ChartType::PercentLine
+                | ChartType::Area
+                | ChartType::StackedArea
+                | ChartType::PercentArea
+        )
+}
+
+/// How the category labels are laid out along a plot: the date axis (if any), its direction, the
+/// number of bands between label positions and the text size.
+struct CategoryLabelFit<'a> {
+    dates: Option<&'a crate::chart_date::DateAxisLayout>,
+    horiz: bool,
+    bands: f64,
+    base: f64,
+}
+
+impl CategoryLabelFit<'_> {
+    /// The labels along `plot`: their texts (a date axis' tick labels), the date ticks and their
+    /// spacing in bands, and their text properties (slanted when they don't fit).
+    fn fit<'c>(
+        &self,
+        rctx: &Ctx,
+        c: &'c Chart,
+        plot: Rect,
+    ) -> (Vec<String>, (Vec<f64>, f64), std::borrow::Cow<'c, deckcraft_model::chart::AxisLabelText>) {
+        let mut names = category_names(c);
+        let (ticks, units) = date_axis_labels(rctx, c, self.dates, (plot, self.horiz, self.bands, self.base), &mut names);
+        let text = category_label_text(rctx, c, &names, plot.width() / self.bands * units, self.base, self.horiz);
+        (names, (ticks, units), text)
+    }
+}
+
+/// The plot narrowed so a `midCat` axis' end labels, centred on the plot's left and right edges,
+/// stay inside the chart: PowerPoint keeps them as far from the chart's left edge as from its
+/// right one (the automatic layout's right inset, measured 10.5-11 pt on both sides), pulling each
+/// plot edge in to half its label's width from there, but never to less than half the plot's
+/// width. Slanted labels keep the plot.
+fn midcat_label_plot(
+    rctx: &Ctx,
+    c: &Chart,
+    names: &[String],
+    text: &deckcraft_model::chart::AxisLabelText,
+    plot: Rect,
+    area: Rect,
+    base: f64,
+) -> Rect {
+    if label_angle(text) != 0.0 {
+        return plot;
+    }
+    let half = |n: Option<&String>| n.map_or(0.0, |n| axis_label_extent(rctx, n, base, text).0 / 2.0);
+    let (left, right) = if c.cat_reversed { (names.last(), names.first()) } else { (names.first(), names.last()) };
+    let inset_l = (AUTO_PAD_RIGHT - AUTO_PAD_LEFT).max(0.0);
+    let cut_l = (area.x0 + inset_l + half(left) - plot.x0).max(0.0);
+    let cut_r = (plot.x1 - (area.x1 - half(right))).max(0.0);
+    let total = cut_l + cut_r;
+    let room = plot.width() / 2.0;
+    let k = if total > room && total > 0.0 { room / total } else { 1.0 };
+    if !(k.is_finite() && total.is_finite()) {
+        return plot;
+    }
+    Rect::new(plot.x0 + cut_l * k, plot.y0, plot.x1 - cut_r * k, plot.y1)
+}
+
 /// Where categories and their labels sit along the category axis, in bands from its start.
 struct CategorySlots<'a> {
     dates: Option<&'a crate::chart_date::DateAxisLayout>,
@@ -1165,6 +1248,9 @@ struct CategorySlots<'a> {
     pad: (f64, f64),
     nspan: f64,
     backwards: bool,
+    /// Subtracted from every slot: half a band when the first and last categories sit on the
+    /// plot's edges (see `midcat_edges`), so `band * (slot + 0.5)` lands on the category.
+    offset: f64,
 }
 
 impl CategorySlots<'_> {
@@ -1175,17 +1261,18 @@ impl CategorySlots<'_> {
     /// Category `i`'s band: its date's on a date axis, else its index (the forecast's empty
     /// slots stay on their own side of the data).
     fn slot(&self, i: usize) -> f64 {
-        match self.dates {
+        let s = match self.dates {
             Some(d) => self.unit(d.pos(i)),
             None if self.backwards => self.ncat.saturating_sub(i + 1) as f64 + self.pad.1,
             None => i as f64 + self.pad.0,
-        }
+        };
+        s - self.offset
     }
 
     /// Label `k`'s band: a date axis' labels sit on its major ticks.
     fn label_slot(&self, k: usize) -> f64 {
         match self.dates {
-            Some(_) => self.unit(self.date_ticks.get(k).copied().unwrap_or(0.0)),
+            Some(_) => self.unit(self.date_ticks.get(k).copied().unwrap_or(0.0)) - self.offset,
             None => self.slot(k),
         }
     }
@@ -1473,6 +1560,8 @@ struct AxisLines<'a> {
     /// One category's band along the category axis, and the number of bands.
     band: f64,
     nspan: f64,
+    /// Half a band when the categories sit on the band edges rather than their centres.
+    offset: f64,
     /// A scatter chart's X axis scale (low, high, major unit) and its value-to-position map.
     xscale: Option<(f64, f64, f64)>,
     to_x: &'a dyn Fn(f64) -> Option<f64>,
@@ -1513,7 +1602,7 @@ fn add_tick(ax: &mut BezPath, kind: TickMark, len: f64, (horizontal, at, pos, ou
 /// categories themselves when the value axis crosses at their centres, or at a scatter chart's X
 /// major values. Category axes take no minor ticks.
 fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLines<'_>) {
-    let AxisLines { plot, horiz, cross, band, nspan, xscale, to_x, .. } = *axes;
+    let AxisLines { plot, horiz, cross, band, nspan, offset, xscale, to_x, .. } = *axes;
     let (horizontal, out) = if horiz { (false, -1.0) } else { (true, 1.0) };
     let mut tick = |pos: f64| add_tick(ax, ticks.major, IMPLICIT_TICK, (horizontal, cross, pos, out));
     match xscale.filter(|_| !horiz) {
@@ -1527,8 +1616,8 @@ fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLine
         None => {
             let n = if nspan.is_finite() && nspan > 0.0 { (nspan.round() as usize).min(MAX_AXIS_TICKS) } else { 0 };
             let start = if horiz { plot.y0 } else { plot.x0 };
-            if c.cat_ticks_mid {
-                (0..n).for_each(|k| tick(start + band * (k as f64 + 0.5)));
+            if c.cat_ticks_mid || offset > 0.0 {
+                (0..n).for_each(|k| tick(start + band * (k as f64 + 0.5 - offset)));
             } else {
                 (0..=n).for_each(|k| tick(start + band * k as f64));
             }
@@ -1947,6 +2036,8 @@ struct CategoryGridlines<'a, 'b> {
     band: f64,
     /// Category slots along the axis.
     nspan: f64,
+    /// Half a band when the categories sit on the band edges (see `CategorySlots::offset`).
+    offset: f64,
     /// A date axis' major ticks, as slots.
     date_ticks: Option<&'a [f64]>,
     /// The slots run against the axis (a reversed axis, or down a horizontal bar chart's).
@@ -2008,7 +2099,7 @@ fn draw_category_gridlines(ctx: &mut dyn Canvas, d: &CategoryGridlines<'_, '_>) 
                     // The tick's slot, and where its band starts along the axis' direction.
                     let slot = if d.backwards { d.nspan - 1.0 - t } else { t };
                     let pos = if c.cat_cross_mid {
-                        slot + 0.5
+                        slot + 0.5 - d.offset
                     } else if d.backwards {
                         slot + 1.0
                     } else {
@@ -2020,7 +2111,7 @@ fn draw_category_gridlines(ctx: &mut dyn Canvas, d: &CategoryGridlines<'_, '_>) 
                     line_at(&mut major, at(if d.backwards { 0.0 } else { d.nspan }));
                 }
             }
-            None if c.cat_cross_mid => (0..n).for_each(|k| line_at(&mut major, at(k as f64 + 0.5))),
+            None if c.cat_cross_mid => (0..n).for_each(|k| line_at(&mut major, at(k as f64 + 0.5 - d.offset))),
             None => (0..=n).for_each(|k| line_at(&mut major, at(k as f64))),
         }
         // A category axis' minor unit is its major one: the minor lines fall on the major ones.
