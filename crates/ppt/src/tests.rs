@@ -600,6 +600,9 @@ mod adjust2;
 /// .ppt speech-bubble callout tail positions.
 #[path = "tests_adjust_callouts.rs"]
 mod adjust_callouts;
+/// .ppt legacy curved arrows' adjust values.
+#[path = "tests_curved_arrow_adjust.rs"]
+mod curved_arrow_adjust;
 #[path = "tests_date_fields.rs"]
 mod tests_date_fields;
 
