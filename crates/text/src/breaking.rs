@@ -111,6 +111,9 @@ fn is_word_char(c: char) -> bool {
 /// or `+` inside a word (measured in PowerPoint 2016 for Windows; before an ideograph or a space
 /// the Unicode break stays), Korean breaks only between words, and a tab wraps together with the
 /// word directly after it (a line may start at a tab, never between a tab and a following word).
+/// Without `latinLnBrk` a closing `)` or `]` directly followed by an opening `(` or `[` does not
+/// break either: PowerPoint wraps "(§75.19(c)(1)(iv)(C))" as one word (measured for `)(`; the
+/// square-bracket pairs are assumed to match), where UAX #14 (LB31) breaks between them.
 pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, Vec<bool>) {
     let n = text.chars().count();
     let mut allowed = vec![false; n + 1];
@@ -140,7 +143,9 @@ pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, 
         let keep = if (is_hangul(prev) && is_hangul(next)) || prev == '\u{200B}' || next == '\u{2014}' || is_cj_nonstarter(next) {
             false
         } else {
-            latin_break || !matches!(prev, '/' | '\\' | '?' | '!' | '}' | '+') || !is_word_char(next)
+            latin_break
+                || (!matches!(prev, '/' | '\\' | '?' | '!' | '}' | '+') || !is_word_char(next))
+                    && !(matches!(prev, ')' | ']') && matches!(next, '(' | '['))
         };
         if !keep
             && !mandatory.get(i + 1).copied().unwrap_or(false)

@@ -2242,3 +2242,22 @@ fn marlett_codes_map_to_their_look_alikes() {
     assert_eq!(map_symbol_bullet("\u{F068}", Some(" marlett ")), "\u{2022}");
     assert_eq!(map_symbol_bullet("z", Some("Marlett")), "z");
 }
+
+#[test]
+fn close_open_paren_token_wraps_whole() {
+    // When "Rate (§75.19(c)(1)" fits but the whole token does not, the token moves to line 2 whole
+    // (PowerPoint keeps `)(` together); UAX #14 alone would start line 2 at an inner '('.
+    let text = "Emission Rate (§75.19(c)(1)(iv)(C))";
+    let token = text.chars().position(|c| c == '(').unwrap();
+    let mut two_line_widths = 0;
+    for w10 in (600..=4000).step_by(25) {
+        let w = f64::from(w10) / 10.0;
+        let (p, sh) = setup(text, w, 400.0);
+        let l = lay(&p, &sh, w, 400.0);
+        if l.lines.len() == 2 {
+            two_line_widths += 1;
+            assert_eq!(l.lines[1].start, token, "width {w}: line starts {:?}", l.lines.iter().map(|x| x.start).collect::<Vec<_>>());
+        }
+    }
+    assert!(two_line_widths > 0, "no width wrapped the text onto two lines");
+}
