@@ -227,6 +227,10 @@ impl Mapping {
         self.ve
     }
 
+    pub fn window_org(&self) -> P {
+        self.wo
+    }
+
     /// The window in device units as `[x, y, w, h]` with positive extents, used as the picture frame
     /// of a plain WMF.
     pub fn window_rect(&self) -> [f64; 4] {
@@ -472,6 +476,20 @@ impl Canvas {
     /// OffsetViewportOrg: moves the viewport origin by `d` device units.
     pub fn offset_viewport_org(&mut self, d: P) {
         self.map.vo = (self.map.vo.0 + d.0, self.map.vo.1 + d.1);
+    }
+
+    /// Moves the viewport origin so that the window origin's move away from `from` does not move the
+    /// picture: logical (0, 0) stays where it would have been with the window origin at `from`. An axis
+    /// with a zero window extent, or a result that is not finite, is left alone.
+    pub fn keep_window_origin(&mut self, from: P) {
+        let m = &mut self.map;
+        let shift = |wo: f64, from: f64, ve: f64, we: f64| (we != 0.0).then(|| (wo - from) * ve / we).filter(|d| d.is_finite());
+        if let Some(d) = shift(m.wo.0, from.0, m.ve.0, m.we.0) {
+            m.vo.0 += d;
+        }
+        if let Some(d) = shift(m.wo.1, from.1, m.ve.1, m.we.1) {
+            m.vo.1 += d;
+        }
     }
 
     /// Sets up the mapping the way a player does before it plays a WMF into a target: anisotropic,
