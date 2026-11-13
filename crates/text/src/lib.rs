@@ -594,6 +594,8 @@ mod tests_subscript_line_height;
 #[cfg(test)]
 mod tests_hanging_indent_tab;
 #[cfg(test)]
+mod tests_hanging_tab_wrapped_line;
+#[cfg(test)]
 mod tests_symbol_run_line_height;
 #[cfg(test)]
 mod tests_tab_stop_at_line_start;
