@@ -2,8 +2,10 @@ use super::nodes::Item;
 use super::paint::{accent, deco, line_shape, paint, text_shape};
 use super::{ColorRef, ColorTransform, Diagram, DiagramNode, Fill, Geom, Line, MAX_SHAPES, SchemeSlot, Xfrm};
 
-/// Organization Chart: [`hierarchy`] with elbow connectors, and assistants beside their parent on
-/// a row of their own between the parent and its other children. `half_circle` draws each node as
+/// Organization Chart: a tree with elbow connectors; assistants beside their parent (first left of
+/// the trunk, then right) on a row of their own between the parent and its other children, each
+/// keeping its own subtree; below the top level, children that are all leaves hang in a column.
+/// The tree is laid out in abstract units, then scaled to fit the frame and centred. `half_circle` draws each node as
 /// its text in an open half ring (Half Circle Organization Chart).
 pub(super) fn org_chart(d: &Diagram, area: Xfrm) -> Vec<Item> {
     let half_circle = d.kind == "halfCircleOrgChart";
@@ -21,95 +23,137 @@ pub(super) fn org_chart(d: &Diagram, area: Xfrm) -> Vec<Item> {
         parent[i] = stack.last().copied();
         stack.push(i);
     }
+    let n = nodes.len();
     let asst = |i: usize| nodes[i].assistant && parent[i].is_some();
-    let kids = |i: Option<usize>| -> Vec<usize> { (0..nodes.len()).filter(|&k| parent[k] == i && !asst(k)).collect() };
-    let mut leaves = vec![0usize; nodes.len()];
-    for i in (0..nodes.len()).rev() {
-        let k = kids(Some(i));
-        leaves[i] = if k.is_empty() { 1 } else { k.iter().map(|&c| leaves[c]).sum() };
-    }
-    // Row slots: a node's level is 2 per depth; assistants take the odd slot under their parent.
-    let mut slot = vec![0usize; nodes.len()];
-    for i in 0..nodes.len() {
-        slot[i] = match parent[i] {
-            None => 0,
-            Some(p) if asst(i) => slot[p] + 1,
-            Some(p) => slot[p] + 2,
-        };
-    }
-    let mut used: Vec<usize> = slot.clone();
-    used.sort_unstable();
-    used.dedup();
-    let row = |i: usize| used.iter().position(|&s| s == slot[i]).unwrap_or(0);
-    let rows = used.len().max(1);
-    let total: usize = kids(None).iter().map(|&r| leaves[r]).sum::<usize>().max(1);
-    let cell_w = area.w / total as f64;
-    let row_h = area.h / rows as f64;
-    let (bw, bh) = ((cell_w * 0.85).min(area.w * 0.3), row_h * 0.62);
-    let mut left = vec![0usize; nodes.len()];
-    let mut next_root = 0;
-    for i in 0..nodes.len() {
-        if asst(i) {
-            continue;
-        }
-        let mut start = match parent[i] {
-            None => {
-                let s = next_root;
-                next_root += leaves[i];
-                s
-            }
-            Some(p) => left[p],
-        };
+    // Children of each node: `staff` the ordinary ones, `aides` the assistants.
+    let mut staff: Vec<Vec<usize>> = vec![vec![]; n];
+    let mut aides: Vec<Vec<usize>> = vec![vec![]; n];
+    let mut depth = vec![0usize; n];
+    // Paint level: assistants take their parent's colour step, as the row-slot scheme did.
+    let mut slot = vec![0usize; n];
+    for i in 0..n {
         if let Some(p) = parent[i] {
-            for s in kids(Some(p)) {
-                if s == i {
-                    break;
-                }
-                start += leaves[s];
+            depth[i] = depth[p] + 1;
+            if asst(i) {
+                aides[p].push(i);
+                slot[i] = slot[p] + 1;
+            } else {
+                staff[p].push(i);
+                slot[i] = slot[p] + 2;
             }
         }
-        left[i] = start;
     }
-    let mut side = vec![0usize; nodes.len()];
-    let boxes: Vec<Xfrm> = (0..nodes.len())
-        .map(|i| {
-            let y = area.y + row(i) as f64 * row_h + (row_h - bh) / 2.0;
-            match parent[i] {
-                Some(p) if asst(i) => {
-                    // Assistants alternate right and left of the parent's trunk.
-                    let k = (0..i).filter(|&j| parent[j] == Some(p) && asst(j)).count();
-                    side[i] = k;
-                    let pc = area.x + (left[p] as f64 + leaves[p] as f64 / 2.0) * cell_w;
-                    let off = bw * 0.15 + (k / 2) as f64 * bw * 1.1;
-                    let x = if k % 2 == 0 { pc + off } else { pc - off - bw };
-                    Xfrm::new(x.clamp(area.x, area.x + area.w - bw), y, bw, bh)
-                }
-                _ => {
-                    let cx = area.x + (left[i] as f64 + leaves[i] as f64 / 2.0) * cell_w;
-                    Xfrm::new(cx - bw / 2.0, y, bw, bh)
-                }
+    // Abstract units (PowerPoint's proportions for orgChart1): box, sibling gap, row gap and the
+    // indent of a hanging child from its parent's centre line. The result is scaled to the frame.
+    const BW: f64 = 104.5;
+    const BH: f64 = 51.5;
+    const GAP: f64 = 24.5;
+    const VGAP: f64 = 24.25;
+    const HANG: f64 = 16.75;
+    // Below the top level, children that are all leaves hang in a column instead of a row.
+    let hang: Vec<bool> =
+        (0..n).map(|i| depth[i] >= 1 && !staff[i].is_empty() && staff[i].iter().all(|&c| staff[c].is_empty() && aides[c].is_empty())).collect();
+    // Bottom-up: each subtree's extent (lo, hi) about its own trunk and each child's trunk offset
+    // from its parent's. Children always follow their parent in the outline.
+    let mut ext = vec![(-BW / 2.0, BW / 2.0); n];
+    let mut rel = vec![0.0f64; n];
+    for i in (0..n).rev() {
+        let (mut lo, mut hi) = (-BW / 2.0, BW / 2.0);
+        let mut block: Option<(f64, f64)> = None;
+        if hang[i] {
+            for &c in &staff[i] {
+                rel[c] = HANG + BW / 2.0;
             }
-        })
-        .collect();
+            block = Some((HANG, HANG + BW));
+        } else if let (Some(&first), Some(&last)) = (staff[i].first(), staff[i].last()) {
+            let mut pos = 0.0;
+            for &c in &staff[i] {
+                rel[c] = pos - ext[c].0;
+                pos = rel[c] + ext[c].1 + GAP;
+            }
+            let mid = (rel[first] + rel[last]) / 2.0;
+            for &c in &staff[i] {
+                rel[c] -= mid;
+            }
+            block = Some((rel[first] + ext[first].0, rel[last] + ext[last].1));
+        }
+        if let Some((a, b)) = block {
+            (lo, hi) = (lo.min(a), hi.max(b));
+        }
+        // Assistants alternate left then right of the trunk, packed outwards; one with a subtree
+        // of its own also keeps clear of the children below.
+        let (mut left_edge, mut right_edge) = (-GAP / 2.0, GAP / 2.0);
+        for (k, &a) in aides[i].iter().enumerate() {
+            let deep = !staff[a].is_empty() || !aides[a].is_empty();
+            if k % 2 == 0 {
+                let mut r = left_edge;
+                if let (true, Some((b0, _))) = (deep, block) {
+                    r = r.min(b0 - GAP);
+                }
+                rel[a] = r - ext[a].1;
+                left_edge = rel[a] + ext[a].0 - GAP;
+            } else {
+                let mut l = right_edge;
+                if let (true, Some((_, b1))) = (deep, block) {
+                    l = l.max(b1 + GAP);
+                }
+                rel[a] = l - ext[a].0;
+                right_edge = rel[a] + ext[a].1 + GAP;
+            }
+            (lo, hi) = (lo.min(rel[a] + ext[a].0), hi.max(rel[a] + ext[a].1));
+        }
+        ext[i] = (lo, hi);
+    }
+    // Top-down: trunk positions and rows. An assistant takes the row under its parent; the other
+    // children go one row lower when there are assistants.
+    let mut trunk = vec![0.0f64; n];
+    let mut row = vec![0usize; n];
+    let mut width = 0.0f64;
+    for i in 0..n {
+        match parent[i] {
+            None => {
+                if width > 0.0 {
+                    width += GAP;
+                }
+                trunk[i] = width - ext[i].0;
+                width = trunk[i] + ext[i].1;
+            }
+            Some(p) => trunk[i] = trunk[p] + rel[i],
+        }
+        let base = row[i] + if aides[i].is_empty() { 1 } else { 2 };
+        for &a in &aides[i] {
+            row[a] = row[i] + 1;
+        }
+        for (k, &c) in staff[i].iter().enumerate() {
+            row[c] = if hang[i] { base + k } else { base };
+        }
+    }
+    let rows = row.iter().max().copied().unwrap_or(0) + 1;
+    let height = rows as f64 * BH + (rows - 1) as f64 * VGAP;
+    let scale = (area.w / width.max(1.0)).min(area.h / height).max(0.0);
+    let ox = area.x + (area.w - width * scale) / 2.0;
+    let oy = area.y + (area.h - height * scale) / 2.0;
+    let (bw, bh, vgap) = (BW * scale, BH * scale, VGAP * scale);
+    let boxes: Vec<Xfrm> = (0..n).map(|i| Xfrm::new(ox + (trunk[i] - BW / 2.0) * scale, oy + row[i] as f64 * (BH + VGAP) * scale, bw, bh)).collect();
     let mut out: Vec<Item> = vec![];
-    for i in 0..nodes.len() {
+    for i in 0..n {
         let Some(p) = parent[i] else { continue };
         let (a, b) = (boxes[p], boxes[i]);
         let pc = a.x + a.w / 2.0;
-        if asst(i) {
+        if asst(i) || hang[p] {
+            // Down the parent's trunk, then a stub into the box's near edge.
             let my = b.y + b.h / 2.0;
             out.push((line_shape((pc, a.y + a.h), (pc, my)), vec![]));
             let ex = if b.x > pc { b.x } else { b.x + b.w };
             out.push((line_shape((pc, my), (ex, my)), vec![]));
         } else {
-            let mid = b.y - (row_h - bh) / 2.0;
+            let mid = b.y - vgap / 2.0;
             let cc = b.x + b.w / 2.0;
             out.push((line_shape((pc, a.y + a.h), (pc, mid)), vec![]));
             out.push((line_shape((pc.min(cc), mid), (pc.max(cc), mid)), vec![]));
             out.push((line_shape((cc, mid), (cc, b.y)), vec![]));
         }
     }
-    let _ = side;
     for (i, n) in nodes.iter().enumerate() {
         let depth = slot[i] / 2;
         if half_circle {
