@@ -68,6 +68,9 @@ struct Scope<'s, 'a> {
     outline: &'s [crate::record::Records<'a>],
     master: bool,
     date_kind: Option<String>,
+    /// What a date field in a text box that is not a placeholder draws instead of the live date,
+    /// from the governing Header & Footer settings ([`hf_date_text`]); `None` keeps the field.
+    date_text: Option<String>,
     /// The `TextMasterStyle9Atom`s of the drawing's master's own `___PPT9` tag.
     pp9: &'s crate::pp9::MasterPp9,
     /// The `SlidePersistAtom` id of the slide, master or notes page whose slide list `outline` is.
@@ -113,6 +116,8 @@ struct Ctx<'a> {
     /// The main master's footer and date placeholder text, for header/footer settings that turn
     /// them on without a `FooterAtom` / `UserDateAtom`.
     master_hf: MasterHfText,
+    /// The date text a master's text box draws from the document's slide Header & Footer ([`hf_date_text`]).
+    master_date_text: Option<String>,
     /// Indices into `p.masters` of main masters whose date placeholder stores no text and no field.
     blank_date_masters: HashSet<usize>,
     /// The document environment's text styles alone, without any master's: text outside a
@@ -154,6 +159,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         pp9: crate::pp9::doc_ppt9(&d.document),
         bullet_media: HashMap::new(),
         master_hf: master_hf_text(d),
+        master_date_text: None,
         env_styles: StyleSheet::default(),
     };
     for s in crate::sound::sounds(&d.document) {
@@ -173,6 +179,9 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
     let environment = d.document.child(rt::ENVIRONMENT);
     cx.env_styles = StyleSheet::new(environment, None);
     let header_footer = doc::headers_footers(d, 3).map(|hf| cx.master_hf.fill(hf));
+    // A master's text box draws the document's slide settings: the model keeps one master for
+    // every slide, so a slide's own settings cannot reach the master's shape.
+    cx.master_date_text = header_footer.as_ref().and_then(hf_date_text);
     if let Some(hf) = &header_footer {
         cx.p.header_footer = HeaderFooter {
             date: hf.atom.has_date(),
@@ -253,6 +262,19 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         }
     }
     cx.p
+}
+
+/// What PowerPoint draws for a date field in a text box that is not a placeholder: nothing when the
+/// Header & Footer settings turn the date off, the fixed date text when they choose one
+/// ([MS-PPT] 2.4.15.2). `None` (an automatic date) keeps the live field.
+fn hf_date_text(hf: &doc::HeadersFooters) -> Option<String> {
+    if !hf.atom.has_date() {
+        Some(String::new())
+    } else if hf.atom.has_user_date() {
+        Some(hf.user_date.clone())
+    } else {
+        None
+    }
 }
 
 /// The plain text of the main master's footer (0x09) and date (0x07) placeholders, when they hold any.
@@ -415,7 +437,16 @@ impl<'a> Ctx<'a> {
         self.p.next_id = next;
         let drawing = draw::drawing(&m.rec);
         self.remember_master_props(&drawing.shapes, 0);
-        let scope = Scope { scheme, styles: &styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9, outline_id: Some(m.slide_id) };
+        let scope = Scope {
+            scheme,
+            styles: &styles,
+            outline: &m.outline,
+            master: true,
+            date_kind: None,
+            date_text: self.master_date_text.clone(),
+            pp9: &pp9,
+            outline_id: Some(m.slide_id),
+        };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         if let Some(name) = crate::names::slide_name(&m.rec) {
             master.name = name;
@@ -528,8 +559,16 @@ impl<'a> Ctx<'a> {
         self.remember_master_props(&drawing.shapes, 0);
         let own9 = crate::pp9::master_ppt9(&m.rec);
         let pp9 = if own9.is_empty() { parent.pp9.clone() } else { Arc::new(own9) };
-        let scope =
-            Scope { scheme, styles: &parent.styles, outline: &m.outline, master: true, date_kind: None, pp9: &pp9, outline_id: Some(m.slide_id) };
+        let scope = Scope {
+            scheme,
+            styles: &parent.styles,
+            outline: &m.outline,
+            master: true,
+            date_kind: None,
+            date_text: self.master_date_text.clone(),
+            pp9: &pp9,
+            outline_id: Some(m.slide_id),
+        };
         let background = if atom.follow_master_background {
             let inherited = self.p.masters.get(parent.index).and_then(|m| m.background.clone());
             self.rescheme_master_background(d, &atom, &scope, inherited)
@@ -674,7 +713,7 @@ impl<'a> Ctx<'a> {
         let id = MasterId(self.alloc()?);
         let drawing = draw::drawing(rec);
         let pp9 = crate::pp9::master_ppt9(rec);
-        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None, pp9: &pp9, outline_id: None };
+        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None, date_text: None, pp9: &pp9, outline_id: None };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         self.builds.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -760,6 +799,7 @@ impl<'a> Ctx<'a> {
             outline: &s.outline,
             master: false,
             date_kind: header_footer.as_ref().map(|hf| hf.atom.date_kind()),
+            date_text: header_footer.as_ref().and_then(hf_date_text),
             pp9: &pp9,
             outline_id: Some(s.slide_id),
         };
@@ -904,7 +944,8 @@ impl<'a> Ctx<'a> {
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
         let pp9 = crate::pp9::MasterPp9::default();
-        let scope = Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None, pp9: &pp9, outline_id: Some(n.slide_id) };
+        let scope =
+            Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None, date_text: None, pp9: &pp9, outline_id: Some(n.slide_id) };
         for raw in &drawing.shapes {
             let Some(block) = self.text_block(raw, &scope) else { continue };
             // The notes body placeholder; a slide number or header placeholder on the page isn't notes.
@@ -1800,6 +1841,15 @@ impl<'a> Ctx<'a> {
                 }
                 let c = chars.get(i).copied().unwrap_or(0);
                 if let Some(k) = fields.get(&i) {
+                    // A text box's date follows the Header & Footer settings, as its placeholder does.
+                    if !placeholder
+                        && matches!(k, FieldKind::DateTime(_))
+                        && let Some(text) = &scope.date_text
+                    {
+                        para.runs.push(Run::with(text.clone(), props));
+                        i += 1;
+                        continue;
+                    }
                     let field = match k {
                         FieldKind::SlideNumber => "slidenum".into(),
                         FieldKind::DateTime(Some(index)) => {

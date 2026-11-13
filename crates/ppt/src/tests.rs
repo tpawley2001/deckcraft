@@ -787,3 +787,6 @@ mod tests_recolor_info;
 #[rustfmt::skip]
 #[path = "tests_footer_slide_rules.rs"]
 mod tests_footer_slide_rules;
+/// .ppt date fields in text boxes that are not placeholders follow the Header & Footer date setting.
+#[path = "tests_textbox_date_field_hf.rs"]
+mod tests_textbox_date_field_hf;
