@@ -684,6 +684,9 @@ mod tests_autoshape_default_fill;
 #[rustfmt::skip]
 #[path = "tests_default_fill_type.rs"]
 mod tests_default_fill_type;
+/// Pattern fills whose bitmap is not an 8 x 8 cell tile it as a recoloured picture.
+#[path = "tests_background_picture_pattern.rs"]
+mod tests_background_picture_pattern;
 /// Pattern fills (fillType 1) import as preset patterns.
 #[path = "tests_fill_pattern.rs"]
 mod tests_fill_pattern;

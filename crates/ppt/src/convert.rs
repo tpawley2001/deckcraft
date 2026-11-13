@@ -1316,17 +1316,48 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// The cell of a pattern bitmap in blip property `id` (`fillBlip` or `lineFillBlip`; inline or a
-    /// BStore index, as [`Self::fill_media`] finds it), when it is an 8 × 8 one-bit DIB.
-    fn fill_pattern_mask(&self, props: &Props, id: u16) -> Option<[u8; 8]> {
-        let blip = match props.complex(id) {
-            Some(bytes) => crate::record::Rec::at(bytes, 0)?,
+    /// The pattern bitmap record in blip property `id` (`fillBlip` or `lineFillBlip`; inline or a
+    /// BStore index, as [`Self::fill_media`] finds it).
+    fn fill_pattern_blip(&self, props: &Props<'a>, id: u16) -> Option<crate::record::Rec<'a>> {
+        match props.complex(id) {
+            Some(bytes) => crate::record::Rec::at(bytes, 0),
             None => {
                 let index = (props.get(id)? & 0xFFFF) as usize;
-                self.blips.record(index.checked_sub(1)?)?
+                self.blips.record(index.checked_sub(1)?)
             }
+        }
+    }
+
+    /// The cell of a pattern bitmap in blip property `id`, when it is an 8 × 8 one-bit DIB.
+    fn fill_pattern_mask(&self, props: &Props<'a>, id: u16) -> Option<[u8; 8]> {
+        crate::pattern::mask(&self.fill_pattern_blip(props, id)?)
+    }
+
+    /// A pattern fill ([MS-ODRAW] 2.3.7.1, msofillPattern) whose `fillBlip` is a two-colour bitmap:
+    /// an 8 × 8 one-bit cell imports as its DrawingML preset; a bitmap of another size is tiled at
+    /// its own pixel size (96 dpi, see below) as a picture of its index 0 pixels in `fg` and its
+    /// index 1 pixels in `bg`, the same mapping as the 8 × 8 cell. `None` when the blip is not a
+    /// two-colour bitmap, or the colours are not plain opaque RGB (a picture can't carry them).
+    fn pattern_fill(&mut self, props: &Props<'a>, fg: &ColorRef, bg: &ColorRef) -> Option<Fill> {
+        let blip = self.fill_pattern_blip(props, prop::FILL_BLIP)?;
+        if let Some(mask) = crate::pattern::mask(&blip) {
+            let (preset, swap) = crate::pattern::preset(mask);
+            let (fg, bg) = if swap { (bg, fg) } else { (fg, bg) };
+            return Some(Fill::Pattern(deckcraft_model::style::PatternFill { preset: preset.into(), fg: fg.clone(), bg: bg.clone() }));
+        }
+        let bitmap = crate::pattern::two_colour(&blip)?;
+        let rgb = |c: &ColorRef| match &c.base {
+            deckcraft_model::style::ColorBase::Rgb { rgb } if c.mods.is_empty() && rgb.a == 255 => Some([rgb.r, rgb.g, rgb.b]),
+            _ => None,
         };
-        crate::pattern::mask(&blip)
+        let png = crate::pattern::png(&bitmap, rgb(fg)?, rgb(bg)?)?;
+        let n = self.p.media.len().saturating_add(1);
+        let media = self.p.add_media(&format!("image{n}.png"), "image/png", png)?;
+        // The tile is the bitmap's pixels at 96 dpi whatever resolution the DIB header states:
+        // PowerPoint writes 2953 pixels per metre (75 dpi) into its own 8 × 8 pattern bitmaps yet
+        // draws them as the 8-pixel presets. The PNG carries no resolution, so scale 1 is 96 dpi.
+        let mode = PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, flip: String::new(), align: "tl".into() };
+        Some(Fill::Picture(PictureFill { media, mode, ..Default::default() }))
     }
 
     fn color(&self, v: u32, props: &Props, scope: &Scope, depth: u8) -> Rgba {
@@ -1420,15 +1451,8 @@ impl<'a> Ctx<'a> {
                 }
                 None => Fill::solid(fg),
             },
-            // Pattern: an 8 x 8 two-colour bitmap.
-            1 => match self.fill_pattern_mask(props, prop::FILL_BLIP) {
-                Some(mask) => {
-                    let (preset, swap) = crate::pattern::preset(mask);
-                    let (fg, bg) = if swap { (bg, fg) } else { (fg, bg) };
-                    Fill::Pattern(deckcraft_model::style::PatternFill { preset: preset.into(), fg, bg })
-                }
-                None => Fill::solid(fg),
-            },
+            // Pattern: a two-colour bitmap; anything else stays solid in the fill colour.
+            1 => self.pattern_fill(props, &fg, &bg).unwrap_or_else(|| Fill::solid(fg)),
             // Gradients.
             t @ 4..=8 => {
                 use deckcraft_model::style::{Gradient, GradientShape, GradientStop};
