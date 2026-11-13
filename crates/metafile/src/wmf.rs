@@ -170,6 +170,7 @@ fn latch_player_viewport(cv: &mut Canvas) -> bool {
     }
     let we = cv.map.window_ext();
     cv.play_into(None, (we.0.abs(), we.1.abs()));
+    cv.play_saved_into_viewport();
     true
 }
 

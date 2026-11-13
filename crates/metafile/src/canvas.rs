@@ -507,6 +507,17 @@ impl Canvas {
         self.map.ve = size;
     }
 
+    /// Gives every state on the SaveDC stack the current viewport extent. The player sets the viewport
+    /// up before a plain WMF plays ([MS-WMF] 2.1.1.16), so a state the file saved before the viewport
+    /// latched holds it too, and a RestoreDC after the latch keeps drawing into it. Each saved
+    /// window is kept. Only called while the file has not set a viewport of its own.
+    pub fn play_saved_into_viewport(&mut self) {
+        let ve = self.map.ve;
+        for s in &mut self.saved {
+            s.map.ve = ve;
+        }
+    }
+
     pub fn set_map_mode(&mut self, mode: u32) {
         self.map.mode = mode;
     }
