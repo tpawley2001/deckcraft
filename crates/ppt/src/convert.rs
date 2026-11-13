@@ -260,16 +260,14 @@ struct MasterHfText {
 }
 
 impl MasterHfText {
-    /// Settings that turn the footer or a fixed date on without storing its text show the
-    /// master's placeholder text, as PowerPoint draws them.
+    /// The master's own footer / fixed-date placeholder text, when it holds any, is what
+    /// PowerPoint draws: it beats a stored FooterAtom / UserDateAtom (those keep only the dialog's
+    /// last values). Without master text the atom's text stays.
     fn fill(&self, mut hf: doc::HeadersFooters) -> doc::HeadersFooters {
-        if !hf.has_footer_atom
-            && let Some(t) = &self.footer
-        {
+        if let Some(t) = &self.footer {
             hf.footer.clone_from(t);
         }
         if hf.atom.has_user_date()
-            && !hf.has_user_date_atom
             && let Some(t) = &self.date
         {
             hf.user_date.clone_from(t);
