@@ -238,20 +238,44 @@ fn blip_entity<'a>(e: &Rec<'a>) -> Option<Rec<'a>> {
     matches!(r.kind, 0xF01D..=0xF01F).then_some(r)
 }
 
-/// The levels of a `TextMasterStyle9Atom` with text type `instance`; a truncated or unreadable
-/// level ends the walk, keeping those before it.
+/// The levels of a `TextMasterStyle9Atom` ([MS-PPT] 2.9 `TextMasterStyle9Atom`) with text type
+/// `instance`; a truncated or unreadable level ends the walk, keeping those before it.
+///
+/// The record may carry a 2-byte level field before each level, as `TextMasterStyleAtom` does for
+/// text types 5 and up, but PowerPoint 2003 omits it in practice (its HalfBody and QuarterBody
+/// records are byte-identical to its Body record). So the layout whose walk reads exactly `cLevels`
+/// levels and ends at the end of the data wins; when both or neither fit, level fields are read
+/// for text types 5 and up.
 fn master_levels(data: &[u8], instance: u16) -> Vec<Pf9> {
+    let with = master_levels_walk(data, true);
+    let without = master_levels_walk(data, false);
+    match (with, without) {
+        ((l, true), (_, false)) | ((_, false), (l, true)) => l,
+        ((w, _), (wo, _)) => {
+            if instance >= 5 {
+                w
+            } else {
+                wo
+            }
+        }
+    }
+}
+
+/// Walks the levels with or without a level field before each; the flag is whether the walk read
+/// exactly `cLevels` levels and ended exactly at the end of `data`.
+fn master_levels_walk(data: &[u8], level_fields: bool) -> (Vec<Pf9>, bool) {
     let mut c = Cursor::new(data);
-    let Some(n) = c.u16() else { return vec![] };
+    let Some(n) = c.u16() else { return (vec![], false) };
     let mut out = vec![];
     for _ in 0..n.min(16) {
-        if instance >= 5 && c.u16().is_none() {
+        if level_fields && c.u16().is_none() {
             break;
         }
         let Some(e) = pf9_cf9(&mut c) else { break };
         out.push(e);
     }
-    out
+    let exact = out.len() == usize::from(n) && c.at == data.len();
+    (out, exact)
 }
 
 /// Whether a `CString` body is `name`, up to its terminator.
@@ -335,6 +359,10 @@ fn pf9_cf9(c: &mut Cursor) -> Option<Pf9> {
     }
     Some(e)
 }
+
+#[cfg(test)]
+#[path = "tests_pp9_level_fields.rs"]
+mod tests_level_fields;
 
 #[cfg(test)]
 mod tests {
