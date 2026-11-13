@@ -629,6 +629,8 @@ mod tests_letter_hyphen_digit_break;
 #[cfg(test)]
 mod tests_marlett_text;
 #[cfg(test)]
+mod tests_measured_kern;
+#[cfg(test)]
 mod tests_picture_bullet;
 #[cfg(test)]
 mod tests_wingdings3_pentagon_bullet;

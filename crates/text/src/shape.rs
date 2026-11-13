@@ -538,7 +538,8 @@ fn shape_item(
     // A family PowerPoint always has but we draw with a substitute (Comic Sans MS or Verdana in a substitute)
     // advances by PowerPoint's measured widths. Each glyph is centred in its wider (or narrower)
     // cell: unlike scaling, that keeps the substitute's letter shapes, and unlike drawing at the
-    // cell's start, the gaps between letters stay even. No kerning: these widths are the plain sums.
+    // cell's start, the gaps between letters stay even. A kerned run then adds the pairs of the
+    // family's measured kern table (below); unkerned runs advance by the plain sums.
     for (hi, &h) in heads.iter().enumerate() {
         let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);
         let Some(cell) = cells.get(h) else { continue };
@@ -560,6 +561,39 @@ fn shape_item(
             }
         }
         width.insert(h, new);
+    }
+    // Pair kerning of a kerned run in a measured family: the substitute's own kerning was replaced
+    // by the table widths above, so the family's measured pairs are added back as space after the
+    // left letter (its glyphs stay put). Pairs stay within one item, one measured table and one
+    // character per cluster, never end in whitespace (a line ending there must not widen), and
+    // are Latin only (no RTL items).
+    if !rtl {
+        for (hi, pair) in heads.windows(2).enumerate() {
+            let &[h, n] = pair else { continue };
+            let n_end = heads.get(hi + 2).copied().unwrap_or(range.end).min(range.end);
+            if n != h + 1 || n_end != n + 1 {
+                continue;
+            }
+            let (Some(a), Some(b)) = (cells.get(h), cells.get(n)) else { continue };
+            let Some(st) = styles.get(a.style).filter(|st| st.kern && Arc::ptr_eq(&st.face, face)) else { continue };
+            let Some(m) = st.measured else { continue };
+            let same = styles
+                .get(b.style)
+                .filter(|sb| Arc::ptr_eq(&sb.face, face))
+                .and_then(|sb| sb.measured)
+                .is_some_and(|mb| mb.table_id() == m.table_id());
+            let (ca, cb) = if upper { (caps_char(a.ch), caps_char(b.ch)) } else { (a.ch, b.ch) };
+            if !same || cb.is_whitespace() {
+                continue;
+            }
+            let k = m.kern(ca, cb) * scale_of(a);
+            if k == 0.0 || !k.is_finite() {
+                continue;
+            }
+            if let Some(w) = width.get_mut(&h) {
+                *w = (*w + k).max(0.0);
+            }
+        }
     }
     // Complex-script letters of a family with measured widths for them (Hebrew in Arial) advance
     // by those widths whichever face draws them: the run's family has no such letters in its
