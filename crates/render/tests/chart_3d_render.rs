@@ -1,5 +1,5 @@
-//! 3-D column charts render as boxes on a 3-D plot: a top face lighter than the series colour,
-//! a side face darker, and with `grouping=standard` each series in a row further back. A 2-D
+//! 3-D column charts render as boxes on a 3-D plot: a top face darker than the series colour,
+//! a side face darker still, and with `grouping=standard` each series in a row further back. A 2-D
 //! column chart renders as it did before 3-D charts were drawn.
 
 use deckcraft_color::Rgba;
@@ -57,7 +57,7 @@ fn extent(img: &Image, c: Rgba) -> Option<((u32, u32, u32, u32), usize)> {
 }
 
 #[test]
-fn a_3d_column_has_a_lighter_top_and_a_darker_side() {
+fn a_3d_column_has_a_darker_top_and_a_darker_still_side() {
     let img = render(chart(&[(1.0, RED)], Some(View3d::default())));
     let ((x0, y0, x1, y1), n) = extent(&img, RED).expect("the front face is drawn in the series colour");
     assert!(n > 1000, "a sizeable front face: {n}");
@@ -68,15 +68,15 @@ fn a_3d_column_has_a_lighter_top_and_a_darker_side() {
         y -= 1;
     }
     let top = img.pixel(cx, y.saturating_sub(3));
-    assert!(top[0] > RED.r && top[1] > RED.g && top[2] > RED.b, "above the front face, a lighter tint: {top:?}");
-    assert!(top[0] < 250, "still a tint of the series colour, not the background: {top:?}");
+    assert!(top[0] < RED.r && top[1] < RED.g && top[2] < RED.b, "above the front face, a darker shade: {top:?}");
+    assert!(top[0] > top[2], "still the series' hue, not the background: {top:?}");
     // Right from the middle of the front face to its right edge, then a little further.
     let mut x = cx;
     while x + 1 < img.width && is(&img, x, cy, RED) {
         x += 1;
     }
     let side = img.pixel(x + 3, cy);
-    assert!(side[0] < RED.r && side[1] < RED.g && side[2] < RED.b, "right of the front face, a darker shade: {side:?}");
+    assert!(side[0] < top[0] && side[1] < top[1] && side[2] < top[2], "right of the front face, darker than the top: {side:?}");
     assert!(side[0] > side[2], "still the series' hue: {side:?}");
 }
 
