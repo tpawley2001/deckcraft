@@ -114,6 +114,35 @@ pub fn from_raw(raw: &str) -> Option<Camera> {
     (!flat).then_some(cam)
 }
 
+/// How far a legacy oblique camera moves the back face per point of extrusion depth: half of it,
+/// as PowerPoint draws its 97-2003 default 3-D (36 pt deep, back face 12.5 pt right and 12 pt up).
+pub const LEGACY_OBLIQUE_SKEW: f64 = 0.5;
+
+/// The direction a legacy oblique camera (`legacyOblique…`, ECMA-376 Part 1 20.1.10.47) moves the
+/// back face of an extrusion, as a unit vector in page coordinates (y down); `None` for other
+/// cameras and for `legacyObliqueFront`, which looks straight down the depth and shows none of it.
+///
+/// These cameras are parallel oblique projections: the front face draws unturned and unscaled, and
+/// the back face is the same outline moved by `depth * LEGACY_OBLIQUE_SKEW` along this direction.
+pub fn legacy_oblique(raw: &str) -> Option<kurbo::Vec2> {
+    let i = raw.find("camera ")?;
+    let rest = raw.get(i..)?;
+    let open = rest.get(..rest.find('>')?)?;
+    let d = std::f64::consts::FRAC_1_SQRT_2;
+    let (x, y) = match attr(open, "prst")?.strip_prefix("legacyOblique")? {
+        "TopLeft" => (-d, -d),
+        "Top" => (0.0, -1.0),
+        "TopRight" => (d, -d),
+        "Left" => (-1.0, 0.0),
+        "Right" => (1.0, 0.0),
+        "BottomLeft" => (-d, d),
+        "Bottom" => (0.0, 1.0),
+        "BottomRight" => (d, d),
+        _ => return None,
+    };
+    Some(kurbo::Vec2::new(x, y))
+}
+
 /// Where a point of the shape (relative to its centre) lands.
 fn project(c: &Camera, p: Point, size: f64) -> Point {
     project3(c, p.x, p.y, 0.0, size)
@@ -204,6 +233,18 @@ mod tests {
             assert_eq!(from_raw(raw), None);
         }
         assert_eq!(from_raw("<a:sp3d/>"), None);
+    }
+
+    #[test]
+    fn legacy_oblique_cameras_move_the_back_face_their_way() {
+        let cam = |p: &str| legacy_oblique(&format!(r#"<a:scene3d><a:camera prst="{p}"/></a:scene3d>"#));
+        let tr = cam("legacyObliqueTopRight").unwrap();
+        assert!(tr.x > 0.0 && tr.y < 0.0 && (tr.hypot() - 1.0).abs() < 1e-9, "{tr:?}");
+        assert_eq!(cam("legacyObliqueBottom"), Some(kurbo::Vec2::new(0.0, 1.0)));
+        assert_eq!(cam("legacyObliqueFront"), None);
+        assert_eq!(cam("legacyPerspectiveTopRight"), None);
+        assert_eq!(cam("orthographicFront"), None);
+        assert_eq!(from_raw(r#"<a:scene3d><a:camera prst="legacyObliqueTopRight"/></a:scene3d>"#), None, "no turn");
     }
 
     #[test]

@@ -923,6 +923,12 @@ impl<'a> Ctx<'a> {
             // the defaults' other shadow bits still apply.
             props.set(prop::SHADOW_BOOLS, 0x0002_0000);
         }
+        if props.get(prop::THREE_D_OBJECT_BOOLS).is_none() {
+            // Likewise 3-D: a stored shape without `ThreeDObjectBooleanProperties` of its own or
+            // from its master shape is flat (f3D = 0, [MS-ODRAW] 2.3.16.12), whatever the drawing
+            // defaults say.
+            props.set(prop::THREE_D_OBJECT_BOOLS, 0x0008_0000);
+        }
         props.inherit(&self.defaults);
         props
     }
@@ -1047,6 +1053,9 @@ impl<'a> Ctx<'a> {
         s.line = Some(self.line(&props, scope));
         if let Some(shadow) = self.shadow(&props, scope) {
             s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
+        }
+        if let Some(raw3d) = self.three_d(&props, scope) {
+            s.effects.get_or_insert_with(Effects::default).raw3d = Some(raw3d);
         }
         if let Some(art) = wordart::word_art(raw.shape_type, &props) {
             // WordArt: the letters carry the shape's fill and line; the box itself is not drawn.
@@ -1434,6 +1443,54 @@ impl<'a> Ctx<'a> {
             align: String::new(),
             rotate_with_shape: false,
         })
+    }
+
+    /// The shape's 3-D extrusion ([MS-ODRAW] 2.3.16 3D Object and 2.3.17 3D Style properties) as
+    /// DrawingML `a:scene3d` + `a:sp3d`, when `f3D` is on.
+    ///
+    /// Only the parallel (oblique) view is carried: the camera is the `legacyOblique…` preset
+    /// nearest the skew. Convention: `c3DSkewAngle` (default 225°) is the direction, counter-
+    /// clockwise from the page's right with up positive, from the back face to the front face, so
+    /// the back face lies at the angle minus 180°: the default 225° puts it at 45°, up and to the
+    /// right (`legacyObliqueTopRight`, as PowerPoint draws its default 3-D), and 180° to the right.
+    /// A skew amount of 0 looks straight down the depth (`legacyObliqueFront`). DrawingML presets
+    /// carry no skew amount, so amounts other than 50% draw as 50%. A perspective view or a
+    /// rotated object still draws with the oblique preset.
+    fn three_d(&self, props: &Props, scope: &Scope) -> Option<String> {
+        if !props.flag(prop::THREE_D_OBJECT_BOOLS, 3).unwrap_or(false) {
+            return None;
+        }
+        let emu = |id, d: i64| props.get(id).map_or(d, |v| i64::from(v as i32));
+        let depth = (emu(prop::C3D_EXTRUDE_BACKWARD, 457_200) + emu(prop::C3D_EXTRUDE_FORWARD, 0)).clamp(0, 50_800_000);
+        let amount = props.get(prop::C3D_SKEW_AMOUNT).map_or(50, |v| v as i32);
+        let angle = props.fixed(prop::C3D_SKEW_ANGLE).unwrap_or(225.0);
+        let camera = if amount == 0 || !angle.is_finite() {
+            "legacyObliqueFront"
+        } else {
+            const BY_OCTANT: [&str; 8] = [
+                "legacyObliqueRight",
+                "legacyObliqueTopRight",
+                "legacyObliqueTop",
+                "legacyObliqueTopLeft",
+                "legacyObliqueLeft",
+                "legacyObliqueBottomLeft",
+                "legacyObliqueBottom",
+                "legacyObliqueBottomRight",
+            ];
+            let back = (angle - 180.0).rem_euclid(360.0);
+            let octant = ((back / 45.0).round() as usize) % 8;
+            BY_OCTANT.get(octant).copied().unwrap_or("legacyObliqueTopRight")
+        };
+        // fc3DUseExtrusionColor: otherwise the sides take the fill colour.
+        let color = if props.flag(prop::THREE_D_OBJECT_BOOLS, 1).unwrap_or(false) {
+            let c = self.color(props.get(prop::C3D_EXTRUSION_COLOR).unwrap_or(0x0080_8080), props, scope, 0);
+            format!(r#"<a:extrusionClr><a:srgbClr val="{:02X}{:02X}{:02X}"/></a:extrusionClr>"#, c.r, c.g, c.b)
+        } else {
+            String::new()
+        };
+        let sp3d =
+            if color.is_empty() { format!(r#"<a:sp3d extrusionH="{depth}"/>"#) } else { format!(r#"<a:sp3d extrusionH="{depth}">{color}</a:sp3d>"#) };
+        Some(format!(r#"<a:scene3d><a:camera prst="{camera}"/><a:lightRig rig="legacyFlat3" dir="t"/></a:scene3d>{sp3d}"#))
     }
 
     /// The text block of a shape: its own, or the slide list's outline block it points at.

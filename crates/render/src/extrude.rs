@@ -177,6 +177,57 @@ pub fn draw(
     }
 }
 
+/// Draw the sides of `outline` (shape space, mapped to the output by `m`) under a parallel oblique
+/// projection: the back face is the outline moved by `offset` (shape space), and each edge whose
+/// outward side faces that way joins the two with a quad, lit by `lit`. The sides facing away are
+/// hidden behind the face and the other sides, so they are not drawn. Quads nearer the back draw
+/// first.
+pub fn draw_oblique(ctx: &mut dyn Canvas, outline: &BezPath, m: Affine, offset: Vec2, side: Rgba, lit: &Lighting) {
+    let len = offset.hypot();
+    if !len.is_finite() || len < 1e-9 || (m * offset.to_point() - m * kurbo::Point::ZERO).hypot() < 0.25 {
+        return;
+    }
+    let dir = offset / len;
+    let mut quads: Vec<(f64, BezPath, Rgba)> = vec![];
+    for poly in &crate::pathgrad::polygons(outline) {
+        if poly.len() > MAX_EDGES {
+            continue;
+        }
+        let area: f64 = poly.windows(2).map(|q| q[0].x * q[1].y - q[1].x * q[0].y).sum::<f64>() / 2.0;
+        for e in poly.windows(2) {
+            let (a, b) = (e[0], e[1]);
+            let d = b - a;
+            let el = d.hypot();
+            if el < 1e-9 {
+                continue;
+            }
+            let n = Vec2::new(d.y, -d.x) / el;
+            let n = if area > 0.0 { n } else { -n };
+            if n.dot(dir) <= 1e-6 {
+                continue;
+            }
+            let mut q = BezPath::new();
+            q.move_to(a);
+            q.line_to(b);
+            q.line_to(b + offset);
+            q.line_to(a + offset);
+            q.close_path();
+            // The side seen at the projection's slant: half turned towards the viewer.
+            let k = std::f64::consts::FRAC_1_SQRT_2;
+            let back = a.midpoint(b).to_vec2().dot(dir);
+            quads.push((back, q, lit.shade_side(side, [n.x * k, n.y * k, k])));
+        }
+    }
+    quads.sort_by(|a, b| b.0.total_cmp(&a.0));
+    ctx.set_transform(m);
+    for (_, q, c) in &quads {
+        ctx.set_paint(crate::color(*c, 1.0));
+        ctx.fill_path(q);
+        ctx.set_stroke(kurbo::Stroke::new(0.6 / crate::scale_of(m).max(1e-6)));
+        ctx.stroke_path(q);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

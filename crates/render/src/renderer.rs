@@ -917,6 +917,24 @@ impl Renderer {
             let lit = light::Lighting::from_raw(raw);
             let d = ex.depth * pt;
             extrude::draw(ctx, outline, w, h, &cam, d, pre, turn, extrude::side_color(rctx, &ex, face), &lit);
+        } else if let Some(raw) = effects.as_ref().and_then(|e| e.raw3d.as_deref())
+            && let Some(ex) = extrude::from_raw(raw)
+            && let Some(dir) = camera::legacy_oblique(raw)
+        {
+            // A legacy oblique camera: the back face moves along the preset's direction on the page,
+            // whatever the shape's own rotation or flips, so map the page offset back into its space.
+            let c = m.as_coeffs();
+            let lin = Affine::new([c[0], c[1], c[2], c[3], 0.0, 0.0]);
+            if lin.determinant().abs() > 1e-12 {
+                let out = dir * (ex.depth * camera::LEGACY_OBLIQUE_SKEW * pt * crate::scale_of(m));
+                let offset = (lin.inverse() * out.to_point()).to_vec2();
+                let face = match &fill {
+                    Some(Fill::Solid { color: c }) => Some(rctx.color(c, fill_ph)),
+                    _ => None,
+                };
+                let lit = light::Lighting::from_raw(raw);
+                extrude::draw_oblique(ctx, outline, m, offset, extrude::side_color(rctx, &ex, face), &lit);
+            }
         }
     }
 
