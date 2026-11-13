@@ -215,10 +215,10 @@ fn pattern_fills_are_tiling_patterns() {
     };
     add(&mut p, 0, rect(900, 100.0, 300.0, ShapeFill::Pattern(pat)));
     let pdf = plain(&p, &PdfOptions { dpi: 72.0, ..opts(PageLayout::Slides) });
-    // A tiling pattern of 8 x 8 cells, no picture of the filled area.
+    // A tiling pattern of 8 x 8 cells; its one image is the 8 x 8 tile, no picture of the filled area.
     assert!(count(&pdf, b"/PatternType 1") > 0, "a tiling pattern");
     assert!(count(&pdf, b"/XStep 8") > 0 && count(&pdf, b"/YStep 8") > 0, "an 8 x 8 cell tile");
-    assert_eq!(images(&pdf), Vec::<(u32, u32)>::new());
+    assert_eq!(images(&pdf), vec![(8, 8)]);
 }
 
 #[test]
