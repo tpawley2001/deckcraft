@@ -17,6 +17,7 @@ mod chart_levels;
 mod chartex;
 mod colr;
 mod extrude;
+mod legacy3d;
 mod light;
 mod pie3d;
 
@@ -122,6 +123,9 @@ mod tests_gradient_alpha_ramp;
 
 #[cfg(test)]
 mod tests_vector;
+
+#[cfg(test)]
+mod tests_legacy_perspective;
 
 #[cfg(test)]
 mod mt_tests {

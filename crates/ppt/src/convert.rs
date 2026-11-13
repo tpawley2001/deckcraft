@@ -1056,10 +1056,17 @@ impl<'a> Ctx<'a> {
         if let Some(shadow) = self.shadow(&props, scope) {
             s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
         }
+        // 3-D: on the text for turned WordArt, whose letters are what is drawn in 3-D.
+        let art = wordart::word_art(raw.shape_type, &props);
+        let mut text3d = None;
         if let Some(raw3d) = self.three_d(&props, scope) {
-            s.effects.get_or_insert_with(Effects::default).raw3d = Some(raw3d);
+            if art.is_some() && raw3d.contains("<a:rot ") {
+                text3d = Some(raw3d);
+            } else {
+                s.effects.get_or_insert_with(Effects::default).raw3d = Some(raw3d);
+            }
         }
-        if let Some(art) = wordart::word_art(raw.shape_type, &props) {
+        if let Some(art) = art {
             // WordArt: the letters carry the shape's fill and line; the box itself is not drawn.
             let letters = RunProps {
                 font: art.font,
@@ -1087,6 +1094,7 @@ impl<'a> Ctx<'a> {
             body.body.warp = Some(art.warp.into());
             body.body.from_word_art = Some(true);
             body.body.wrap = Some(false);
+            body.body.raw3d = text3d;
             s.text = Some(TextBody { body: body.body, paragraphs, ..Default::default() });
         } else if let Some(block) = self.text_block(raw, scope) {
             let mut body = self.text_body(&block, scope, &props, anchor_from_defaults, ph.is_some());
@@ -1456,8 +1464,13 @@ impl<'a> Ctx<'a> {
     /// the back face lies at the angle minus 180°: the default 225° puts it at 45°, up and to the
     /// right (`legacyObliqueTopRight`, as PowerPoint draws its default 3-D), and 180° to the right.
     /// A skew amount of 0 looks straight down the depth (`legacyObliqueFront`). DrawingML presets
-    /// carry no skew amount, so amounts other than 50% draw as 50%. A perspective view or a
-    /// rotated object still draws with the oblique preset.
+    /// carry no skew amount, so amounts other than 50% draw as 50%.
+    ///
+    /// A shape turned about its horizontal or vertical axis (`c3DXRotationAngle`,
+    /// `c3DYRotationAngle`) instead gets a front camera carrying the turn in `a:rot`:
+    /// `legacyPerspectiveFront` when drawn in perspective (`fc3DParallel` clear), else
+    /// `legacyObliqueFront`. The turn about the vertical axis is the other way round from `a:rot`'s
+    /// longitude: PowerPoint draws a shape turned 18° about both with its left end nearer.
     fn three_d(&self, props: &Props, scope: &Scope) -> Option<String> {
         if !props.flag(prop::THREE_D_OBJECT_BOOLS, 3).unwrap_or(false) {
             return None;
@@ -1466,7 +1479,14 @@ impl<'a> Ctx<'a> {
         let depth = (emu(prop::C3D_EXTRUDE_BACKWARD, 457_200) + emu(prop::C3D_EXTRUDE_FORWARD, 0)).clamp(0, 50_800_000);
         let amount = props.get(prop::C3D_SKEW_AMOUNT).map_or(50, |v| v as i32);
         let angle = props.fixed(prop::C3D_SKEW_ANGLE).unwrap_or(225.0);
-        let camera = if amount == 0 || !angle.is_finite() {
+        let turn = |id| props.fixed(id).filter(|v| v.is_finite()).unwrap_or(0.0);
+        // An angle as `a:rot` stores it: 60000ths of a degree in 0..21600000.
+        let rot = |deg: f64| ((deg.rem_euclid(360.0) * 60000.0).round() as i64).rem_euclid(21_600_000);
+        let (lat, lon) = (rot(turn(prop::C3D_X_ROTATION)), rot(-turn(prop::C3D_Y_ROTATION)));
+        let turned = lat != 0 || lon != 0;
+        let camera = if turned {
+            if props.flag(prop::THREE_D_STYLE_BOOLS, 2).unwrap_or(true) { "legacyObliqueFront" } else { "legacyPerspectiveFront" }
+        } else if amount == 0 || !angle.is_finite() {
             "legacyObliqueFront"
         } else {
             const BY_OCTANT: [&str; 8] = [
@@ -1492,7 +1512,12 @@ impl<'a> Ctx<'a> {
         };
         let sp3d =
             if color.is_empty() { format!(r#"<a:sp3d extrusionH="{depth}"/>"#) } else { format!(r#"<a:sp3d extrusionH="{depth}">{color}</a:sp3d>"#) };
-        Some(format!(r#"<a:scene3d><a:camera prst="{camera}"/><a:lightRig rig="legacyFlat3" dir="t"/></a:scene3d>{sp3d}"#))
+        let camera = if turned {
+            format!(r#"<a:camera prst="{camera}"><a:rot lat="{lat}" lon="{lon}" rev="0"/></a:camera>"#)
+        } else {
+            format!(r#"<a:camera prst="{camera}"/>"#)
+        };
+        Some(format!(r#"<a:scene3d>{camera}<a:lightRig rig="legacyFlat3" dir="t"/></a:scene3d>{sp3d}"#))
     }
 
     /// The text block of a shape: its own, or the slide list's outline block it points at.

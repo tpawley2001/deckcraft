@@ -703,6 +703,10 @@ mod tests_default_shadow;
 #[path = "tests_three_d.rs"]
 mod tests_three_d;
 
+/// Turned 3-D .ppt shapes and WordArt: a legacy camera with its rotation, and the extrusion.
+#[path = "tests_three_d_rotation.rs"]
+mod tests_three_d_rotation;
+
 /// .ppt linear gradient direction (fillAngle).
 #[path = "tests_fill_angle.rs"]
 mod tests_fill_angle;

@@ -75,15 +75,14 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     rest.get(..rest.find('"')?)
 }
 
-/// The camera of 3-D XML kept from the file, when it turns the shape.
-pub fn from_raw(raw: &str) -> Option<Camera> {
+/// The camera element of 3-D XML kept from the file: its preset (`orthographicFront` when unset)
+/// and its own `a:rot` in degrees (lat, lon, rev), if it has one.
+fn camera_of(raw: &str) -> Option<(&str, Option<(f64, f64, f64)>)> {
     let i = raw.find("camera ")?;
     let rest = raw.get(i..)?;
     let open_end = rest.find('>')?;
     let open = rest.get(..open_end)?;
     let prst = attr(open, "prst").unwrap_or("orthographicFront");
-    let preset = PRESETS.iter().find(|p| p.0 == prst);
-    let perspective = prst.starts_with("perspective");
     // Its own `a:rot` (inside the camera element, not the light rig's).
     let self_closing = open.ends_with('/');
     let own_rot = if self_closing {
@@ -93,10 +92,40 @@ pub fn from_raw(raw: &str) -> Option<Camera> {
         body.find("rot ").and_then(|j| {
             let t = body.get(j..)?;
             let t = t.get(..t.find('>')?)?;
-            let deg = |n: &str| attr(t, n).and_then(|v| v.parse::<f64>().ok()).map(|v| v / 60000.0).unwrap_or(0.0);
+            let deg = |n: &str| attr(t, n).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite()).map(|v| v / 60000.0).unwrap_or(0.0);
             Some((deg("lat"), deg("lon"), deg("rev")))
         })
     };
+    Some((prst, own_rot))
+}
+
+/// Whether the angles turn nothing (each a whole number of turns).
+fn is_flat(c: &Camera) -> bool {
+    [c.lat, c.lon, c.rev].iter().all(|a| (a.rem_euclid(360.0)).min(360.0 - a.rem_euclid(360.0)) < 1e-6)
+}
+
+/// The turn of a legacy perspective camera (`legacyPerspective…` with its own `a:rot`, as .ppt
+/// 3-D shapes import): drawn projected with a true perspective divide by `legacy3d`, not by the
+/// affine approximation, so [`from_raw`] leaves it out. `dist` is 0: the eye distance is set
+/// per shape.
+pub fn legacy_perspective(raw: &str) -> Option<Camera> {
+    let (prst, own_rot) = camera_of(raw)?;
+    if !prst.starts_with("legacyPerspective") {
+        return None;
+    }
+    let (lat, lon, rev) = own_rot?;
+    let cam = Camera { lat: -lat, lon: -lon, rev, dist: 0.0 };
+    (!is_flat(&cam)).then_some(cam)
+}
+
+/// The camera of 3-D XML kept from the file, when it turns the shape.
+pub fn from_raw(raw: &str) -> Option<Camera> {
+    let (prst, own_rot) = camera_of(raw)?;
+    if legacy_perspective(raw).is_some() {
+        return None;
+    }
+    let preset = PRESETS.iter().find(|p| p.0 == prst);
+    let perspective = prst.starts_with("perspective");
     let cam = match (own_rot, preset) {
         // PowerPoint turns the other way about the horizontal and vertical axes for `a:rot`.
         (Some((lat, lon, rev)), p) => {
@@ -110,8 +139,7 @@ pub fn from_raw(raw: &str) -> Option<Camera> {
         (None, Some(p)) => Camera { lat: p.1, lon: p.2, rev: p.3, dist: p.4 },
         (None, None) => return None,
     };
-    let flat = [cam.lat, cam.lon, cam.rev].iter().all(|a| (a.rem_euclid(360.0)).min(360.0 - a.rem_euclid(360.0)) < 1e-6);
-    (!flat).then_some(cam)
+    (!is_flat(&cam)).then_some(cam)
 }
 
 /// How far a legacy oblique camera moves the back face per point of extrusion depth: half of it,

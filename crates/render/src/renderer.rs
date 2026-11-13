@@ -100,6 +100,9 @@ struct ShapeDraw<'a, 'ctx> {
     outline: BezPath,
     is_pic: bool,
     empty_ph: bool,
+    /// A legacy perspective camera: the camera, its frame's projection and the outline before it
+    /// (the geometry and `outline` above are projected).
+    persp: Option<(legacy3d::Perspective, legacy3d::Frame, BezPath)>,
 }
 
 impl ShapeDraw<'_, '_> {
@@ -674,15 +677,32 @@ impl Renderer {
         let (fill, fill_ph) = resolve::fill(rctx, s);
         let (line, line_ph) = resolve::line(rctx, s);
         let (effects, fx_ph) = resolve::effects(rctx, s);
+        // A legacy perspective camera: the outline is projected point by point.
+        let persp = effects
+            .as_ref()
+            .and_then(|e| e.raw3d.as_deref())
+            .and_then(legacy3d::from_raw)
+            .and_then(|p| p.frame(Rect::new(0.0, 0.0, w, h), self.per_point(m, depth)).map(|fr| (p, fr, geo.outline())));
+        let mut geo = geo;
+        if let Some((_, fr, _)) = &persp {
+            for sp in &mut geo.paths {
+                sp.path = legacy3d::project(&sp.path, fr);
+            }
+        }
         let reach = extent::spill(Some(&line), effects.as_ref(), w, h);
-        let area = Rect::new(0.0, 0.0, w, h).inflate(reach, reach);
+        let mut area = Rect::new(0.0, 0.0, w, h).inflate(reach, reach);
+        if let Some((p, fr, _)) = &persp {
+            // The projected face and the extrusion behind it reach past the frame.
+            area = area.union(legacy3d::reach(fr, Rect::new(0.0, 0.0, w, h), p.depth * fr.pt).inflate(reach, reach));
+        }
         self.track(m, area);
         let is_pic = matches!(s.kind, ShapeKind::Picture { .. });
         let outline = geo.outline();
         // Placeholders in the editor: dashed outline and prompt, nothing else when empty.
         let empty_ph = s.ph.is_some() && s.text.as_ref().is_none_or(TextBody::is_empty) && !is_pic && !matches!(s.kind, ShapeKind::Media(_));
         let fill = if let Some(t) = st.tint { Some(Fill::solid(deckcraft_model::ColorRef::rgb(t))) } else { fill };
-        let d = ShapeDraw { f, rctx, s, st, m, w, h, depth, geo, fades, fill, fill_ph, line, line_ph, effects, fx_ph, outline, is_pic, empty_ph };
+        let d =
+            ShapeDraw { f, rctx, s, st, m, w, h, depth, geo, fades, fill, fill_ph, line, line_ph, effects, fx_ph, outline, is_pic, empty_ph, persp };
         // Vector canvases get the art of a shape with blur-based effects or a blended fill overlay
         // as pixels covering it and its effects; its text stays vector (effects follow the
         // geometry only). A shape whose only such effects are an outer shadow, a glow and/or an
@@ -902,6 +922,15 @@ impl Renderer {
         let fill = &d.fill;
         let effects = &d.effects;
         let outline = &d.outline;
+        if let Some((p, fr, flat)) = &d.persp {
+            let face = match &fill {
+                Some(Fill::Solid { color: c }) => Some(rctx.color(c, fill_ph)),
+                _ => None,
+            };
+            let ex = extrude::Extrusion { depth: p.depth, color: p.color.clone() };
+            legacy3d::draw_sides(ctx, flat, fr, p.depth * fr.pt, m, extrude::side_color(rctx, &ex, face), &p.lit);
+            return;
+        }
         // A 3-D extrusion under a turned camera: the sides, swept behind the face.
         if let Some(raw) = effects.as_ref().and_then(|e| e.raw3d.as_deref())
             && let Some(ex) = extrude::from_raw(raw)
@@ -1320,7 +1349,12 @@ impl Renderer {
                     let pad = b.height() * 0.3;
                     self.track(tm, b.inflate(pad, pad));
                 }
+                // Text seen through a legacy perspective camera (3-D WordArt): projected glyphs.
+                let persp = raw3d.and_then(legacy3d::from_raw).filter(|_| l.rotation == 0.0).and_then(|p| p.text(rctx, tr, 1.0));
                 match text_warp(rctx, s, tr).filter(|_| l.rotation == 0.0) {
+                    w if persp.is_some() => {
+                        warp::draw_with(ctx, &l, tr, m, TextStates { paras: &st.paras, units: &st.units }, w.as_ref(), persp.as_ref())
+                    }
                     Some(w) => warp::draw(ctx, &l, tr, m, TextStates { paras: &st.paras, units: &st.units }, &w),
                     None => {
                         if let Some(raw) = raw3d {

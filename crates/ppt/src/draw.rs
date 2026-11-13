@@ -88,9 +88,15 @@ pub mod prop {
     pub const C3D_EXTRUDE_BACKWARD: u16 = 0x0285;
     pub const C3D_EXTRUSION_COLOR: u16 = 0x0287;
     pub const THREE_D_OBJECT_BOOLS: u16 = 0x02BF;
+    /// c3DXRotationAngle / c3DYRotationAngle ([MS-ODRAW] 2.3.16): turn about the horizontal and
+    /// vertical axes, 16.16 degrees.
+    pub const C3D_X_ROTATION: u16 = 0x02C0;
+    pub const C3D_Y_ROTATION: u16 = 0x02C1;
     /// 3D Style properties ([MS-ODRAW] 2.3.17): skew angle (16.16 degrees) and amount (percent).
     pub const C3D_SKEW_ANGLE: u16 = 0x02D0;
     pub const C3D_SKEW_AMOUNT: u16 = 0x02D1;
+    /// ThreeDStyleBooleanProperties ([MS-ODRAW] 2.3.17): fc3DParallel (bit 2).
+    pub const THREE_D_STYLE_BOOLS: u16 = 0x02FF;
     pub const HSP_MASTER: u16 = 0x0301;
     pub const NAME: u16 = 0x0380;
     pub const DESCRIPTION: u16 = 0x0381;

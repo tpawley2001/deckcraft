@@ -153,6 +153,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-12 | D0377: old `.ppt` 3-D shapes and WordArt turned in perspective draw tilted, their near end larger, with their extrusion behind, as PowerPoint; the turn and depth are kept in the saved `.pptx`. Scores unchanged. |
 | 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
 | 2026-11-12 | D0378: Organization Charts drawn from their data (no saved drawing) keep each assistant's own boxes, put the first assistant left of the trunk and the second right, hang leaf children in a column below the top level, and fill the frame's height, centred, as PowerPoint. Scores unchanged. |
