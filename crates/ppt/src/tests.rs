@@ -693,6 +693,8 @@ mod tests_line_pattern;
 /// Slides with their own colour scheme recolour the master background they follow.
 #[path = "tests_slide_scheme_background.rs"]
 mod tests_slide_scheme_background;
+#[path = "tests_table_anchor_ctr.rs"]
+mod tests_table_anchor_ctr;
 #[path = "tests_table_cell_default_fill.rs"]
 mod tests_table_cell_default_fill;
 
