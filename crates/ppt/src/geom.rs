@@ -180,6 +180,13 @@ pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
         let deg = |v: Option<u32>, default: f64| v.map_or(default, |v| f64::from(v as i32) / 65536.0);
         return legacy_arc_angles(deg(start, 270.0), deg(end, 0.0), w, h);
     }
+    // A legacy circular arrow with its own angles or thickness draws as the ring segment and head
+    // they describe, which DrawingML's `circularArrow` adjust values do not express.
+    if shape_type == 99
+        && let Some(geom) = legacy_circular_arrow(props, w, h)
+    {
+        return geom;
+    }
     // Stored geometry (vertices and segments) is what PowerPoint draws, whatever the shape type;
     // legacy arcs keep their own handling.
     if shape_type != 19
@@ -271,6 +278,59 @@ fn legacy_arc_angles(start: f64, end: f64, w: f64, h: f64) -> Geom {
         CustomPath { w, h, d: format!("M {cx} {cy} L {sx0} {sy0}{arc} Z"), fill: FillMode::Norm, stroke: false },
         CustomPath { w, h, d: format!("M {sx0} {sy0}{arc}"), fill: FillMode::None, stroke: true },
     ])
+}
+
+/// A legacy circular arrow (`msosptCircularArrow`, [MS-ODRAW] 2.4.24) with any of its adjust
+/// values set, as PowerPoint draws it; `None` when none is set (the preset mapping applies).
+///
+/// The body is the ring segment between the radius R (half the box) and R - t, where
+/// t = R * adjust3Value / 21600 (default 5400), running clockwise on screen from the tail angle
+/// (adjustValue, 16.16 fixed degrees, default -180) to the head-base angle (adjust2Value, default
+/// 0). The head is a triangle whose base lies on the head-base angle, spanning the mid radius
+/// R - t/2 plus and minus 1.25 t, with its tip 1.25 t past the base's middle along the clockwise
+/// tangent. A non-square box scales x and y separately. One closed path, filled and stroked.
+fn legacy_circular_arrow(props: &Props, w: f64, h: f64) -> Option<Geom> {
+    let (a1, a2, a3) = (props.get(prop::ADJUST_VALUE), props.get(prop::ADJUST2_VALUE), props.get(prop::ADJUST3_VALUE));
+    if a1.is_none() && a2.is_none() && a3.is_none() {
+        return None;
+    }
+    let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
+    let fixed_deg = |v: Option<u32>, default: f64| v.map_or(default, |v| f64::from(v as i32) / 65536.0);
+    let tail = fixed_deg(a1, -180.0).to_radians();
+    let head = fixed_deg(a2, 0.0).to_radians();
+    // Thickness as a fraction of the radius.
+    let t = a3.map_or(5400.0, |v| f64::from(v as i32)).clamp(0.0, SPACE) / SPACE;
+    let sweep = (head - tail).rem_euclid(std::f64::consts::TAU);
+    let (rx, ry) = (w / 2.0, h / 2.0);
+    // A point at radius `r` (in radii) and screen angle `a`, in box coordinates.
+    let at = |r: f64, a: f64| (rx + rx * r * a.cos(), ry + ry * r * a.sin());
+    let pt = |(x, y): (f64, f64)| format!("{x} {y}");
+    let (outer, inner, mid, half) = (1.0, 1.0 - t, 1.0 - t / 2.0, 1.25 * t);
+    let mut d = format!("M {} L {}", pt(at(inner, tail)), pt(at(outer, tail)));
+    ellipse_arc(&mut d, outer, tail, sweep, rx, ry);
+    // Tip: from the base's middle, `half` along the clockwise tangent (-sin, cos).
+    let (mx, my) = (mid * head.cos() - half * head.sin(), mid * head.sin() + half * head.cos());
+    let tip = (rx + rx * mx, ry + ry * my);
+    d.push_str(&format!(" L {} L {} L {} L {}", pt(at(mid + half, head)), pt(tip), pt(at(mid - half, head)), pt(at(inner, head))));
+    ellipse_arc(&mut d, inner, head, -sweep, rx, ry);
+    d.push_str(" Z");
+    Some(Geom::custom(vec![CustomPath { w, h, d, fill: FillMode::Norm, stroke: true }]))
+}
+
+/// Appends cubic segments for the arc of radius `r` (in radii `rx`, `ry` of a box centred at
+/// (rx, ry)) from screen angle `start` through `sweep` radians, at most a quarter turn each.
+fn ellipse_arc(d: &mut String, r: f64, start: f64, sweep: f64, rx: f64, ry: f64) {
+    let n = (sweep.abs() / std::f64::consts::FRAC_PI_2).ceil().clamp(1.0, 4.0);
+    let step = sweep / n;
+    let k = 4.0 / 3.0 * (step / 4.0).tan();
+    let p = |x: f64, y: f64| (rx + rx * r * x, ry + ry * r * y);
+    let mut a = start;
+    for _ in 0..(n as usize) {
+        let b = a + step;
+        let (c1, c2, e) = (p(a.cos() - k * a.sin(), a.sin() + k * a.cos()), p(b.cos() + k * b.sin(), b.sin() - k * b.cos()), p(b.cos(), b.sin()));
+        d.push_str(&format!(" C {} {} {} {} {} {}", c1.0, c1.1, c2.0, c2.1, e.0, e.1));
+        a = b;
+    }
 }
 
 /// The OfficeArt geometry space's side.
