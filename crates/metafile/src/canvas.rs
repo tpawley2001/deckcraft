@@ -518,6 +518,28 @@ impl Canvas {
         }
     }
 
+    /// Moves clip regions set before the player viewport latched into the latched device units. A clip
+    /// record maps its logical rectangle through the window onto the viewport ([MS-WMF] 2.3.5.16), and
+    /// the player's viewport is in place before playback starts, so a clip set while the viewport
+    /// extent was still the placeholder `from` scales about the viewport origin by `to / from`.
+    pub fn rescale_clips(&mut self, from: P, to: P) {
+        let (Some(sx), Some(sy)) = (clip_scale(to.0, from.0), clip_scale(to.1, from.1)) else { return };
+        let scale = |clip: &mut Option<Vec<[f64; 4]>>, o: P| {
+            for r in clip.iter_mut().flatten() {
+                *r = [o.0 + (r[0] - o.0) * sx, o.1 + (r[1] - o.1) * sy, o.0 + (r[2] - o.0) * sx, o.1 + (r[3] - o.1) * sy];
+            }
+        };
+        scale(&mut self.clip, self.map.vo);
+        for s in &mut self.saved {
+            scale(&mut s.clip, s.map.vo);
+        }
+    }
+
+    /// Whether later drawing is limited by a clip region.
+    pub fn has_clip(&self) -> bool {
+        self.clip.is_some()
+    }
+
     pub fn set_map_mode(&mut self, mode: u32) {
         self.map.mode = mode;
     }
@@ -1170,4 +1192,9 @@ fn scaled(e: P, num: P, den: P) -> Option<P> {
     }
     let r = (e.0 * num.0 / den.0, e.1 * num.1 / den.1);
     (r.0.is_finite() && r.1.is_finite()).then_some(r)
+}
+
+/// `to / from` when it is a finite positive scale.
+fn clip_scale(to: f64, from: f64) -> Option<f64> {
+    (from != 0.0).then(|| to / from).filter(|r| r.is_finite() && *r > 0.0)
 }
