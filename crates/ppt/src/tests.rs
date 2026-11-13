@@ -689,6 +689,9 @@ mod blip_win_copy;
 mod tests_master_footer_kinds;
 #[path = "tests_footer_meta_char.rs"]
 mod tests_footer_meta_char;
+/// .ppt master slide number text around the field ("VI - *") is kept on every slide.
+#[path = "tests_slide_number_text.rs"]
+mod tests_slide_number_text;
 
 /// .ppt shapes with no fillBackColor of their own: white, not the drawing defaults.
 #[rustfmt::skip]

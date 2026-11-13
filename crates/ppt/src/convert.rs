@@ -423,6 +423,13 @@ impl<'a> Ctx<'a> {
         for raw in &drawing.shapes {
             if let Some(ph) = raw.placeholder.filter(|p| p.kind != 0) {
                 builds.extend(raw.anim.map(|b| (ph.kind, b)));
+                // A slide number or date placeholder's own text around its field ("VI - *").
+                if let Some(kind) = ph_type(ph.kind)
+                    && let Some(paragraphs) = self.stored_field_text(raw, &scope, kind)
+                    && let Some(text) = master.shapes.iter_mut().find(|s| s.ph_type() == Some(kind)).and_then(|s| s.text.as_mut())
+                {
+                    text.paragraphs = paragraphs;
+                }
                 // The master's placeholders set where new slides' placeholders go.
                 if let (Some(kind), Some(x)) = (ph_type(ph.kind), raw.anchor.map(|a| xfrm(&a, TOP, 0.0, false, false)))
                     && let Some(s) = master.shapes.iter_mut().find(|s| s.ph_type().is_some_and(|t| same_family(t, kind)))
@@ -541,10 +548,23 @@ impl<'a> Ctx<'a> {
                 Some((kind, x, &r.props, self.stores_anchor(r), self.own_footer_format(r, &scope)))
             })
             .collect();
+        let texts: Vec<(PhType, Vec<Paragraph>)> = drawing
+            .shapes
+            .iter()
+            .filter_map(|r| {
+                let kind = r.placeholder.filter(|p| p.kind != 0).and_then(|p| ph_type(p.kind))?;
+                Some((kind, self.stored_field_text(r, &scope, kind)?))
+            })
+            .collect();
         let mut placeholders = Vec::with_capacity(base.len());
         for mut s in base {
             let Some(id) = self.alloc() else { break };
             s.id = ShapeId(id);
+            if let Some((_, paragraphs)) = s.ph_type().and_then(|t| texts.iter().find(|(k, _)| *k == t))
+                && let Some(text) = s.text.as_mut()
+            {
+                text.paragraphs.clone_from(paragraphs);
+            }
             if let Some(x) = s
                 .ph_type()
                 .filter(|t| is_footer_family(*t))
@@ -786,6 +806,32 @@ impl<'a> Ctx<'a> {
         })
     }
 
+    /// The paragraphs a master's slide number or date placeholder stores, when they hold text other
+    /// than the field and white space (a slide number "VI - *", the `*` marked by its
+    /// `SlideNumberMCAtom`). `None` keeps the default bare field, also when the text holds no field.
+    fn stored_field_text(&mut self, raw: &RawShape<'a>, scope: &Scope, kind: PhType) -> Option<Vec<Paragraph>> {
+        if !matches!(kind, PhType::SlideNum | PhType::Date) {
+            return None;
+        }
+        let block = self.text_block(raw, scope)?;
+        // Text without the placeholder's own field (no metacharacter atom) keeps the default field.
+        let own_field = |k: &FieldKind| match kind {
+            PhType::SlideNum => *k == FieldKind::SlideNumber,
+            _ => matches!(k, FieldKind::DateTime(_)),
+        };
+        if !block.fields.iter().any(|(_, k)| own_field(k)) {
+            return None;
+        }
+        let literal = block.chars.iter().enumerate().any(|(i, &c)| {
+            let field = u32::try_from(i).is_ok_and(|i| block.fields.iter().any(|(at, _)| *at == i));
+            !field && char::from_u32(u32::from(c)).is_some_and(|c| !c.is_whitespace() && !c.is_control())
+        });
+        if !literal {
+            return None;
+        }
+        Some(self.text_body(&block, scope, &raw.props, true, true).paragraphs)
+    }
+
     /// Slides inherit geometry from their model master; notes use the page's default positions.
     /// `allowed` says whether the date, footer and slide number may appear at all.
     fn footer_shapes(&mut self, shapes: &mut Vec<Shape>, hf: &doc::HeadersFooters, number: u32, master: Option<usize>, allowed: [bool; 3]) {
@@ -799,13 +845,14 @@ impl<'a> Ctx<'a> {
             if !enabled || shapes.iter().any(|s| s.ph_type() == Some(kind)) {
                 continue;
             }
-            let (ph, name) = if let Some(index) = master {
+            let (ph, name, numbered) = if let Some(index) = master {
                 let Some(template) = self.p.masters.get(index).and_then(|m| m.shapes.iter().find(|s| s.ph_type() == Some(kind))) else { continue };
-                (template.ph.clone(), template.name.clone())
+                (template.ph.clone(), template.name.clone(), numbered_text(template, number))
             } else {
-                (Some(Placeholder { kind, idx, ..Default::default() }), format!("{kind:?}"))
+                (Some(Placeholder { kind, idx, ..Default::default() }), format!("{kind:?}"), None)
             };
             let text = match kind {
+                PhType::SlideNum if numbered.is_some() => numbered.unwrap_or_default(),
                 PhType::Date if hf.atom.has_user_date() => TextBody::from_text(&hf.user_date),
                 PhType::Footer => TextBody::from_text(&hf.footer),
                 PhType::Header => TextBody::from_text(&hf.header),
@@ -2117,6 +2164,24 @@ impl FooterFormat {
         }
         list.set(0, level);
     }
+}
+
+/// A slide's slide number text from its master placeholder's, when that holds more than the bare
+/// field (the master's own text, set by `Ctx::stored_field_text`): its paragraphs with each slide
+/// number field showing `number`.
+fn numbered_text(template: &Shape, number: u32) -> Option<TextBody> {
+    let master = template.text.as_ref()?;
+    let literal = master.paragraphs.iter().flat_map(|p| &p.runs).any(|r| r.kind == RunKind::Text && !r.text.trim().is_empty());
+    if !literal {
+        return None;
+    }
+    let mut paragraphs = master.paragraphs.clone();
+    for run in paragraphs.iter_mut().flat_map(|p| p.runs.iter_mut()) {
+        if matches!(&run.kind, RunKind::Field { field } if field == "slidenum") {
+            run.text = number.to_string();
+        }
+    }
+    Some(TextBody { paragraphs, ..Default::default() })
 }
 
 /// The date, footer, slide number and header placeholders, which every layout places like its master.
