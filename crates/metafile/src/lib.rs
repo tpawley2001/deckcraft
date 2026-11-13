@@ -34,6 +34,8 @@ mod tests_dib_rle;
 #[cfg(test)]
 mod tests_scale_viewport_nested;
 #[cfg(test)]
+mod tests_wmf_clip_before_latch;
+#[cfg(test)]
 mod tests_wmf_draw_latch;
 #[cfg(test)]
 mod tests_wmf_first_ext;
@@ -45,6 +47,8 @@ mod tests_wmf_player_mode;
 mod tests_wmf_restore_dc;
 #[cfg(test)]
 mod tests_wmf_scale_viewport;
+#[cfg(test)]
+mod tests_wmf_scaled_viewport_blend;
 #[cfg(test)]
 mod tests_wmf_trailing_viewport;
 

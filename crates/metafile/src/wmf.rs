@@ -94,7 +94,10 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             player_viewport = true;
             frame_map = cv.map;
             latched_ve = Some(cv.map.viewport_ext());
-            if func == 0x0412 {
+            // A file that clipped before the scale has already fixed where its picture sits on the
+            // player viewport, and its later window plays through the normal mapping: the origin
+            // shifts the drawing (measured on PowerPoint, a .ppt master blend).
+            if func == 0x0412 && !cv.has_clip() {
                 nested_from = Some(cv.map.window_org());
             }
         }
@@ -169,7 +172,9 @@ fn latch_player_viewport(cv: &mut Canvas) -> bool {
         return false;
     }
     let we = cv.map.window_ext();
+    let before = cv.map.viewport_ext();
     cv.play_into(None, (we.0.abs(), we.1.abs()));
+    cv.rescale_clips(before, cv.map.viewport_ext());
     cv.play_saved_into_viewport();
     true
 }
