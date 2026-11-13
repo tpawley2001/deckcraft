@@ -156,6 +156,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
 | 2026-11-12 | D0378: Organization Charts drawn from their data (no saved drawing) keep each assistant's own boxes, put the first assistant left of the trunk and the second right, hang leaf children in a column below the top level, and fill the frame's height, centred, as PowerPoint. Scores unchanged. |
+| 2026-11-12 | D0385: `.ppt` slide numbers keep the master's text around the number ("VI - 2", not "2"), as PowerPoint. Scores unchanged. |
 | 2026-11-12 | D0358: lines of subscript or superscript text are spaced for their drawn size, and their underlines sit under the shifted letters instead of through them, as PowerPoint. Scores unchanged. |
 | 2026-11-12 | D0357: a line fits when its glyph advances, each rounded to 1/8 pt (PowerPoint's 1/576-inch layout unit), fit the line: "Interns are useful computer savvy individuals." in 30 pt Arial stays on one 606.6 pt line, as in PowerPoint. Drawn widths stay exact. Scores unchanged. |
 | 2026-11-12 | D0352: `.ppt` elbow and curved connectors keep their adjust values, so org-chart lines bend where PowerPoint bends them. Scores unchanged. |
