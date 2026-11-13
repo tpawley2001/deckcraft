@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-12 · **Change:** trivial (D0389: Text: without `latinLnBrk` a closing `)` or `]` directly followed by `(` or `[` does not break, so "(§75.19(c)(1)(iv)(C))" wraps to the next line whole, as in PowerPoint. Scores unchanged)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-13 · **Change:** trivial (D0396: Text: a tab that starts a wrapped line of a hanging-indent paragraph skips the implicit stop at `marL` (the line already starts there) and goes to the next stop, so the text sits at the next default stop (72 pt with `marL` 27 pt) as in PowerPoint; an explicit stop at the line start is still taken. Tests `crates/text/src/tests_hanging_tab_wrapped_line.rs`. Scores unchanged)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -290,6 +290,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-13 | trivial | D0396: Text: a tab that starts a wrapped line of a hanging-indent paragraph skips the implicit stop at `marL` (the line already starts there) and goes to the next stop, so the text sits at the next default stop (72 pt with `marL` 27 pt) as in PowerPoint; an explicit stop at the line start is still taken. Tests `crates/text/src/tests_hanging_tab_wrapped_line.rs`. Scores unchanged |
 | 2026-11-12 | trivial | D0389: Text: without `latinLnBrk` a closing `)` or `]` directly followed by `(` or `[` does not break, so "(§75.19(c)(1)(iv)(C))" wraps to the next line whole, as in PowerPoint. Scores unchanged |
 | 2026-11-12 | trivial | D0375: Wingdings 0x77 (small diamond) bullets, when the font is not installed, draw as one filled diamond 0.406 em of the bullet size across, its left corner 0.084 em right of the bullet origin and its bottom corner 0.145 em above the baseline, as PowerPoint's PDF exports show, not a look-alike glyph nearly twice as big. Scores unchanged |
 | 2026-11-12 | trivial | D0356: Fonts: a missing Arial Narrow draws as Liberation Sans condensed to 82% in x (outlines in render and PDF, where the run carries a 0.82 horizontal scale), so its glyphs and bullets match PowerPoint's narrow Arial instead of Calibri's shapes; layout widths unchanged. Scores unchanged |
