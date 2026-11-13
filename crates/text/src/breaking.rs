@@ -363,6 +363,8 @@ enum TabAlign {
 pub(crate) struct Tab {
     pos: f64,
     align: TabAlign,
+    /// The stop `tabs_of` adds at a hanging indent's `marL`, not one the paragraph lists.
+    implicit: bool,
 }
 
 /// The paragraph's tab stops in position order (a stop at no finite position is left out), so
@@ -382,6 +384,7 @@ pub(crate) fn tabs_of(props: &ParaProps) -> Vec<Tab> {
                         "dec" => TabAlign::Decimal,
                         _ => TabAlign::Left,
                     },
+                    implicit: false,
                 })
                 .collect()
         })
@@ -394,7 +397,7 @@ pub(crate) fn tabs_of(props: &ParaProps) -> Vec<Tab> {
     let indent = props.indent.unwrap_or(0.0);
     if indent < 0.0 && margin_left > 0.0 && margin_left.is_finite() && !tabs.iter().any(|t| (t.pos - margin_left).abs() < 0.5) {
         let at = tabs.partition_point(|t| t.pos < margin_left);
-        tabs.insert(at, Tab { pos: margin_left, align: TabAlign::Left });
+        tabs.insert(at, Tab { pos: margin_left, align: TabAlign::Left, implicit: true });
     }
     tabs
 }
@@ -420,12 +423,16 @@ pub(crate) fn tab_segment(cells: &[Cell], i: usize) -> (f64, f64) {
 /// (`seg`: its width, and its width before the decimal point) as the stop aligns it but never
 /// moving back, as PowerPoint does; past the last stop, to the next default stop. A tab that is
 /// the first cell of its line (`at_line_start`) also takes a stop at `x` itself (within 0.5 pt),
-/// so a stop at the line's start edge keeps the text there.
+/// so a stop at the line's start edge keeps the text there; the implicit `marL` stop is not taken
+/// at `x` (a wrapped line already starts at `marL`, and its tab goes on to the next stop).
 pub(crate) fn tab_advance(x: f64, stops: &[Tab], default_tab: f64, seg: (f64, f64), at_line_start: bool) -> f64 {
     // `stops` is in position order (`tabs_of`): the next stop is the first past x (or at x, for a
     // tab that starts its line).
     // A NaN `x` (a NaN spacing upstream) skips the lookup and takes the finite default-stop path.
-    let first = if at_line_start { stops.partition_point(|s| s.pos < x - 0.5) } else { stops.partition_point(|s| s.pos <= x + 0.5) };
+    let mut first = if at_line_start { stops.partition_point(|s| s.pos < x - 0.5) } else { stops.partition_point(|s| s.pos <= x + 0.5) };
+    if at_line_start && stops.get(first).is_some_and(|s| s.implicit && s.pos <= x + 0.5) {
+        first += 1;
+    }
     if let Some(s) = stops.get(first).filter(|_| !x.is_nan()) {
         let to = s.pos - x;
         return match s.align {
@@ -446,10 +453,27 @@ mod tab_tests {
 
     #[test]
     fn a_nan_position_takes_the_finite_default_stop() {
-        let stops = [Tab { pos: 100.0, align: TabAlign::Left }];
+        let stops = [Tab { pos: 100.0, align: TabAlign::Left, implicit: false }];
         assert!(tab_advance(f64::NAN, &stops, 72.0, (0.0, 0.0), false).is_finite());
         assert_eq!(tab_advance(10.0, &stops, 72.0, (0.0, 0.0), false), 90.0);
         assert_eq!(tab_advance(100.0, &stops, 72.0, (0.0, 0.0), true), 0.0);
         assert!(tab_advance(f64::NAN, &stops, 72.0, (0.0, 0.0), true).is_finite());
+    }
+
+    #[test]
+    fn an_implicit_stop_at_the_line_start_is_skipped() {
+        let implicit = [Tab { pos: 27.0, align: TabAlign::Left, implicit: true }];
+        assert_eq!(tab_advance(27.0, &implicit, 72.0, (0.0, 0.0), true), 45.0);
+        assert_eq!(tab_advance(0.0, &implicit, 72.0, (0.0, 0.0), true), 27.0);
+        let explicit = [Tab { pos: 27.0, align: TabAlign::Left, implicit: false }];
+        assert_eq!(tab_advance(27.0, &explicit, 72.0, (0.0, 0.0), true), 0.0);
+    }
+
+    /// Row C: on the first line, a second tab past `marL` goes to the next default stop.
+    #[test]
+    fn a_later_tab_past_marl_takes_the_next_default_stop() {
+        let stops = [Tab { pos: 27.0, align: TabAlign::Left, implicit: true }];
+        assert_eq!(tab_advance(40.0, &stops, 72.0, (0.0, 0.0), false), 32.0);
+        assert_eq!(tab_advance(100.0, &stops, 72.0, (0.0, 0.0), false), 44.0);
     }
 }
