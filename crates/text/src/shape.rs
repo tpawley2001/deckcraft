@@ -476,6 +476,47 @@ pub(crate) fn shaping_features(cells: &[Cell], styles: &[Style], script: Option<
     f
 }
 
+/// Pair kerning of a kerned run in a measured family: the substitute's own kerning was replaced by
+/// the table widths, so the family's measured pairs are added back as space after the left letter
+/// (its glyphs stay put). Pairs stay within one item (cluster `heads`, the item ending at `end`),
+/// one measured table and one character per cluster, and never end in whitespace (a line ending
+/// there must not widen). The caller skips RTL items: the tables are Latin.
+#[allow(clippy::too_many_arguments)]
+fn add_measured_kern(
+    cells: &[Cell],
+    styles: &[Style],
+    face: &Arc<FontFace>,
+    heads: &[usize],
+    end: usize,
+    upper: bool,
+    width: &mut HashMap<usize, f64>,
+    scale_of: impl Fn(&Cell) -> f64,
+) {
+    for (hi, pair) in heads.windows(2).enumerate() {
+        let &[h, n] = pair else { continue };
+        let n_end = heads.get(hi + 2).copied().unwrap_or(end).min(end);
+        if n != h + 1 || n_end != n + 1 {
+            continue;
+        }
+        let (Some(a), Some(b)) = (cells.get(h), cells.get(n)) else { continue };
+        let Some(st) = styles.get(a.style).filter(|st| st.kern && Arc::ptr_eq(&st.face, face)) else { continue };
+        let Some(m) = st.measured else { continue };
+        let same =
+            styles.get(b.style).filter(|sb| Arc::ptr_eq(&sb.face, face)).and_then(|sb| sb.measured).is_some_and(|mb| mb.table_id() == m.table_id());
+        let (ca, cb) = if upper { (caps_char(a.ch), caps_char(b.ch)) } else { (a.ch, b.ch) };
+        if !same || cb.is_whitespace() {
+            continue;
+        }
+        let k = m.kern(ca, cb) * scale_of(a);
+        if k == 0.0 || !k.is_finite() {
+            continue;
+        }
+        if let Some(w) = width.get_mut(&h) {
+            *w = (*w + k).max(0.0);
+        }
+    }
+}
+
 /// Shape cells `range` (one item) and hang each cluster's glyphs on its first cell, sharing the
 /// cluster's advance among its graphemes (by the ligature's GDEF carets when it has them).
 #[allow(clippy::too_many_arguments)]
@@ -562,38 +603,9 @@ fn shape_item(
         }
         width.insert(h, new);
     }
-    // Pair kerning of a kerned run in a measured family: the substitute's own kerning was replaced
-    // by the table widths above, so the family's measured pairs are added back as space after the
-    // left letter (its glyphs stay put). Pairs stay within one item, one measured table and one
-    // character per cluster, never end in whitespace (a line ending there must not widen), and
-    // are Latin only (no RTL items).
+    // Pair kerning of a kerned run in a measured family (see `add_measured_kern`).
     if !rtl {
-        for (hi, pair) in heads.windows(2).enumerate() {
-            let &[h, n] = pair else { continue };
-            let n_end = heads.get(hi + 2).copied().unwrap_or(range.end).min(range.end);
-            if n != h + 1 || n_end != n + 1 {
-                continue;
-            }
-            let (Some(a), Some(b)) = (cells.get(h), cells.get(n)) else { continue };
-            let Some(st) = styles.get(a.style).filter(|st| st.kern && Arc::ptr_eq(&st.face, face)) else { continue };
-            let Some(m) = st.measured else { continue };
-            let same = styles
-                .get(b.style)
-                .filter(|sb| Arc::ptr_eq(&sb.face, face))
-                .and_then(|sb| sb.measured)
-                .is_some_and(|mb| mb.table_id() == m.table_id());
-            let (ca, cb) = if upper { (caps_char(a.ch), caps_char(b.ch)) } else { (a.ch, b.ch) };
-            if !same || cb.is_whitespace() {
-                continue;
-            }
-            let k = m.kern(ca, cb) * scale_of(a);
-            if k == 0.0 || !k.is_finite() {
-                continue;
-            }
-            if let Some(w) = width.get_mut(&h) {
-                *w = (*w + k).max(0.0);
-            }
-        }
+        add_measured_kern(cells, styles, face, &heads, range.end, upper, &mut width, scale_of);
     }
     // Complex-script letters of a family with measured widths for them (Hebrew in Arial) advance
     // by those widths whichever face draws them: the run's family has no such letters in its
