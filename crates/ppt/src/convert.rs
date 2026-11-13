@@ -1049,7 +1049,9 @@ impl<'a> Ctx<'a> {
             };
             s.kind = ShapeKind::Media(deckcraft_model::MediaClip { media, poster, ..clip });
         }
-        s.fill = Some(self.fill(&props, scope, false).unwrap_or(Fill::None));
+        let mut fill = self.fill(&props, scope, false).unwrap_or(Fill::None);
+        unflip_linear_gradient(&mut fill, raw.flip_h, raw.flip_v);
+        s.fill = Some(fill);
         s.line = Some(self.line(&props, scope));
         if let Some(shadow) = self.shadow(&props, scope) {
             s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
@@ -1963,6 +1965,26 @@ impl Map {
         let sx = if w.abs() > f64::EPSILON { at.w / w } else { 0.0 };
         let sy = if h.abs() > f64::EPSILON { at.h / h } else { 0.0 };
         Map { sx, sy, ox: at.x - rect.left * sx, oy: at.y - rect.top * sy }
+    }
+}
+
+/// PowerPoint draws a binary shape's linear gradient as stored, whatever the shape's own fFlipH /
+/// fFlipV ([MS-ODRAW] 2.2.40), while DrawingML mirrors a `rotWithShape` gradient with its shape's
+/// flips (ECMA-376 §20.1.8.33, §20.1.7.6). Mirroring the angle here cancels that out, so the
+/// imported shape draws as PowerPoint draws it; turning with the shape's rotation is unchanged.
+fn unflip_linear_gradient(fill: &mut Fill, flip_h: bool, flip_v: bool) {
+    use deckcraft_model::style::GradientShape;
+    if let Fill::Gradient(g) = fill
+        && g.rotate_with_shape
+        && let GradientShape::Linear { angle, .. } = &mut g.shape
+    {
+        let mirrored = match (flip_h, flip_v) {
+            (false, false) => return,
+            (true, false) => 180.0 - *angle,
+            (false, true) => 360.0 - *angle,
+            (true, true) => *angle + 180.0,
+        };
+        *angle = mirrored.rem_euclid(360.0);
     }
 }
 

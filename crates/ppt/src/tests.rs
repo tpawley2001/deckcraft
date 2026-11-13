@@ -706,6 +706,9 @@ mod tests_three_d;
 /// .ppt linear gradient direction (fillAngle).
 #[path = "tests_fill_angle.rs"]
 mod tests_fill_angle;
+/// .ppt flipped shapes keep their linear gradient unflipped. Acceptance test.
+#[path = "tests_flipped_gradient.rs"]
+mod tests_flipped_gradient;
 /// .ppt fills whose fillBlip is an inline OfficeArtBlip ([MS-ODRAW] 2.3.7.3). Protected acceptance test.
 #[rustfmt::skip]
 #[path = "tests_fill_blip_inline.rs"]
