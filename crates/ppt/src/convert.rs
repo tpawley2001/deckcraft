@@ -1028,6 +1028,7 @@ impl<'a> Ctx<'a> {
         if let Some(pib) = props.get(prop::PIB).filter(|&i| i > 0)
             && let Some(media) = self.media(pib as usize)
         {
+            let media = raw.recolor.as_ref().and_then(|info| self.recolored(media, info)).unwrap_or(media);
             let crop = |id| props.fixed(id).unwrap_or(0.0).clamp(-1.0, 1.0);
             s.kind = ShapeKind::Picture {
                 fill: PictureFill {
@@ -1194,6 +1195,21 @@ impl<'a> Ctx<'a> {
             self.blips.take(pib.wrapping_sub(1)).and_then(|pic| self.p.add_media(&format!("image{pib}.{}", pic.ext), pic.content_type, pic.data));
         self.media.insert(pib, id);
         id
+    }
+
+    /// A metafile picture recoloured by a shape's `RecolorInfoAtom`, added as its own media item so other
+    /// shapes showing the same picture keep its colours. None for bitmaps and when no colour changes.
+    fn recolored(&mut self, media: MediaId, info: &crate::recolor_info::RecolorInfo) -> Option<MediaId> {
+        let item = self.p.media.iter().find(|m| m.id == media)?;
+        let data = match item.content_type.as_str() {
+            "image/x-wmf" => crate::recolor_info::recolor_wmf(&item.data, info)?,
+            "image/x-emf" => crate::recolor_info::recolor_emf(&item.data, info)?,
+            _ => return None,
+        };
+        let (stem, ext) = item.name.rsplit_once('.').unwrap_or((item.name.as_str(), "bin"));
+        let name = format!("{stem}-recolored.{ext}");
+        let content_type = item.content_type.clone();
+        self.p.add_media(&name, &content_type, data)
     }
 
     /// The picture an inline (complex) `fillBlip` holds: one OfficeArtBlip record ([MS-ODRAW]

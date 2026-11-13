@@ -24,6 +24,7 @@ pub mod rt {
     pub const DRAWING_GROUP: u16 = 0x040B;
     pub const DRAWING: u16 = 0x040C;
     pub const EX_OBJ_REF_ATOM: u16 = 0x0BC1;
+    pub const RECOLOR_INFO_ATOM: u16 = 0x0FE7;
     pub const EX_MEDIA_ATOM: u16 = 0x1004;
     pub const EX_VIDEO: u16 = 0x1005;
     pub const EX_AVI_MOVIE: u16 = 0x1006;

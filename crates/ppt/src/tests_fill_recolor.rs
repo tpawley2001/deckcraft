@@ -153,3 +153,6 @@ fn texture_shape_recolour_and_fill_blip_high_word() {
     let Fill::Picture(pf) = shape_fill(&p) else { panic!("not a picture") };
     assert_eq!(duotone_hex(&p, &pf), Some(("336699".to_string(), "ffffff".to_string())));
 }
+
+#[path = "tests_recolor_import.rs"]
+mod tests_recolor_import;

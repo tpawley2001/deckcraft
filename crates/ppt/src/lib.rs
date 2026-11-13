@@ -27,6 +27,7 @@ mod pict_emf;
 mod pp10;
 mod pp9;
 mod props;
+mod recolor_info;
 mod record;
 mod show;
 mod sound;
