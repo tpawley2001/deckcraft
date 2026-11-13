@@ -47,6 +47,12 @@ pub(crate) fn stroke(
         }
     }
     ctx.set_transform(m);
+    let tolerance = 0.1 / scale_of(m).max(1e-6);
+    // A pattern line fills the outline of its stroke with the pattern tile, as a pattern fill does.
+    let pattern = match &line.fill {
+        Some(Fill::Pattern(p)) => Some((p.preset.as_str(), rctx.color(&p.fg, ph), rctx.color(&p.bg, ph))),
+        _ => None,
+    };
     match &line.fill {
         Some(Fill::Solid { color: c }) => {
             ctx.set_paint(color(rctx.color(c, ph), alpha));
@@ -54,23 +60,33 @@ pub(crate) fn stroke(
         Some(Fill::Gradient(g)) if !g.stops.is_empty() => ctx.set_paint(line_gradient(rctx, g, ph, extent.unwrap_or(path), lw, alpha)),
         _ => ctx.set_paint(color(Rgba::BLACK, alpha)),
     }
+    let draw = |ctx: &mut dyn Canvas, sk: kurbo::Stroke, path: &BezPath| match pattern {
+        Some((preset, fg, bg)) => {
+            let outline = kurbo::stroke(path.iter(), &sk, &kurbo::StrokeOpts::default(), tolerance);
+            crate::pattern::fill_on(ctx, preset, fg, bg, alpha, &outline, m);
+        }
+        None => {
+            ctx.set_stroke(sk);
+            ctx.stroke_path(path);
+        }
+    };
     // Compound lines: each band stroked along the path moved to its place across the width.
     let compound = line.compound.unwrap_or_default();
     if compound != deckcraft_model::style::Compound::Single && lw * scale_of(m) >= 1.5 {
-        let tolerance = 0.1 / scale_of(m).max(1e-6);
         for &(a, b) in compound::bands(compound) {
             let d = (-0.5 + (a + b) / 2.0) * lw;
             let mut band = sk.clone();
             band.width = (b - a) * lw;
-            ctx.set_stroke(band);
-            ctx.stroke_path(&compound::offset(path, d, tolerance));
+            draw(ctx, band, &compound::offset(path, d, tolerance));
         }
         return;
     }
-    ctx.set_stroke(sk);
-    ctx.stroke_path(path);
+    draw(ctx, sk, path);
     if let Some(ends) = square_ends {
-        ctx.fill_path(&ends);
+        match pattern {
+            Some((preset, fg, bg)) => crate::pattern::fill_on(ctx, preset, fg, bg, alpha, &ends, m),
+            None => ctx.fill_path(&ends),
+        }
     }
 }
 
@@ -366,6 +382,7 @@ pub(crate) fn arrowheads(ctx: &mut dyn Canvas, rctx: &Ctx, line: &Line, ph: Opti
     let (a, a2, b, b2) = (rel * a, rel * a2, rel * b, rel * b2);
     let col = match &line.fill {
         Some(Fill::Solid { color: c }) => rctx.color(c, ph),
+        Some(Fill::Pattern(p)) => rctx.color(&p.fg, ph),
         _ => Rgba::BLACK,
     };
     // A gradient line's heads take the gradient where they are.
