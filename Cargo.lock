@@ -1218,6 +1218,7 @@ dependencies = [
  "image",
  "kurbo",
  "log",
+ "miniz_oxide 0.9.1",
  "skrifa 0.47.0",
  "vello_common",
  "vello_cpu",
