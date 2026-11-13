@@ -52,7 +52,7 @@ impl RecolorInfo {
         let n_fills = usize::from(u16_at(body, 4)?);
         let need = n_colors.checked_add(n_fills)?.checked_mul(ENTRY)?.checked_add(HEADER)?;
         let entries = body.get(HEADER..need)?;
-        let mut all = entries.chunks_exact(ENTRY).map(entry);
+        let mut all = entries.as_chunks::<ENTRY>().0.iter().map(|c| entry(c));
         let colors = all.by_ref().take(n_colors).collect::<Option<Vec<_>>>()?;
         let fills = all.collect::<Option<Vec<_>>>()?;
         Some(RecolorInfo { colors, fills })
