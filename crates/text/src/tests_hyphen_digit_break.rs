@@ -16,9 +16,11 @@ fn a_spaced_hyphen_before_a_digit_breaks_after_the_hyphen() {
 
 #[test]
 fn other_hyphens_are_unchanged() {
-    // Guards (pass today): an unspaced hyphen before a digit, and a hyphen between letters.
-    let (allowed, _) = break_opportunities("x-7", false);
-    assert!(!allowed[2], "x-7: {allowed:?}");
+    // Guards: a hyphen after punctuation before a digit stays with the digit, and a hyphen
+    // between letters breaks. (A hyphen after a letter before a digit, "x-7", now breaks like
+    // PowerPoint: see `tests_letter_hyphen_digit_break.rs`.)
+    let (allowed, _) = break_opportunities("(-5)", false);
+    assert!(!allowed[2], "(-5): {allowed:?}");
     let (allowed, _) = break_opportunities("a-b", false);
     assert!(allowed[2], "a-b: {allowed:?}");
 }
