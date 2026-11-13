@@ -201,7 +201,74 @@ pub(super) fn layout_items(d: &Diagram, area: Xfrm) -> Vec<Item> {
     for (sh, _) in &mut v {
         fit_words(sh);
     }
+    if equal_node_text(&d.kind) {
+        // One size for every node: the size the tightest box's words fit at.
+        let size = v.iter().filter(|(_, m)| !m.is_empty()).filter_map(|(sh, _)| run_size(sh)).fold(f64::INFINITY, f64::min);
+        if size.is_finite() {
+            for (sh, _) in v.iter_mut().filter(|(_, m)| !m.is_empty()) {
+                set_run_size(sh, size);
+            }
+        }
+    }
     v
+}
+
+/// The diagram's shapes laid out in `area` as [`layout`] does, with the node text of the layouts
+/// that draw every node at one size fitted together: each node box's shrink-on-overflow scale is
+/// computed with the text layout in `ctx`, and the smallest is stored in every node box, so all
+/// are drawn at one size that fits the tightest box.
+pub fn layout_fitted(d: &Diagram, area: Xfrm, ctx: &deckcraft_model::resolve::Ctx) -> Vec<Shape> {
+    let mut v = layout_items(d, area);
+    if equal_node_text(&d.kind) {
+        let mut fit: Option<(f64, f64)> = None;
+        for (sh, _) in v.iter().filter(|(_, m)| !m.is_empty()) {
+            let Some((scale, reduction)) = shrink_fit(ctx, sh) else { continue };
+            if fit.is_none_or(|(s, _)| scale < s) {
+                fit = Some((scale, reduction));
+            }
+        }
+        if let Some((scale, reduction)) = fit.filter(|(s, r)| *s < 1.0 || *r > 0.0) {
+            for (sh, _) in v.iter_mut().filter(|(_, m)| !m.is_empty()) {
+                if let Some(body) = &mut sh.text {
+                    body.body.autofit = Some(AutoFit::Shrink { font_scale: Some(scale), line_reduction: reduction });
+                }
+            }
+        }
+    }
+    v.into_iter().map(|(s, _)| s).collect()
+}
+
+/// Layouts whose definition constrains the primary font size of all their nodes equal
+/// (`<dgm:constr type="primFontSz" for="des" ptType="node" op="equ"/>`, ECMA-376 Part 1, 21.4.2.8):
+/// the organization charts and hierarchies.
+fn equal_node_text(kind: &str) -> bool {
+    matches!(kind, "orgChart" | "halfCircleOrgChart" | "nameTitleOrgChart" | "hierarchy" | "horizontalHierarchy")
+}
+
+/// The size of the shape's first sized run.
+fn run_size(sh: &Shape) -> Option<f64> {
+    sh.text.as_ref()?.paragraphs.iter().flat_map(|p| p.runs.iter()).find_map(|r| r.props.size)
+}
+
+fn set_run_size(sh: &mut Shape, size: f64) {
+    let Some(body) = &mut sh.text else { return };
+    for p in &mut body.paragraphs {
+        for r in &mut p.runs {
+            r.props.size = Some(size);
+        }
+        p.end_props.size = Some(size);
+    }
+}
+
+/// The shrink-on-overflow (font scale, line spacing reduction) the text layout gives the shape's text.
+fn shrink_fit(ctx: &deckcraft_model::resolve::Ctx, sh: &Shape) -> Option<(f64, f64)> {
+    let x = sh.xfrm?;
+    let mut body = sh.text.clone()?;
+    body.body.autofit = Some(AutoFit::Shrink { font_scale: Some(1.0), line_reduction: 0.0 });
+    let tr = deckcraft_render::shape_geometry(sh, x.w, x.h).text_rect;
+    let opts = deckcraft_text::Opts { rect: tr, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: false };
+    let l = deckcraft_text::layout(ctx, sh, &body, &opts);
+    (l.font_scale.is_finite() && l.line_reduction.is_finite()).then_some((l.font_scale, l.line_reduction))
 }
 
 /// Rough advance of a character as a fraction of the font size (a sans text face).

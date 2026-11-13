@@ -28,7 +28,7 @@ use edit::{
 };
 pub use edit::{insert, selected};
 pub use nodes::{add, demote_node, nodes_from_lines, normalize, promote_node, remove};
-pub use paint::{BRICK_CAMERA, is_3d, layout};
+pub use paint::{BRICK_CAMERA, is_3d, layout, layout_fitted};
 #[cfg(test)]
 use paint::{MIN_SCALE, accent, layout_items, shade};
 
