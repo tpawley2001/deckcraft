@@ -71,6 +71,11 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     // The window origin when a viewport scale latched the player viewport before any drawing: the
     // nested picture's own window origin, set after it, does not shift it (measured on PowerPoint).
     let mut nested_from = None;
+    // Whether a SaveDC played after that scale. A file that then sets its window origin again, in
+    // that later saved state and before drawing, places the nested picture itself: the normal
+    // mapping applies and the nested origin shifts the drawing (measured on PowerPoint, Office
+    // 97-2003 logos whose nested window is exactly the drawing's bounds).
+    let mut saved_after_scale = false;
     let mut parsed = 0usize;
     while !cv.full() {
         let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) else { break };
@@ -99,6 +104,13 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             // shifts the drawing (measured on PowerPoint, a .ppt master blend).
             if func == 0x0412 && !cv.has_clip() {
                 nested_from = Some(cv.map.window_org());
+            }
+        }
+        if nested_from.is_some() {
+            match func {
+                0x001E => saved_after_scale = true,
+                0x020B if saved_after_scale => nested_from = None,
+                _ => {}
             }
         }
         if drawing && let Some(from) = nested_from.take() {
