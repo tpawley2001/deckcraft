@@ -263,26 +263,17 @@ impl<'a, 'b> PdfCanvas<'a, 'b> {
     }
 }
 
-/// The cells of tile `bits` that are (`fg`) or are not the foreground, as one path of a rectangle
-/// per run of cells in a row, in tile space (one unit per cell).
-fn cells(bits: &[u8; 8], fg: bool) -> BezPath {
-    let mut p = BezPath::new();
+/// The 8 × 8 tile `bits` as straight RGBA pixels, row 0 the top row of tile space: `fg` where
+/// [`deckcraft_render::pattern_is_fg`], `bg` elsewhere.
+fn tile_pixels(bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color::Rgba) -> Vec<u8> {
+    let mut px = Vec::with_capacity(8 * 8 * 4);
     for y in 0..8 {
-        let mut x = 0;
-        while x < 8 {
-            if deckcraft_render::pattern_is_fg(bits, x, y) != fg {
-                x += 1;
-                continue;
-            }
-            let start = x;
-            while x < 8 && deckcraft_render::pattern_is_fg(bits, x, y) == fg {
-                x += 1;
-            }
-            let r = Rect::new(start as f64, y as f64, x as f64, y as f64 + 1.0);
-            p.extend(r.path_elements(0.1));
+        for x in 0..8 {
+            let c = if deckcraft_render::pattern_is_fg(bits, x, y) { fg } else { bg };
+            px.extend_from_slice(&[c.r, c.g, c.b, c.a]);
         }
     }
-    p
+    px
 }
 
 /// The single colour a [`Paint::Tile`] shows when its two colours are the same or its 8 × 8 `bits`
@@ -300,27 +291,21 @@ fn uniform_tile(bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color
 
 impl PdfCanvas<'_, '_> {
     /// A PDF tiling pattern (ISO 32000-1 §8.7.3) repeating the 8 × 8 tile `bits` of
-    /// [`Paint::Tile`], its cells laid out by `transform` in the space of the path it fills.
+    /// [`Paint::Tile`] as one 8 × 8 image, its cells laid out by `transform` in the space of the
+    /// path it fills.
     fn tile(&mut self, bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color::Rgba, transform: Affine) -> Option<Pattern> {
         if !finite(transform) {
             return None;
         }
-        let colour = |c: &deckcraft_color::Rgba| Fill { paint: rgb_of(c).into(), opacity: norm(c.a as f64 / 255.0), rule: FillRule::NonZero };
-        // An opaque foreground goes over a background covering the whole tile (no seams between
-        // neighbouring cells); a translucent one only on its own cells, as the pixels have it.
-        let under = if fg.a == 255 { Rect::new(0.0, 0.0, 8.0, 8.0).to_path(0.1) } else { cells(bits, false) };
-        let layers = [(bg, under), (fg, cells(bits, true))];
+        // One 8 × 8 image of the cells (one pixel per cell, not interpolated), as PowerPoint writes
+        // it: viewers resample an image to the device, so at low zoom the cells average to their
+        // true lightness; vector cells smaller than a device pixel would each be drawn darker.
+        // An alpha channel (and so an SMask) only when a colour is translucent.
+        let size = Size::from_wh(8.0, 8.0)?;
+        let image = Image::from_rgba8(tile_pixels(bits, fg, bg), 8, 8);
         let mut sb = self.s.stream_builder();
         let mut surface = sb.surface();
-        for (c, p) in layers {
-            if c.a == 0 {
-                continue;
-            }
-            let Some(path) = to_path(&p) else { continue };
-            surface.set_fill(Some(colour(c)));
-            surface.draw_path(&path);
-        }
-        surface.set_fill(None);
+        surface.draw_image(image, size);
         surface.finish();
         Some(Pattern { stream: sb.finish(), transform: tf(transform), width: 8.0, height: 8.0 })
     }

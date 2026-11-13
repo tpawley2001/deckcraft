@@ -153,6 +153,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-13 | D0414: PDF export pattern fills paint their 8 x 8 tile as one image, as PowerPoint does, so they keep their true lightness at any zoom. Scores unchanged. |
 | 2026-11-13 | D0412: old `.ppt` text shadows are soft and grow with the font size, like PowerPoint's, instead of a hard copy 2-3 pt away. Scores unchanged. |
 | 2026-11-13 | D0407: old `.ppt` shapes without a fill type of their own are solid, not the drawing defaults' pattern or gradient. Scores unchanged. |
 | 2026-11-13 | D0401: math characters in old equation pictures set in MT Extra (vector arrows, hats, ellipses, ℓ, ℏ, ∓, brace pieces) draw like PowerPoint, not as letters or boxes. Scores unchanged. |
