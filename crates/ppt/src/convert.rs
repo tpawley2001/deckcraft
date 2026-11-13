@@ -1874,20 +1874,24 @@ impl<'a> Ctx<'a> {
             italic: Some(cf.italic.unwrap_or(false)),
             underline: Some(if cf.underline.unwrap_or(false) { "sng" } else { "none" }.into()),
             // Legacy text shadows are a hard black offset, toned by the text colour: PowerPoint draws
-            // the shadow of light text opaque black but that of dark text (Rec. 601 luma below 0.52)
-            // black at 25% opacity. A run without its own colour takes the scheme's text colour.
-            shadow: (cf.shadow == Some(true)).then(|| Shadow {
-                color: ColorRef::rgb(legacy_shadow_color(text_color(cf.color.unwrap_or(TextColor::Scheme(1)), scheme))),
-                blur: 0.0,
-                dist: 2.74,
-                dir: 45.0,
-                inner: false,
-                sx: 1.0,
-                sy: 1.0,
-                kx: 0.0,
-                ky: 0.0,
-                align: String::new(),
-                rotate_with_shape: false,
+            // the shadow of light text opaque black 2.74 pt away but that of dark text (Rec. 601 luma
+            // below 0.52) black at 25% opacity and closer, 1.9 pt. A run without its own colour takes
+            // the scheme's text colour.
+            shadow: (cf.shadow == Some(true)).then(|| {
+                let (color, dist) = legacy_shadow(text_color(cf.color.unwrap_or(TextColor::Scheme(1)), scheme));
+                Shadow {
+                    color: ColorRef::rgb(color),
+                    blur: 0.0,
+                    dist,
+                    dir: 45.0,
+                    inner: false,
+                    sx: 1.0,
+                    sy: 1.0,
+                    kx: 0.0,
+                    ky: 0.0,
+                    align: String::new(),
+                    rotate_with_shape: false,
+                }
             }),
             // An explicit "shadow off" ([MS-PPT] 2.9.13: mask bit set, fontStyle bit 4 clear) is an
             // own, empty effect list, so a master style's shadow is not inherited. No mask bit inherits.
@@ -2006,11 +2010,13 @@ fn modify_sys_color(c: Rgba, op: u8, param: u8) -> Rgba {
     Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
 }
 
-/// The colour of a legacy `.ppt` text shadow for text drawn in `text`: opaque black under light
-/// text, black at 25% opacity (64/255) under dark text, split at a Rec. 601 luma of 0.52.
-fn legacy_shadow_color(text: Rgba) -> Rgba {
+/// The colour and distance (pt, at 45 degrees) of a legacy `.ppt` text shadow for text drawn in
+/// `text`: opaque black 2.74 pt away under light text, black at 25% opacity (64/255) 1.9 pt away
+/// under dark text, split at a Rec. 601 luma of 0.52. Measured on PowerPoint's PDF export: light
+/// text's shadow sits 1.94 pt right and down, dark text's about 1.3 pt right and 1.4 pt down.
+fn legacy_shadow(text: Rgba) -> (Rgba, f64) {
     let luma = (0.299 * f64::from(text.r) + 0.587 * f64::from(text.g) + 0.114 * f64::from(text.b)) / 255.0;
-    if luma < 0.52 { Rgba::rgba(0, 0, 0, 64) } else { Rgba::BLACK }
+    if luma < 0.52 { (Rgba::rgba(0, 0, 0, 64), 1.9) } else { (Rgba::BLACK, 2.74) }
 }
 
 fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {
