@@ -65,7 +65,7 @@ fn slidenum_runs(s: &Shape) -> Vec<String> {
 }
 
 fn last_run_is_number(s: &Shape, number: &str) {
-    let last = s.text.as_ref().unwrap().paragraphs.iter().flat_map(|p| p.runs.iter()).filter(|r| !r.text.is_empty()).next_back().unwrap();
+    let last = s.text.as_ref().unwrap().paragraphs.iter().flat_map(|p| p.runs.iter()).rfind(|r| !r.text.is_empty()).unwrap();
     assert!(is_slidenum(&last.kind), "last run {last:?}");
     assert_eq!(last.text, number);
 }
