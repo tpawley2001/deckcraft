@@ -676,6 +676,12 @@ pub(crate) fn symbol_bullet_text(c: &str, font: Option<&str>, charset: Option<i8
     char::from_u32(0xF000 | (cp & 0xFF)).map(String::from)
 }
 
+/// The Unicode character for MT Extra code `code` (0x00-0xFF or U+F000 + code), if it is a single character.
+pub fn mt_extra_unicode(code: u32) -> Option<char> {
+    let _ = code;
+    None // TODO(worker): the table from the task spec.
+}
+
 #[cfg(test)]
 mod run_text_tests {
     use super::symbol_run_text_char;
@@ -689,10 +695,4 @@ mod run_text_tests {
         assert_eq!(symbol_run_text_char(' '), ' ');
         assert_eq!(symbol_run_text_char('é'), 'é');
     }
-}
-
-/// The Unicode character for MT Extra code `code` (0x00-0xFF or U+F000 + code), if it is a single character.
-pub fn mt_extra_unicode(code: u32) -> Option<char> {
-    let _ = code;
-    None // TODO(worker): the table from the task spec.
 }
