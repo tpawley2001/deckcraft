@@ -690,3 +690,9 @@ mod run_text_tests {
         assert_eq!(symbol_run_text_char('é'), 'é');
     }
 }
+
+/// The Unicode character for MT Extra code `code` (0x00-0xFF or U+F000 + code), if it is a single character.
+pub fn mt_extra_unicode(code: u32) -> Option<char> {
+    let _ = code;
+    None // TODO(worker): the table from the task spec.
+}
