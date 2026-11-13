@@ -732,7 +732,7 @@ impl<'a> Ctx<'a> {
         let mut ls = ListStyle::default();
         for level in 0..5u8 {
             let (pf, cf) = styles.resolve(text_type, level);
-            let run = self.run_props(&cf, scheme);
+            let run = self.run_props(&cf, scheme, None);
             let para = self.para_props(&pf, &crate::pp9::Pf9::default(), scheme, run.size.unwrap_or(18.0));
             ls.set(level, LevelStyle { para, run });
         }
@@ -1715,10 +1715,18 @@ impl<'a> Ctx<'a> {
             rot,
             ..Default::default()
         };
-        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder), ..Default::default() }
+        // Embossed runs draw in the shape's fill colour when it is filled, else in the slide's
+        // background colour (scheme index 0), whatever their own text colour.
+        let emboss_body = if props.flag(prop::FILL_BOOLS, 4).unwrap_or(true) {
+            self.color(props.get(prop::FILL_COLOR).unwrap_or(0x00FF_FFFF), props, scope, 0)
+        } else {
+            scope.scheme.first().copied().unwrap_or(Rgba::WHITE)
+        };
+        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder, emboss_body), ..Default::default() }
     }
 
-    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool) -> Vec<Paragraph> {
+    /// `emboss_body` is the colour embossed runs draw in (see [`Self::run_props`]).
+    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool, emboss_body: Rgba) -> Vec<Paragraph> {
         // PowerPoint draws text outside a placeholder with the environment's style for its text
         // type (TextMasterStyleAtom in the EnvironmentContainer, [MS-PPT] 2.4.2), not the
         // master's. Without such a style the master's applies over the environment defaults.
@@ -1782,7 +1790,7 @@ impl<'a> Ctx<'a> {
                 }
                 cf
             };
-            let first = self.run_props(&cf_at(start), &scope.scheme);
+            let first = self.run_props(&cf_at(start), &scope.scheme, Some(emboss_body));
             // The StyleTextProp9 entry is the one `pp9rt` of the character run at the paragraph's
             // first character names; a run whose exception leaves pp9rt unset has the default 0
             // ([MS-PPT] 2.9.13). Files whose runs carry no pp9rt index it by paragraph run.
@@ -1812,7 +1820,7 @@ impl<'a> Ctx<'a> {
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
-                let mut props = self.run_props(&cf_at(i), &scope.scheme);
+                let mut props = self.run_props(&cf_at(i), &scope.scheme, Some(emboss_body));
                 props.link = link_at(i, false);
                 props.hover = link_at(i, true);
                 // A click-linked range always draws in the scheme's hyperlink colour, underlined, in
@@ -1873,9 +1881,9 @@ impl<'a> Ctx<'a> {
                     .is_some_and(|(s, r)| s.saturating_add(r.0 as usize) > i)
             };
             para.end_props = if covers(end) {
-                self.run_props(&cf_at(end), &scope.scheme)
+                self.run_props(&cf_at(end), &scope.scheme, Some(emboss_body))
             } else if end > start && covers(end - 1) {
-                self.run_props(&cf_at(end - 1), &scope.scheme)
+                self.run_props(&cf_at(end - 1), &scope.scheme, Some(emboss_body))
             } else {
                 first
             };
@@ -1944,9 +1952,12 @@ impl<'a> Ctx<'a> {
         FooterFormat { run, align }
     }
 
-    fn run_props(&self, cf: &Cf, scheme: &Scheme) -> RunProps {
+    /// The run formatting of a resolved CF. `emboss_body` is the colour an embossed run
+    /// ([MS-PPT] 2.9.13 fontStyle bit 9) draws in: the owning shape's fill, else the slide
+    /// background. `None` leaves emboss out (styles not attached to a shape).
+    fn run_props(&self, cf: &Cf, scheme: &Scheme, emboss_body: Option<Rgba>) -> RunProps {
         let font = |i: Option<u16>| i.and_then(|i| self.fonts.get(usize::from(i))).filter(|f| !f.is_empty()).cloned();
-        RunProps {
+        let mut run = RunProps {
             font: font(cf.font).or_else(|| self.fonts.first().cloned()),
             font_ea: font(cf.ea_font),
             font_sym: font(cf.symbol_font),
@@ -1983,7 +1994,29 @@ impl<'a> Ctx<'a> {
             // PowerPoint pair-kerns legacy text at 12 pt and above (its own default, `kern="1200"`).
             kern: Some(12.0),
             ..Default::default()
+        };
+        // PowerPoint draws embossed text as a relief: a light body in the colour beneath it
+        // (ignoring the run's own colour) with a thin dark edge down and to the right, modelled
+        // as a hard, faint black offset of 1 pt. It replaces a legacy text shadow.
+        if cf.emboss == Some(true)
+            && let Some(body) = emboss_body
+        {
+            run.fill = Some(Fill::solid(ColorRef::rgb(body)));
+            run.shadow = Some(Shadow {
+                color: ColorRef::rgb(Rgba::rgba(0, 0, 0, 71)),
+                blur: 0.0,
+                dist: 1.0,
+                dir: 45.0,
+                inner: false,
+                sx: 1.0,
+                sy: 1.0,
+                kx: 0.0,
+                ky: 0.0,
+                align: String::new(),
+                rotate_with_shape: false,
+            });
         }
+        run
     }
 
     fn para_props(&self, pf: &Pf, pf9: &crate::pp9::Pf9, scheme: &Scheme, text_size: f64) -> ParaProps {
