@@ -528,6 +528,8 @@ mod tests_outline_ruler;
 /// Half-body placeholder levels keep the body's hanging indent.
 #[path = "tests_halfbody_hanging_indent.rs"]
 mod tests_halfbody_hanging_indent;
+#[path = "tests_legacy_circular_arrow.rs"]
+mod tests_legacy_circular_arrow;
 /// Negative TextRulerAtom margins and indents ([MS-PPT] 2.9.39) start the text at 0.
 #[path = "tests_negative_ruler_indent.rs"]
 mod tests_negative_ruler_indent;
