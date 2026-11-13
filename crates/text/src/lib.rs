@@ -590,6 +590,9 @@ mod tests_fit_slack;
 mod tests_fit_576;
 #[cfg(test)]
 #[rustfmt::skip]
+mod tests_fit_rounded_overflow;
+#[cfg(test)]
+#[rustfmt::skip]
 mod tests_subscript_line_height;
 #[cfg(test)]
 mod tests_hanging_indent_tab;
