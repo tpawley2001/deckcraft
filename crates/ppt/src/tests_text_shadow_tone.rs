@@ -1,6 +1,6 @@
 //! .ppt legacy text shadow colour ([MS-PPT] 2.9.13 fontStyle bit 4). PowerPoint draws the shadow of
-//! light text as opaque black, but the shadow of dark text as black at 25% opacity: on a white slide
-//! it shows as C0C0C0 grey (measured at 300 dpi on PowerPoint's PDF export of real decks: text
+//! light text as opaque black, but the shadow of dark text as translucent black: on a white slide
+//! it shows as light grey (measured at 300 dpi on PowerPoint's PDF export of real decks: text
 //! 000000, 800000, 000078, FF0000, 3366FF, 00CC00 and F06100 all cast a C0C0C0/BFBFBF shadow on
 //! white; FFFFFF, FFFF00, 00FFFF and FF6600 cast black). The split is the text colour's Rec. 601
 //! luma (0.299 R + 0.587 G + 0.114 B, 0..1): below 0.52 is dark (F06100 = 0.505 dark, FF6600 =
@@ -45,8 +45,8 @@ fn shadow_of(rgb: [u8; 3]) -> deckcraft_model::style::Shadow {
     run.props.shadow.expect("the run is shadowed")
 }
 
-/// Black at 25% opacity: 64/255 alpha (0.251; 255 x (1 - 0.251) = 191 = BF over white).
-const SOFT: Rgba = Rgba::rgba(0, 0, 0, 64);
+/// Black at 54/255 alpha: PowerPoint's plateau under a thick dark underline is 202/255 over white.
+const SOFT: Rgba = Rgba::rgba(0, 0, 0, 54);
 
 #[test]
 fn light_text_keeps_an_opaque_black_shadow() {
@@ -66,10 +66,10 @@ fn dark_text_casts_a_quarter_black_shadow() {
 fn dark_text_shadow_sits_closer() {
     let s = shadow_of([0x00, 0x00, 0x00]);
     assert!(!s.inner);
-    assert!(s.blur.abs() < 1e-9, "blur {}", s.blur);
     assert!((s.dir - 45.0).abs() < 1e-6, "dir {}", s.dir);
-    // Measured about 1.3 pt right and 1.4 pt down on PowerPoint's PDF export: distance 1.9 pt.
-    assert!((s.dist - 1.9).abs() < 0.05, "dist {}", s.dist);
+    // The run is 28 pt: offset 0.29 + 0.024 x 28 pt per axis (dist 1.360 pt), blur 0.031215 x 28.
+    assert!((s.dist - 1.360).abs() < 0.06, "dist {}", s.dist);
+    assert!((s.blur - 0.874).abs() < 0.06, "blur {}", s.blur);
 }
 
 #[test]
@@ -77,7 +77,8 @@ fn light_text_shadow_keeps_its_distance() {
     for rgb in [[0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0x00]] {
         let s = shadow_of(rgb);
         assert_eq!(s.color, ColorRef::rgb(Rgba::BLACK), "text {rgb:02X?}");
-        assert!((s.dist - 2.74).abs() < 0.05, "text {rgb:02X?} dist {}", s.dist);
-        assert!(s.blur.abs() < 1e-9 && (s.dir - 45.0).abs() < 1e-6, "text {rgb:02X?} {s:?}");
+        // Same geometry as dark text at 28 pt: dist 1.360 pt, blur 0.874 pt.
+        assert!((s.dist - 1.360).abs() < 0.06, "text {rgb:02X?} dist {}", s.dist);
+        assert!((s.blur - 0.874).abs() < 0.06 && (s.dir - 45.0).abs() < 1e-6, "text {rgb:02X?} {s:?}");
     }
 }

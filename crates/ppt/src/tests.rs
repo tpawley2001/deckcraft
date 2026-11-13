@@ -572,6 +572,8 @@ mod tests_text_shadow;
 mod tests_kerning;
 #[path = "tests_text_shadow_off.rs"]
 mod tests_text_shadow_off;
+#[path = "tests_text_shadow_size.rs"]
+mod tests_text_shadow_size;
 #[path = "tests_text_shadow_tone.rs"]
 mod tests_text_shadow_tone;
 /// .ppt placeholders ignore the drawing defaults' `WrapText` ([MS-ODRAW] 2.3.21).
