@@ -3,7 +3,7 @@
 //! reaches as far right as a column or line chart's would and the legend sits at the frame's right
 //! edge. Expected values were measured from PowerPoint's PDF export (72 dpi, points) of a 480 x 320 pt
 //! single-series `lineMarker` scatter chart with 18 pt text, an automatic title, the series line set
-//! to `a:noFill`, and string x values (so the points sit at x = 1..4 on a 0..5 axis):
+//! to `a:noFill`, Calibri body text, and string x values (so the points sit at x = 1..4 on a 0..5 axis):
 //!
 //! | measured (pt from the frame's left edge) | PowerPoint | before this test |
 //! |---|---|---|
@@ -30,6 +30,11 @@ fn chart_deck() -> Vec<u8> {
     let mut p = defaults::new_presentation(None);
     p.slides.clear();
     let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
+    // PowerPoint measured the chart with Calibri as the body font (drawn here with the
+    // metric-compatible Carlito), so the legend text is as wide as in its PDF export.
+    for m in &mut p.masters {
+        Arc::make_mut(m).theme.fonts.minor.latin = "Calibri".to_string();
+    }
     let mut slide = defaults::new_slide(&mut p, layout).expect("slide");
     let mut shape =
         Shape { id: ShapeId(p.alloc_id().expect("id")), name: "Chart".into(), xfrm: Some(Xfrm::new(FX, FY, FW, FH)), ..Default::default() };
