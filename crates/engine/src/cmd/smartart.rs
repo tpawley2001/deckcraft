@@ -399,6 +399,7 @@ mod tests {
         let boxed = |k: usize| items.iter().find(|(_, m)| m == &vec![k]).and_then(|(s, _)| s.xfrm).unwrap_or_default();
         let (ceo, aide, kid) = (boxed(0), boxed(1), boxed(2));
         assert!(aide.y > ceo.y && aide.y < kid.y, "the assistant's row is between its parent and the children");
-        assert!(aide.x > ceo.x, "beside the parent's trunk");
+        // PowerPoint puts the first assistant left of the parent's trunk.
+        assert!(aide.x + aide.w <= ceo.x + ceo.w / 2.0, "left of the parent's trunk");
     }
 }
