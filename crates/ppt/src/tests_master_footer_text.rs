@@ -1,6 +1,7 @@
 //! .ppt slides whose `SlideHeadersFootersContainer` ([MS-PPT] 2.4.15.1) turns the footer / fixed date on
 //! without a `FooterAtom` / `UserDateAtom` show the main master's footer (0x09) / date (0x07)
-//! placeholder text, as PowerPoint draws them. Field characters (GenericDateMCAtom) add no text.
+//! placeholder text, as PowerPoint draws them. Field characters (GenericDateMCAtom) add no text. Non-empty
+//! master text also beats a FooterAtom / UserDateAtom (measured on PowerPoint renders, 10 of 10 decks).
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::{PhType, Presentation};
@@ -61,17 +62,27 @@ fn master_footer_text_used_without_footer_atom() {
     assert_eq!(p.header_footer.footer_text, "Stefan Bathe");
 }
 
+/// Master literal text beats a FooterAtom: 4 of 4 PowerPoint renders (e.g. FooterAtom "Component model
+/// discussions at LBL", master "US Atlas Computing" -> PowerPoint prints the master text).
 #[test]
-fn footer_atom_wins_over_master_text() {
+fn master_footer_text_wins_over_footer_atom() {
     let p = import("Stefan Bathe", hf(HAS_FOOTER, Some("Quarterly review"), None));
-    assert_eq!(ph_text(&p, PhType::Footer).as_deref(), Some("Quarterly review"));
+    assert_eq!(ph_text(&p, PhType::Footer).as_deref(), Some("Stefan Bathe"));
 }
 
-/// A present but empty FooterAtom means an empty footer, not the master's text.
+/// An empty FooterAtom does not hide the master's text either (unverified: most likely, the master text is
+/// authoritative).
 #[test]
-fn empty_footer_atom_stays_empty() {
+fn empty_footer_atom_shows_master_text() {
     let p = import("Stefan Bathe", hf(HAS_FOOTER, Some(""), None));
-    assert_eq!(ph_text(&p, PhType::Footer).as_deref().unwrap_or(""), "");
+    assert_eq!(ph_text(&p, PhType::Footer).as_deref(), Some("Stefan Bathe"));
+}
+
+/// No master footer text: the FooterAtom is used.
+#[test]
+fn footer_atom_used_when_master_footer_is_empty() {
+    let p = import("", hf(HAS_FOOTER, Some("Quarterly review"), None));
+    assert_eq!(ph_text(&p, PhType::Footer).as_deref(), Some("Quarterly review"));
 }
 
 /// The measured deck: flags 0x2D, no CStrings; PowerPoint prints "Hot Quarks 2006" (no `*`).
@@ -83,9 +94,27 @@ fn master_fixed_date_text_used_without_user_date_atom() {
     assert_eq!(p.header_footer.date_text, "Hot Quarks 2006");
 }
 
+/// Master literal date text beats a UserDateAtom: 6 of 6 PowerPoint renders (UserDateAtom "May 24, 2000",
+/// master date placeholder "Nov 15, 2000" -> PowerPoint prints "Nov 15, 2000").
 #[test]
-fn user_date_atom_wins_over_master_text() {
+fn master_date_text_wins_over_user_date_atom() {
     let p = import("Stefan Bathe", hf(HAS_DATE | HAS_USER_DATE, None, Some("1 March 2001")));
+    assert_eq!(ph_text(&p, PhType::Date).as_deref(), Some("Hot Quarks 2006"));
+}
+
+/// A master date placeholder holding only a date field ("*") adds no text: the UserDateAtom shows
+/// (2 of 2 PowerPoint renders).
+#[test]
+fn user_date_atom_used_when_master_date_is_field_only() {
+    let master = vec![
+        ph(1030, 0x07, "*", true, (4100, 300, 1500, 4250)),
+        ph(1031, 0x09, "Stefan Bathe", false, (4100, 3500, 5400, 4250)),
+        ph(1032, 0x08, "*", false, (4100, 5450, 5700, 4250)),
+    ];
+    let hf_rec = hf(HAS_DATE | HAS_USER_DATE, None, Some("1 March 2001"));
+    let (cu, doc, pics) = streams_with_master(0xE391_C05F, master_with(&master), slide(), &[hf_rec]);
+    let bytes = crate::cfb::build(&[("Current User", &cu), ("PowerPoint Document", &doc), ("Pictures", &pics)]);
+    let p = crate::import(&bytes).unwrap();
     assert_eq!(ph_text(&p, PhType::Date).as_deref(), Some("1 March 2001"));
 }
 

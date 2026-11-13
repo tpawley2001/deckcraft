@@ -24,7 +24,19 @@ fn hf() -> Vec<u8> {
 }
 
 fn ph(spid: u32, kind: u8, a: (i16, i16, i16, i16)) -> Vec<u8> {
-    container(rt::SP_CONTAINER, 0, &[fsp(1, spid, 0xA00), anchor(a.0, a.1, a.2, a.3), placeholder(kind), text_box(4, "*", &[])])
+    container(rt::SP_CONTAINER, 0, &[fsp(1, spid, 0xA00), anchor(a.0, a.1, a.2, a.3), placeholder(kind), text_box(4, "*", &ph_field(kind))])
+}
+
+/// The field record PowerPoint stores for the "*" of a master placeholder of `kind`: date, footer or
+/// slide number at character 0.
+fn ph_field(kind: u8) -> Vec<Vec<u8>> {
+    let rec = match kind {
+        0x07 => rt::GENERIC_DATE_MC,
+        0x08 => rt::SLIDE_NUMBER_MC,
+        0x09 => rt::FOOTER_MC,
+        _ => return vec![],
+    };
+    vec![atom(rec, 0, &0u32.to_le_bytes())]
 }
 
 fn footer_family(first: u32) -> Vec<Vec<u8>> {
