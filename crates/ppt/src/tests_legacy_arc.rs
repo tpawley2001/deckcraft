@@ -107,10 +107,10 @@ fn default_arc_stroke_is_open_and_fill_is_the_wedge() {
 }
 
 #[test]
-fn arc_with_adjust_values_keeps_the_preset() {
-    // Non-default angles are not measured yet: keep today's preset mapping.
+fn arc_with_adjust_values_is_custom_geometry() {
+    // Non-default angles draw the stored arc in its own box (tests_legacy_arc_angles.rs), not the preset.
     match geometry_in(19, &props(&[(0x0147, -90 << 16), (0x0148, 90 << 16)]), 200.0, 100.0) {
-        Geom::Preset { name, .. } => assert_eq!(name, "arc"),
-        g => panic!("expected the arc preset, got {g:?}"),
+        Geom::Custom { .. } => {}
+        g => panic!("expected custom geometry, got {g:?}"),
     }
 }

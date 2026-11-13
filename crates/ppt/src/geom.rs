@@ -170,10 +170,15 @@ pub fn is_connector(shape_type: u16) -> bool {
 /// stored freeform path when it has one (except for arcs), else its preset with its OfficeArt
 /// adjust values mapped to DrawingML's, else a rectangle.
 pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
-    // A legacy arc with the default angles spans its whole anchor; only non-default angles keep
-    // the preset mapping.
-    if shape_type == 19 && props.get(prop::ADJUST_VALUE).is_none() && props.get(prop::ADJUST2_VALUE).is_none() {
-        return legacy_arc(w, h);
+    // A legacy arc's anchor is the box of its own arc (and centre), not the whole ellipse.
+    if shape_type == 19 {
+        let (start, end) = (props.get(prop::ADJUST_VALUE), props.get(prop::ADJUST2_VALUE));
+        if start.is_none() && end.is_none() {
+            return legacy_arc(w, h);
+        }
+        // 16.16 fixed-point degrees; absent angles take the defaults (270 and 0).
+        let deg = |v: Option<u32>, default: f64| v.map_or(default, |v| f64::from(v as i32) / 65536.0);
+        return legacy_arc_angles(deg(start, 270.0), deg(end, 0.0), w, h);
     }
     // Stored geometry (vertices and segments) is what PowerPoint draws, whatever the shape type;
     // legacy arcs keep their own handling.
@@ -203,6 +208,68 @@ fn legacy_arc(w: f64, h: f64) -> Geom {
     Geom::custom(vec![
         CustomPath { w, h, d: format!("M 0 {h} L 0 0 {arc} Z"), fill: FillMode::Norm, stroke: false },
         CustomPath { w, h, d: format!("M 0 0 {arc}"), fill: FillMode::None, stroke: true },
+    ])
+}
+
+/// A legacy arc with its own start and end angles (degrees on screen axes, y down, 0 = +x), running
+/// clockwise from `start` to `end` on a circle; the anchor is the bounding box of the arc and its
+/// centre, scaled to `w` x `h` in each axis separately. Same two sub-paths as [`legacy_arc`].
+fn legacy_arc_angles(start: f64, end: f64, w: f64, h: f64) -> Geom {
+    let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
+    let norm = |a: f64| if a.is_finite() { a.rem_euclid(360.0) } else { 0.0 };
+    let a0 = norm(start);
+    let sweep = match norm(norm(end) - a0) {
+        s if s <= 1e-9 => 360.0,
+        s => s,
+    };
+    // A point on the unit circle, with values within rounding of 0 or 1 snapped exactly.
+    let snap = |v: f64| {
+        let r = v.round();
+        if (v - r).abs() < 1e-12 { r + 0.0 } else { v }
+    };
+    let on = |deg: f64| {
+        let t = deg.to_radians();
+        (snap(t.cos()), snap(t.sin()))
+    };
+    // The box: centre, both ends and every axis crossing inside the sweep.
+    let (mut x0, mut y0, mut x1, mut y1) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    let mut grow = |(x, y): (f64, f64)| {
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    };
+    grow(on(a0));
+    grow(on(a0 + sweep));
+    let mut q = (a0 / 90.0).floor() * 90.0 + 90.0;
+    while q < a0 + sweep {
+        grow(on(q));
+        q += 90.0;
+    }
+    let sx = if x1 - x0 > 1e-9 { w / (x1 - x0) } else { 1.0 };
+    let sy = if y1 - y0 > 1e-9 { h / (y1 - y0) } else { 1.0 };
+    let map = |(x, y): (f64, f64)| ((x - x0) * sx, (y - y0) * sy);
+    // Cubic segments of at most 90 degrees each.
+    let n = (sweep / 90.0 - 1e-9).ceil().clamp(1.0, 4.0);
+    let step = sweep / n;
+    let k = 4.0 / 3.0 * (step.to_radians() / 4.0).tan();
+    let (sx0, sy0) = map(on(a0));
+    let mut arc = String::new();
+    let mut a = a0;
+    for _ in 0..n as u32 {
+        let b = a + step;
+        let (p0, p3) = (on(a), on(b));
+        let (ta, tb) = (a.to_radians(), b.to_radians());
+        let c1 = map((p0.0 - k * ta.sin(), p0.1 + k * ta.cos()));
+        let c2 = map((p3.0 + k * tb.sin(), p3.1 - k * tb.cos()));
+        let e = map(p3);
+        arc.push_str(&format!(" C {} {} {} {} {} {}", c1.0, c1.1, c2.0, c2.1, e.0, e.1));
+        a = b;
+    }
+    let (cx, cy) = map((0.0, 0.0));
+    Geom::custom(vec![
+        CustomPath { w, h, d: format!("M {cx} {cy} L {sx0} {sy0}{arc} Z"), fill: FillMode::Norm, stroke: false },
+        CustomPath { w, h, d: format!("M {sx0} {sy0}{arc}"), fill: FillMode::None, stroke: true },
     ])
 }
 
