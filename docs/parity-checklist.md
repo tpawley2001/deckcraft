@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-11 · **Change:** minor (D0291: Export to PDF P → D: slides export as vector shapes and real text, upstream #1470. P0 92 → 93 %, Files 78 → 82 %; earlier: D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged; earlier: D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged)
+> **Last updated:** 2026-11-12 · **Change:** minor (D0353: Wingdings bullets with no measured mapping draw their standard Unicode symbol (droplet, star, check box, arrows), not a round dot. Scores unchanged; earlier: D0291: Export to PDF P → D: slides export as vector shapes and real text, upstream #1470. P0 92 → 93 %, Files 78 → 82 %; earlier: D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged; earlier: D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
 
@@ -168,7 +168,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Text | Change case, grow/shrink font, clear formatting | P1 | D |
 | Text | Text outline and text effects | P2 | P |
 | Text | Paragraph alignment, indents, spacing, line spacing | P0 | D |
-| Text | Bullets and numbering (including gray empty-line markers while editing; Wingdings 0xA8 / Wingdings 2 0xA4 squares, Wingdings 0x6C discs, Wingdings 0x76 four diamonds) | P0 | D |
+| Text | Bullets and numbering (including gray empty-line markers while editing; Wingdings 0xA8 / Wingdings 2 0xA4 squares, Wingdings 0x6C discs, Wingdings 0x76 four diamonds; other Wingdings codes draw their Unicode equivalents) | P0 | D |
 | Text | Picture bullets, custom bullet symbols | P2 | P |
 | Text | List levels (Tab / Shift+Tab) | P0 | D |
 | Text | Tab stops | P2 | D |
@@ -264,6 +264,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0353: Wingdings bullet codes with no measured mapping draw their standard Unicode equivalent (the Unicode 7.0/13.0 Wingdings compatibility characters: droplet, snowflake, star, check boxes, wide arrows…) instead of a round dot; measured mappings unchanged. Tests `crates/text/tests/wingdings_unicode_bullets.rs`. Scores unchanged |
 | 2026-11-11 | minor | D0291: Export to PDF P → D (vector artwork and real text, upstream #1470); P0 92 → 93 %, Files 78 → 82 %; other rows and scores unchanged |
 | 2026-11-11 | trivial | D0275: Wingdings 0x76 (four-diamond ❖) bullets draw four separate diamonds, each 0.405 of the ornament box, with a cross-shaped gap 0.19 of the box between them, as PowerPoint's PDF export shows, instead of four half-box diamonds meeting at the centre. Tests `crates/text/src/tests_diamond_gap.rs`. Scores unchanged |
 | 2026-11-10 | minor | D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged. |
