@@ -617,6 +617,8 @@ mod tests_quote_space_paren;
 #[rustfmt::skip]
 mod tests_vert_insets;
 #[cfg(test)]
+mod tests_arrowhead_shape;
+#[cfg(test)]
 mod tests_close_open_paren_break;
 #[cfg(test)]
 mod tests_digit_hyphen_digit_break;

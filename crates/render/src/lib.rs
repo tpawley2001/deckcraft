@@ -212,6 +212,8 @@ mod tests_stealth_notch;
 #[cfg(test)]
 mod tests_wingdings3_pentagon_bullet;
 #[cfg(test)]
+mod tests_wingdings_arrowhead_bullet;
+#[cfg(test)]
 mod tests_wingdings_lozenge_bullet;
 #[cfg(test)]
 mod tests_wrapped_link;

@@ -814,7 +814,7 @@ const TRIANGLE_BULLET: (f64, f64) = (0.80, 0.40);
 /// `baseline`, from the glyphs' ink's left edge: a triangle centred on the ink's height (0.3 em
 /// above the baseline with no ink), a square standing on the baseline, a disc at its own height,
 /// four diamonds in their own box on the baseline, one diamond in its own box above it, a pentagon
-/// arrow in its own box.
+/// arrow or a 3-D arrowhead in its own box.
 fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: VectorBullet, para: usize) -> Deco {
     let k = st.size / st.face.upem.max(1.0);
     let db = FontDb::global();
@@ -857,6 +857,12 @@ fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: Vect
             // Placed from the bullet's origin, not the look-alike glyph's ink.
             let (l, y1) = (x + left * st.size, baseline - bottom * st.size);
             (Rect::new(l, y1 - height * st.size, l + width * st.size, y1), DecoLine::Pentagon { body: body * st.size })
+        }
+        VectorBullet::ArrowHead3d { left, width, height, notch, stroke } => {
+            // Placed from the bullet's origin, not the look-alike glyph's ink.
+            let l = x + left * st.size;
+            let line = DecoLine::ArrowHead3d { notch: notch * st.size, stroke: stroke * st.size };
+            (Rect::new(l, baseline - height * st.size, l + width * st.size, baseline), line)
         }
     };
     let a = (f64::from(st.color.a) * st.alpha.clamp(0.0, 1.0)).round() as u8;
@@ -1056,6 +1062,7 @@ fn merge_decos(v: Vec<Deco>) -> Vec<Deco> {
                         | DecoLine::Diamonds
                         | DecoLine::Diamond
                         | DecoLine::Pentagon { .. }
+                        | DecoLine::ArrowHead3d { .. }
                 )
                 && last.behind == d.behind
                 && last.line == d.line
