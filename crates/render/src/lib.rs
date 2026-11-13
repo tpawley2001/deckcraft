@@ -173,6 +173,8 @@ mod tests_chart_label_order;
 #[cfg(test)]
 mod tests_chart_pie_auto_layout;
 #[cfg(test)]
+mod tests_chart_pie_border;
+#[cfg(test)]
 mod tests_chart_style;
 #[cfg(test)]
 mod tests_chart_style_fill;

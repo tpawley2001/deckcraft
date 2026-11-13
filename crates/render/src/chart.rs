@@ -784,6 +784,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let title_size = c.title_size.or(style.title).unwrap_or_else(|| c.chart_text_size.map_or(18.0, |s| s * 1.2));
     let title_bold = c.title_bold.unwrap_or(true);
     let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
+    // A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
+    let flat_pie = pie && !(c.kind == ChartType::Pie && c.view3d.is_some());
     let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
     // The measured layout's bands are multiples of the text size PowerPoint used. A chart that gives
     // none but draws axis labels (sized by our own estimate from the frame) keeps the older inset; one
@@ -800,7 +802,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             Rect::new(0.0, area.y0, w, area.y0 + title_size * 1.3),
             LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: title_bold },
         );
-        area.y0 += title_size * 1.7;
+        // Under a flat pie's title PowerPoint leaves 1.5 title sizes (measured: the pie's top at
+        // 46 pt under a 21.6 pt title in a 320 pt frame); other charts keep 1.7.
+        area.y0 += title_size * if flat_pie { PIE_TITLE_BAND } else { 1.7 };
     }
     // Legend placed by `c:legendPos`.
     let waterfall = c.kind == ChartType::Waterfall;
@@ -808,7 +812,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let legend_items = build_legend_items(rctx, c, pie, waterfall);
     area = draw_legend(
         ctx,
-        &LegendDraw { rctx, chart: c, transform: m, items: &legend_items, base, text_color: text_col, width: w, measured: auto },
+        &LegendDraw { rctx, chart: c, transform: m, items: &legend_items, base, text_color: text_col, width: w, measured: auto, hug_right: flat_pie },
         area,
     );
     if pie {
@@ -1363,6 +1367,8 @@ const TOP_VALUE_AXIS_BAND: f64 = 1.19;
 const CATEGORY_LABEL_BAND: f64 = 1.84;
 /// The gap between an automatically placed legend and the plot, in multiples of the text size.
 const LEGEND_GAP: f64 = 0.82;
+/// The band a flat pie's title takes above the plot, in multiples of the title size.
+const PIE_TITLE_BAND: f64 = 1.5;
 
 /// The category labels' names; with no category data PowerPoint numbers the points from 1.
 fn category_names(c: &Chart) -> Vec<String> {
@@ -1616,6 +1622,9 @@ struct LegendDraw<'a, 'ctx> {
     /// Size the legend from its measured text and set it apart by PowerPoint's gap (automatic
     /// layout); otherwise from an estimate of its text.
     measured: bool,
+    /// A right legend whose entries end [`AUTO_PAD_RIGHT`] from the frame's right edge, as PowerPoint
+    /// places a flat pie's, rather than at the edge of the inset chart area.
+    hug_right: bool,
 }
 
 fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
@@ -1663,7 +1672,14 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         ((item_ws.iter().sum::<f64>() - trail).min(width * 0.9), tallest * 1.4)
     };
     let gap = base * if draw.measured { LEGEND_GAP } else { 0.5 };
-    let (origin, plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
+    let (mut origin, plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
+    if draw.hug_right && pos.as_str() == "r" {
+        // The block above ends with the space after its widest entry (an estimated legend keeps
+        // it); PowerPoint puts the entries' end, not that space, at the chart's inner margin. The
+        // plot area keeps the room the full block leaves, so the pie stays where PowerPoint centres it.
+        let spare = if draw.measured { 0.0 } else { base * 0.6 };
+        origin.x = origin.x.max(width - AUTO_PAD_RIGHT - (size.0 - spare));
+    }
     area = plot_area;
     let (mut x, mut y) = (origin.x, origin.y);
     for (i, (item, &(sz, bold, col))) in legend_items.iter().zip(&styles).enumerate() {
@@ -2878,6 +2894,18 @@ mod bar_label_tests {
     }
 }
 
+/// The line round each flat pie or doughnut slice: the series' own `c:spPr/a:ln` when it has one
+/// (`None` for `a:noFill`), else the chart style's. Styles 1-16 (rows 1 and 2 of the ECMA-376
+/// §21.2.2.196 grid, 2 being the default) draw slices with no outline, as PowerPoint does; the later
+/// styles separate them with a 1 pt white line.
+fn pie_slice_border(rctx: &Ctx, c: &Chart, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
+    match &s.line {
+        Some(l) => chart_line(rctx, Some(l), (Rgba::WHITE, 1.0)),
+        None if c.style > 16 => Some((Rgba::WHITE, 1.0)),
+        None => None,
+    }
+}
+
 fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(s) = c.series.first() else { return };
     let vals: Vec<f64> = s.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).collect();
@@ -2891,7 +2919,8 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
     }
     let explosion = |i| pie_explosion(s, i);
     let max_e = (0..vals.len()).map(explosion).fold(0.0, f64::max);
-    let r = (area.width().min(area.height()) / 2.0) * 0.95 / (1.0 + max_e);
+    // The pie fills the plot area's shorter side, as PowerPoint lays out a flat pie automatically.
+    let r = (area.width().min(area.height()) / 2.0) / (1.0 + max_e);
     let cen = area.center();
     let mut a0 = -std::f64::consts::FRAC_PI_2;
     let mut slices = Vec::with_capacity(vals.len());
@@ -2922,6 +2951,7 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
     }
     // Every slice's shadow first, then the slices: no shadow falls on a neighbouring slice.
     let shadow = style_shadow(rctx, c);
+    let border = pie_slice_border(rctx, c, s);
     if let Some(sh) = shadow {
         let items: Vec<(BezPath, Rgba)> = slices.iter().map(|(i, _, _, _, p, ..)| (p.clone(), pie_slice_color(rctx, c, s, *i))).collect();
         cast_shadows(ctx, rctx, sh, m, &items);
@@ -2958,21 +2988,23 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
             ctx.set_stroke(kurbo::Stroke::new(0.75).with_caps(kurbo::Cap::Butt));
             ctx.stroke_path(&rim);
         }
-        ctx.set_paint(color(Rgba::WHITE, 1.0));
-        ctx.set_stroke(kurbo::Stroke::new(1.0));
-        // Under a shadow only the straight edges between slices are lined, inside the slice: the
-        // shadow shows right up to the coloured rim, as PowerPoint draws it.
-        if shadow.is_some() {
-            let mut edges = BezPath::new();
-            for a in [a0, a0 + sweep] {
-                edges.move_to(at(inner, a));
-                edges.line_to(at(r, a));
+        if let Some((line_col, line_w)) = border {
+            ctx.set_paint(color(line_col, 1.0));
+            ctx.set_stroke(kurbo::Stroke::new(line_w));
+            // Under a shadow only the straight edges between slices are lined, inside the slice: the
+            // shadow shows right up to the coloured rim, as PowerPoint draws it.
+            if shadow.is_some() {
+                let mut edges = BezPath::new();
+                for a in [a0, a0 + sweep] {
+                    edges.move_to(at(inner, a));
+                    edges.line_to(at(r, a));
+                }
+                ctx.push_clip_layer(&p);
+                ctx.stroke_path(&edges);
+                ctx.pop_layer();
+            } else {
+                ctx.stroke_path(&p);
             }
-            ctx.push_clip_layer(&p);
-            ctx.stroke_path(&edges);
-            ctx.pop_layer();
-        } else {
-            ctx.stroke_path(&p);
         }
         if let Some(text) = c.pie_label_text(0, i) {
             let lp = at(r * 0.65, mid);
