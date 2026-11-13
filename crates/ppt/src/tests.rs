@@ -676,6 +676,10 @@ mod tests_default_fill_colour;
 #[rustfmt::skip]
 #[path = "tests_autoshape_default_fill.rs"]
 mod tests_autoshape_default_fill;
+/// Stored shapes without a fill type of their own fill solid, not in the drawing defaults' type.
+#[rustfmt::skip]
+#[path = "tests_default_fill_type.rs"]
+mod tests_default_fill_type;
 /// Pattern fills (fillType 1) import as preset patterns.
 #[path = "tests_fill_pattern.rs"]
 mod tests_fill_pattern;
