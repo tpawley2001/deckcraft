@@ -5,7 +5,7 @@
 //! main master. Slide shapes keep their own boxes, and their text carries its formatting resolved
 //! against the master's text styles, so it draws the same whatever DeckCraft's layouts hold.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
@@ -113,6 +113,8 @@ struct Ctx<'a> {
     /// The main master's footer and date placeholder text, for header/footer settings that turn
     /// them on without a `FooterAtom` / `UserDateAtom`.
     master_hf: MasterHfText,
+    /// Indices into `p.masters` of main masters whose date placeholder stores no text and no field.
+    blank_date_masters: HashSet<usize>,
     /// The document environment's text styles alone, without any master's: text outside a
     /// placeholder takes its defaults from these when they cover its text type.
     env_styles: StyleSheet,
@@ -144,6 +146,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         clips: crate::media::clips(&d.document),
         linked_media: HashMap::new(),
         slide_ids: HashMap::new(),
+        blank_date_masters: HashSet::new(),
         sounds: HashMap::new(),
         embeds: crate::ole::embeds(d),
         ole_media: HashMap::new(),
@@ -418,9 +421,14 @@ impl<'a> Ctx<'a> {
         }
         master.transition = m.rec.child(rt::SLIDE_SHOW_SLIDE_INFO).as_ref().and_then(|i| transition::read(i, &self.sounds));
         let mut builds = vec![];
+        let mut blank_date = false;
         for raw in &drawing.shapes {
             if let Some(ph) = raw.placeholder.filter(|p| p.kind != 0) {
                 builds.extend(raw.anim.map(|b| (ph.kind, b)));
+                // A date box storing no text (or only white space) and no field: its slides show no date.
+                if ph_type(ph.kind) == Some(PhType::Date) && !raw.deleted {
+                    blank_date = self.text_block(raw, &scope).is_some_and(|b| b.fields.is_empty() && blank_chars(&b.chars));
+                }
                 // A slide number or date placeholder's own text around its field ("VI - *").
                 if let Some(kind) = ph_type(ph.kind)
                     && let Some(paragraphs) = self.stored_field_text(raw, &scope, kind)
@@ -502,6 +510,9 @@ impl<'a> Ctx<'a> {
         master.body_style = self.list_style(&styles, ty::BODY, &scheme);
         master.other_style = self.list_style(&styles, ty::OTHER, &scheme);
         let index = self.p.masters.len();
+        if blank_date {
+            self.blank_date_masters.insert(index);
+        }
         self.p.masters.push(Arc::new(master));
         Some(MasterInfo { index, scheme, styles, layout: None, builds: builds.into(), pp9 })
     }
@@ -846,6 +857,10 @@ impl<'a> Ctx<'a> {
             }
             let (ph, name, numbered) = if let Some(index) = master {
                 let Some(template) = self.p.masters.get(index).and_then(|m| m.shapes.iter().find(|s| s.ph_type() == Some(kind))) else { continue };
+                // The slide shows the master's date text: an empty master date box shows no date.
+                if kind == PhType::Date && !hf.atom.has_user_date() && self.blank_date_masters.contains(&index) {
+                    continue;
+                }
                 (template.ph.clone(), template.name.clone(), numbered_text(template, number))
             } else {
                 (Some(Placeholder { kind, idx, ..Default::default() }), format!("{kind:?}"), None)
@@ -2233,6 +2248,11 @@ fn numbered_text(template: &Shape, number: u32) -> Option<TextBody> {
         }
     }
     Some(TextBody { paragraphs, ..Default::default() })
+}
+
+/// Whether `chars` (UTF-16) hold only white space and control characters.
+fn blank_chars(chars: &[u16]) -> bool {
+    char::decode_utf16(chars.iter().copied()).all(|c| c.is_ok_and(|c| c.is_whitespace() || c.is_control()))
 }
 
 fn has_slide_number_field(body: &TextBody) -> bool {
