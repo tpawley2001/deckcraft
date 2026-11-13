@@ -380,7 +380,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area:
 
 /// The walls whose inside faces the camera (the back one, the side one across the category axis
 /// and the floor across the value axis): the plot fill, then the value gridlines on the back and
-/// side walls.
+/// side walls, stroked with the chart's own gridline line (or the 2-D defaults).
 fn draw_walls(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
     let (lc, lv, depth) = (sc.lc, sc.lv, sc.depth);
     let origin = sc.wp(0.0, 0.0, 0.0);
@@ -398,7 +398,9 @@ fn draw_walls(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
             ctx.fill_path(&sc.poly(&wall));
         }
     }
-    if sc.c.gridlines {
+    let fallback = if sc.c.implicit_format { crate::chart::IMPLICIT_LINE } else { (Rgba::rgb(0xD9, 0xD9, 0xD9), 0.75) };
+    let grid = if sc.c.gridlines { crate::chart::chart_line(rctx, sc.c.gridline_line.as_ref(), fallback) } else { None };
+    if let Some((grid_col, grid_w)) = grid {
         let mut g = BezPath::new();
         for &t in &sc.ticks {
             let v = sc.val_at(t);
@@ -408,8 +410,8 @@ fn draw_walls(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
             g.line_to(sc.page(sc.wp(side_c, v, depth)));
         }
         ctx.set_transform(m);
-        ctx.set_paint(color(Rgba::rgb(0xD9, 0xD9, 0xD9), 1.0));
-        ctx.set_stroke(kurbo::Stroke::new(0.75));
+        ctx.set_paint(color(grid_col, 1.0));
+        ctx.set_stroke(kurbo::Stroke::new(grid_w));
         ctx.stroke_path(&g);
     }
 }
