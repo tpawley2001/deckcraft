@@ -178,14 +178,14 @@ pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
     // Stored geometry (vertices and segments) is what PowerPoint draws, whatever the shape type;
     // legacy arcs keep their own handling.
     if shape_type != 19
-        && let Some(paths) = custom_path(props)
+        && let Some(paths) = custom_path(props, w, h)
     {
         return Geom::custom(paths);
     }
     if let Some(name) = preset_name(shape_type).filter(|n| deckcraft_geom::preset::build(n, 100.0, 100.0, &[]).is_some()) {
         return Geom::Preset { name: name.into(), adj: adjust(shape_type, props, w, h) };
     }
-    custom_path(props).map(Geom::custom).unwrap_or_default()
+    custom_path(props, w, h).map(Geom::custom).unwrap_or_default()
 }
 
 /// The circle-to-cubic constant: a quarter circle's control points sit this fraction of the radius
@@ -279,12 +279,41 @@ const MAX_GUIDES: usize = 1024;
 /// `pGuides` ([MS-ODRAW] 2.3.6.1): the shape's guide formulas.
 const GUIDES: u16 = 0x0156;
 
-/// The values of a shape's guide formulas ([MS-ODRAW] 2.2.59 MSOSG), in order; a guide may refer
-/// to the geometry box, the adjust values and earlier guides.
-fn guide_values(props: &Props) -> Vec<f64> {
-    let Some((8, raw)) = props.array(GUIDES) else { return vec![] };
+/// Whether any guide formula takes `geoRight` or `geoBottom` as a calculated parameter.
+fn guides_use_geo_far_edges(props: &Props) -> bool {
+    let Some((8, raw)) = props.array(GUIDES) else { return false };
+    raw.as_chunks::<8>().0.iter().take(MAX_GUIDES).any(|c| {
+        let word = |i: usize| u16::from_le_bytes([c[i], c[i + 1]]);
+        let sgf = word(0);
+        [(2, 0x2000), (4, 0x4000), (6, 0x8000)].iter().any(|&(i, flag)| sgf & flag != 0 && matches!(word(i), prop::GEO_RIGHT | prop::GEO_BOTTOM))
+    })
+}
+
+/// The geometry box (left, top, right, bottom) a freeform of size `w` x `h` is evaluated in. It is
+/// the stored `geoLeft`..`geoRight` x `geoTop`..`geoBottom`, except when a guide formula takes
+/// `geoRight` or `geoBottom` and the stored box is square (so it carries no aspect of its own):
+/// then PowerPoint evaluates the geometry in a box with the shape's own aspect ratio (a pill end
+/// built from geoBottom / 2 stays a half circle on a wide band), so the box keeps its stored height
+/// and takes the width that height gives at the shape's aspect. A stored box with its own aspect
+/// is kept.
+fn geo_box(props: &Props, w: f64, h: f64) -> (f64, f64, f64, f64) {
     let geo = |id: u16, default: u32| f64::from(props.get(id).unwrap_or(default) as i32);
     let (left, top, right, bottom) = (geo(prop::GEO_LEFT, 0), geo(prop::GEO_TOP, 0), geo(prop::GEO_RIGHT, 21600), geo(prop::GEO_BOTTOM, 21600));
+    let sized = w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0;
+    let square = (right - left) == (bottom - top);
+    if sized && square && guides_use_geo_far_edges(props) {
+        let width = (bottom - top) * w / h;
+        if width.is_finite() && width > 0.0 {
+            return (left, top, left + width, bottom);
+        }
+    }
+    (left, top, right, bottom)
+}
+
+/// The values of a shape's guide formulas ([MS-ODRAW] 2.2.59 MSOSG), in order; a guide may refer
+/// to the geometry box `(left, top, right, bottom)`, the adjust values and earlier guides.
+fn guide_values(props: &Props, (left, top, right, bottom): (f64, f64, f64, f64)) -> Vec<f64> {
+    let Some((8, raw)) = props.array(GUIDES) else { return vec![] };
     let mut vals: Vec<f64> = Vec::new();
     for c in raw.as_chunks::<8>().0.iter().take(MAX_GUIDES) {
         let word = |i: usize| u16::from_le_bytes([c[i], c[i + 1]]);
@@ -433,11 +462,12 @@ impl PathBuilder {
 
 /// A freeform's path in its geometry box: its vertices (which may refer to guides) followed along
 /// its segments ([MS-ODRAW] 2.2.58 MSOPATHINFO), arcs included.
-fn custom_path(props: &Props) -> Option<Vec<CustomPath>> {
+fn custom_path(props: &Props, shape_w: f64, shape_h: f64) -> Option<Vec<CustomPath>> {
     let (size, verts) = props.array(prop::VERTICES)?;
+    let (left, top, right, bottom) = geo_box(props, shape_w, shape_h);
     let points: Vec<(f64, f64)> = match size {
         8 => {
-            let guides = guide_values(props);
+            let guides = guide_values(props, (left, top, right, bottom));
             verts
                 .as_chunks::<8>()
                 .0
@@ -456,10 +486,6 @@ fn custom_path(props: &Props) -> Option<Vec<CustomPath>> {
     if points.is_empty() {
         return None;
     }
-    let left = f64::from(props.get(prop::GEO_LEFT).unwrap_or(0) as i32);
-    let top = f64::from(props.get(prop::GEO_TOP).unwrap_or(0) as i32);
-    let right = f64::from(props.get(prop::GEO_RIGHT).unwrap_or(21600) as i32);
-    let bottom = f64::from(props.get(prop::GEO_BOTTOM).unwrap_or(21600) as i32);
     let (w, h) = ((right - left).abs().max(1.0), (bottom - top).abs().max(1.0));
     let mut pts = points.iter().map(|(x, y)| (x - left, y - top));
     let mut path = PathBuilder { d: String::new(), cur: (0.0, 0.0), start: (0.0, 0.0) };
