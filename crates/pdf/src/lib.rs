@@ -1057,6 +1057,8 @@ fn to_path(bp: &kurbo::BezPath) -> Option<krilla::geom::Path> {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_pattern_image_tile;
+#[cfg(test)]
 mod tests_pattern_uniform;
 #[cfg(test)]
 mod tests_vector_effects;
