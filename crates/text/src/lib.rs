@@ -603,6 +603,8 @@ mod tests_tab_word_wrap;
 #[rustfmt::skip]
 mod tests_center_trailing_space;
 #[cfg(test)]
+mod tests_underline_trailing_space;
+#[cfg(test)]
 #[rustfmt::skip]
 mod tests_quote_space_paren;
 // Protected acceptance test: rotated text keeps its insets on the shape's own sides.

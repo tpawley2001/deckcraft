@@ -529,16 +529,22 @@ fn line_left(align: Align, filled: bool, rtl: bool, bx: (f64, f64), line_w: f64,
 /// Width of the spaces at the end of a line, past a line-break cell if the line ends with one.
 /// No-break spaces and tabs are not trailing whitespace here.
 fn trailing_space_w(cells: &[Cell], adv: &[f64]) -> f64 {
-    let mut k = cells.len();
-    if k > 0 && cells.get(k - 1).is_some_and(|c| c.ch == '\u{b}') {
-        k -= 1;
+    let (first, end) = trailing_spaces(cells);
+    (first..end).map(|k| adv.get(k).copied().unwrap_or(0.0)).sum()
+}
+
+/// The range of a line's trailing spaces (U+0020 only), counted back from the end of the line
+/// after stepping over a final line-break cell.
+fn trailing_spaces(cells: &[Cell]) -> (usize, usize) {
+    let mut end = cells.len();
+    if end > 0 && cells.get(end - 1).is_some_and(|c| c.ch == '\u{b}') {
+        end -= 1;
     }
-    let mut w = 0.0;
+    let mut k = end;
     while k > 0 && cells.get(k - 1).is_some_and(|c| c.ch == ' ') {
-        w += adv.get(k - 1).copied().unwrap_or(0.0);
         k -= 1;
     }
-    w
+    (k, end)
 }
 
 /// Visual boxes of each cell and the caret x for every boundary, from the visual order and widths.
@@ -898,6 +904,8 @@ fn emit_line_runs(out: &mut TextLayout, p: &ParaShaped, line: &LineInfo, place: 
     // Group visually consecutive cells by (style, face).
     let mut cur: Option<GlyphRun> = None;
     let mut cur_key = (usize::MAX, usize::MAX, false, false);
+    // The spaces a line ends with draw no underline (PowerPoint stops it at the last word).
+    let trail_from = p.cells.get(line.start..line.end).map(|c| trailing_spaces(c).0).unwrap_or(usize::MAX);
     for &k in &place.order {
         let ci = line.start + k;
         let Some(cell) = p.cells.get(ci) else { continue };
@@ -922,7 +930,8 @@ fn emit_line_runs(out: &mut TextLayout, p: &ParaShaped, line: &LineInfo, place: 
             push_cell_glyphs(r, p, line, place, cell, &pos);
         }
         if cx1 - cx > 0.0 {
-            push_cell_decos(out, cell, st, line, &pos);
+            let trailing = k >= trail_from && cell.ch == ' ';
+            push_cell_decos(out, cell, st, line, &pos, trailing);
         }
     }
     if let Some(r) = cur.take() {
@@ -974,7 +983,8 @@ fn push_tatweel(r: &mut GlyphRun, face: Option<&Arc<FontFace>>, cell: &Cell, fil
 }
 
 /// Highlight, underline and strikethrough boxes of a cell.
-fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInfo, pos: &CellPos) {
+/// A `trailing` space of the line draws no underline.
+fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInfo, pos: &CellPos, trailing: bool) {
     let (cx, cx1) = (pos.cx, pos.cx1);
     if let Some(hl) = st.highlight {
         out.decos.push(Deco {
@@ -990,7 +1000,7 @@ fn push_cell_decos(out: &mut TextLayout, cell: &Cell, st: &Style, line: &LineInf
         return;
     }
     let drawn = if st.baseline != 0.0 { st.size * SUB_SUPER } else { st.size };
-    if let Some((uc, u)) = st.underline {
+    if let Some((uc, u)) = st.underline.filter(|_| !trailing) {
         // At the underline position and thickness of the run's own font, under the drawn
         // (shifted, smaller) glyphs of a superscript or subscript.
         let k = drawn / st.face.upem.max(1.0);

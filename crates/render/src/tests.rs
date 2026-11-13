@@ -2450,9 +2450,10 @@ fn a_fill_overlay_blends_over_the_fill() {
 #[test]
 fn dotted_and_wavy_underlines_draw_their_pattern() {
     // Underlined spaces only, so the underline is the only ink: a red line under "      ".
+    // A final no-break space keeps the spaces mid-line (a line's trailing spaces draw no underline).
     let row_runs = |u: &str| {
         let mut sh = Shape { id: ShapeId(760), xfrm: Some(Xfrm::new(0.0, 0.0, 900.0, 300.0)), text_box: true, ..Default::default() };
-        let mut t = TextBody::from_text("            ");
+        let mut t = TextBody::from_text("           \u{a0}");
         let props = &mut t.paragraphs[0].runs[0].props;
         props.size = Some(96.0);
         props.underline = Some(u.into());
