@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-13 · **Change:** trivial (D0396: Text: a tab that starts a wrapped line of a hanging-indent paragraph skips the implicit stop at `marL` (the line already starts there) and goes to the next stop, so the text sits at the next default stop (72 pt with `marL` 27 pt) as in PowerPoint; an explicit stop at the line start is still taken. Tests `crates/text/src/tests_hanging_tab_wrapped_line.rs`. Scores unchanged)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-13 · **Change:** trivial (D0415: Text: a line whose glyph advances, each rounded to 1/8 pt, exactly fill its width counts as full, so the word that fills it wraps at the previous break (20 pt bold "…in the U.S." rounds to exactly 597.125 pt and wraps "U.S.", as in PowerPoint); a word with nowhere to break still keeps the 1/16 pt slack. Tests `crates/text/src/tests_fit_rounded_overflow.rs`. Scores unchanged)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -290,6 +290,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-13 | trivial | D0415: Text: a line whose glyph advances, each rounded to 1/8 pt, exactly fill its width counts as full, so the word that fills it wraps at the previous break (20 pt bold "…in the U.S." rounds to exactly 597.125 pt and wraps "U.S.", as in PowerPoint); a word with nowhere to break still keeps the 1/16 pt slack. Tests `crates/text/src/tests_fit_rounded_overflow.rs`. Scores unchanged |
 | 2026-11-13 | trivial | D0396: Text: a tab that starts a wrapped line of a hanging-indent paragraph skips the implicit stop at `marL` (the line already starts there) and goes to the next stop, so the text sits at the next default stop (72 pt with `marL` 27 pt) as in PowerPoint; an explicit stop at the line start is still taken. Tests `crates/text/src/tests_hanging_tab_wrapped_line.rs`. Scores unchanged |
 | 2026-11-12 | trivial | D0389: Text: without `latinLnBrk` a closing `)` or `]` directly followed by `(` or `[` does not break, so "(§75.19(c)(1)(iv)(C))" wraps to the next line whole, as in PowerPoint. Scores unchanged |
 | 2026-11-12 | trivial | D0375: Wingdings 0x77 (small diamond) bullets, when the font is not installed, draw as one filled diamond 0.406 em of the bullet size across, its left corner 0.084 em right of the bullet origin and its bottom corner 0.145 em above the baseline, as PowerPoint's PDF exports show, not a look-alike glyph nearly twice as big. Scores unchanged |

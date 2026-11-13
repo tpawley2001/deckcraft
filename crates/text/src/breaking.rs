@@ -35,6 +35,19 @@ pub(crate) fn line_metrics(face: &FontFace, size: f64) -> (f64, f64) {
 /// for such rounding, far narrower than any glyph, so a real overflow still wraps.
 pub(crate) const FIT_SLACK: f64 = 1.0 / 16.0;
 
+/// A line whose rounded width ([`fit_adv`]) is exactly its available width counts as full: the
+/// word that fills it wraps when there is an earlier place to break. Measured from PowerPoint's PDF
+/// export of a legacy deck: "There are more than 160 large natural gas pipeline systems in the U.S."
+/// in 20 pt bold Times New Roman on a 597.125 pt line. Exact advances sum to 597.764 pt; rounded to
+/// 1/8 pt they sum to exactly 597.125 pt, and PowerPoint wraps "U.S.". The rounded model matches its
+/// word starts on that line to within 0.09 pt (its words are drawn a little wider, at hinted widths,
+/// and the gaps narrower; the space positions follow the rounded advances). A word with no break
+/// opportunity that exactly fills its line stays whole and keeps [`FIT_SLACK`] ("2003" in 9 pt bold
+/// Arial rounds to exactly 20.0 pt and stays on a 20.0 pt line). "Interns are useful computer savvy
+/// individuals." (30 pt Arial, 606.125 pt rounded on a 606.6 pt line) is under its width either
+/// way. The epsilon only absorbs floating-point noise in the width (well under 1/8 pt).
+const FULL_EPS: f64 = 1e-6;
+
 /// An advance as the line breaker counts it: rounded to the nearest 1/8 pt. PowerPoint lays text
 /// out in 1/576-inch master units and rounds each glyph advance to one before deciding whether a
 /// line fits. Measured from its PDF export: "Interns are useful computer savvy individuals." in
@@ -301,7 +314,10 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
             if wrap && glue_until.is_none() && fit > avail + FIT_SLACK && !c.is_whitespace() && i > start && last_break.is_none_or(|b| b <= start) {
                 glue_until = glued_word_end(p, &allowed, start, i, avail);
             }
-            if wrap && glue_until.is_none_or(|g| i >= g) && fit > avail + FIT_SLACK && !c.is_whitespace() && i > start {
+            // At a break opportunity the line must come in under its width ([`FULL_EPS`]); a word
+            // with nowhere to break only breaks mid-word once past the width plus [`FIT_SLACK`].
+            let over = if last_break.is_some_and(|b| b > start) { fit > avail - FULL_EPS } else { fit > avail + FIT_SLACK };
+            if wrap && glue_until.is_none_or(|g| i >= g) && over && !c.is_whitespace() && i > start {
                 // Break at the last opportunity, or force mid-word (between clusters).
                 let b = last_break
                     .filter(|b| *b > start)
