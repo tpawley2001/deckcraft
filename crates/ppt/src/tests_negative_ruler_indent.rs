@@ -66,3 +66,27 @@ fn positive_ruler_values_are_unchanged() {
         assert!(close(indent, -18.0), "indent {indent}");
     }
 }
+
+/// A `StyleTextPropAtom` whose one paragraph run (all text) has a TextPFException with
+/// leftMargin (bit 8) = 0 and indent (bit 10) = -144.
+fn style_with_negative_indent() -> Vec<u8> {
+    let mut style = vec![];
+    style.extend_from_slice(&19u32.to_le_bytes()); // "1) First\r2) Second" + final mark
+    style.extend_from_slice(&0u16.to_le_bytes()); // indent level
+    style.extend_from_slice(&((1u32 << 8) | (1 << 10)).to_le_bytes());
+    style.extend_from_slice(&0i16.to_le_bytes());
+    style.extend_from_slice(&(-144i16).to_le_bytes());
+    style.extend_from_slice(&19u32.to_le_bytes()); // one character run, no properties
+    style.extend_from_slice(&0u32.to_le_bytes());
+    atom(rt::STYLE_TEXT_PROP, 0, &style)
+}
+
+#[test]
+fn a_negative_paragraph_exception_indent_puts_the_first_line_at_the_text_position() {
+    let paras = import(vec![style_with_negative_indent()]);
+    assert_eq!(paras.len(), 2);
+    for (margin, indent) in paras {
+        assert!(close(margin, 0.0), "margin {margin}");
+        assert!(close(margin + indent, 0.0), "first line at {} (indent {indent})", margin + indent);
+    }
+}

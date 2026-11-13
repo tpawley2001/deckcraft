@@ -107,6 +107,15 @@ fn bit(m: u32, b: u32) -> bool {
     m & (1 << b) != 0
 }
 
+/// A signed `leftMargin` or `indent` ([MS-PPT] 2.9.18, 2.9.39: valid range 0..=32000), with
+/// negative values clamped to 0. Real decks store negative values; read unsigned they became
+/// thousands of points. A negative indent puts the first line at text position 0, as measured
+/// on PowerPoint's PDF of a real deck. A negative left margin -> 0 is unverified: most likely,
+/// as it is the same field type and range.
+fn non_negative(v: i16) -> u16 {
+    u16::try_from(v).unwrap_or(0)
+}
+
 /// A `TextPFException`.
 pub fn read_pf(c: &mut Cursor) -> Option<Pf> {
     let m = c.u32()?;
@@ -144,10 +153,10 @@ pub fn read_pf(c: &mut Cursor) -> Option<Pf> {
         pf.space_after = Some(c.i16()?);
     }
     if bit(m, 8) {
-        pf.left_margin = Some(c.u16()?);
+        pf.left_margin = Some(non_negative(c.i16()?));
     }
     if bit(m, 10) {
-        pf.indent = Some(c.u16()?);
+        pf.indent = Some(non_negative(c.i16()?));
     }
     if bit(m, 15) {
         pf.default_tab = Some(c.u16()?);
@@ -477,10 +486,10 @@ fn read_ruler(r: &Rec) -> Ruler {
     for (l, slot) in out.levels.iter_mut().enumerate() {
         let l = l as u32;
         if bit(m, 3 + l) {
-            slot.0 = c.u16();
+            slot.0 = c.i16().map(non_negative);
         }
         if bit(m, 8 + l) {
-            slot.1 = c.u16();
+            slot.1 = c.i16().map(non_negative);
         }
     }
     out
