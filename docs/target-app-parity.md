@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-12 · **Change:** trivial (D0356: Fonts: a missing Arial Narrow draws as Liberation Sans condensed to 82% (glyphs, PDF export included), as PowerPoint draws narrow Arial, not Calibri. Scores unchanged; earlier: D0330: Fonts: a missing CG Times draws as Times New Roman and Helvetica-Narrow as full-width Arial, as PowerPoint for Windows draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged; earlier: Microsoft 365; earlier: D0329: Fonts: the Mac system fonts Geneva and New York, when missing, draw as Arial and Times New Roman, as PowerPoint draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged)
+> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-12 · **Change:** trivial (D0375: Wingdings 0x77 (small diamond) bullets, when the font is not installed, draw as one filled diamond 0.406 em of the bullet size across, its left corner 0.084 em right of the bullet origin and its bottom corner 0.145 em above the baseline, as PowerPoint's PDF exports show, not a look-alike glyph nearly twice as big. Scores unchanged; earlier: D0356: Fonts: a missing Arial Narrow draws as Liberation Sans condensed to 82% (glyphs, PDF export included), as PowerPoint draws narrow Arial, not Calibri. Scores unchanged; earlier: D0330: Fonts: a missing CG Times draws as Times New Roman and Helvetica-Narrow as full-width Arial, as PowerPoint for Windows draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged; earlier: Microsoft 365; earlier: D0329: Fonts: the Mac system fonts Geneva and New York, when missing, draw as Arial and Times New Roman, as PowerPoint draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -225,7 +225,7 @@ Carried from the 2026-10-07 ROADMAP status and updated with what has landed sinc
   freeform/curve/scribble, merge shapes, ink, action buttons (icons at PowerPoint's size and shading), WordArt; flipped shapes keep their
   text readable.
 - **Text:** in-place editing with caret, selection, keyboard and mouse; every Home-tab font and
-  paragraph control; bullets and numbering (Wingdings 0xA8 and Wingdings 2 0xA4 drawn as PowerPoint-sized squares, Wingdings 0x6C as discs); levels; autofit; columns; vertical text; date fields in
+  paragraph control; bullets and numbering (Wingdings 0xA8 and Wingdings 2 0xA4 drawn as PowerPoint-sized squares, Wingdings 0x6C as discs, Wingdings 0x77 as a small diamond); levels; autofit; columns; vertical text; date fields in
   their own format (Insert › Date and Time picks the format and language, or inserts the sample as
   fixed text); hyperlinks drawn in the theme's hyperlink colour and followed in the show.
   A missing Arial Narrow draws as Arial's metric twin condensed to 82%, as PowerPoint draws it.
@@ -290,6 +290,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-12 | trivial | D0375: Wingdings 0x77 (small diamond) bullets, when the font is not installed, draw as one filled diamond 0.406 em of the bullet size across, its left corner 0.084 em right of the bullet origin and its bottom corner 0.145 em above the baseline, as PowerPoint's PDF exports show, not a look-alike glyph nearly twice as big. Scores unchanged |
 | 2026-11-12 | trivial | D0356: Fonts: a missing Arial Narrow draws as Liberation Sans condensed to 82% in x (outlines in render and PDF, where the run carries a 0.82 horizontal scale), so its glyphs and bullets match PowerPoint's narrow Arial instead of Calibri's shapes; layout widths unchanged. Scores unchanged |
 | 2026-11-12 | trivial | D0351: Fonts: a missing family whose name ends in a heavy weight (Arial Rounded MT Bold, Britannic Bold, Rockwell Extra Bold…) draws in its stand-in's bold face in every style, as PowerPoint draws it bold. Scores unchanged |
 | 2026-11-12 | trivial | D0330: Fonts: a missing CG Times draws as Times New Roman and Helvetica-Narrow as full-width Arial, as PowerPoint for Windows draws them (observed in its PDF export), not in the default Calibri stand-in. Scores unchanged |

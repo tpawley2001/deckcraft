@@ -129,6 +129,9 @@ pub enum DecoLine {
     /// Four filled diamonds, one in each half of the box along its middle lines, meeting at its
     /// centre. Bullets drawn as shapes.
     Diamonds,
+    /// One filled diamond inscribed in the box: corners at the middle of each side. Bullets drawn
+    /// as shapes.
+    Diamond,
 }
 
 /// Dash patterns of the dotted and dashed underlines, in units of the line's thickness. Measured
@@ -170,13 +173,13 @@ const DIAMOND_OFFSET: f64 = 0.2976;
 impl Deco {
     /// The filled boxes of a solid or dashed line (dashes start at the box's left end). A wavy
     /// line gives a thin box along its middle, for drawing that can't stroke a path; a frame its four
-    /// sides (the whole box when the frame leaves no hole); a triangle, disc or diamonds none
-    /// ([`Deco::triangle`], [`Deco::disc`], [`Deco::diamonds`]).
+    /// sides (the whole box when the frame leaves no hole); a triangle, disc, diamond or diamonds
+    /// none ([`Deco::triangle`], [`Deco::disc`], [`Deco::diamond`], [`Deco::diamonds`]).
     pub fn pieces(&self) -> Vec<Rect> {
         let r = self.rect;
         match self.line {
             DecoLine::Solid => vec![r],
-            DecoLine::Triangle { .. } | DecoLine::Disc | DecoLine::Diamonds => vec![],
+            DecoLine::Triangle { .. } | DecoLine::Disc | DecoLine::Diamonds | DecoLine::Diamond => vec![],
             DecoLine::Frame { width } => {
                 let half = r.width().min(r.height()) / 2.0;
                 if width >= half {
@@ -230,6 +233,17 @@ impl Deco {
         }
         let r = self.rect;
         Some((r.center(), (r.width().min(r.height()) / 2.0).max(0.0)))
+    }
+
+    /// The corners of a single diamond decoration, left, top, right, bottom (the middles of the
+    /// box's sides); None for lines.
+    pub fn diamond(&self) -> Option<[Point; 4]> {
+        if self.line != DecoLine::Diamond {
+            return None;
+        }
+        let r = self.rect;
+        let (cx, cy) = (r.center().x, r.center().y);
+        Some([Point::new(r.x0, cy), Point::new(cx, r.y0), Point::new(r.x1, cy), Point::new(cx, r.y1)])
     }
 
     /// The four diamonds of a diamonds decoration, each its corners left, top, right, bottom; None

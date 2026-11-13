@@ -330,11 +330,20 @@ pub(crate) fn fill_deco(ctx: &mut dyn Canvas, d: &deckcraft_text::Deco) {
     }
 }
 
-/// The outline of a triangle, disc or diamonds decoration (a bullet drawn as a shape); None for
+/// The outline of a triangle, disc, diamond or diamonds decoration (a bullet drawn as a shape); None for
 /// lines.
 pub(crate) fn shape_path(d: &deckcraft_text::Deco) -> Option<BezPath> {
     if let Some((c, r)) = d.disc() {
         return Some(kurbo::Shape::to_path(&kurbo::Circle::new(c, r), 0.01));
+    }
+    if let Some([a, b, c, e]) = d.diamond() {
+        let mut path = BezPath::new();
+        path.move_to(a);
+        path.line_to(b);
+        path.line_to(c);
+        path.line_to(e);
+        path.close_path();
+        return Some(path);
     }
     if let Some(ds) = d.diamonds() {
         let mut path = BezPath::new();
