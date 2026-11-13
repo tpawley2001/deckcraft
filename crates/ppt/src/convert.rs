@@ -1737,6 +1737,7 @@ impl<'a> Ctx<'a> {
             if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) && para_props.bullet_font.is_none() {
                 para_props.bullet_font_follow_text = Some(true);
             }
+            auto_hang(&mut para_props, first.size.unwrap_or(18.0));
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
@@ -1980,6 +1981,43 @@ impl<'a> Ctx<'a> {
             ..Default::default()
         }
     }
+}
+
+/// PowerPoint's automatic hang for a bulleted paragraph with no hanging room.
+///
+/// A level whose text position is not to the right of its bullet position (in DrawingML terms,
+/// `indent >= 0`) is drawn by PowerPoint with the bullet where it is and the text, with every
+/// wrapped line, starting a gap to its right. That gap grows with the text size but less than
+/// proportionally; measured from PowerPoint (Arial bullet at 100 %): 9.2 pt at 10 pt text,
+/// 13.8 to 14.2 pt at 16 pt and 17.75 pt (142 master units) at 24 pt. `hang_for` fits those
+/// rows. The paragraph is given the explicit hang (`marL` moves right by it, `indent` is its
+/// negative), so the bullet keeps its place and a saved .pptx draws the same way.
+fn auto_hang(props: &mut ParaProps, text_size: f64) {
+    let visible = match &props.bullet {
+        Some(Bullet::Char { char }) => !char.trim().is_empty(),
+        Some(Bullet::AutoNum { .. } | Bullet::Picture { .. }) => true,
+        _ => false,
+    };
+    let indent = props.indent.unwrap_or(0.0);
+    if !visible || !indent.is_finite() || indent < 0.0 {
+        return;
+    }
+    let bullet_at = props.margin_left.unwrap_or(0.0) + indent;
+    let hang = hang_for(text_size);
+    props.margin_left = Some(bullet_at + hang);
+    props.indent = Some(-hang);
+}
+
+/// The automatic hang in points for `text_size` points of text: `17.75 + K * ln(size / 24)`
+/// with `K = (17.75 - 9.2) / ln(2.4)`, which goes through the measured 10 pt and 24 pt rows and
+/// gives 13.8 pt at 16 pt. Outside the measured range it is kept between 0.6 and 0.92 of the
+/// text size (0.92 is the measured ratio at 10 pt), so tiny text keeps a proportional gap and
+/// large text a gap wider than the bullet.
+fn hang_for(text_size: f64) -> f64 {
+    let size = if text_size.is_finite() { text_size.clamp(1.0, 4000.0) } else { 18.0 };
+    let k = (17.75 - 9.2) / 2.4f64.ln();
+    let fit = 17.75 + k * (size / 24.0).ln();
+    fit.clamp(0.6 * size, 0.92 * size)
 }
 
 /// Clear click and hover jumps to slides not in `kept`, through groups.
