@@ -610,6 +610,8 @@ mod tests_quote_space_paren;
 #[rustfmt::skip]
 mod tests_vert_insets;
 #[cfg(test)]
+mod tests_close_open_paren_break;
+#[cfg(test)]
 mod tests_hyphen_digit_break;
 #[cfg(test)]
 mod tests_marlett_text;
