@@ -1306,13 +1306,13 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// The cell of a pattern fill's bitmap (inline or a BStore index, as [`Self::fill_media`]
-    /// finds it), when it is an 8 × 8 one-bit DIB.
-    fn fill_pattern_mask(&self, props: &Props<'a>) -> Option<[u8; 8]> {
-        let blip = match props.complex(prop::FILL_BLIP) {
+    /// The cell of a pattern bitmap in blip property `id` (`fillBlip` or `lineFillBlip`; inline or a
+    /// BStore index, as [`Self::fill_media`] finds it), when it is an 8 × 8 one-bit DIB.
+    fn fill_pattern_mask(&self, props: &Props, id: u16) -> Option<[u8; 8]> {
+        let blip = match props.complex(id) {
             Some(bytes) => crate::record::Rec::at(bytes, 0)?,
             None => {
-                let index = (props.get(prop::FILL_BLIP)? & 0xFFFF) as usize;
+                let index = (props.get(id)? & 0xFFFF) as usize;
                 self.blips.record(index.checked_sub(1)?)?
             }
         };
@@ -1411,7 +1411,7 @@ impl<'a> Ctx<'a> {
                 None => Fill::solid(fg),
             },
             // Pattern: an 8 x 8 two-colour bitmap.
-            1 => match self.fill_pattern_mask(props) {
+            1 => match self.fill_pattern_mask(props, prop::FILL_BLIP) {
                 Some(mask) => {
                     let (preset, swap) = crate::pattern::preset(mask);
                     let (fg, bg) = if swap { (bg, fg) } else { (fg, bg) };
@@ -1465,7 +1465,19 @@ impl<'a> Ctx<'a> {
             return Line::none();
         }
         let width = props.get(prop::LINE_WIDTH).map_or(9525.0, f64::from) / EMU;
-        let mut l = Line::solid(self.color_ref(prop::LINE_COLOR, 0, Some(prop::LINE_OPACITY), props, scope), width);
+        let fg = self.color_ref(prop::LINE_COLOR, 0, Some(prop::LINE_OPACITY), props, scope);
+        // A pattern line (lineType 1) tiles its 8 x 8 bitmap in lineColor over lineBackColor, as a
+        // pattern fill does; without a decodable bitmap (and for texture/picture lines) it stays solid.
+        let pattern = (props.get(prop::LINE_TYPE) == Some(1)).then(|| self.fill_pattern_mask(props, prop::LINE_FILL_BLIP)).flatten().map(|mask| {
+            let bg = self.color_ref(prop::LINE_BACK_COLOR, 0x00FF_FFFF, None, props, scope);
+            let (preset, swap) = crate::pattern::preset(mask);
+            let (fg, bg) = if swap { (bg, fg.clone()) } else { (fg.clone(), bg) };
+            Fill::Pattern(deckcraft_model::style::PatternFill { preset: preset.into(), fg, bg })
+        });
+        let mut l = Line::solid(fg, width);
+        if pattern.is_some() {
+            l.fill = pattern;
+        }
         l.dash = Some(Dash::Preset {
             name: match props.get(prop::LINE_DASHING).unwrap_or(0) {
                 1 => "sysDash",

@@ -375,3 +375,27 @@ fn pattern_fills_are_tile_paints() {
     }
     assert_same("translucent foreground", &deck_with(vec![faded]), 0);
 }
+
+/// A pattern-filled outline reaches a vector canvas as a tile paint over the stroke's outline,
+/// drawing the same cells as the pixel route.
+#[test]
+fn pattern_lines_are_tile_paints() {
+    let mut sh = box_shape(53, Fill::None);
+    sh.line = Some(deckcraft_model::style::Line {
+        fill: Some(Fill::Pattern(deckcraft_model::style::PatternFill {
+            preset: "pct50".into(),
+            fg: rgb(0xCF, 0xDB, 0xFD),
+            bg: rgb(0x20, 0x20, 0x60),
+        })),
+        width: Some(9.0),
+        ..Default::default()
+    });
+    let (_, vector, _) = assert_close("pattern line", &deck_with(vec![sh]), 0, 400);
+    // At one pixel per point the 0.75 pt cells blend: the top edge (y = 100) is the mix of the two
+    // pattern colours, not a solid or black stroke.
+    let mid = [(0xCF + 0x20) / 2, (0xDB + 0x20) / 2, (0xFD + 0x60) / 2];
+    for x in 200..208 {
+        let p = vector.pixel(x, 100);
+        assert!((0..3).all(|c| (i32::from(p[c]) - mid[c]).abs() < 24), "{p:?} at {x} is not the pattern's mix");
+    }
+}

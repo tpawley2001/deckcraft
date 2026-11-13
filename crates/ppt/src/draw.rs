@@ -66,6 +66,10 @@ pub mod prop {
     pub const FILL_BOOLS: u16 = 0x01BF;
     pub const LINE_COLOR: u16 = 0x01C0;
     pub const LINE_OPACITY: u16 = 0x01C1;
+    pub const LINE_BACK_COLOR: u16 = 0x01C2;
+    /// 0 solid, 1 pattern, 2 texture, 3 picture ([MS-ODRAW] 2.3.8.4).
+    pub const LINE_TYPE: u16 = 0x01C4;
+    pub const LINE_FILL_BLIP: u16 = 0x01C5;
     pub const LINE_WIDTH: u16 = 0x01CB;
     pub const LINE_STYLE: u16 = 0x01CD;
     pub const LINE_DASHING: u16 = 0x01CE;
