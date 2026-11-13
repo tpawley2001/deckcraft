@@ -735,3 +735,7 @@ mod tests_adjust_connectors;
 #[rustfmt::skip]
 #[path = "tests_flip_rotation.rs"]
 mod flip_rotation;
+/// .ppt RecolorInfoAtom (0x0FE7) recolours metafile pictures, as PowerPoint draws them. Acceptance test.
+#[rustfmt::skip]
+#[path = "tests_recolor_info.rs"]
+mod tests_recolor_info;
