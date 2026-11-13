@@ -171,6 +171,8 @@ mod tests_chart_bubble_axis;
 #[cfg(test)]
 mod tests_chart_label_order;
 #[cfg(test)]
+mod tests_chart_midcat;
+#[cfg(test)]
 mod tests_chart_pie_auto_layout;
 #[cfg(test)]
 mod tests_chart_pie_border;
