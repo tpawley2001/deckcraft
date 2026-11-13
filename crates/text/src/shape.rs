@@ -43,6 +43,8 @@ pub(crate) fn shape_para(
         };
     };
     let props = resolve::para(ctx, shape, para);
+    let cast = shape_text_shadow(ctx, shape);
+    let run_props = |rp: &RunProps| with_shape_shadow(resolve::run(ctx, shape, para, rp), cast.as_ref());
     let rtl = props.rtl.unwrap_or(false);
     let mut styles: Vec<Style> = vec![];
     let mut faces: Vec<Arc<FontFace>> = vec![];
@@ -50,7 +52,7 @@ pub(crate) fn shape_para(
     let mut text = String::new();
     let mut char_style: Vec<usize> = vec![];
     for run in &para.runs {
-        let rp = resolve::run(ctx, shape, para, &run.props);
+        let rp = run_props(&run.props);
         let st = make_style(ctx, &rp, scale, opts.prompt_color);
         let t: String = match &run.kind {
             RunKind::Text => run.text.clone(),
@@ -64,12 +66,12 @@ pub(crate) fn shape_para(
         text.push_str(&t);
     }
     let cells = shape_cells(ctx, &text, &char_style, &styles, &mut faces, rtl, vertical);
-    let lead = para.runs.first().map(|r| resolve::run(ctx, shape, para, &r.props)).unwrap_or_else(|| resolve::run(ctx, shape, para, &para.end_props));
+    let lead = para.runs.first().map(|r| run_props(&r.props)).unwrap_or_else(|| run_props(&para.end_props));
     let lead_style = make_style(ctx, &lead, scale, opts.prompt_color);
     let lead_size = lead_style.size;
     let lead_face = lead_style.face.clone();
     // The paragraph mark, which ends the last line when no break does.
-    let end_style = make_style(ctx, &resolve::run(ctx, shape, para, &para.end_props), scale, opts.prompt_color);
+    let end_style = make_style(ctx, &run_props(&para.end_props), scale, opts.prompt_color);
     let (end_size, end_face) = (end_style.size, end_style.face.clone());
     // Bullet.
     let mut bullet_shape = None;
@@ -176,6 +178,36 @@ fn bullet_face(db: &FontDb, st: &mut Style, label: &str) {
 /// script, face and shaping style, each shaped with the whole paragraph as context.
 /// A run's outer shadow, glow and reflection (inner shadows aren't drawn on text), at the
 /// layout's `scale`.
+/// The outer shadow a shape's text casts as its own: a shape with no visible fill and no visible
+/// outline draws its outer shadow (`a:effectLst/a:outerShdw`, after inheritance) under its text,
+/// as PowerPoint does. A shape with a fill or an outline keeps the shadow on its geometry.
+/// The colour is resolved here, with the style colour of an effect reference.
+pub(crate) fn shape_text_shadow(ctx: &Ctx, shape: &Shape) -> Option<deckcraft_model::style::Shadow> {
+    let (effects, ph) = resolve::effects(ctx, shape);
+    let mut shadow = effects?.outer_shadow.filter(|s| !s.inner)?;
+    let (fill, _) = resolve::fill(ctx, shape);
+    if fill.as_ref().is_some_and(|f| !f.is_none()) {
+        return None;
+    }
+    let (line, _) = resolve::line(ctx, shape);
+    if line.fill.as_ref().is_some_and(|f| !f.is_none()) {
+        return None;
+    }
+    shadow.color = deckcraft_model::ColorRef::rgb(ctx.color(&shadow.color, ph));
+    Some(shadow)
+}
+
+/// A run without an outer shadow of its own takes the shape's text shadow (an empty run effect
+/// list included); a run's own outer shadow wins.
+pub(crate) fn with_shape_shadow(mut rp: RunProps, cast: Option<&deckcraft_model::style::Shadow>) -> RunProps {
+    if let Some(c) = cast
+        && rp.shadow.as_ref().is_none_or(|s| s.inner)
+    {
+        rp.shadow = Some(c.clone());
+    }
+    rp
+}
+
 pub(crate) fn run_effects(ctx: &Ctx, r: &RunProps, scale: f64) -> Option<RunEffects> {
     let shadow = r.shadow.as_ref().filter(|s| !s.inner).map(|s| {
         let a = s.dir.to_radians();
