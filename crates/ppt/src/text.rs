@@ -351,6 +351,8 @@ pub struct Ruler {
     pub default_tab: Option<u16>,
     /// (position, type): 0 left, 1 centre, 2 right, 3 decimal.
     pub tabs: Option<Vec<(i16, u16)>>,
+    /// The text box carries its own `TextRulerAtom` (whatever it sets).
+    pub present: bool,
 }
 
 /// A block of text with its formatting runs.
@@ -469,7 +471,7 @@ fn read_style_runs(r: &Rec, total: u32, b: &mut TextBlock) {
 }
 
 fn read_ruler(r: &Rec) -> Ruler {
-    let mut out = Ruler::default();
+    let mut out = Ruler { present: true, ..Ruler::default() };
     let mut c = Cursor::new(r.data);
     let Some(m) = c.u32() else { return out };
     if bit(m, 1) && c.u16().is_none() {
