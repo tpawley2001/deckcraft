@@ -132,8 +132,9 @@ pub(crate) fn symbol_code_char(ch: char, codes: SymbolCodes) -> char {
 /// "Symbol" on macOS has no private-use mapping at all — it maps the glyphs to these real characters
 /// instead — so a document's U+F0xx symbol characters must be remapped to them there (PowerPoint
 /// does the same against whatever the installed Symbol font covers). Only the non-ASCII, non-CUS
-/// entries are listed: printable ASCII passes through as its own code, and the CUS (Corporate Use
-/// Subarea) fragment glyphs have no standard Unicode point.
+/// entries are listed: printable ASCII passes through as its own code. Adobe's table puts the
+/// bracket, brace and arrow pieces and the serif/sans-serif marks in its Corporate Use Subarea;
+/// those take Apple's real-Unicode mapping. The radical extender (0x60) and 0xF0/0xFF have none.
 pub(crate) const fn symbol_unicode(code: u32) -> Option<u32> {
     Some(match code {
         // 0x20–0x7E: the few mathematical ones among the ASCII-range characters.
@@ -231,6 +232,9 @@ pub(crate) const fn symbol_unicode(code: u32) -> Option<u32> {
         0xBA => 0x2261,
         0xBB => 0x2248,
         0xBC => 0x2026,
+        // 0xBD–0xBE: vertical and horizontal arrow extenders.
+        0xBD => 0x23D0,
+        0xBE => 0x23AF,
         0xBF => 0x21B5,
         // 0xC0–0xCF: letterlike symbols, set relations.
         0xC0 => 0x2135,
@@ -252,6 +256,10 @@ pub(crate) const fn symbol_unicode(code: u32) -> Option<u32> {
         // 0xD0–0xDF: angle, nabla, product, radical, not, ands, ors, double arrows.
         0xD0 => 0x2220,
         0xD1 => 0x2207,
+        // 0xD2–0xD4: serif registered, copyright and trademark signs.
+        0xD2 => 0x00AE,
+        0xD3 => 0x00A9,
+        0xD4 => 0x2122,
         0xD5 => 0x220F,
         0xD6 => 0x221A,
         0xD7 => 0x22C5,
@@ -271,6 +279,33 @@ pub(crate) const fn symbol_unicode(code: u32) -> Option<u32> {
         0xF2 => 0x222B,
         0xF3 => 0x2320,
         0xF5 => 0x2321,
+        // 0xE2–0xE4: sans-serif registered, copyright and trademark signs.
+        0xE2 => 0x00AE,
+        0xE3 => 0x00A9,
+        0xE4 => 0x2122,
+        // 0xE6–0xEF, 0xF4, 0xF6–0xFE: the pieces tall parentheses, brackets, braces and integrals
+        // are built from (Apple's Symbol mapping, `MAPPINGS/VENDORS/APPLE/SYMBOL.TXT`, gives them
+        // the Unicode 3.2 bracket-piece characters U+239B–U+23AE).
+        0xE6 => 0x239B,
+        0xE7 => 0x239C,
+        0xE8 => 0x239D,
+        0xE9 => 0x23A1,
+        0xEA => 0x23A2,
+        0xEB => 0x23A3,
+        0xEC => 0x23A7,
+        0xED => 0x23A8,
+        0xEE => 0x23A9,
+        0xEF => 0x23AA,
+        0xF4 => 0x23AE,
+        0xF6 => 0x239E,
+        0xF7 => 0x239F,
+        0xF8 => 0x23A0,
+        0xF9 => 0x23A4,
+        0xFA => 0x23A5,
+        0xFB => 0x23A6,
+        0xFC => 0x23AB,
+        0xFD => 0x23AC,
+        0xFE => 0x23AD,
         _ => return None,
     })
 }
