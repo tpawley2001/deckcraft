@@ -63,10 +63,21 @@ fn dark_text_casts_a_quarter_black_shadow() {
 }
 
 #[test]
-fn shadow_geometry_is_unchanged_for_dark_text() {
+fn dark_text_shadow_sits_closer() {
     let s = shadow_of([0x00, 0x00, 0x00]);
     assert!(!s.inner);
     assert!(s.blur.abs() < 1e-9, "blur {}", s.blur);
     assert!((s.dir - 45.0).abs() < 1e-6, "dir {}", s.dir);
-    assert!((s.dist - 2.74).abs() < 0.05, "dist {}", s.dist);
+    // Measured about 1.3 pt right and 1.4 pt down on PowerPoint's PDF export: distance 1.9 pt.
+    assert!((s.dist - 1.9).abs() < 0.05, "dist {}", s.dist);
+}
+
+#[test]
+fn light_text_shadow_keeps_its_distance() {
+    for rgb in [[0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0x00]] {
+        let s = shadow_of(rgb);
+        assert_eq!(s.color, ColorRef::rgb(Rgba::BLACK), "text {rgb:02X?}");
+        assert!((s.dist - 2.74).abs() < 0.05, "text {rgb:02X?} dist {}", s.dist);
+        assert!(s.blur.abs() < 1e-9 && (s.dir - 45.0).abs() < 1e-6, "text {rgb:02X?} {s:?}");
+    }
 }
