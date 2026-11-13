@@ -486,6 +486,8 @@ mod tests_anim_follow;
 /// .ppt bullet fonts keep the font entity's charset and pitch/family ([MS-PPT] 2.9.8).
 #[path = "tests_bullet_font_charset.rs"]
 mod tests_bullet_font_charset;
+#[path = "tests_bullet_font_follows_text.rs"]
+mod tests_bullet_font_follows_text;
 #[path = "tests_pid_hlinks.rs"]
 mod tests_pid_hlinks;
 
