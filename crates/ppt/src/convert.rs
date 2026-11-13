@@ -1589,6 +1589,13 @@ impl<'a> Ctx<'a> {
                 let mut props = self.run_props(&cf_at(i), &scope.scheme);
                 props.link = link_at(i, false);
                 props.hover = link_at(i, true);
+                // A click-linked range always draws in the scheme's hyperlink colour, underlined, in
+                // the binary format: its own character colour and underline flag do not show. Leave
+                // both unset so the hyperlink look resolves as for a link run with no run colour.
+                if props.link.is_some() {
+                    props.fill = None;
+                    props.underline = None;
+                }
                 let c = chars.get(i).copied().unwrap_or(0);
                 if let Some(k) = fields.get(&i) {
                     let field = match k {
