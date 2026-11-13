@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-13 · **Change:** trivial (D0405: a hyphen-minus between two digits may end the line ("1998-" / "1999"), as PowerPoint wraps it. Scores unchanged; earlier: D0363: a hyphen-minus between a space and a digit may end the line ("9/1/87 -" / "7/4/94"), as PowerPoint wraps it. Scores unchanged; earlier: D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 %, not Carlito. Scores unchanged; earlier: D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged)
+> **Last updated:** 2026-11-13 · **Change:** minor (D0424: scatter charts with automatic layout take the measured plot layout, and a marker-only legend key keeps the 23 pt line-key slot with no text gap: the plot reaches PowerPoint's width and a right legend sits at the frame's edge. Scores unchanged; earlier: D0405: a hyphen-minus between two digits may end the line ("1998-" / "1999"), as PowerPoint wraps it. Scores unchanged; earlier: D0363: a hyphen-minus between a space and a digit may end the line ("9/1/87 -" / "7/4/94"), as PowerPoint wraps it. Scores unchanged; earlier: D0356: a missing Arial Narrow draws as Liberation Sans condensed to 82 %, not Carlito. Scores unchanged; earlier: D0339: an inner shadow on a see-through fill is drawn at the fill's strength, as measured in PowerPoint's export: lighter edges, a uniform interior tint. Scores unchanged; earlier: D0334: PDF export writes rectangle path gradients as axial shadings; only outline path gradients rasterize. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
 
@@ -263,12 +263,13 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   `tickLblPos none`; the empty label band is not yet reclaimed for the plot (D0134).
 - Box and whisker charts include the lowest whisker or outlier in automatic axis scaling;
   negative bounds align with the major unit, while file-given bounds are kept (D0119).
-- 2-D column, bar, line and area charts (automatic layout, no `c:manualLayout`) place the plot as PowerPoint does: 6.5 pt
+- 2-D column, bar, line, area and scatter charts (automatic layout, no `c:manualLayout`) place the plot as PowerPoint does: 6.5 pt
   outer padding (10.5 pt right), a value-label gutter of the widest label plus 0.93 x the text size,
   half a label above the top gridline, a 1.84 x text-size category band and a 0.82 x gap to the
   legend (fitted to two PowerPoint PDF exports). Horizontal bar charts keep their older gutters;
-  scatter, bubble, stock and surface charts, and charts that draw axis labels with no text size
-  of their own, keep the older 4 % inset until measured.
+  bubble, stock and surface charts, and charts that draw axis labels with no text size
+  of their own, keep the older 4 % inset until measured. A legend key that is a marker without its
+  line sits centred in the 23 pt line-key slot with its text right after the slot (D0424).
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
@@ -472,6 +473,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-13 | minor | D0424: scatter charts with automatic layout (`c:plotArea/c:layout` empty) use the measured automatic layout instead of a 4 % inset, and a legend key that is a marker without its line is centred in the 23 pt line-key slot with the text right after it. With the body font PowerPoint used, the value axis, markers and right-legend key land within 2 pt of its PDF export (axis 32.0 pt was 46.0; key 420.8 pt, PowerPoint 422.5, was 383.5). Column, bar and line charts unchanged; scores unchanged |
 | 2026-11-13 | trivial | D0405: a hyphen-minus between two digits allows a break after it, so `1998-1999` wraps as `1998-` / `1999` and `281-483-0304` as `281-` / `483-0304`, as in PowerPoint's PDFs (65 decks), where UAX #14 LB25 keeps `-1` together; D0408 extends this to a letter before the hyphen (`CP-` / `526,555`, `NASA-STD-` / `8719.8`; 32 decks). Tests `crates/text/src/tests_digit_hyphen_digit_break.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0371: a hanging indent's `marL` (`indent` < 0, `marL` > 0) is an implicit left tab stop, so the first tab on the first line of `1.\tText` lands at `marL` and later tabs at the next stops, as PowerPoint lays them out, instead of jumping to the next default stop; an explicit stop within 0.5 pt of `marL` is not duplicated. Tests `crates/text/src/tests_hanging_indent_tab.rs`. Scores unchanged. |
 | 2026-11-12 | trivial | D0363: a hyphen-minus after a space and before a digit allows a break after it, so `9/1/87 -7/4/94` wraps as `9/1/87 -` / `7/4/94` as in PowerPoint's PDF, where UAX #14 LB25 keeps `-7` together; the break at the space stays. Tests `crates/text/src/tests_hyphen_digit_break.rs`. Scores unchanged. |
