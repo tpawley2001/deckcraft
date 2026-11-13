@@ -32,9 +32,10 @@ const MAX_SIDE: u32 = 8192;
 const MIN_CELL_PX: f64 = 1.5;
 /// Size of text whose font gives no height (LOGFONT height 0), in text units.
 const DEFAULT_EM: f64 = 12.0;
-/// A cosmetic (zero-width) pen on a vector canvas, in canvas units (points): one pixel at 96 dpi,
-/// as the raster path draws it one output pixel wide.
-const HAIRLINE: f64 = 0.75;
+/// A cosmetic (zero-width) pen on a vector canvas, in points on the page: one pixel at 300 dpi
+/// (72 / 300). PowerPoint's PDF export draws cosmetic pens about 0.24 pt wide, whatever the
+/// picture's scale. The raster path draws them one output pixel wide instead.
+const HAIRLINE: f64 = 72.0 / 300.0;
 
 /// Is `bytes` a WMF or EMF file?
 pub fn is_metafile(bytes: &[u8]) -> bool {
@@ -658,7 +659,8 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
     }
     let pixmaps: Vec<Option<Arc<Pixmap>>> = pic.items.iter_mut().map(|it| it.take_pixels().and_then(|(w, h, px)| premul(w, h, &px))).collect();
     let mut averages: HashMap<*const Tile, peniko::Color> = HashMap::new();
-    // A cosmetic pen is a hairline on the page, whatever the picture's scale.
+    // A cosmetic pen is a hairline on the page, whatever the picture's scale; a pen with a width
+    // keeps it (no wider floor than the hairline itself).
     let k = scale_of(m);
     let hairline = if k.is_finite() && k > 1e-12 { HAIRLINE / k } else { 0.0 };
     ctx.set_transform(m);
