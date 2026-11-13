@@ -1,6 +1,7 @@
 //! Tables. A `.ppt` table is an OfficeArt group whose `tableProperties` ([MS-ODRAW] 2.3.4.36)
 //! has `fIsTable` set: its cells are rectangles laid out on a grid, its borders are line shapes
-//! along the cell edges, and `tableRowProperties` (2.3.4.37) holds each row's minimum height.
+//! along the cell edges, and `tableRowProperties` (2.3.4.37) holds each row's minimum height,
+//! which sets the row's height over the cell rectangles' (the renderer grows a row to its text).
 //! A group that is not a clean grid stays a group.
 
 use deckcraft_model::table::Row;
@@ -130,8 +131,11 @@ impl<'a> Ctx<'a> {
                 .enumerate()
                 .map(|(i, w)| {
                     let grid = w.get(1).zip(w.first()).map_or(0.0, |(b, a)| b - a);
-                    let min = mins.as_ref().and_then(|m| m.get(i)).copied().unwrap_or(0.0);
-                    Row { height: grid.max(min), cells: (0..nc).map(|_| Cell::new("")).collect(), id: None }
+                    // PowerPoint draws a row at its stored height (grown to its text by the
+                    // renderer), not the cell rectangles' height, which may be stale. Without a
+                    // stored height, or with one under a point, the grid's height stands.
+                    let height = mins.as_ref().and_then(|m| m.get(i)).copied().filter(|&h| h >= 1.0).unwrap_or(grid);
+                    Row { height, cells: (0..nc).map(|_| Cell::new("")).collect(), id: None }
                 })
                 .collect(),
             // A .ppt table carries its formatting on its cells: no table style.
