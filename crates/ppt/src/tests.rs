@@ -531,6 +531,8 @@ mod tests_halfbody_hanging_indent;
 /// Negative TextRulerAtom margins and indents ([MS-PPT] 2.9.39) start the text at 0.
 #[path = "tests_negative_ruler_indent.rs"]
 mod tests_negative_ruler_indent;
+#[path = "tests_textbox_auto_hang.rs"]
+mod tests_textbox_auto_hang;
 /// StyleTextProp9 of slide-list placeholder text, from the document's "___PPT9" tag (OutlineTextProps9Container).
 #[rustfmt::skip]
 #[path = "tests_outline_pp9.rs"]
