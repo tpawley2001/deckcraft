@@ -784,8 +784,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let title_size = c.title_size.or(style.title).unwrap_or_else(|| c.chart_text_size.map_or(18.0, |s| s * 1.2));
     let title_bold = c.title_bold.unwrap_or(true);
     let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
-    // A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
-    let flat_pie = pie && !(c.kind == ChartType::Pie && c.view3d.is_some());
+    let flat_pie = is_flat_pie(c);
     let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
     // The measured layout's bands are multiples of the text size PowerPoint used. A chart that gives
     // none but draws axis labels (sized by our own estimate from the frame) keeps the older inset; one
@@ -802,9 +801,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             Rect::new(0.0, area.y0, w, area.y0 + title_size * 1.3),
             LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: title_bold },
         );
-        // Under a flat pie's title PowerPoint leaves 1.5 title sizes (measured: the pie's top at
-        // 46 pt under a 21.6 pt title in a 320 pt frame); other charts keep 1.7.
-        area.y0 += title_size * if flat_pie { PIE_TITLE_BAND } else { 1.7 };
+        area.y0 += title_size * title_band(flat_pie);
     }
     // Legend placed by `c:legendPos`.
     let waterfall = c.kind == ChartType::Waterfall;
@@ -1323,6 +1320,22 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
 /// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, scatter, bubble,
 /// radar, stock, surface, `chartex`), whose automatic layout has not been measured, keep a 4 % inset,
 /// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
+/// A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
+fn is_flat_pie(c: &Chart) -> bool {
+    match c.kind {
+        ChartType::Doughnut => true,
+        ChartType::Pie => c.view3d.is_none(),
+        _ => false,
+    }
+}
+
+/// The band a title takes above the plot, in multiples of the title size: under a flat pie's
+/// title PowerPoint leaves 1.5 (measured: the pie's top at 46 pt under a 21.6 pt title in a 320 pt
+/// frame); other charts keep 1.7.
+fn title_band(flat_pie: bool) -> f64 {
+    if flat_pie { PIE_TITLE_BAND } else { 1.7 }
+}
+
 fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
     let measured = matches!(
         c.kind,
