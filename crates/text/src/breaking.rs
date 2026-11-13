@@ -382,6 +382,15 @@ pub(crate) fn tabs_of(props: &ParaProps) -> Vec<Tab> {
         })
         .unwrap_or_default();
     tabs.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+    // A hanging indent's `marL` is an implicit left tab stop: on a line that starts left of `marL`
+    // (the first line of a hanging-indent paragraph), the first tab lands there and later tabs at
+    // the next stops, as PowerPoint lays them out (#1683).
+    let margin_left = props.margin_left.unwrap_or(0.0);
+    let indent = props.indent.unwrap_or(0.0);
+    if indent < 0.0 && margin_left > 0.0 && margin_left.is_finite() && !tabs.iter().any(|t| (t.pos - margin_left).abs() < 0.5) {
+        let at = tabs.partition_point(|t| t.pos < margin_left);
+        tabs.insert(at, Tab { pos: margin_left, align: TabAlign::Left });
+    }
     tabs
 }
 
