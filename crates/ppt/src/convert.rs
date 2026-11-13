@@ -2103,7 +2103,6 @@ impl FooterFormat {
     }
 }
 
-/// The date, footer, slide number and header placeholders, which every layout places like its master.
 /// A slide's slide number text from its master placeholder's, when that holds more than the bare
 /// field (the master's own text, set by `Ctx::stored_field_text`): its paragraphs with each slide
 /// number field showing `number`.
@@ -2122,6 +2121,7 @@ fn numbered_text(template: &Shape, number: u32) -> Option<TextBody> {
     Some(TextBody { paragraphs, ..Default::default() })
 }
 
+/// The date, footer, slide number and header placeholders, which every layout places like its master.
 fn is_footer_family(t: PhType) -> bool {
     matches!(t, PhType::Date | PhType::Footer | PhType::SlideNum | PhType::Header)
 }
