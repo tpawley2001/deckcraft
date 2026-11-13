@@ -178,6 +178,17 @@ pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, 
         {
             *a = true;
         }
+        // PowerPoint also breaks after a hyphen-minus between two digits ("1998-" / "1999",
+        // "281-" / "483-0304", "EPA-HQ-OAR-2003-" / "0076", "0.15-" / "0.56)"), measured in
+        // Microsoft 365 PowerPoint PDFs of 65 decks; UAX #14 (LB25, HY × NU) keeps them together.
+        // A hyphen after a letter before a digit ("PSI-6") stays unbroken.
+        if prev == '-'
+            && next.is_ascii_digit()
+            && i.checked_sub(1).and_then(|j| chars.get(j)).is_some_and(char::is_ascii_digit)
+            && let Some(a) = allowed.get_mut(i + 1)
+        {
+            *a = true;
+        }
     }
     (allowed, mandatory)
 }
