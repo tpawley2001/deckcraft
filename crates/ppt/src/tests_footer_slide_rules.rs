@@ -161,6 +161,6 @@ fn guard_a_title_layout_slide_keeps_footers_without_omit_title_place() {
 fn a_whitespace_master_date_keeps_the_stored_user_date() {
     // 5f0fb9a3a0: the master's date box holds a space; PowerPoint draws "15. June 2004".
     let p = import(&Deck { hf_flags: USER_DATE, master_date_text: " ", ..BASE });
-    assert_eq!(footers(&p).0, true);
+    assert!(footers(&p).0);
     assert_eq!(date_text(&p).trim(), "15. June 2004");
 }
