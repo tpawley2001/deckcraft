@@ -1315,9 +1315,9 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
 /// the frame (the plot area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); pie and 3-D charts
 /// (`no_axes`), radar and `chartex` charts keep a 4 % inset.
 /// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
-/// column, bar, line or area chart (or a combo of them) is placed as PowerPoint's automatic layout
+/// column, bar, line, area or scatter chart (or a combo of them) is placed as PowerPoint's automatic layout
 /// places it, with a small fixed padding inside the frame (the plot area's `c:layout` is empty,
-/// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, scatter, bubble,
+/// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, bubble,
 /// radar, stock, surface, `chartex`), whose automatic layout has not been measured, keep a 4 % inset,
 /// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
 /// A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
@@ -1353,6 +1353,7 @@ fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
             | ChartType::StackedArea
             | ChartType::PercentArea
             | ChartType::Combo
+            | ChartType::Scatter
     );
     if no_axes || !measured {
         (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
@@ -1661,6 +1662,10 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         })
         .collect();
     let key_width = |item: &LegendItem| base * if item.line_width.is_some() || item.marker.is_some() { 23.0 / 18.0 } else { 0.7 };
+    // A marker drawn without its line (a scatter series whose line is `a:noFill`) sits centred in
+    // the line key's slot, and PowerPoint starts the text right after that slot: measured on its
+    // PDF, the text begins 10.4 pt right of the marker's centre at 18 pt (half the 23 pt slot).
+    let key_gap = |item: &LegendItem| if item.marker.is_some() && item.line_width.is_none() { 0.0 } else { base * 0.3 };
     let text_ws: Vec<f64> = legend_items
         .iter()
         .zip(&styles)
@@ -1674,7 +1679,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         })
         .collect();
     // Each entry's key and text, and the space after it in a row.
-    let entry_w = |i: usize, item: &LegendItem| text_ws.get(i).copied().unwrap_or(0.0) + key_width(item) + base * 0.3;
+    let entry_w = |i: usize, item: &LegendItem| text_ws.get(i).copied().unwrap_or(0.0) + key_width(item) + key_gap(item);
     let item_ws: Vec<f64> = legend_items.iter().enumerate().map(|(i, item)| entry_w(i, item) + base * 0.6).collect();
     // A measured legend ends at its last entry's text.
     let trail = if draw.measured { base * 0.6 } else { 0.0 };
@@ -1729,7 +1734,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             rctx,
             m,
             name,
-            Rect::new(x + kw + base * 0.3, y, x + kw + base * 0.3 + tw, y + sz.max(base) * 1.3),
+            Rect::new(x + kw + key_gap(item), y, x + kw + key_gap(item) + tw, y + sz.max(base) * 1.3),
             LabelStyle { size: sz, align: Align::Left, anchor: Anchor::Middle, col, bold },
         );
         if vertical {
