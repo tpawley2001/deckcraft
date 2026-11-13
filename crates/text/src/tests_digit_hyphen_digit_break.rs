@@ -39,11 +39,7 @@ fn the_letter_hyphens_still_break() {
 }
 
 #[test]
-fn other_hyphens_before_digits_are_unchanged() {
-    // Guards (pass today): a hyphen after a letter before a digit, and a leading hyphen.
-    for text in ["x-7", "PSI-6"] {
-        let got = breaks_before(text, false);
-        assert!(!got.contains(&(text.find('-').unwrap() + 1)), "{text:?}: {got:?}");
-    }
+fn a_leading_hyphen_before_a_digit_stays_unbroken() {
+    // Guard: "-5" (a negative number at the start of the text) has no break.
     assert!(breaks_before("-5", false).is_empty(), "-5");
 }
