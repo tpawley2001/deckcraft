@@ -570,6 +570,9 @@ mod tests_footer_position;
 #[rustfmt::skip]
 #[path = "tests_text_shadow.rs"]
 mod tests_text_shadow;
+/// .ppt embossed text (TextCFException fontStyle bit 9, [MS-PPT] 2.9.13).
+#[path = "tests_emboss.rs"]
+mod tests_emboss;
 #[path = "tests_kerning.rs"]
 mod tests_kerning;
 #[path = "tests_text_shadow_off.rs"]
