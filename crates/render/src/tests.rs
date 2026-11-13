@@ -2064,6 +2064,39 @@ fn metafile_symbol_text_draws_a_bullet_not_a_box() {
     }
 }
 
+/// An Equation Editor tall parenthesis: a Symbol (charset 2) TextOut of code 0xE6, the left
+/// parenthesis top piece, draws U+239B with a face that has that glyph, not the U+2022 bullet.
+#[test]
+fn metafile_symbol_paren_piece_draws_the_bracket_piece() {
+    let db = deckcraft_fonts::FontDb::global();
+    let face = db.document_face("Symbol", "Regular");
+    let drawn = deckcraft_text::symbol_char(&face, "Symbol", '\u{E6}').expect("a Symbol code");
+    // An installed Symbol face draws its own glyph at the private-use code; otherwise the piece.
+    if !face.covers('\u{F0E6}') {
+        assert_eq!(drawn, '\u{239B}', "0xE6 is the left parenthesis top piece");
+        let piece = db.cascade(&[drawn], std::slice::from_ref(&face), "Regular");
+        if !piece.covers(drawn) {
+            // No face with the piece in this build (fonts not embedded): nothing more to draw.
+            return;
+        }
+    }
+    assert_ne!(drawn, '\u{2022}', "not a bullet");
+    let draw = |code: u8| {
+        let mut f = i16s(&[-1440, 0, 0, 0, 400]);
+        f.extend([0, 0, 0, 2, 0, 0, 0, 0]);
+        f.extend(b"Symbol\0");
+        let mut t = i16s(&[0, 720, 1, 0]);
+        t.extend([code, 0]);
+        let recs = vec![(0x02FB, f), (0x012D, i16s(&[0])), (0x0102, i16s(&[1])), (0x012E, i16s(&[0])), (0x0A32, t)];
+        crate::metafile::rasterize(&wmf_with(2880, 2880, &recs), 288).expect("raster")
+    };
+    let (x0, y0, x1, y1) = mf_ink(&draw(0xE6)).expect("the piece draws");
+    // The top arc of a tall parenthesis: taller than wide, reaching the top of the em.
+    assert!(2 * (y1 - y0) > 3 * (x1 - x0), "a tall stroke, not a dot: {x0} {y0} {x1} {y1}");
+    let (bx0, by0, bx1, by1) = mf_ink(&draw(0xB7)).expect("the bullet draws");
+    assert!(y1 - y0 > 2 * (by1 - by0), "taller than the bullet: {bx0} {by0} {bx1} {by1}");
+}
+
 /// Symbol "b" (beta) with an italic LOGFONT draws slanted: its ink differs from the upright one.
 #[test]
 fn metafile_italic_symbol_greek_is_slanted() {
