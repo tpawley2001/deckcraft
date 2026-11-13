@@ -219,22 +219,27 @@ fn draw_undrawn_smartart(p: &mut Presentation) {
                 _ => false,
             })
     }
-    fn fill(shapes: &mut [Shape], p: &mut Presentation, depth: usize) {
+    fn fill(shapes: &mut [Shape], p: &mut Presentation, slide: usize, depth: usize) {
         if depth > 64 {
             return;
         }
         for s in shapes {
             let ShapeKind::Group { children, child } = &mut s.kind else { continue };
             if !children.is_empty() {
-                fill(children, p, depth + 1);
+                fill(children, p, slide, depth + 1);
                 continue;
             }
             let Some(d) = &s.diagram else { continue };
             if !(child.w.is_finite() && child.h.is_finite() && child.w > 0.0 && child.h > 0.0) {
                 continue;
             }
-            // `layout` draws at most the commands' shape cap.
-            let mut v = crate::cmd::smartart::layout(d, *child);
+            // `layout` draws at most the commands' shape cap; with the slide's fonts and theme the
+            // node text is fitted as the layout constrains it.
+            let pres: &Presentation = p;
+            let mut v = match pres.slides.get(slide).and_then(|sl| deckcraft_model::resolve::Ctx::for_slide(pres, sl)) {
+                Some(ctx) => crate::cmd::smartart::layout_fitted(d, *child, &ctx),
+                None => crate::cmd::smartart::layout(d, *child),
+            };
             for sh in &mut v {
                 let Some(id) = p.alloc_id() else { return };
                 sh.id = deckcraft_model::ShapeId(id);
@@ -248,7 +253,7 @@ fn draw_undrawn_smartart(p: &mut Presentation) {
             continue;
         }
         let mut shapes = slide.shapes.clone();
-        fill(&mut shapes, p, 0);
+        fill(&mut shapes, p, i, 0);
         if let Some(slide) = p.slides.get_mut(i) {
             Arc::make_mut(slide).shapes = shapes;
         }
