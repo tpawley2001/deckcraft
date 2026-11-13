@@ -263,7 +263,7 @@ struct MasterHfText {
 }
 
 impl MasterHfText {
-    /// The master's own footer / fixed-date placeholder text, when it holds any, is what
+    /// The master's own footer / fixed-date placeholder text, when it holds any non-whitespace, is what
     /// PowerPoint draws: it beats a stored FooterAtom / UserDateAtom (those keep only the dialog's
     /// last values). Without master text the atom's text stays.
     fn fill(&self, mut hf: doc::HeadersFooters) -> doc::HeadersFooters {
@@ -303,7 +303,8 @@ fn master_hf_text(d: &Doc) -> MasterHfText {
             .collect();
         let t = String::from_utf16_lossy(&units);
         let t = t.trim_end_matches('\r');
-        if !t.is_empty() {
+        // Whitespace-only master text (spaces, tabs, CR/VT) leaves the stored atom text in place.
+        if !t.trim().is_empty() {
             *slot = Some(t.to_string());
         }
     }
@@ -789,7 +790,16 @@ impl<'a> Ctx<'a> {
         let notes = notes_page.map(|n| self.notes(n, &styles, scheme)).unwrap_or_default();
         let number = self.p.first_slide_number.saturating_add(u32::try_from(self.p.slides.len()).unwrap_or(u32::MAX));
         if let Some(hf) = &header_footer {
-            let allowed = if title_layout.is_some() { title_footer_kinds(d, atom.master_id) } else { [true; 3] };
+            // A slide that omits master graphics ([MS-PPT] 2.4.5 fMasterObjects = 0), or a title-layout
+            // slide (SL_TitleSlide) in a deck that hides them on title slides, shows none of them.
+            let omit_title = atom.geom == 0 && d.document_atom().is_some_and(|a| a.omit_title_place);
+            let allowed = if !atom.follow_master_objects || omit_title {
+                [false; 3]
+            } else if title_layout.is_some() {
+                title_footer_kinds(d, atom.master_id)
+            } else {
+                [true; 3]
+            };
             self.footer_shapes(&mut shapes, hf, number, Some(index), allowed);
         }
         let mut notes_shapes = Vec::new();

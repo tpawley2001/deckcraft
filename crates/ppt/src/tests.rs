@@ -778,3 +778,9 @@ mod flip_rotation;
 #[rustfmt::skip]
 #[path = "tests_recolor_info.rs"]
 mod tests_recolor_info;
+
+/// .ppt date / footer / slide number: hidden on slides that omit master graphics and on title-layout
+/// slides with fOmitTitlePlace; a whitespace master date keeps the user date. Acceptance test.
+#[rustfmt::skip]
+#[path = "tests_footer_slide_rules.rs"]
+mod tests_footer_slide_rules;
