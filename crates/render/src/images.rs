@@ -338,8 +338,9 @@ fn png_chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) -> Option<()> {
 
 /// A valid PNG rebuilt from a damaged one, the way PowerPoint still draws it (PNG = ISO/IEC 15948):
 /// chunk CRCs and the zlib Adler-32 are ignored, a stream that ends early keeps what inflates (the
-/// missing rows are zero), and a row filter byte past 4 reads as 0 (None). Interlaced files and
-/// pictures past [`MAX_RGBA`] (by their IHDR, before inflating) give `None`.
+/// missing rows are zero), and a row filter byte past 4 reads as 0 (None). Interlaced files,
+/// pictures past [`MAX_RGBA`] (by their IHDR, before inflating) and files with no image data that
+/// inflates give `None`.
 fn repair_png(bytes: &[u8]) -> Option<Vec<u8>> {
     if !bytes.starts_with(PNG_SIGNATURE) {
         return None;
@@ -385,7 +386,11 @@ fn repair_png(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut raw = vec![0u8; total];
     let mut inflater = Box::<miniz_oxide::inflate::core::DecompressorOxide>::default();
     let flags = miniz_oxide::inflate::core::inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
-    let _ = miniz_oxide::inflate::core::decompress(&mut inflater, idat.get(2..).unwrap_or_default(), &mut raw, 0, flags);
+    let (_, _, written) = miniz_oxide::inflate::core::decompress(&mut inflater, idat.get(2..).unwrap_or_default(), &mut raw, 0, flags);
+    // Nothing decodable (no image data at all): the picture is broken, not black.
+    if written == 0 {
+        return None;
+    }
     for line in raw.chunks_mut(stride) {
         if let Some(f) = line.first_mut()
             && *f > 4
