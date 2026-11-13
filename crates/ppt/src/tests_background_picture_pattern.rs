@@ -154,7 +154,7 @@ fn background_picture_pattern_16px_one_bit_tiles_recoloured() {
 #[test]
 fn background_picture_pattern_odd_size_two_colour_palette() {
     // 12 x 10, 4 bits per pixel but a two-entry palette: still two-colour.
-    let index = |x: u32, y: u32| u8::from((x + 2 * y) % 5 == 0);
+    let index = |x: u32, y: u32| u8::from((x + 2 * y).is_multiple_of(5));
     let p = import(&dib(12, 10, 4, 2, index));
     let (img, size) = tile(&p);
     assert_eq!(img.dimensions(), (12, 10));
