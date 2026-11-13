@@ -159,7 +159,9 @@ fn clipped(ctx: &mut RenderContext, region: Option<&BezPath>, draw: impl FnOnce(
 struct Glyph {
     face: Arc<FontFace>,
     gid: u32,
-    disc: Option<Circle>,
+    /// Geometry drawn instead of a glyph, in text units from the glyph's pen position: a symbol
+    /// font's disc, or an MT Extra embellishment or brace piece ([`mt_extra_shape`]).
+    disc: Option<BezPath>,
     /// The disc stands in for this shaped glyph (`gid`), which keeps its advance and goes to a
     /// vector canvas only as invisible text.
     behind: bool,
@@ -185,6 +187,117 @@ fn wingdings_dot(family: &str, original: char, drawn: char, em: f64) -> Option<C
         .then(|| Circle::new((0.372 * em, -0.369 * em), 0.287 * em))
 }
 
+/// Advance of an MT Extra embellishment or brace piece the file gives no advance for, in ems.
+const MT_EXTRA_CELL: f64 = 0.5;
+
+/// MT Extra's embellishments (combining marks Equation Editor sets with their own TextOut at the
+/// base letter's x) and horizontal brace pieces, drawn as geometry where MT Extra is not installed:
+/// `code` (or U+F000 + code) in a cell `cell` wide, `em` the font size, text units with y down from
+/// the baseline at the pen. Marks are centred in the cell above the x-height, as MT Extra draws
+/// them high in its em box; brace pieces and extenders span the cell so adjacent pieces join.
+/// `None` for the other codes. Glyph metrics are approximations (no MT Extra outlines to measure).
+fn mt_extra_shape(code: char, em: f64, cell: f64) -> Option<BezPath> {
+    use kurbo::{Cap, Join, Point, Stroke, StrokeOpts};
+    let code = match code as u32 {
+        c @ 0..=0xFF => c,
+        c @ 0xF000..=0xF0FF => c - 0xF000,
+        _ => return None,
+    };
+    if !(em.is_finite() && em > 0.0 && cell.is_finite() && cell > 0.0) {
+        return None;
+    }
+    let (c, w) = (cell / 2.0, cell);
+    let p = |x: f64, y: f64| Point::new(x, y);
+    // Marks: centre line 0.62 em above the baseline (Times' x-height is about 0.45 em).
+    let y = -0.62 * em;
+    let thin = 0.045 * em;
+    let stroke = |path: &BezPath, width: f64, cap: Cap| {
+        kurbo::stroke(path, &Stroke::new(width).with_caps(cap).with_join(Join::Round), &StrokeOpts::default(), 0.01 * em)
+    };
+    // An arrow: shaft from `x0` to `x1` with a head (full or the upper barb) at either end; the
+    // shaft stops where a head begins so the filled parts do not overlap.
+    let arrow = |left: Option<bool>, right: Option<bool>, x0: f64, x1: f64| -> BezPath {
+        let (len, half) = (0.14 * em, 0.075 * em);
+        let mut out = BezPath::new();
+        let (mut s0, mut s1) = (x0, x1);
+        for (head, tip, dir) in [(left, x0, 1.0), (right, x1, -1.0)] {
+            let Some(full) = head else { continue };
+            let back = tip + dir * len;
+            out.move_to(p(tip, y));
+            out.line_to(p(back, y - half));
+            out.line_to(p(back, if full { y + half } else { y + thin / 2.0 }));
+            out.close_path();
+            if dir > 0.0 { s0 = back } else { s1 = back }
+        }
+        if s1 > s0 {
+            out.extend(Rect::new(s0, y - thin / 2.0, s1, y + thin / 2.0).to_path(0.1));
+        }
+        out
+    };
+    let (a0, a1) = (c - 0.25 * em, c + 0.25 * em);
+    let mark = |pts: &[(f64, f64)]| -> BezPath {
+        let mut path = BezPath::new();
+        for (i, (x, yy)) in pts.iter().enumerate() {
+            if i == 0 { path.move_to(p(*x, *yy)) } else { path.line_to(p(*x, *yy)) }
+        }
+        stroke(&path, 0.05 * em, Cap::Round)
+    };
+    // Brace pieces: the bar 0.3 em above the baseline; ends and cusp reach 0.15 em from it, the
+    // ends away from the cusp (down for the over brace, up for the under brace).
+    let (bar, reach) = (-0.3 * em, 0.15 * em);
+    let piece = |end: f64, part: u8| -> BezPath {
+        let mut path = BezPath::new();
+        let r = reach.min(w / 2.0);
+        match part {
+            0 => {
+                path.move_to(p(0.0, bar + end));
+                path.quad_to(p(0.0, bar), p(r, bar));
+                path.line_to(p(w, bar));
+            }
+            1 => {
+                path.move_to(p(0.0, bar));
+                path.quad_to(p(c, bar), p(c, bar - end));
+                path.quad_to(p(c, bar), p(w, bar));
+            }
+            2 => {
+                path.move_to(p(0.0, bar));
+                path.line_to(p(w - r, bar));
+                path.quad_to(p(w, bar), p(w, bar + end));
+            }
+            _ => {
+                path.move_to(p(0.0, bar));
+                path.line_to(p(w, bar));
+            }
+        }
+        stroke(&path, 0.05 * em, Cap::Butt)
+    };
+    Some(match code {
+        0x23 => mark(&[(c - 0.08 * em, -0.76 * em), (c + 0.06 * em, -0.58 * em)]),
+        0x24 => mark(&[(c - 0.2 * em, -0.56 * em), (c, -0.74 * em), (c + 0.2 * em, -0.56 * em)]),
+        0x25 => {
+            let mut path = BezPath::new();
+            path.move_to(p(c - 0.22 * em, -0.6 * em));
+            path.curve_to(p(c - 0.1 * em, -0.76 * em), p(c + 0.1 * em, -0.52 * em), p(c + 0.22 * em, -0.68 * em));
+            stroke(&path, 0.05 * em, Cap::Round)
+        }
+        0x26 => kurbo::Circle::new(p(c, y), 0.055 * em).to_path(0.01 * em),
+        0x72 => arrow(None, Some(true), a0, a1),
+        0x73 => arrow(Some(true), None, a0, a1),
+        0x74 => arrow(Some(true), Some(true), a0, a1),
+        0x75 => arrow(None, None, 0.0, w),
+        0x76 => arrow(None, Some(false), a0, a1),
+        0x77 => arrow(Some(false), None, a0, a1),
+        0x31 => piece(-reach, 0),
+        0x32 => piece(-reach, 1),
+        0x33 => piece(-reach, 2),
+        0x34 => piece(0.0, 3),
+        0x36 => piece(reach, 0),
+        0x37 => piece(reach, 1),
+        0x38 => piece(reach, 2),
+        _ => return None,
+    })
+}
+
 /// Apply LOGFONT width to glyphs while replacement discs keep their one-em cells.
 fn scale_text_width(shaped: &mut [(Glyph, usize)], width: f64, scale: f64, em: f64) -> f64 {
     let mut disc_adjustment = 0.0;
@@ -198,8 +311,8 @@ fn scale_text_width(shaped: &mut [(Glyph, usize)], width: f64, scale: f64, em: f
 }
 
 /// Fill replacement geometry with the same output-size limits as font outlines.
-fn draw_disc(ctx: &mut dyn Canvas, disc: Circle, at: Affine) {
-    let p = at * disc.to_path(0.1);
+fn draw_disc(ctx: &mut dyn Canvas, disc: &BezPath, at: Affine) {
+    let p = at * disc.clone();
     let sc = scale_of(at);
     if sc.is_finite() && sc <= 1e5 && p.bounding_box().width() <= 1e6 && p.bounding_box().height() <= 1e6 {
         ctx.fill_path(&p);
@@ -240,17 +353,26 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     // face that has it.
     let chars: Vec<char> = t.text.chars().map(|c| deckcraft_text::symbol_char(&face, family, c).unwrap_or(c)).collect();
     let use_dx = !t.dx.is_empty() && t.dx.len() == chars.len();
-    let discs: Vec<Option<Circle>> = t
+    // MT Extra not installed: its embellishments and brace pieces are drawn as geometry.
+    let mt_extra = deckcraft_text::is_mt_extra_font(family) && !deckcraft_text::is_mt_extra_font(&face.family);
+    // Replacement geometry and the advance it takes.
+    let discs: Vec<Option<(BezPath, f64)>> = t
         .text
         .chars()
         .zip(&chars)
         .enumerate()
         .map(|(i, (original, drawn))| {
-            let cell = if use_dx { t.dx.get(i).map_or(em, |d| f64::from(*d)) } else { em };
-            webdings_disc(family, original, *drawn, em, cell)
+            let dx = if use_dx { t.dx.get(i).map(|d| f64::from(*d)) } else { None };
+            if mt_extra {
+                let cell = dx.filter(|d| *d > 0.0).unwrap_or(em * MT_EXTRA_CELL);
+                return mt_extra_shape(original, em, cell).map(|p| (p, dx.unwrap_or(cell)));
+            }
+            let cell = dx.unwrap_or(em);
+            webdings_disc(family, original, *drawn, em, cell).map(|c| (c.to_path(0.1), em))
         })
         .collect();
-    let dots: Vec<Option<Circle>> = t.text.chars().zip(&chars).map(|(original, drawn)| wingdings_dot(family, original, *drawn, em)).collect();
+    let dots: Vec<Option<BezPath>> =
+        t.text.chars().zip(&chars).map(|(original, drawn)| wingdings_dot(family, original, *drawn, em).map(|c| c.to_path(0.1))).collect();
     // Symbol is a serif design: when it is not installed, its Greek letters (drawn as Unicode
     // Greek) take the serif face the app uses for Times New Roman before the stand-in or fallback.
     let stand_in = is_symbol_family(family) && !face.family.to_ascii_lowercase().contains("symbol");
@@ -274,9 +396,9 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     let mut i = 0;
     while i < chars.len() {
         let Some(f) = faces.get(i).cloned() else { break };
-        if let Some(disc) = discs.get(i).copied().flatten() {
+        if let Some((disc, advance)) = discs.get(i).cloned().flatten() {
             shaped.push((Glyph { face: f, gid: 0, disc: Some(disc), behind: false, x: pen, y: 0.0 }, i));
-            pen += em;
+            pen += advance;
             if let Some(p) = char_pen.get_mut(i + 1) {
                 *p = pen;
             }
@@ -294,13 +416,13 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
         for g in deckcraft_fonts::shape(&f, &run, &[], |c| c) {
             let ci = i + byte_char.partition_point(|b| *b < g.cluster).min(j - i - 1);
             let s = em / ku;
-            let dot = dots.get(ci).copied().flatten();
+            let dot = dots.get(ci).cloned().flatten();
             shaped.push((
                 Glyph {
                     face: f.clone(),
                     gid: g.gid,
-                    disc: dot,
                     behind: dot.is_some(),
+                    disc: dot,
                     x: pen + f64::from(g.x_offset) * s,
                     y: -f64::from(g.y_offset) * s,
                 },
@@ -414,7 +536,7 @@ fn draw_outlines(ctx: &mut dyn Canvas, shaped: &[(Glyph, usize)], as_text: &[boo
         if *done {
             continue;
         }
-        if let Some(disc) = g.disc {
+        if let Some(disc) = &g.disc {
             draw_disc(ctx, disc, at * Affine::translate((g.x, g.y)));
             continue;
         }

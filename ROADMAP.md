@@ -153,6 +153,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-13 | D0401: math characters in old equation pictures set in MT Extra (vector arrows, hats, ellipses, ℓ, ℏ, ∓, brace pieces) draw like PowerPoint, not as letters or boxes. Scores unchanged. |
 | 2026-11-12 | D0377: old `.ppt` 3-D shapes and WordArt turned in perspective draw tilted, their near end larger, with their extrusion behind, as PowerPoint; the turn and depth are kept in the saved `.pptx`. Scores unchanged. |
 | 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
