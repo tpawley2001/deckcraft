@@ -68,6 +68,9 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     // The latched player viewport is the frame; a nested picture that scales the viewport later
     // does not change it.
     let mut latched_ve = None;
+    // The window origin when a viewport scale latched the player viewport before any drawing: the
+    // nested picture's own window origin, set after it, does not shift it (measured on PowerPoint).
+    let mut nested_from = None;
     let mut parsed = 0usize;
     while !cv.full() {
         let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) else { break };
@@ -83,6 +86,20 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             player_viewport = true;
             frame_map = cv.map;
             latched_ve = Some(cv.map.viewport_ext());
+        }
+        // ScaleViewportExt and OffsetViewportOrg act on the viewport the player set up, so a file that
+        // uses them before drawing plays into the window it set before them ([MS-WMF] 2.3.5.15,
+        // 2.3.5.17), not into the nested window that follows.
+        if matches!(func, 0x0412 | 0x0211) && !player_viewport && latch_player_viewport(&mut cv) {
+            player_viewport = true;
+            frame_map = cv.map;
+            latched_ve = Some(cv.map.viewport_ext());
+            if func == 0x0412 {
+                nested_from = Some(cv.map.window_org());
+            }
+        }
+        if drawing && let Some(from) = nested_from.take() {
+            cv.keep_window_origin(from);
         }
         record(&mut cv, func, Bytes(rec));
         if drawing {
