@@ -305,9 +305,13 @@ impl StyleSheet {
             ty::CENTER_BODY | ty::HALF_BODY | ty::QUARTER_BODY => Some(ty::BODY),
             _ => None,
         };
-        for t in base.into_iter().chain(std::iter::once(ty)) {
-            let Some(Some(st)) = self.types.get(t as usize) else { continue };
-            for l in 0..=usize::from(level) {
+        // Level by level, the base type's level first and the derived type's over it: a half-body
+        // level that sets nothing keeps the body's own value for that level, not a field the
+        // half-body set on a lower level (a HalfBody level 0 with leftMargin 0 must not wipe the
+        // body's level-2 text position, which would lose the bullet's hanging indent).
+        for l in 0..=usize::from(level) {
+            for t in base.into_iter().chain(std::iter::once(ty)) {
+                let Some(Some(st)) = self.types.get(t as usize) else { continue };
                 if let Some((p, c)) = st.levels.get(l) {
                     pf.apply(p);
                     cf.apply(c);

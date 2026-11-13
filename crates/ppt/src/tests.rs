@@ -523,6 +523,9 @@ mod tests_outline_text;
 #[rustfmt::skip]
 #[path = "tests_outline_ruler.rs"]
 mod tests_outline_ruler;
+/// Half-body placeholder levels keep the body's hanging indent.
+#[path = "tests_halfbody_hanging_indent.rs"]
+mod tests_halfbody_hanging_indent;
 /// StyleTextProp9 of slide-list placeholder text, from the document's "___PPT9" tag (OutlineTextProps9Container).
 #[rustfmt::skip]
 #[path = "tests_outline_pp9.rs"]
