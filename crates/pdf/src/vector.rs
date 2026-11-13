@@ -285,6 +285,19 @@ fn cells(bits: &[u8; 8], fg: bool) -> BezPath {
     p
 }
 
+/// The single colour a [`Paint::Tile`] shows when its two colours are the same or its 8 × 8 `bits`
+/// are all foreground or all background; `None` when both colours show.
+fn uniform_tile(bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color::Rgba) -> Option<deckcraft_color::Rgba> {
+    let same = (fg.r, fg.g, fg.b, fg.a) == (bg.r, bg.g, bg.b, bg.a);
+    if same || bits.iter().all(|&b| b == 0xFF) {
+        Some(*fg)
+    } else if bits.iter().all(|&b| b == 0) {
+        Some(*bg)
+    } else {
+        None
+    }
+}
+
 impl PdfCanvas<'_, '_> {
     /// A PDF tiling pattern (ISO 32000-1 §8.7.3) repeating the 8 × 8 tile `bits` of
     /// [`Paint::Tile`], its cells laid out by `transform` in the space of the path it fills.
@@ -328,16 +341,22 @@ impl Canvas for PdfCanvas<'_, '_> {
     }
     fn fill_path(&mut self, p: &BezPath) {
         let rule = if self.even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
+        let mut solid = None;
         if let Paint::Tile { bits, fg, bg, transform } = self.paint.clone() {
-            if (fg.a == 0 && bg.a == 0) || !finite(self.t) || p.elements().is_empty() {
+            // Only one colour shows: an ordinary fill, as a tiling pattern's cell seams draw as a
+            // grid in PDF viewers.
+            solid = uniform_tile(&bits, &fg, &bg).map(Paint::Solid);
+            if solid.is_none() {
+                if (fg.a == 0 && bg.a == 0) || !finite(self.t) || p.elements().is_empty() {
+                    return;
+                }
+                if let Some(pattern) = self.tile(&bits, &fg, &bg, transform) {
+                    self.draw(p, Some(Fill { paint: pattern.into(), opacity: NormalizedF32::ONE, rule }), None);
+                }
                 return;
             }
-            if let Some(pattern) = self.tile(&bits, &fg, &bg, transform) {
-                self.draw(p, Some(Fill { paint: pattern.into(), opacity: NormalizedF32::ONE, rule }), None);
-            }
-            return;
         }
-        let (paint, opacity) = paint(&self.paint);
+        let (paint, opacity) = paint(solid.as_ref().unwrap_or(&self.paint));
         if opacity == NormalizedF32::ZERO {
             return;
         }
@@ -589,4 +608,21 @@ pub(crate) fn run_box(run: &GlyphRun) -> Rect {
         return Rect::ZERO;
     }
     Rect::new(x0, y0 - run.size, x1, y1 + run.size * 0.25)
+}
+
+#[cfg(test)]
+mod uniform_tile_tests {
+    use super::uniform_tile;
+    use deckcraft_color::Rgba;
+
+    #[test]
+    fn one_colour_tiles_are_that_colour() {
+        let (fg, bg) = (Rgba::rgb(0xFC, 0x01, 0x28), Rgba::rgb(0xFF, 0xFF, 0xFF));
+        assert_eq!(uniform_tile(&[0xFF; 8], &fg, &bg), Some(fg), "all foreground cells");
+        assert_eq!(uniform_tile(&[0; 8], &fg, &bg), Some(bg), "all background cells");
+        assert_eq!(uniform_tile(&[0xAA; 8], &bg, &bg), Some(bg), "same colours");
+        assert_eq!(uniform_tile(&[0xAA; 8], &fg, &bg), None, "two colours show");
+        let faint = Rgba { a: 0x80, ..bg };
+        assert_eq!(uniform_tile(&[0xAA; 8], &faint, &bg), None, "same RGB, different alpha");
+    }
 }
