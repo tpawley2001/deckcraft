@@ -1715,8 +1715,10 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
 fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
     let mut items = legend_items_in_order(rctx, c, pie, waterfall);
     // A stacked area chart's vertical legend lists its series top-down, as they are stacked.
-    // So does a clustered horizontal bar chart's, in the order its bars run up each category.
-    if matches!(c.kind, ChartType::StackedArea | ChartType::PercentArea | ChartType::Bar) && matches!(c.legend.as_deref(), Some("l" | "r" | "tr")) {
+    // A clustered horizontal bar chart's legend runs in the order its bars run up each category,
+    // wherever it sits (PowerPoint lists a bottom legend's keys last series first too).
+    let vertical_area = matches!(c.kind, ChartType::StackedArea | ChartType::PercentArea) && matches!(c.legend.as_deref(), Some("l" | "r" | "tr"));
+    if vertical_area || (c.kind == ChartType::Bar && c.legend.is_some()) {
         items.reverse();
     }
     items
