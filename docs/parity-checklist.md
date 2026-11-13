@@ -4,7 +4,7 @@
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
 
-> **Last updated:** 2026-11-05 · **Change:** minor (D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged; earlier: D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged)
+> **Last updated:** 2026-11-13 · **Change:** trivial (D0421: radar charts draw their rings and spokes in the axes' own gridline format, else 868686 on an unformatted imported chart, and size the radius from the measured category labels with PowerPoint's small gaps (108.9 pt measured, ~108 now; was ~95). Scores unchanged; earlier: D0139: PPTX library retains opaque VBA projects and exports .pptm/.ppsm/.potm with macro-enabled content types; plain formats omit VBA. Engine/UI macro saves remain pending; scores unchanged; earlier: D0138: substituted Webdings filled circles in metafile previews draw one em across, centred in their advance cell and 0.30 em above the baseline. Scores unchanged)
 
 > **Last updated:** 2026-11-05 · **Change:** minor (D0133: marker-style radar charts draw automatic series markers and retain their radar style on PPTX save. Scores unchanged; earlier: D0129: scRGB and HSL source coordinates and ordered transforms survive PPTX and native saves; RGB edits replace the source kind. Rendering parity is not assessed; scores unchanged)
 
@@ -264,6 +264,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-13 | trivial | D0421: radar charts draw their rings and spokes in the axes' own gridline format, else 868686 on an unformatted imported chart, and size the radius from the measured category labels with PowerPoint's small gaps (108.9 pt measured, ~108 now; was ~95). Scores unchanged |
 | 2026-11-12 | trivial | D0353: Wingdings bullet codes with no measured mapping draw their standard Unicode equivalent (the Unicode 7.0/13.0 Wingdings compatibility characters: droplet, snowflake, star, check boxes, wide arrows…) instead of a round dot; measured mappings unchanged. Tests `crates/text/tests/wingdings_unicode_bullets.rs`. Scores unchanged |
 | 2026-11-11 | minor | D0291: Export to PDF P → D (vector artwork and real text, upstream #1470); P0 92 → 93 %, Files 78 → 82 %; other rows and scores unchanged |
 | 2026-11-11 | trivial | D0275: Wingdings 0x76 (four-diamond ❖) bullets draw four separate diamonds, each 0.405 of the ornament box, with a cross-shaped gap 0.19 of the box between them, as PowerPoint's PDF export shows, instead of four half-box diamonds meeting at the centre. Tests `crates/text/src/tests_diamond_gap.rs`. Scores unchanged |

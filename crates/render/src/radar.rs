@@ -8,7 +8,9 @@ use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 
-use crate::chart::{automatic_marker_symbol, draw_marker, label, marker_paint, series_fill, series_line};
+use crate::chart::{
+    IMPLICIT_LINE, automatic_marker_symbol, axis_label_extent, chart_line, draw_marker, label, marker_paint, series_fill, series_line,
+};
 use crate::color;
 
 /// The point at `frac` of the radius along spoke `i` of `n` (the first spoke points up).
@@ -17,23 +19,103 @@ fn spoke(cen: Point, r: f64, i: usize, n: usize, frac: f64) -> Point {
     Point::new(cen.x + r * frac * a.cos(), cen.y + r * frac * a.sin())
 }
 
+/// The gap PowerPoint leaves between a ring vertex and its category label's line box, in ems.
+/// Measured on PowerPoint's PDF export with 18 pt labels: about 8.3 pt from the outer ring's top
+/// to the top label's glyphs (whose line box reaches about 3.8 pt lower) and about 4.3 pt beside
+/// the side vertices.
+const CATEGORY_LABEL_GAP: f64 = 0.25;
+
+/// Below this share of the radius a spoke counts as vertical (or horizontal): its label is
+/// centred on it across that direction.
+const STRAIGHT: f64 = 0.05;
+
+/// A category label's box of `w` x `h` relative to its vertex at the end of the unit direction
+/// `d`: set `gap` out along the spoke, centred across a straight spoke, otherwise on the far side.
+fn label_offset(d: (f64, f64), w: f64, h: f64, gap: f64) -> Rect {
+    let (px, py) = (d.0 * gap, d.1 * gap);
+    let x0 = if d.0.abs() < STRAIGHT {
+        px - w / 2.0
+    } else if d.0 > 0.0 {
+        px
+    } else {
+        px - w
+    };
+    let y0 = if d.1.abs() < STRAIGHT {
+        py - h / 2.0
+    } else if d.1 > 0.0 {
+        py
+    } else {
+        py - h
+    };
+    Rect::new(x0, y0, x0 + w, y0 + h)
+}
+
+/// The largest radius that keeps the rings, the category labels (`labels`: each spoke's unit
+/// direction and its label's offset box) and the top value label (`top_room` above the outer
+/// ring) inside `area` around its centre.
+fn fit_radius(area: Rect, labels: &[((f64, f64), Rect)], top_room: f64) -> f64 {
+    let cen = area.center();
+    let mut r = (area.width().min(area.height()) / 2.0).min(cen.y - area.y0 - top_room.max(0.0));
+    for (d, b) in labels {
+        // Each edge of the box moves with the radius along its direction; keep it in the area.
+        if d.0 < -STRAIGHT {
+            r = r.min((cen.x + b.x0 - area.x0) / -d.0);
+        }
+        if d.0 > STRAIGHT {
+            r = r.min((area.x1 - cen.x - b.x1) / d.0);
+        }
+        if d.1 < -STRAIGHT {
+            r = r.min((cen.y + b.y0 - area.y0) / -d.1);
+        }
+        if d.1 > STRAIGHT {
+            r = r.min((area.y1 - cen.y - b.y1) / d.1);
+        }
+    }
+    r
+}
+
 pub fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let n = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0));
     if n < 3 {
         // Fewer than three spokes make no polygon; PowerPoint draws a line, we draw nothing.
         return;
     }
-    let grid_col = Rgba::rgb(0xD9, 0xD9, 0xD9);
-    // Room for the category labels around the outside.
-    let r = (area.width().min(area.height()) / 2.0 - base * 1.9).max(base);
-    let cen = area.center();
+    // Rings take the value axis' gridline format and spokes the category axis', else the line
+    // PowerPoint gives an unformatted chart (868686 when imported without formatting).
+    let fallback = if c.implicit_format { IMPLICIT_LINE } else { (Rgba::rgb(0xD9, 0xD9, 0xD9), 0.75) };
+    let ring_line = chart_line(rctx, c.gridline_line.as_ref(), fallback);
+    let spoke_line = chart_line(rctx, c.cat_gridline_line.as_ref(), fallback);
     let (min, max, step) = c.axis_scale(false, 5).unwrap_or((0.0, 1.0, 0.2));
     let span = crate::chart::positive_span(max - min);
     let ticks = if step > 0.0 { (((max - min) / step).round() as i64).clamp(1, 20) } else { 1 };
+    let cen = area.center();
+    // The radius leaves just the room the category labels take (their measured boxes, a small gap
+    // out from each vertex) and half the top value label above the outer ring.
+    let gap = base * CATEGORY_LABEL_GAP;
+    let unit = |i: usize| {
+        let q = spoke(Point::ZERO, 1.0, i, n, 1.0);
+        (q.x, q.y)
+    };
+    let names: Vec<(usize, String, Rect)> = (0..n.min(c.categories.len()))
+        .map(|i| {
+            let name = c.category_label(i);
+            let (w, h) = axis_label_extent(rctx, &name, base, &Default::default());
+            (i, name, label_offset(unit(i), w, h, gap))
+        })
+        .collect();
+    let top_room = if c.y_hidden {
+        0.0
+    } else {
+        (0..=ticks)
+            .map(|k| axis_label_extent(rctx, &c.axis_label(false, min + step * k as f64), base * 0.9, &Default::default()).1 / 2.0)
+            .fold(0.0, f64::max)
+    };
+    let boxes: Vec<((f64, f64), Rect)> = names.iter().map(|(i, _, b)| (unit(*i), *b)).collect();
+    let r = fit_radius(area, &boxes, top_room).max(base);
     ctx.set_transform(m);
-    ctx.set_stroke(kurbo::Stroke::new(0.75));
-    ctx.set_paint(color(grid_col, 1.0));
-    if c.gridlines {
+    if let (true, Some((col, width))) = (c.gridlines, ring_line) {
+        ctx.set_stroke(kurbo::Stroke::new(width));
+        ctx.set_paint(color(col, 1.0));
         for k in 1..=ticks {
             let frac = k as f64 / ticks as f64;
             let mut p = BezPath::new();
@@ -45,37 +127,42 @@ pub fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
             ctx.stroke_path(&p);
         }
     }
-    for i in 0..n {
-        let mut p = BezPath::new();
-        p.move_to(cen);
-        p.line_to(spoke(cen, r, i, n, 1.0));
-        ctx.set_transform(m);
-        ctx.set_paint(color(grid_col, 1.0));
-        ctx.stroke_path(&p);
-        if let Some(name) = (i < c.categories.len()).then(|| c.category_label(i)) {
-            let q = spoke(cen, r + base * 1.3, i, n, 1.0);
-            let w = name.chars().count() as f64 * base * 0.55 + base;
-            let align = if (q.x - cen.x).abs() < base {
-                Align::Center
-            } else if q.x > cen.x {
-                Align::Left
-            } else {
-                Align::Right
-            };
-            let x0 = match align {
-                Align::Left => q.x - base * 0.3,
-                Align::Right => q.x - w + base * 0.3,
-                _ => q.x - w / 2.0,
-            };
-            label(
-                ctx,
-                rctx,
-                m,
-                &name,
-                Rect::new(x0, q.y - base * 0.7, x0 + w, q.y + base * 0.7),
-                crate::chart::LabelStyle { size: base, align, anchor: Anchor::Middle, col: text_col, bold: false },
-            );
+    if let Some((col, width)) = spoke_line {
+        for i in 0..n {
+            let mut p = BezPath::new();
+            p.move_to(cen);
+            p.line_to(spoke(cen, r, i, n, 1.0));
+            ctx.set_transform(m);
+            ctx.set_stroke(kurbo::Stroke::new(width));
+            ctx.set_paint(color(col, 1.0));
+            ctx.stroke_path(&p);
         }
+    }
+    for (i, name, b) in &names {
+        let d = unit(*i);
+        let q = spoke(cen, r, *i, n, 1.0);
+        let align = if d.0.abs() < STRAIGHT {
+            Align::Center
+        } else if d.0 > 0.0 {
+            Align::Left
+        } else {
+            Align::Right
+        };
+        // A little spare width on the side away from the ring, so the measured text never wraps.
+        let spare = base;
+        let (x0, x1) = match align {
+            Align::Left => (q.x + b.x0, q.x + b.x1 + spare),
+            Align::Right => (q.x + b.x0 - spare, q.x + b.x1),
+            _ => (q.x + b.x0 - spare / 2.0, q.x + b.x1 + spare / 2.0),
+        };
+        label(
+            ctx,
+            rctx,
+            m,
+            name,
+            Rect::new(x0, q.y + b.y0, x1, q.y + b.y1),
+            crate::chart::LabelStyle { size: base, align, anchor: Anchor::Middle, col: text_col, bold: false },
+        );
     }
     // Value labels up the first spoke.
     if !c.y_hidden {
