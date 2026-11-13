@@ -906,7 +906,9 @@ impl<'a> Ctx<'a> {
     /// and text boxes) no fill and no line, then the drawing defaults (except the text anchor of a
     /// text box, which is top unless the box or its master shape stores one, and the fill colour of
     /// a background, text box or autoshape, i.e. any stored shape that is not a placeholder, which
-    /// is white unless the shape or its master shape stores one).
+    /// is white unless the shape or its master shape stores one). A stored shape's fill type,
+    /// fill back colour, shadow and 3-D are their property defaults (solid, white, none, flat)
+    /// unless the shape or its master shape stores them.
     fn props_of(&self, raw: &RawShape<'a>, unfilled: bool) -> Props<'a> {
         let stored = raw.placeholder.is_none_or(|p| p.kind == 0);
         self.props_with(raw, unfilled, raw.background || stored)
@@ -956,6 +958,12 @@ impl<'a> Ctx<'a> {
             // ([MS-ODRAW] 2.3.7.2), whatever fill colour the drawing defaults give newly drawn
             // shapes. Whether it is filled at all still follows fFilled as resolved below.
             props.set(prop::FILL_COLOR, 0x00FF_FFFF);
+        }
+        if props.get(prop::FILL_TYPE).is_none() {
+            // A stored shape without a `fillType` of its own or from its master shape is solid,
+            // the property's default ([MS-ODRAW] 2.3.7.1), whatever pattern, gradient or picture
+            // fill the drawing defaults give newly drawn shapes.
+            props.set(prop::FILL_TYPE, 0);
         }
         if props.get(prop::FILL_BACK_COLOR).is_none() {
             // A stored shape without a `fillBackColor` of its own or from its master shape uses
