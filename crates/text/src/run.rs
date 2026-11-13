@@ -132,6 +132,9 @@ pub enum DecoLine {
     /// One filled diamond inscribed in the box: corners at the middle of each side. Bullets drawn
     /// as shapes.
     Diamond,
+    /// A filled arrow pointing right: a rectangle `body` wide from the box's left edge, then a
+    /// point to the middle of its right edge. Bullets drawn as shapes.
+    Pentagon { body: f64 },
 }
 
 /// Dash patterns of the dotted and dashed underlines, in units of the line's thickness. Measured
@@ -173,13 +176,14 @@ const DIAMOND_OFFSET: f64 = 0.2976;
 impl Deco {
     /// The filled boxes of a solid or dashed line (dashes start at the box's left end). A wavy
     /// line gives a thin box along its middle, for drawing that can't stroke a path; a frame its four
-    /// sides (the whole box when the frame leaves no hole); a triangle, disc, diamond or diamonds
-    /// none ([`Deco::triangle`], [`Deco::disc`], [`Deco::diamond`], [`Deco::diamonds`]).
+    /// sides (the whole box when the frame leaves no hole); a triangle, disc, diamond, diamonds or
+    /// pentagon none ([`Deco::triangle`], [`Deco::disc`], [`Deco::diamond`], [`Deco::diamonds`],
+    /// [`Deco::pentagon`]).
     pub fn pieces(&self) -> Vec<Rect> {
         let r = self.rect;
         match self.line {
             DecoLine::Solid => vec![r],
-            DecoLine::Triangle { .. } | DecoLine::Disc | DecoLine::Diamonds | DecoLine::Diamond => vec![],
+            DecoLine::Triangle { .. } | DecoLine::Disc | DecoLine::Diamonds | DecoLine::Diamond | DecoLine::Pentagon { .. } => vec![],
             DecoLine::Frame { width } => {
                 let half = r.width().min(r.height()) / 2.0;
                 if width >= half {
@@ -224,6 +228,15 @@ impl Deco {
         let mid = (r.y0 + r.y1) / 2.0;
         let (back, apex) = if right { (r.x0, r.x1) } else { (r.x1, r.x0) };
         Some([Point::new(back, r.y0), Point::new(apex, mid), Point::new(back, r.y1)])
+    }
+
+    /// The corners of a pentagon arrow decoration, clockwise from its top left; None for lines.
+    pub fn pentagon(&self) -> Option<[Point; 5]> {
+        let DecoLine::Pentagon { body } = self.line else { return None };
+        let r = self.rect;
+        let mid = (r.y0 + r.y1) / 2.0;
+        let b = r.x0 + body.clamp(0.0, r.width().max(0.0));
+        Some([Point::new(r.x0, r.y0), Point::new(b, r.y0), Point::new(r.x1, mid), Point::new(b, r.y1), Point::new(r.x0, r.y1)])
     }
 
     /// The centre and radius of a disc decoration; None for lines.

@@ -429,6 +429,10 @@ pub(crate) enum VectorBullet {
     /// One filled diamond (a square rhombus) `size` em across and tall, its left corner `left` em
     /// right of the bullet's origin and its bottom corner `bottom` em above the baseline.
     Diamond { left: f64, size: f64, bottom: f64 },
+    /// A filled arrow pointing right: a rectangle `body` em wide whose right end is a point, the
+    /// whole `width` x `height` em, its left edge `left` em right of the bullet's origin and its
+    /// bottom `bottom` em above the baseline.
+    Pentagon { left: f64, width: f64, body: f64, height: f64, bottom: f64 },
 }
 
 /// Wingdings ornaments drawn as four diamonds (code, left, width, height in em), measured from
@@ -440,9 +444,10 @@ const WINGDINGS_DIAMONDS: &[(u32, f64, f64, f64)] = &[(0x76, 0.088, 0.718, 0.722
 /// across), Wingdings 0x6F and 0x70 (square rings 0.722 em across, 0.095 and 0.143 em frames, 0.086 em
 /// right of the bullet's origin), Wingdings 0x6C (a disc 0.566 em across, centred 0.375 em above the baseline) and
 /// Wingdings 2 0xA4 (a square ring, 0.728 em across, 0.192 em frame) and Wingdings 0x76 (four
-/// diamonds, [`WINGDINGS_DIAMONDS`]) and Wingdings 0x77 (one small diamond, 0.406 em across, 0.084 em
-/// right of the origin, its bottom corner 0.145 em above the baseline), sizes as PowerPoint draws
-/// them.
+/// diamonds, [`WINGDINGS_DIAMONDS`]), Wingdings 0x77 (one small diamond, 0.406 em across, 0.084 em
+/// right of the origin, its bottom corner 0.145 em above the baseline) and Wingdings 3 0xB4 (a
+/// pentagon arrow 0.705 x 0.375 em, its point starting 0.527 em in, 0.082 em right of the bullet's
+/// origin and 0.170 em above the baseline), sizes as PowerPoint draws them.
 pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
     if let Some(right) = wingdings3_triangle(c, font) {
         return Some(VectorBullet::Triangle { right });
@@ -460,6 +465,7 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
         ("wingdings", 0x70) => Some(VectorBullet::Square { size: 0.722, frame: 0.143, left: Some(0.086) }),
         ("wingdings", 0x6c) => Some(VectorBullet::Disc { size: 0.566, centre: 0.375 }),
         ("wingdings", 0x77) => Some(VectorBullet::Diamond { left: 0.084, size: 0.406, bottom: 0.145 }),
+        ("wingdings 3", 0xb4) => Some(VectorBullet::Pentagon { left: 0.082, width: 0.705, body: 0.527, height: 0.375, bottom: 0.170 }),
         ("wingdings", code) => {
             WINGDINGS_DIAMONDS.iter().find(|d| d.0 == code).map(|&(_, left, width, height)| VectorBullet::Diamonds { left, width, height })
         }
