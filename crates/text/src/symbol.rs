@@ -343,12 +343,26 @@ pub(crate) fn symbol_font_char(face: &FontFace, c: &str, font: Option<&str>) -> 
     face.covers(first).then_some(first)
 }
 
+/// The character MT Extra text's `c` draws as when `face` is not MT Extra itself: its Unicode
+/// equivalent ([`mt_extra_unicode`]). `None` (draw as is) when MT Extra is installed, and for codes
+/// with no single character.
+fn mt_extra_char(face: &FontFace, c: char) -> Option<char> {
+    if is_mt_extra_font(&face.family) {
+        return None;
+    }
+    mt_extra_unicode(c as u32)
+}
+
 /// The character that draws `c`, a character of text set in the symbol font `font` (Wingdings,
 /// Symbol, Webdings…: its code, or U+F000 + its code), with `face`: the installed symbol font's own
 /// glyph when `face` is that font, else a Unicode look-alike as bullets use. None when `font` is not
-/// a symbol font or `c` is not a symbol code. Metafile text takes this path.
+/// a symbol font or `c` is not a symbol code. MT Extra text (equation pictures) maps through
+/// [`mt_extra_unicode`] instead. Metafile text takes this path.
 pub fn symbol_char(face: &FontFace, font: &str, c: char) -> Option<char> {
     let code = c as u32;
+    if is_mt_extra_font(font) {
+        return mt_extra_char(face, c);
+    }
     if !is_symbol_font(font) || !(code < 0x100 || (0xF000..=0xF0FF).contains(&code)) {
         return None;
     }
@@ -676,10 +690,60 @@ pub(crate) fn symbol_bullet_text(c: &str, font: Option<&str>, charset: Option<i8
     char::from_u32(0xF000 | (cp & 0xFF)).map(String::from)
 }
 
-/// The Unicode character for MT Extra code `code` (0x00-0xFF or U+F000 + code), if it is a single character.
+/// Is `family` Design Science's "MT Extra", the font Equation Editor 3.0 and MathType previews set
+/// their embellishments (vector arrows, hats), ellipses and a few math letters in?
+pub fn is_mt_extra_font(family: &str) -> bool {
+    family.trim().eq_ignore_ascii_case("mt extra")
+}
+
+/// The Unicode character for MT Extra code `code` (0x00–0xFF, or U+F000 + code), when the code is a
+/// single character: the embellishments are the combining marks (0x72, the vector arrow over a
+/// letter, is U+20D7). `None` for unlisted codes and for the brace pieces, the brace extender and
+/// the arrow extender (0x31–0x34, 0x36–0x38, 0x75), which only draw as parts. Table: the Mozilla
+/// MathML project's "MathType Extra Font" encoding (the glyph set shipped with Windows).
 pub fn mt_extra_unicode(code: u32) -> Option<char> {
-    let _ = code;
-    None // TODO(worker): the table from the task spec.
+    let code = match code {
+        0..=0xFF => code,
+        0xF000..=0xF0FF => code - 0xF000,
+        _ => return None,
+    };
+    Some(match code {
+        0x20 => ' ',
+        0x23 => '\u{0300}',
+        0x24 => '\u{0302}',
+        0x25 => '\u{0303}',
+        0x26 => '\u{0307}',
+        0x3C => '\u{25C3}',
+        0x3E => '\u{25B9}',
+        0x43 => '\u{2210}',
+        0x44 => '\u{019B}',
+        0x49 => '\u{2229}',
+        0x4B => '\u{2026}',
+        0x4C => '\u{22EF}',
+        0x4D => '\u{22EE}',
+        0x4E => '\u{22F0}',
+        0x4F => '\u{22F1}',
+        0x51 => '\u{2235}',
+        0x55 => '\u{222A}',
+        0x60 => '\u{2035}',
+        0x61 => '\u{21A6}',
+        0x62 => '\u{2195}',
+        0x63 => '\u{21D5}',
+        0x66 => '\u{227B}',
+        0x68 => '\u{210F}',
+        0x6C => '\u{2113}',
+        0x6D => '\u{2213}',
+        0x6F => '\u{2218}',
+        0x70 => '\u{227A}',
+        0x72 => '\u{20D7}',
+        0x73 => '\u{20D6}',
+        0x74 => '\u{20E1}',
+        0x76 => '\u{20D1}',
+        0x77 => '\u{20D0}',
+        0x7B => '\u{FE36}',
+        0x7D => '\u{FE38}',
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
