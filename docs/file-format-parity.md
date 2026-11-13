@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-12 · **Change:** minor (D0390: `.ppt` legacy text shadows under dark text sit 1.9 pt away (light text keeps 2.74 pt), as PowerPoint. Scores unchanged; earlier: D0385: `.ppt` slide numbers keep the master's text around the number ("VI - 2"), as PowerPoint. Scores unchanged; earlier: D0378: Organization Charts drawn from their data keep assistants' subtrees and hang leaf children, as PowerPoint. Scores unchanged)
+> **Last updated:** 2026-11-13 · **Change:** minor (D0395: `.ppt` legacy arcs with their own start/end angles draw the stored arc filling their anchor (half-ellipse title swooshes), as PowerPoint. Scores unchanged; earlier: D0390: `.ppt` legacy text shadows under dark text sit 1.9 pt away (light text keeps 2.74 pt), as PowerPoint. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0143: linear-light RGB channel transforms and inversion, Rec.709 gray and saturation above 100%; scores unchanged; earlier: D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged)
 
@@ -183,6 +183,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-13 | minor | D0395: a `.ppt` legacy arc (`msosptArc`, [MS-ODRAW] 2.4.24) with adjustValue/adjust2Value angles (16.16 fixed-point degrees, clockwise on screen) is drawn as custom geometry: pie wedge and open arc, its anchor the bounding box of the arc and its centre (a 269.968 -> 90.828 degree swoosh fills its stored 21912 x 43200 geo box), not the `arc` preset with no adjust values. Tests `crates/ppt/src/tests_legacy_arc_angles.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0390: a `.ppt` legacy text shadow ([MS-PPT] 2.9.13 TextCFException fontStyle bit 4) under dark text (Rec. 601 luma below 0.52, 25% black shadow) sits 1.9 pt away at 45 degrees, not 2.74 pt: measured about 1.3 pt right and 1.4 pt down on PowerPoint's PDF export of six decks. Light text keeps its opaque black shadow 2.74 pt away. Tests `crates/ppt/src/tests_text_shadow_tone.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0386: `.ppt` slides whose main master footer (0x09) or date (0x07) placeholder holds literal text (fields add none) show that text even when the `SlideHeadersFootersContainer` stores a `FooterAtom` / `UserDateAtom` ([MS-PPT] 2.4.15), as PowerPoint draws them; a field-only master date still shows the UserDateAtom. Tests `crates/ppt/src/tests_master_footer_text.rs`. Scores unchanged. |
 | 2026-11-12 | minor | D0387: underlined spaces at the end of a line (U+0020 only, before a final soft break too; paragraph end, soft break and wrap) draw no underline, as PowerPoint; spaces between words stay underlined. Layout only, `.pptx` and `.ppt` alike. Tests `crates/text/src/tests_underline_trailing_space.rs`. Scores unchanged. |

@@ -618,6 +618,9 @@ mod tests_fill_recolor;
 
 #[path = "tests_legacy_arc.rs"]
 mod tests_legacy_arc;
+/// .ppt legacy arcs with their own start and end angles fill their anchor with the stored arc.
+#[path = "tests_legacy_arc_angles.rs"]
+mod tests_legacy_arc_angles;
 
 /// .ppt main master placeholders keep their stored text anchor and insets ([MS-ODRAW] 2.3.21).
 #[path = "tests_master_ph_body.rs"]
