@@ -725,19 +725,6 @@ impl Canvas {
         clip::normalize([x0, y0, x1, y1])
     }
 
-    fn map_rects(&self, logical: &[[f64; 4]]) -> Vec<[f64; 4]> {
-        let mut out = Vec::new();
-        for r in logical.iter().take(MAX_CLIP_RECTS) {
-            if let Some(d) = self.device_rect(*r) {
-                out.push(d);
-            }
-            if out.len() >= MAX_CLIP_RECTS {
-                break;
-            }
-        }
-        out
-    }
-
     /// INTERSECTCLIPRECT: later drawing is limited to this logical rectangle as well.
     pub fn intersect_clip_rect(&mut self, logical: [f64; 4]) {
         self.clip = match self.device_rect(logical) {
@@ -752,9 +739,12 @@ impl Canvas {
         self.clip = clip::exclude(self.clip.clone(), rect, self.surface);
     }
 
-    /// EXTSELECTCLIPRGN: combine these logical rectangles with the clip in a `RGN_*` mode.
-    pub fn select_clip_rects(&mut self, logical: &[[f64; 4]], mode: u32) {
-        self.clip = clip::combine(self.clip.clone(), self.map_rects(logical), mode, self.surface);
+    /// EXTSELECTCLIPRGN: combine these device rectangles with the clip in a `RGN_*` mode. A region
+    /// record's rectangles are already in device units ([MS-EMF] 2.3.2.2), so the window, viewport
+    /// and world transform do not apply to them.
+    pub fn select_clip_device_rects(&mut self, device: &[[f64; 4]], mode: u32) {
+        let rects: Vec<[f64; 4]> = device.iter().take(MAX_CLIP_RECTS).filter_map(|r| clip::normalize(*r)).collect();
+        self.clip = clip::combine(self.clip.clone(), rects, mode, self.surface);
     }
 
     /// The default clip: later records are not limited by a region.

@@ -32,6 +32,8 @@ mod tests;
 #[cfg(test)]
 mod tests_dib_rle;
 #[cfg(test)]
+mod tests_emf_clip_region_device;
+#[cfg(test)]
 mod tests_scale_viewport_nested;
 #[cfg(test)]
 mod tests_wmf_clip_before_latch;

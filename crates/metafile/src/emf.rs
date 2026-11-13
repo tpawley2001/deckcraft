@@ -196,8 +196,8 @@ fn record(cv: &mut Canvas, typ: u32, r: Bytes) {
     };
 }
 
-/// EMR_EXTSELECTCLIPRGN: `cbRgnData` bytes of `RGNDATA` (rectangles in logical units) and a region
-/// mode. No region data selects the default clip.
+/// EMR_EXTSELECTCLIPRGN: `cbRgnData` bytes of `RGNDATA` (rectangles in device units, [MS-EMF]
+/// 2.3.2.2) and a region mode. No region data selects the default clip.
 fn ext_select_clip(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let cb = r.u32(8)? as usize;
     let mode = r.u32(12)?;
@@ -223,7 +223,7 @@ fn ext_select_clip(cv: &mut Canvas, r: Bytes) -> Option<()> {
         }
         rects.push(rect32(r, o)?);
     }
-    cv.select_clip_rects(&rects, mode);
+    cv.select_clip_device_rects(&rects, mode);
     Some(())
 }
 
