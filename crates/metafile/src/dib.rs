@@ -1,9 +1,12 @@
-//! Device-independent bitmaps. BITMAPINFOHEADER DIBs at 1/4/8/16/24/32 bpp with BI_RGB or BI_BITFIELDS
-//! decode to RGBA8 rows, top-down. Compressed (RLE, JPEG, PNG) and V4/V5-only features are not decoded.
+//! Device-independent bitmaps. BITMAPINFOHEADER DIBs at 1/4/8/16/24/32 bpp with BI_RGB or BI_BITFIELDS,
+//! and run-length-encoded ones (BI_RLE8 at 8 bpp, BI_RLE4 at 4 bpp), decode to RGBA8 rows, top-down.
+//! JPEG/PNG compressed DIBs and V4/V5-only features are not decoded.
 
 use crate::{MAX_PIXELS, bytes::Bytes};
 
 const BI_RGB: u32 = 0;
+const BI_RLE8: u32 = 1;
+const BI_RLE4: u32 = 2;
 const BI_BITFIELDS: u32 = 3;
 /// Most palette entries a DIB can carry (the colour table never exceeds 2^8).
 const MAX_PALETTE: usize = 256;
@@ -44,6 +47,8 @@ struct Header {
     masks: [u32; 3],
     pal_off: usize,
     pal_n: usize,
+    /// Run-length-encoded pixel bits (BI_RLE8 / BI_RLE4).
+    rle: bool,
 }
 
 impl Header {
@@ -54,9 +59,16 @@ impl Header {
         let bpp = info.u16(14)? as usize;
         let comp = info.u32(16)?;
         let clr_used = info.u32(32)? as usize;
-        if size < 40 || w <= 0 || h == 0 || !matches!(bpp, 1 | 4 | 8 | 16 | 24 | 32) || !matches!(comp, BI_RGB | BI_BITFIELDS) {
+        if size < 40 || w <= 0 || h == 0 || !matches!(bpp, 1 | 4 | 8 | 16 | 24 | 32) {
             return None;
         }
+        let rle = match comp {
+            BI_RGB | BI_BITFIELDS => false,
+            // RLE DIBs are always bottom-up, RLE8 at 8 bpp and RLE4 at 4 bpp.
+            BI_RLE8 if bpp == 8 && h > 0 => true,
+            BI_RLE4 if bpp == 4 && h > 0 => true,
+            _ => return None,
+        };
         let masks = if comp == BI_BITFIELDS {
             [info.u32(40)?, info.u32(44)?, info.u32(48)?]
         } else if bpp == 16 {
@@ -73,7 +85,7 @@ impl Header {
             (true, n) => n.min(1usize << bpp),
             (false, n) => n.min(MAX_PALETTE),
         };
-        Some(Header { w: w as usize, h: h.unsigned_abs() as usize, top_down: h < 0, bpp, masks, pal_off, pal_n })
+        Some(Header { w: w as usize, h: h.unsigned_abs() as usize, top_down: h < 0, bpp, masks, pal_off, pal_n, rle })
     }
 }
 
@@ -92,9 +104,22 @@ pub(crate) fn decode(info: Bytes, bits: Bytes, keep_alpha: bool) -> Option<Rgba>
     if pixels == 0 || pixels > MAX_PIXELS {
         return None;
     }
+    let pal = info.slice(hd.pal_off, hd.pal_n * 4)?;
+    if hd.rle {
+        let idx = rle_indices(bits.0, hd.w, hd.h, hd.bpp == 4);
+        let mut px = vec![0u8; pixels * 4];
+        // `idx` rows run bottom-up; output rows run top-down.
+        for (y, out) in px.chunks_exact_mut(hd.w * 4).enumerate() {
+            let src = (hd.h - 1 - y) * hd.w;
+            for (x, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let [r, g, b] = palette(pal, usize::from(idx.get(src + x).copied().unwrap_or(0)));
+                *p = [r, g, b, 255];
+            }
+        }
+        return Some(Rgba { w: hd.w, h: hd.h, bottom_up: true, px });
+    }
     let stride = hd.w.checked_mul(hd.bpp)?.checked_add(31)? / 32 * 4;
     let data = bits.slice(0, stride.checked_mul(hd.h)?)?;
-    let pal = info.slice(hd.pal_off, hd.pal_n * 4)?;
     let mut px = vec![0u8; pixels * 4];
     for y in 0..hd.h {
         let src_row = if hd.top_down { y } else { hd.h - 1 - y };
@@ -106,6 +131,68 @@ pub(crate) fn decode(info: Bytes, bits: Bytes, keep_alpha: bool) -> Option<Rgba>
         }
     }
     Some(Rgba { w: hd.w, h: hd.h, bottom_up: !hd.top_down, px })
+}
+
+/// Expands BI_RLE8 (`nibbles` false) or BI_RLE4 run-length data ([MS-WMF] 2.1.1.7) into `w * h` palette
+/// indices, rows bottom-up (the first decoded row is the image's bottom). Pixels the stream never
+/// writes stay index 0; pixels past a row's end are dropped; a truncated stream keeps what it decoded.
+fn rle_indices(data: &[u8], w: usize, h: usize, nibbles: bool) -> Vec<u8> {
+    let mut idx = vec![0u8; w * h];
+    let (mut x, mut y) = (0usize, 0usize);
+    let mut i = 0usize;
+    let mut put = |x: &mut usize, y: usize, v: u8| {
+        if *x < w
+            && let Some(p) = idx.get_mut(y * w + *x)
+        {
+            *p = v;
+        }
+        *x = x.saturating_add(1);
+    };
+    'stream: while y < h {
+        let (Some(&n), Some(&c)) = (data.get(i), data.get(i + 1)) else { break };
+        i += 2;
+        if n > 0 {
+            for k in 0..usize::from(n) {
+                if x >= w {
+                    break;
+                }
+                put(&mut x, y, nibble(c, k, nibbles));
+            }
+            continue;
+        }
+        match c {
+            0 => {
+                x = 0;
+                y += 1;
+            }
+            1 => break,
+            2 => {
+                let (Some(&dx), Some(&dy)) = (data.get(i), data.get(i + 1)) else { break };
+                i += 2;
+                x = x.saturating_add(usize::from(dx));
+                y = y.saturating_add(usize::from(dy));
+            }
+            e => {
+                let e = usize::from(e);
+                for k in 0..e {
+                    let Some(&b) = data.get(i + if nibbles { k / 2 } else { k }) else { break 'stream };
+                    put(&mut x, y, nibble(b, k, nibbles));
+                }
+                let len = if nibbles { e.div_ceil(2) } else { e };
+                i += len + len % 2;
+            }
+        }
+    }
+    idx
+}
+
+/// Pixel `k` of a run whose byte is `b`: the whole byte (RLE8) or its high then low nibble (RLE4).
+fn nibble(b: u8, k: usize, nibbles: bool) -> u8 {
+    match (nibbles, k.is_multiple_of(2)) {
+        (false, _) => b,
+        (true, true) => b >> 4,
+        (true, false) => b & 0x0F,
+    }
 }
 
 fn pixel(data: &[u8], row: usize, x: usize, hd: &Header, pal: &[u8], keep_alpha: bool) -> Option<[u8; 4]> {

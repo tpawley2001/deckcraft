@@ -2194,3 +2194,16 @@ fn canvas_budget_counts_bytes_held_elsewhere() {
     assert!(cv.full());
     assert!(cv.items.is_empty());
 }
+
+#[test]
+fn wmf_stretchdib_with_rle8_dib_draws_a_bitmap() {
+    // 2x2 BI_RLE8 DIB, palette red (0) and blue (1). Bottom row: 2 x blue; top row: 2 x red.
+    let mut dib = cat(vec![h32(40), e32(2), e32(2), h16(1), h16(8), h32(1), h32(0), e32(0), e32(0), h32(2), h32(0)]);
+    dib.extend([0, 0, 255, 0, 255, 0, 0, 0]);
+    dib.extend([2, 1, 0, 0, 2, 0, 0, 1]);
+    let params = cat(vec![h32(0x00CC_0020), h16(0), h16(2), h16(2), h16(0), h16(0), h16(10), h16(20), h16(0), h16(0), dib]);
+    let p = parse(&wmf(&[wrec(0x0F43, &params)], None)).unwrap();
+    let Item::Bitmap { width, height, rgba, .. } = &p.items[0] else { panic!("expected a bitmap") };
+    assert_eq!((*width, *height), (2, 2));
+    assert_eq!(rgba.as_slice(), [255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
+}
