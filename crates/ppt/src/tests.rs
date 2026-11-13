@@ -535,6 +535,8 @@ mod tests_legacy_circular_arrow;
 mod tests_negative_ruler_indent;
 #[path = "tests_textbox_auto_hang.rs"]
 mod tests_textbox_auto_hang;
+#[path = "tests_textbox_ruler_hang.rs"]
+mod tests_textbox_ruler_hang;
 /// StyleTextProp9 of slide-list placeholder text, from the document's "___PPT9" tag (OutlineTextProps9Container).
 #[rustfmt::skip]
 #[path = "tests_outline_pp9.rs"]
