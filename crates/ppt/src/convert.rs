@@ -1730,6 +1730,13 @@ impl<'a> Ctx<'a> {
             if let Some(media) = picture {
                 para_props.bullet = Some(Bullet::Picture { media });
             }
+            // A character or number bullet whose resolved PF gives it no font of its own
+            // ([MS-PPT] 2.9.20 `bulletHasFont`) draws in the paragraph's text font, so say so
+            // (`a:buFontTx`) rather than inherit the master level style's bullet font. Master
+            // level styles keep their own bullet font: this is for slide paragraphs only.
+            if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) && para_props.bullet_font.is_none() {
+                para_props.bullet_font_follow_text = Some(true);
+            }
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
