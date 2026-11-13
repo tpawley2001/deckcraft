@@ -2,7 +2,8 @@
 //! from the opcode list in "Inside Macintosh: Imaging With QuickDraw", Appendix A.
 //!
 //! A picture holding only raster content is drawn here: the six bitmap opcodes into a white canvas
-//! the size of the picture frame, or the first QuickTime-compressed JPEG as is. A picture that
+//! the size of the picture frame (or of the extended header's `srcRect`, the space the opcodes of
+//! a high-resolution picture use), or the first QuickTime-compressed JPEG as is. A picture that
 //! also draws lines, shapes or text becomes an EMF (`pict_emf`).
 
 use crate::blip::Picture;
@@ -16,7 +17,8 @@ const BMP_HEADER: usize = 54;
 
 /// The picture a version 2 PICT (without its 512-byte file header) holds: a QuickTime JPEG as is,
 /// an EMF when it draws lines, shapes or text, or else its bitmaps drawn into a BMP the size of the
-/// picture frame. `None` when it draws nothing.
+/// picture's coordinate space (the frame, or an extended header's `srcRect`). `None` when it draws
+/// nothing.
 pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
     let mut r = Reader { b: pict, pos: 2 };
     let frame = r.rect()?;
@@ -29,7 +31,8 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
         return None;
     }
     let start = r.pos;
-    let mut canvas = Canvas { frame, w: width as usize, h: height as usize, bmp: None };
+    let space = ext_src_rect(&r).unwrap_or(frame);
+    let mut canvas = Canvas::new(space)?;
     let mut tried_vector = false;
     while let Some(op) = next_op(&mut r) {
         match op {
@@ -48,7 +51,7 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
             _ => {
                 if !tried_vector && crate::pict_emf::draws(op) {
                     tried_vector = true;
-                    if let Some(emf) = crate::pict_emf::to_emf(pict, frame, start) {
+                    if let Some(emf) = crate::pict_emf::to_emf(pict, space, start) {
                         return Some(emf);
                     }
                 }
@@ -59,6 +62,21 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
         }
     }
     canvas.finish()
+}
+
+/// The `srcRect` of an extended version 2 header (`0x0C00`, version -2) at the reader's position:
+/// the opcodes of such a picture are in that space (at hRes x vRes), and drawing maps it onto the
+/// frame ("Inside Macintosh: Imaging With QuickDraw", Appendix A). `None` for any other header
+/// (version -1 carries a fixed-point bounding box instead) or an empty `srcRect`. The reader is
+/// not moved.
+fn ext_src_rect(r: &Reader) -> Option<Rect> {
+    let mut h = Reader { b: r.b, pos: r.pos };
+    if h.u16()? != 0x0C00 || h.u16()? != 0xFFFE {
+        return None;
+    }
+    h.take(10)?; // reserved, hRes, vRes
+    let src = h.rect()?;
+    (src.right > src.left && src.bottom > src.top).then_some(src)
 }
 
 /// The next opcode. Version 2 opcodes start on even offsets, so an odd position has a pad byte
@@ -176,7 +194,7 @@ fn skip_pix_pat(r: &mut Reader) -> Option<()> {
 /// Read one bitmap opcode and draw it. `None` when it can't be read: the picture stops there.
 fn bits(r: &mut Reader, op: u16, canvas: &mut Canvas) -> Option<()> {
     let head = bits_head(r, op)?;
-    let mut blit = Blit::new(head.src, head.dst, canvas.frame);
+    let mut blit = Blit::new(head.src, head.dst, canvas);
     let left = i64::from(head.bounds.left);
     head.rows(r, |by, rgb| blit.row(by, left, rgb, canvas))
 }
@@ -380,11 +398,12 @@ fn to_rgb(line: &[u8], pm: &PixMap, is_pixmap: bool, row_bytes: usize, table: &[
     Some(())
 }
 
-/// Copies source rows (in bounds coordinates) from `src` onto `dst` (frame coordinates), nearest
+/// Copies source rows (in bounds coordinates) from `src` onto `dst` (canvas pixels), nearest
 /// neighbour, clipped to the canvas.
 struct Blit {
     src: Rect,
-    dst: Rect,
+    /// Destination `[left, top, right, bottom]` in canvas pixels.
+    dst: [i64; 4],
     /// The next destination row not yet drawn.
     next_dy: i64,
     /// Destination columns on the canvas: `[from, to)`.
@@ -392,23 +411,25 @@ struct Blit {
 }
 
 impl Blit {
-    fn new(src: Rect, dst: Rect, frame: Rect) -> Self {
-        let from = i64::from(dst.left).max(i64::from(frame.left));
-        let to = i64::from(dst.right).min(i64::from(frame.right));
-        Blit { src, dst, next_dy: i64::from(dst.top), cols: (from, to) }
+    fn new(src: Rect, dst: Rect, canvas: &Canvas) -> Self {
+        let (dl, dt) = canvas.to_pixel(dst.left, dst.top);
+        let (dr, db) = canvas.to_pixel(dst.right, dst.bottom);
+        let from = dl.max(0);
+        let to = dr.min(canvas.w as i64);
+        Blit { src, dst: [dl, dt, dr, db], next_dy: dt.max(0), cols: (from, to) }
     }
 
     fn row(&mut self, by: i64, bounds_left: i64, rgb: &[[u8; 3]], canvas: &mut Canvas) {
         let (st, sl) = (i64::from(self.src.top), i64::from(self.src.left));
         let sh = i64::from(self.src.bottom) - st;
         let sw = i64::from(self.src.right) - sl;
-        let (dt, dl) = (i64::from(self.dst.top), i64::from(self.dst.left));
-        let dh = i64::from(self.dst.bottom) - dt;
-        let dw = i64::from(self.dst.right) - dl;
+        let [dl, dt, dr, db] = self.dst;
+        let dh = db - dt;
+        let dw = dr - dl;
         if sh <= 0 || sw <= 0 || dh <= 0 || dw <= 0 {
             return;
         }
-        let db = i64::from(self.dst.bottom);
+        let db = db.min(canvas.h as i64);
         while self.next_dy < db {
             let sy = st + (self.next_dy - dt) * sh / dh;
             if sy > by {
@@ -428,23 +449,51 @@ impl Blit {
     }
 }
 
-/// The picture frame's pixels, kept as the BMP they will be written as; allocated (white) on the
-/// first bitmap drawn.
+/// The pixels of the picture's coordinate space (the frame, or the extended header's `srcRect`),
+/// kept as the BMP they will be written as; allocated (white) on the first bitmap drawn. A space
+/// larger than [`MAX_SIDE`] / [`MAX_PIXELS`] is scaled down uniformly to fit.
 struct Canvas {
-    frame: Rect,
+    space: Rect,
     w: usize,
     h: usize,
     bmp: Option<Vec<u8>>,
 }
 
 impl Canvas {
+    /// A canvas for `space`. `None` when the space is empty.
+    fn new(space: Rect) -> Option<Self> {
+        let sw = i64::from(space.right) - i64::from(space.left);
+        let sh = i64::from(space.bottom) - i64::from(space.top);
+        if sw < 1 || sh < 1 {
+            return None;
+        }
+        let (mut w, mut h) = (sw, sh);
+        if w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS {
+            let by_side = MAX_SIDE as f64 / sw.max(sh) as f64;
+            let by_area = (MAX_PIXELS as f64 / (sw as f64 * sh as f64)).sqrt();
+            let scale = by_side.min(by_area);
+            w = ((sw as f64 * scale) as i64).clamp(1, MAX_SIDE);
+            h = ((sh as f64 * scale) as i64).clamp(1, MAX_SIDE);
+        }
+        Some(Canvas { space, w: usize::try_from(w).ok()?, h: usize::try_from(h).ok()?, bmp: None })
+    }
+
+    /// The canvas pixel at picture coordinates (`x`, `y`), possibly outside the canvas.
+    fn to_pixel(&self, x: i16, y: i16) -> (i64, i64) {
+        let sw = i64::from(self.space.right) - i64::from(self.space.left);
+        let sh = i64::from(self.space.bottom) - i64::from(self.space.top);
+        let px = (i64::from(x) - i64::from(self.space.left)) * self.w as i64;
+        let py = (i64::from(y) - i64::from(self.space.top)) * self.h as i64;
+        (px.div_euclid(sw.max(1)), py.div_euclid(sh.max(1)))
+    }
+
     fn stride(&self) -> usize {
         (self.w * 3 + 3) & !3
     }
 
-    /// Set the pixel at frame coordinates (`x`, `y`); outside the frame does nothing.
+    /// Set the canvas pixel (`x`, `y`); outside the canvas does nothing.
     fn put(&mut self, x: i64, y: i64, rgb: [u8; 3]) {
-        let (Ok(cx), Ok(cy)) = (usize::try_from(x - i64::from(self.frame.left)), usize::try_from(y - i64::from(self.frame.top))) else { return };
+        let (Ok(cx), Ok(cy)) = (usize::try_from(x), usize::try_from(y)) else { return };
         if cx >= self.w || cy >= self.h {
             return;
         }
@@ -534,3 +583,7 @@ impl<'a> Reader<'a> {
 #[cfg(test)]
 #[path = "tests_pict.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests_pict_ext_scale.rs"]
+mod tests_ext_scale;

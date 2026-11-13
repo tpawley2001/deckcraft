@@ -82,8 +82,9 @@ pub(crate) fn draws(op: u16) -> bool {
     }
 }
 
-/// The EMF for a version 2 PICT whose opcodes start at `start`, drawn in `frame`. `None` when
-/// nothing could be drawn.
+/// The EMF for a version 2 PICT whose opcodes start at `start`, drawn in `frame`: the picture's
+/// coordinate space (its frame, or an extended header's `srcRect`). `None` when nothing could be
+/// drawn.
 pub(crate) fn to_emf(pict: &[u8], frame: Rect, start: usize) -> Option<Picture> {
     let mut r = Reader { b: pict, pos: start };
     let mut qd = Qd::new(frame);

@@ -7,6 +7,9 @@ use crate::record::Rec;
 #[path = "tests_pict_pixpat.rs"]
 mod pixpat;
 
+#[path = "tests_pict_ext_header.rs"]
+mod ext_header;
+
 fn be16(v: &mut Vec<u8>, x: u16) {
     v.extend_from_slice(&x.to_be_bytes());
 }
