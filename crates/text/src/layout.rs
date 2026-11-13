@@ -807,7 +807,7 @@ const TRIANGLE_BULLET: (f64, f64) = (0.80, 0.40);
 /// A bullet drawn as a shape in place of the glyphs `g` of its look-alike at pen `x` on
 /// `baseline`, from the glyphs' ink's left edge: a triangle centred on the ink's height (0.3 em
 /// above the baseline with no ink), a square standing on the baseline, a disc at its own height,
-/// four diamonds in their own box on the baseline.
+/// four diamonds in their own box on the baseline, one diamond in its own box above it.
 fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: VectorBullet, para: usize) -> Deco {
     let k = st.size / st.face.upem.max(1.0);
     let db = FontDb::global();
@@ -840,6 +840,11 @@ fn shape_bullet(st: &Style, g: &[(u32, f64)], x: f64, baseline: f64, shape: Vect
             // Placed from the bullet's origin, not the look-alike glyph's ink.
             let (l, w, h) = (x + left * st.size, width * st.size, height * st.size);
             (Rect::new(l, baseline - h, l + w, baseline), DecoLine::Diamonds)
+        }
+        VectorBullet::Diamond { left, size, bottom } => {
+            // Placed from the bullet's origin, not the look-alike glyph's ink.
+            let (l, s, y1) = (x + left * st.size, size * st.size, baseline - bottom * st.size);
+            (Rect::new(l, y1 - s, l + s, y1), DecoLine::Diamond)
         }
     };
     let a = (f64::from(st.color.a) * st.alpha.clamp(0.0, 1.0)).round() as u8;
@@ -1027,7 +1032,7 @@ fn merge_decos(v: Vec<Deco>) -> Vec<Deco> {
         // Lines drawn together (a double underline, a strikethrough) interleave: look a few back.
         if let Some(last) = out.iter_mut().rev().take(4).find(|last| {
             last.color == d.color
-                && !matches!(d.line, DecoLine::Triangle { .. } | DecoLine::Frame { .. } | DecoLine::Disc | DecoLine::Diamonds)
+                && !matches!(d.line, DecoLine::Triangle { .. } | DecoLine::Frame { .. } | DecoLine::Disc | DecoLine::Diamonds | DecoLine::Diamond)
                 && last.behind == d.behind
                 && last.line == d.line
                 && (last.rect.y0 - d.rect.y0).abs() < 0.01

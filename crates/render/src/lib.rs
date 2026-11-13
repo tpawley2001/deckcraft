@@ -200,4 +200,6 @@ mod tests_object_preview_shadow;
 #[cfg(test)]
 mod tests_picture_bullet;
 #[cfg(test)]
+mod tests_wingdings_lozenge_bullet;
+#[cfg(test)]
 mod tests_wrapped_link;
