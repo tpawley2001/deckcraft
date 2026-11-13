@@ -46,6 +46,8 @@ mod tests_wmf_restore_dc;
 #[cfg(test)]
 mod tests_wmf_scale_viewport;
 #[cfg(test)]
+mod tests_wmf_scaled_viewport_blend;
+#[cfg(test)]
 mod tests_wmf_trailing_viewport;
 
 use std::collections::HashMap;
