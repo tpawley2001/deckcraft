@@ -88,7 +88,7 @@ fn has_date_field(t: &TextBody) -> bool {
 
 /// The text body of the shape named by its non-placeholder text box, among `shapes`.
 fn plain_text(shapes: &[deckcraft_model::Shape]) -> &TextBody {
-    shapes.iter().filter(|s| s.ph.is_none()).filter_map(|s| s.text.as_ref()).last().expect("plain text box")
+    shapes.iter().filter(|s| s.ph.is_none()).filter_map(|s| s.text.as_ref()).next_back().expect("plain text box")
 }
 
 #[test]
