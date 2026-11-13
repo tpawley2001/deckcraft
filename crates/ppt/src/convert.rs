@@ -1049,7 +1049,9 @@ impl<'a> Ctx<'a> {
             };
             s.kind = ShapeKind::Media(deckcraft_model::MediaClip { media, poster, ..clip });
         }
-        s.fill = Some(self.fill(&props, scope, false).unwrap_or(Fill::None));
+        let mut fill = self.fill(&props, scope, false).unwrap_or(Fill::None);
+        unflip_linear_gradient(&mut fill, raw.flip_h, raw.flip_v);
+        s.fill = Some(fill);
         s.line = Some(self.line(&props, scope));
         if let Some(shadow) = self.shadow(&props, scope) {
             s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
@@ -1970,6 +1972,26 @@ impl Map {
 /// turned outline: swap it back. A binary shape is flipped after it is turned ([MS-ODRAW]
 /// 2.2.40), a DrawingML one before (ECMA-376 20.1.7.6): with exactly one flip the same picture
 /// turns the other way.
+/// PowerPoint draws a binary shape's linear gradient as stored, whatever the shape's own fFlipH /
+/// fFlipV ([MS-ODRAW] 2.2.40), while DrawingML mirrors a `rotWithShape` gradient with its shape's
+/// flips (ECMA-376 §20.1.8.33, §20.1.7.6). Mirroring the angle here cancels that out, so the
+/// imported shape draws as PowerPoint draws it; turning with the shape's rotation is unchanged.
+fn unflip_linear_gradient(fill: &mut Fill, flip_h: bool, flip_v: bool) {
+    use deckcraft_model::style::GradientShape;
+    if let Fill::Gradient(g) = fill
+        && g.rotate_with_shape
+        && let GradientShape::Linear { angle, .. } = &mut g.shape
+    {
+        let mirrored = match (flip_h, flip_v) {
+            (false, false) => return,
+            (true, false) => 180.0 - *angle,
+            (false, true) => 360.0 - *angle,
+            (true, true) => *angle + 180.0,
+        };
+        *angle = mirrored.rem_euclid(360.0);
+    }
+}
+
 fn xfrm(a: &draw::Anchor, m: Map, rot: f64, flip_h: bool, flip_v: bool) -> Xfrm {
     let finite = |v: f64| if v.is_finite() { v } else { 0.0 };
     let (l, t, r, b) = (finite(a.left * m.sx + m.ox), finite(a.top * m.sy + m.oy), finite(a.right * m.sx + m.ox), finite(a.bottom * m.sy + m.oy));
