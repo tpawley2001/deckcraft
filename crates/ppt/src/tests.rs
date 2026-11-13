@@ -683,6 +683,9 @@ mod tests_default_fill_type;
 /// Pattern fills (fillType 1) import as preset patterns.
 #[path = "tests_fill_pattern.rs"]
 mod tests_fill_pattern;
+/// Pattern-filled lines (lineType 1) keep their pattern.
+#[path = "tests_line_pattern.rs"]
+mod tests_line_pattern;
 /// Slides with their own colour scheme recolour the master background they follow.
 #[path = "tests_slide_scheme_background.rs"]
 mod tests_slide_scheme_background;
