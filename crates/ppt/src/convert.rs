@@ -1039,7 +1039,8 @@ impl<'a> Ctx<'a> {
 
     /// The shape's properties with what it inherits: its master shape's, then (for placeholders
     /// and text boxes) no fill and no line, then the drawing defaults (except the text anchor of a
-    /// text box, which is top unless the box or its master shape stores one, and the fill colour of
+    /// text box, which is top unless the box or its master shape stores one, its missing insets,
+    /// which use the property defaults for non-placeholder text boxes, and the fill colour of
     /// a background, text box or autoshape, i.e. any stored shape that is not a placeholder, which
     /// is white unless the shape or its master shape stores one). A stored shape's fill type,
     /// fill back colour, shadow and 3-D are their property defaults (solid, white, none, flat)
@@ -1086,6 +1087,15 @@ impl<'a> Ctx<'a> {
             // shape is top-anchored, the property's default ([MS-ODRAW] 2.3.21.2), whatever anchor
             // the drawing defaults give newly drawn shapes.
             props.set(prop::ANCHOR_TEXT, 0);
+        }
+        if raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0) {
+            // Text boxes use the inset property defaults ([MS-ODRAW] 2.3.21), not the
+            // drawing defaults for autoshapes. Own and master-shape insets still win.
+            for (id, default) in [(prop::TEXT_LEFT, 91440), (prop::TEXT_TOP, 45720), (prop::TEXT_RIGHT, 91440), (prop::TEXT_BOTTOM, 45720)] {
+                if props.get(id).is_none() {
+                    props.set(id, default);
+                }
+            }
         }
         if white_fill && props.get(prop::FILL_COLOR).is_none() {
             // A stored background, text box, autoshape or table cell without a `fillColor` of its
