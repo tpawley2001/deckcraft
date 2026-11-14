@@ -78,14 +78,19 @@ fn a_short_plot_labels_every_whole_unit() {
     assert_eq!(scales(&c, 256.34, 162.05), ((0.0, 4.0, 1.0), (0.0, 4.0, 1.0)));
 }
 
-/// Guard: a scatter chart (no bubbles) keeps today's axes.
+/// Guard: a scatter chart (no bubbles) is not widened for bubbles: its x axis is an ordinary
+/// horizontal value axis ([`value_axis_max_intervals`], PowerPoint draws this one 0..3 by 1).
+///
+/// [`value_axis_max_intervals`]: deckcraft_model::chart::value_axis_max_intervals
 #[test]
 fn scatter_axes_are_unchanged() {
     let c = chart(ChartType::Scatter, &[PY_PPTX], None);
     let w = 317.81;
     let h = 228.75;
     let x = crate::chart::xy_axis_scales(&c, Rect::new(0.0, 0.0, w, h), LABEL_PT).unwrap().0;
-    let today = deckcraft_model::chart::axis_scale(0.0, 2.6, None, None, None, (w / (LABEL_PT * 2.5)).floor() as usize, false);
+    let x_intervals = deckcraft_model::chart::value_axis_max_intervals(w, LABEL_PT, true);
+    let today = deckcraft_model::chart::axis_scale(0.0, 2.6, None, None, None, x_intervals, false);
+    assert_eq!(x, (0.0, 3.0, 1.0));
     assert_eq!(x, today);
     let y = c.axis_scale(false, deckcraft_model::chart::value_axis_max_intervals(h, LABEL_PT, false)).unwrap();
     assert_eq!(scales(&c, w, h).1, y);
