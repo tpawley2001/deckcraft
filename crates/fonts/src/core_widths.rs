@@ -1197,9 +1197,10 @@ const WIDTH_ALIASES: &[(&str, &str)] = &[
     ("Lucida Grande", "Segoe UI"),
     // The old Windows bitmap UI font: drawn (and embedded) as Microsoft Sans Serif.
     ("MS Sans Serif", "Microsoft Sans Serif"),
-    // Bitstream's Futura Book / Light: drawn in Century Gothic (regular and bold).
+    // Bitstream's Futura Book / Light / MdIt: drawn in Century Gothic (regular and bold).
     ("Futura Bk BT", "Century Gothic"),
     ("Futura Lt BT", "Century Gothic"),
+    ("Futura MdIt BT", "Century Gothic"),
     // Drawn in Cambria; the abbreviated "NewCenturySchlbk" is not mapped.
     ("New Century Schoolbook", "Cambria"),
 ];
