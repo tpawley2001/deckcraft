@@ -105,8 +105,9 @@ fn bar_colours(p: &Presentation) -> usize {
             }
         }
     }
-    // Only colours that cover a real area (a bar is thousands of pixels).
-    seen.iter().filter(|e| e.3 > 500).count()
+    // Only colours that cover a real area: a bar is over ten thousand pixels, while the
+    // anti-aliased edges of tall bars can reach a thousand in one quantised colour.
+    seen.iter().filter(|e| e.3 > 5000).count()
 }
 
 #[test]
