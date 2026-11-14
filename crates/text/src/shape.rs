@@ -424,6 +424,16 @@ fn mapped_marlett(st: &Style, ch: char) -> bool {
     st.codes_for(ch) == Some(SymbolCodes::Marlett) && symbol_code_char(ch, SymbolCodes::Marlett) != ch
 }
 
+/// Keep Marlett's one-em cells independent of the substitute symbol face's widths.
+fn set_marlett_widths(cells: &[Cell], styles: &[Style], heads: &[usize], width: &mut HashMap<usize, f64>, em: impl Fn(&Cell) -> f64) {
+    for &h in heads {
+        let Some(cell) = cells.get(h) else { continue };
+        if styles.get(cell.style).is_some_and(|st| mapped_marlett(st, cell.ch)) {
+            width.insert(h, em(cell));
+        }
+    }
+}
+
 /// A character in capitals (`cap="all"`/`"small"`): its uppercase when that is one character.
 /// PowerPoint leaves characters whose capital is a sequence as they are: "ß" stays "ß" (not "SS"),
 /// "ﬁ" and "ŉ" stay.
@@ -690,14 +700,7 @@ fn shape_item(
         }
         width.insert(h, new);
     }
-    // Marlett's mapped fallback glyphs retain its fixed one-em cells, so following text
-    // and line breaks do not depend on the substitute symbol face's widths.
-    for &h in &heads {
-        let Some(cell) = cells.get(h) else { continue };
-        if styles.get(cell.style).is_some_and(|st| mapped_marlett(st, cell.ch)) {
-            width.insert(h, full_scale_of(cell) * upem);
-        }
-    }
+    set_marlett_widths(cells, styles, &heads, &mut width, |cell| full_scale_of(cell) * upem);
     for (hi, &h) in heads.iter().enumerate() {
         let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);
         let w = width.get(&h).copied().unwrap_or(0.0);
