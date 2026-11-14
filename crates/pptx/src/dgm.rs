@@ -565,7 +565,7 @@ fn alg(kind: &str) -> (&'static str, Vec<(&'static str, &'static str)>, &'static
     }
 }
 
-fn node_layout(w: &mut W, shape: &str, bullets: bool) {
+fn node_layout(w: &mut W, shape: &str, bullets: bool, margin: &str) {
     w.open("dgm:layoutNode", A::new().a("name", "node"));
     w.open0("dgm:varLst");
     w.empty("dgm:bulletEnabled", A::new().a("val", if bullets { "1" } else { "0" }));
@@ -577,7 +577,7 @@ fn node_layout(w: &mut W, shape: &str, bullets: bool) {
     w.empty("dgm:presOf", A::new().a("axis", if bullets { "desOrSelf" } else { "self" }).a("ptType", "node"));
     w.open0("dgm:constrLst");
     for side in ["tMarg", "bMarg", "lMarg", "rMarg"] {
-        w.empty("dgm:constr", A::new().a("type", side).a("refType", "primFontSz").a("fact", "0.3"));
+        w.empty("dgm:constr", A::new().a("type", side).a("refType", "primFontSz").a("fact", margin));
     }
     w.close("dgm:constrLst");
     w.open0("dgm:ruleLst");
@@ -636,7 +636,8 @@ pub fn layout_xml(kind: &str) -> Vec<u8> {
         w.empty0("dgm:presOf");
         w.empty0("dgm:constrLst");
         w.empty0("dgm:ruleLst");
-        node_layout(&mut w, "roundRect", false);
+        // Keep generated org-chart layouts consistent with the engine’s built-in text insets.
+        node_layout(&mut w, "roundRect", false, if kind == "orgChart" { "0.05" } else { "0.3" });
         w.open("dgm:layoutNode", A::new().a("name", "hierChild"));
         w.empty("dgm:alg", A::new().a("type", "hierChild"));
         w.open("dgm:shape", A::new().a("r:blip", ""));
@@ -674,7 +675,7 @@ pub fn layout_xml(kind: &str) -> Vec<u8> {
         w.close("dgm:constrLst");
         w.empty0("dgm:ruleLst");
         w.open("dgm:forEach", A::new().a("name", "nodes").a("axis", "ch").a("ptType", "node"));
-        node_layout(&mut w, shape, true);
+        node_layout(&mut w, shape, true, "0.3");
         if !matches!(kind, "cycle" | "blockCycle" | "radial") {
             space(&mut w);
         }
