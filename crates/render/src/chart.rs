@@ -973,7 +973,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         names: &names,
         label_text: &cat_text,
         levels: levels.as_ref(),
-        side_gap: base * if horiz && measured_category_gutter(c, auto) { VALUE_LABEL_GAP } else { 0.4 },
+        side_gap: category_side_gap(c, auto, horiz, base),
     };
 
     draw_category_gridlines(
@@ -1357,6 +1357,12 @@ fn value_gutters(rctx: &Ctx, c: &Chart, primary: &[f64], second: Option<(f64, f6
 /// shown and unrotated labels, no date axis); otherwise it keeps a fixed width.
 fn measured_category_gutter(c: &Chart, auto: bool) -> bool {
     auto && !c.x_hidden && label_angle(&c.cat_label_text) == 0.0 && crate::chart_date::DateAxisLayout::of(c).is_none()
+}
+
+/// The gap between a horizontal bar chart's category labels and its plot: PowerPoint's value-label
+/// gap when the gutter is fitted to the labels, otherwise the older 0.4 em.
+fn category_side_gap(c: &Chart, auto: bool, horiz: bool, base: f64) -> f64 {
+    base * if horiz && measured_category_gutter(c, auto) { VALUE_LABEL_GAP } else { 0.4 }
 }
 
 /// The room a value axis' labels `vals` take beside the plot: the widest label as drawn plus the
