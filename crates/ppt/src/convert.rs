@@ -507,15 +507,19 @@ impl<'a> Ctx<'a> {
         self.glue_connectors(&mut master.shapes, &drawing.rules);
         // A date, footer or slide number placeholder the master does not store (PlaceholderEnum
         // 0x07, 0x09, 0x08; a deleted shape counts as absent) is not on its slides either.
-        let stored_kinds: Vec<PhType> = drawing
-            .shapes
-            .iter()
-            .filter(|r| !r.deleted)
-            .filter_map(|r| r.placeholder.and_then(|p| ph_type(p.kind)))
-            .filter(|t| matches!(t, PhType::Date | PhType::Footer | PhType::SlideNum))
-            .collect();
+        let stored_kinds: Vec<PhType> =
+            drawing.shapes.iter().filter(|r| !r.deleted).filter_map(|r| r.placeholder.and_then(|p| ph_type(p.kind))).collect();
         let absent =
             |s: &Shape| s.ph_type().is_some_and(|t| matches!(t, PhType::Date | PhType::Footer | PhType::SlideNum) && !stored_kinds.contains(&t));
+        // Template placeholders absent from the stored master use the property default too;
+        // otherwise the template's centred title leaks into slides with no stored anchor.
+        for s in master.shapes.iter_mut().chain(master.layouts.iter_mut().flat_map(|l| &mut l.shapes)) {
+            if s.ph_type().is_some_and(|t| !stored_kinds.iter().any(|k| same_family(*k, t)))
+                && let Some(text) = s.text.as_mut()
+            {
+                default_anchor(false, &mut text.body);
+            }
+        }
         master.shapes.retain(|s| !absent(s));
         for layout in &mut master.layouts {
             layout.shapes.retain(|s| !absent(s));
@@ -528,6 +532,7 @@ impl<'a> Ctx<'a> {
         let stored: Vec<(PhType, &Props<'a>, bool, FooterFormat)> = drawing
             .shapes
             .iter()
+            .filter(|r| !r.deleted)
             .filter_map(|r| {
                 let kind = r.placeholder.filter(|p| p.kind != 0).and_then(|p| ph_type(p.kind))?;
                 Some((kind, &r.props, self.stores_anchor(r), self.own_footer_format(r, &scope)))
