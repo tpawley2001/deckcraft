@@ -299,6 +299,7 @@ fn hf_date_text(hf: &doc::HeadersFooters) -> Option<String> {
 struct MasterHfText {
     footer: Option<String>,
     date: Option<String>,
+    date_has_field: bool,
 }
 
 impl MasterHfText {
@@ -329,10 +330,13 @@ fn master_hf_text(d: &Doc) -> MasterHfText {
             Some(0x07) => &mut out.date,
             _ => continue,
         };
+        let Some(block) = raw.text.and_then(|tb| text::read_block(tb.children())) else { continue };
+        if raw.placeholder.is_some_and(|p| p.kind == 0x07) {
+            out.date_has_field |= block.fields.iter().any(|(_, kind)| matches!(kind, FieldKind::DateTime(_)));
+        }
         if slot.is_some() {
             continue;
         }
-        let Some(block) = raw.text.and_then(|tb| text::read_block(tb.children())) else { continue };
         let units: Vec<u16> = block
             .chars
             .iter()
@@ -970,6 +974,10 @@ impl<'a> Ctx<'a> {
             let text = match kind {
                 PhType::SlideNum if numbered.is_some() => numbered.unwrap_or_default(),
                 PhType::Date if hf.atom.has_user_date() => TextBody::from_text(&hf.user_date),
+                // An automatic setting cannot turn a master's literal date into a live field.
+                PhType::Date if master.is_some() && !self.master_hf.date_has_field && self.master_hf.date.is_some() => {
+                    TextBody::from_text(self.master_hf.date.as_deref().unwrap_or_default())
+                }
                 // Master footer text around a slide number field keeps the field, numbered.
                 PhType::Footer => numbered.filter(has_slide_number_field).unwrap_or_else(|| TextBody::from_text(&hf.footer)),
                 PhType::Header => TextBody::from_text(&hf.header),
