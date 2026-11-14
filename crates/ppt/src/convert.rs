@@ -1957,9 +1957,9 @@ impl<'a> Ctx<'a> {
             if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) && para_props.bullet_font.is_none() {
                 para_props.bullet_font_follow_text = Some(true);
             }
-            // Native table cells keep their resolved margins: wrapped lines start under the
-            // bullet rather than at a synthetic hanging text position.
-            if block.ruler.present && context != TextContext::TableCell {
+            // Placeholders and native table cells keep their resolved margins: wrapped
+            // lines start under the bullet rather than at a synthetic hanging text position.
+            if block.ruler.present && context == TextContext::TextBox {
                 auto_hang(&mut para_props, first.size.unwrap_or(18.0));
             }
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
@@ -2250,7 +2250,7 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// PowerPoint's automatic hang for a bulleted paragraph with no hanging room.
+/// PowerPoint's automatic hang for a plain text box's bulleted paragraph with no hanging room.
 ///
 /// A level whose text position is not to the right of its bullet position (in DrawingML terms,
 /// `indent >= 0`) is drawn by PowerPoint with the bullet where it is and the text, with every
@@ -2264,6 +2264,12 @@ impl<'a> Ctx<'a> {
 /// PowerPoint's default one: a text box without a ruler draws its bullet at the paragraph's
 /// resolved position with the text right after it and wrapped lines under the bullet, so its
 /// margin and indent are kept as resolved.
+///
+/// Placeholders are not automatically hung, even with their own ruler. In PowerPoint's PDF
+/// export, 77 body-placeholder paragraphs in one deck put the bullet at 36.0–45.4 pt, the first
+/// line's text at 45.4 pt and wrapped lines at 36.0 pt. Two more body-placeholder decks with
+/// 28–32 pt Arial/Times bullets confirm this: automatic hanging shifts text 9.2–9.3 pt too far
+/// right. Keep their resolved margins and indents, including any real negative indent.
 fn auto_hang(props: &mut ParaProps, text_size: f64) {
     let visible = match &props.bullet {
         Some(Bullet::Char { char }) => !char.trim().is_empty(),
