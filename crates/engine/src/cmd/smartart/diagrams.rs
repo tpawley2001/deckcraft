@@ -5,7 +5,11 @@ use super::{ColorRef, ColorTransform, Diagram, DiagramNode, Fill, Geom, Line, MA
 /// Organization Chart: a tree with elbow connectors; assistants beside their parent (first left of
 /// the trunk, then right) on a row of their own between the parent and its other children, each
 /// keeping its own subtree; below the top level, children that are all leaves hang in a column.
-/// The tree is laid out in abstract units, then scaled to fit the frame and centred. `half_circle` draws each node as
+/// Sibling subtrees pack row by row (each row of the right one GAP clear of the same row of the
+/// left one), parents centred over their first and last child. A hanging column sits HANG right of
+/// the parent's centre line when the diagram has an assistant, otherwise a quarter box in from the
+/// parent's left edge with its trunk near that edge, as PowerPoint draws orgChart1 without a
+/// drawing part. The tree is laid out in abstract units, then scaled to fit the frame and centred. `half_circle` draws each node as
 /// its text in an open half ring (Half Circle Organization Chart).
 pub(super) fn org_chart(d: &Diagram, area: Xfrm) -> Vec<Item> {
     let half_circle = d.kind == "halfCircleOrgChart";
@@ -14,7 +18,7 @@ pub(super) fn org_chart(d: &Diagram, area: Xfrm) -> Vec<Item> {
     if nodes.is_empty() {
         return vec![];
     }
-    let OrgTree { parent, hang, slot, trunk, row, width } = org_tree(nodes);
+    let OrgTree { parent, hang, slot, trunk, row, width, aided } = org_tree(nodes);
     let n = nodes.len();
     let asst = |i: usize| nodes[i].assistant && parent[i].is_some();
     let rows = row.iter().max().copied().unwrap_or(0) + 1;
@@ -30,8 +34,10 @@ pub(super) fn org_chart(d: &Diagram, area: Xfrm) -> Vec<Item> {
         let (a, b) = (boxes[p], boxes[i]);
         let pc = a.x + a.w / 2.0;
         if asst(i) || hang[p] {
-            // Down the parent's trunk, then a stub into the box's near edge.
+            // Down the parent's trunk, then a stub into the box's near edge. Without assistants a
+            // hanging column's trunk runs near the parent's left edge.
             let my = b.y + b.h / 2.0;
+            let pc = if asst(i) || aided { pc } else { a.x + HANG_TRUNK * scale };
             out.push((line_shape((pc, a.y + a.h), (pc, my)), vec![]));
             let ex = if b.x > pc { b.x } else { b.x + b.w };
             out.push((line_shape((pc, my), (ex, my)), vec![]));
@@ -187,12 +193,57 @@ pub(super) fn hierarchy(d: &Diagram, area: Xfrm, horizontal: bool) -> Vec<Item> 
 }
 
 // Abstract units (PowerPoint's proportions for orgChart1): box, sibling gap, row gap and the
-// indent of a hanging child from its parent's centre line. The result is scaled to the frame.
+// indent of a hanging child's left edge from its parent's centre line (diagrams with an
+// assistant). Without assistants a hanging child's left edge is HANG_IN (about a quarter box) from
+// the parent's left edge and its trunk HANG_TRUNK (about a tenth) from it. The result is scaled to
+// the frame.
 const BW: f64 = 104.5;
 const BH: f64 = 51.5;
 const GAP: f64 = 24.5;
 const VGAP: f64 = 24.25;
 const HANG: f64 = 16.75;
+const HANG_IN: f64 = 26.5;
+const HANG_TRUNK: f64 = 10.25;
+
+/// A subtree's horizontal extent (lo, hi) on each row, from its own row down, about its trunk.
+type Contour = Vec<(f64, f64)>;
+
+/// The smallest shift that keeps `c` at least GAP right of `acc` on every row both reach.
+fn clear_of(acc: &[(f64, f64)], c: &[(f64, f64)]) -> f64 {
+    let x = acc.iter().zip(c).map(|(a, b)| a.1 + GAP - b.0).fold(f64::NEG_INFINITY, f64::max);
+    if x.is_finite() { x } else { 0.0 }
+}
+
+/// Widens `dst` by `src` moved down `drow` rows and right by `dx`.
+fn merge(dst: &mut Contour, src: &[(f64, f64)], drow: usize, dx: f64) {
+    for (k, &(lo, hi)) in src.iter().enumerate() {
+        let r = drow + k;
+        while dst.len() <= r {
+            dst.push((f64::INFINITY, f64::NEG_INFINITY));
+        }
+        if let Some(e) = dst.get_mut(r) {
+            *e = (e.0.min(lo + dx), e.1.max(hi + dx));
+        }
+    }
+}
+
+/// The overall (lo, hi) of a contour.
+fn bounds(c: &[(f64, f64)]) -> (f64, f64) {
+    c.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &(a, b)| (l.min(a), h.max(b)))
+}
+
+/// Packs contours left to right on one row; returns each one's trunk offset (the first at 0) and
+/// the packed contour.
+fn pack(items: &[&[(f64, f64)]]) -> (Vec<f64>, Contour) {
+    let mut acc: Contour = vec![];
+    let mut xs = vec![];
+    for c in items {
+        let x = if acc.is_empty() { 0.0 } else { clear_of(&acc, c) };
+        merge(&mut acc, c, 0, x);
+        xs.push(x);
+    }
+    (xs, acc)
+}
 
 /// An organization chart's tree, laid out in abstract units: each node's parent, whether its
 /// children hang, its paint level, its trunk x and its row; `width` is the whole tree's width.
@@ -203,6 +254,8 @@ struct OrgTree {
     trunk: Vec<f64>,
     row: Vec<usize>,
     width: f64,
+    /// Whether any node is an assistant (picks where hanging columns sit).
+    aided: bool,
 }
 
 fn org_tree(nodes: &[DiagramNode]) -> OrgTree {
@@ -238,22 +291,24 @@ fn org_tree(nodes: &[DiagramNode]) -> OrgTree {
     // Below the top level, children that are all leaves hang in a column instead of a row.
     let hang: Vec<bool> =
         (0..n).map(|i| depth[i] >= 1 && !staff[i].is_empty() && staff[i].iter().all(|&c| staff[c].is_empty() && aides[c].is_empty())).collect();
-    let (rel, ext) = org_extents(&staff, &aides, &hang);
+    let aided = (0..n).any(asst);
+    let (rel, cont) = org_extents(&staff, &aides, &hang, aided);
+    // Top-level trees pack side by side like siblings.
+    let roots: Vec<usize> = (0..n).filter(|&i| parent[i].is_none()).collect();
+    let (root_x, all) = pack(&roots.iter().filter_map(|&r| cont.get(r).map(Vec::as_slice)).collect::<Vec<_>>());
+    let (lo, hi) = bounds(&all);
+    let (lo, hi) = if lo.is_finite() && hi.is_finite() { (lo, hi) } else { (-BW / 2.0, BW / 2.0) };
     // Top-down: trunk positions and rows. An assistant takes the row under its parent; the other
     // children go one row lower when there are assistants.
     let mut trunk = vec![0.0f64; n];
     let mut row = vec![0usize; n];
-    let mut width = 0.0f64;
+    let width = hi - lo;
+    for (&r, &x) in roots.iter().zip(&root_x) {
+        trunk[r] = x - lo;
+    }
     for i in 0..n {
-        match parent[i] {
-            None => {
-                if width > 0.0 {
-                    width += GAP;
-                }
-                trunk[i] = width - ext[i].0;
-                width = trunk[i] + ext[i].1;
-            }
-            Some(p) => trunk[i] = trunk[p] + rel[i],
+        if let Some(p) = parent[i] {
+            trunk[i] = trunk[p] + rel[i];
         }
         let base = row[i] + if aides[i].is_empty() { 1 } else { 2 };
         for &a in &aides[i] {
@@ -263,61 +318,66 @@ fn org_tree(nodes: &[DiagramNode]) -> OrgTree {
             row[c] = if hang[i] { base + k } else { base };
         }
     }
-    OrgTree { parent, hang, slot, trunk, row, width }
+    OrgTree { parent, hang, slot, trunk, row, width, aided }
 }
 
-/// Bottom-up: each subtree's extent (lo, hi) about its own trunk and each child's trunk offset
-/// from its parent's. Children always follow their parent in the outline.
-fn org_extents(staff: &[Vec<usize>], aides: &[Vec<usize>], hang: &[bool]) -> (Vec<f64>, Vec<(f64, f64)>) {
+/// Bottom-up: each subtree's contour about its own trunk and each child's trunk offset from its
+/// parent's. Children always follow their parent in the outline, and rows below a node are fixed by
+/// the tree's shape (assistants one row down, other children one row lower when there are
+/// assistants, a hanging column one row per child).
+fn org_extents(staff: &[Vec<usize>], aides: &[Vec<usize>], hang: &[bool], aided: bool) -> (Vec<f64>, Vec<Contour>) {
     let n = staff.len();
-    let mut ext = vec![(-BW / 2.0, BW / 2.0); n];
+    let mut cont: Vec<Contour> = vec![vec![]; n];
     let mut rel = vec![0.0f64; n];
     for i in (0..n).rev() {
-        let (mut lo, mut hi) = (-BW / 2.0, BW / 2.0);
+        let mut me: Contour = vec![(-BW / 2.0, BW / 2.0)];
+        let base = if aides[i].is_empty() { 1 } else { 2 };
         let mut block: Option<(f64, f64)> = None;
         if hang[i] {
-            for &c in &staff[i] {
-                rel[c] = HANG + BW / 2.0;
+            let off = if aided { HANG + BW / 2.0 } else { HANG_IN };
+            for (k, &c) in staff[i].iter().enumerate() {
+                rel[c] = off;
+                merge(&mut me, &[(off - BW / 2.0, off + BW / 2.0)], base + k, 0.0);
             }
-            block = Some((HANG, HANG + BW));
-        } else if let (Some(&first), Some(&last)) = (staff[i].first(), staff[i].last()) {
-            let mut pos = 0.0;
-            for &c in &staff[i] {
-                rel[c] = pos - ext[c].0;
-                pos = rel[c] + ext[c].1 + GAP;
+            block = Some((off - BW / 2.0, off + BW / 2.0));
+        } else if !staff[i].is_empty() {
+            let kids: Vec<Contour> = staff[i].iter().map(|&c| cont.get_mut(c).map(std::mem::take).unwrap_or_default()).collect();
+            let (xs, acc) = pack(&kids.iter().map(Vec::as_slice).collect::<Vec<_>>());
+            let mid = (xs.first().copied().unwrap_or(0.0) + xs.last().copied().unwrap_or(0.0)) / 2.0;
+            for (&c, &x) in staff[i].iter().zip(&xs) {
+                rel[c] = x - mid;
             }
-            let mid = (rel[first] + rel[last]) / 2.0;
-            for &c in &staff[i] {
-                rel[c] -= mid;
-            }
-            block = Some((rel[first] + ext[first].0, rel[last] + ext[last].1));
-        }
-        if let Some((a, b)) = block {
-            (lo, hi) = (lo.min(a), hi.max(b));
+            merge(&mut me, &acc, base, -mid);
+            let (a, b) = bounds(&acc);
+            block = Some((a - mid, b - mid));
         }
         // Assistants alternate left then right of the trunk, packed outwards; one with a subtree
         // of its own also keeps clear of the children below.
         let (mut left_edge, mut right_edge) = (-GAP / 2.0, GAP / 2.0);
         for (k, &a) in aides[i].iter().enumerate() {
+            let sub = cont.get_mut(a).map(std::mem::take).unwrap_or_default();
+            let ext = bounds(&sub);
             let deep = !staff[a].is_empty() || !aides[a].is_empty();
             if k % 2 == 0 {
                 let mut r = left_edge;
                 if let (true, Some((b0, _))) = (deep, block) {
                     r = r.min(b0 - GAP);
                 }
-                rel[a] = r - ext[a].1;
-                left_edge = rel[a] + ext[a].0 - GAP;
+                rel[a] = r - ext.1;
+                left_edge = rel[a] + ext.0 - GAP;
             } else {
                 let mut l = right_edge;
                 if let (true, Some((_, b1))) = (deep, block) {
                     l = l.max(b1 + GAP);
                 }
-                rel[a] = l - ext[a].0;
-                right_edge = rel[a] + ext[a].1 + GAP;
+                rel[a] = l - ext.0;
+                right_edge = rel[a] + ext.1 + GAP;
             }
-            (lo, hi) = (lo.min(rel[a] + ext[a].0), hi.max(rel[a] + ext[a].1));
+            merge(&mut me, &sub, 1, rel[a]);
         }
-        ext[i] = (lo, hi);
+        if let Some(c) = cont.get_mut(i) {
+            *c = me;
+        }
     }
-    (rel, ext)
+    (rel, cont)
 }

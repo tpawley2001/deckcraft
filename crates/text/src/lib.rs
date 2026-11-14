@@ -617,6 +617,8 @@ mod tests_quote_space_paren;
 #[rustfmt::skip]
 mod tests_vert_insets;
 #[cfg(test)]
+mod tests_arrowhead_shape;
+#[cfg(test)]
 mod tests_close_open_paren_break;
 #[cfg(test)]
 mod tests_digit_hyphen_digit_break;
@@ -630,6 +632,8 @@ mod tests_marlett_text;
 mod tests_picture_bullet;
 #[cfg(test)]
 mod tests_wingdings3_pentagon_bullet;
+#[cfg(test)]
+mod tests_wingdings_arrowhead_bullet;
 #[cfg(test)]
 mod tests_wingdings_bullet_text;
 #[cfg(test)]

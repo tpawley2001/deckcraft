@@ -570,6 +570,9 @@ mod tests_footer_position;
 #[rustfmt::skip]
 #[path = "tests_text_shadow.rs"]
 mod tests_text_shadow;
+/// .ppt embossed text (TextCFException fontStyle bit 9, [MS-PPT] 2.9.13).
+#[path = "tests_emboss.rs"]
+mod tests_emboss;
 #[path = "tests_kerning.rs"]
 mod tests_kerning;
 #[path = "tests_text_shadow_off.rs"]
@@ -687,6 +690,9 @@ mod tests_autoshape_default_fill;
 #[rustfmt::skip]
 #[path = "tests_default_fill_type.rs"]
 mod tests_default_fill_type;
+/// Pattern fills whose bitmap is not an 8 x 8 cell tile it as a recoloured picture.
+#[path = "tests_background_picture_pattern.rs"]
+mod tests_background_picture_pattern;
 /// Pattern fills (fillType 1) import as preset patterns.
 #[path = "tests_fill_pattern.rs"]
 mod tests_fill_pattern;

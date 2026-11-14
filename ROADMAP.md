@@ -153,6 +153,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-13 | D0430: SmartArt connectors laid out from the outline use the quick style's theme line and the colour definition's line colour, as PowerPoint draws them. Scores unchanged. |
 | 2026-11-13 | D0421: radar charts draw gridlines in the axes' own format (868686 on unformatted imported charts) and fill the plot area like PowerPoint (radius sized from the measured category labels; was ~13 % small). Scores unchanged. |
 | 2026-11-13 | D0414: PDF export pattern fills paint their 8 x 8 tile as one image, as PowerPoint does, so they keep their true lightness at any zoom. Scores unchanged. |
 | 2026-11-13 | D0412: old `.ppt` text shadows are soft and grow with the font size, like PowerPoint's, instead of a hard copy 2-3 pt away. Scores unchanged. |
