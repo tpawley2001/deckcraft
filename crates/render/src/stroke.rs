@@ -26,8 +26,11 @@ pub(crate) fn stroke(
         LineJoin::Bevel => kurbo::Join::Bevel,
         LineJoin::Miter => kurbo::Join::Miter,
     };
-    // Hairlines stay visible at any zoom.
-    let min_w = 0.5 / scale_of(m).max(1e-6);
+    // Hairlines stay visible at any zoom: at least half a pixel on screen. A vector canvas (PDF)
+    // is in points and keeps the line's own width down to 0.14 pt, PowerPoint's thinnest line
+    // (`a:ln w="0"` and sub-hairline widths), as its PDF export writes it.
+    let floor = if ctx.raster().is_some() { 0.5 } else { 0.14 };
+    let min_w = floor / scale_of(m).max(1e-6);
     let sw = lw.max(min_w);
     // PowerPoint's default miter limit is 8 widths (`a:miter lim="800000"`).
     let mut sk = kurbo::Stroke::new(sw).with_caps(cap).with_join(join).with_miter_limit(8.0);
