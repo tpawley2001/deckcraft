@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-13 · **Change:** minor (D0451: PDF export strokes outlines thinner than 0.5 pt at their own width, floored at 0.14 pt, like PowerPoint (were widened to 0.5 pt). Scores unchanged; earlier: D0432: `.ppt` table rows take their stored `tableRowProperties` height, grown to their text, not the cell rectangles' height. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged)
+> **Last updated:** 2026-11-13 · **Change:** minor (D0449: PDF export embeds a PNG whose image data is cut off as the pixels that decode, so the export no longer fails. Scores unchanged; earlier: D0432: `.ppt` table rows take their stored `tableRowProperties` height, grown to their text, not the cell rectangles' height. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged)
 
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
@@ -17,6 +17,7 @@ PowerPoint opens and saves; Viewer = opens only).
 
 | Format | PowerPoint | DeckCraft read | DeckCraft write | Fidelity / notes | Tested by |
 |---|---|---|---|---|---|
+| 2026-11-13 | minor | D0449: vector PDF export passes a PNG picture's file to the PDF writer only when it decodes completely with a strict decoder; a PNG whose zlib data ends early (or that decodes only after repair) is embedded as the RGBA pixels the lenient decoder reads, as PNG export draws it, instead of failing the whole export. JPEG handling unchanged. |
 | `.pptx` presentation | Editor | yes | yes | Broad (see below); an owned corpus of decks we author round-trips tables, charts, animations, media, sections, masters and layouts, comments, links and actions, custom shows, rotated groups, inherited placeholders, text effects and body layout, theme effects, fills, bevels, connectors, 3-D models and animation bounce end. Not measured against PowerPoint renders or decks from outside this repo | `crates/pptx/tests/it/corpus.rs`, `corpus_kinds.rs`, `corpus_elements.rs`, `corpus_style.rs`, `corpus_themes.rs`, `corpus_charts.rs`, `corpus_media.rs`, `roundtrip.rs`, `sample.rs`, `malformed.rs`, `sniff.rs`; opened in PowerPoint by hand 2026-10-06 |
 | `.potx` template | Editor | yes (as a presentation) | yes, with the template content type | `file.saveTemplate` is Save As under another name | `crates/pptx/tests/it/roundtrip.rs` |
 | `.ppsx` slide show | Editor | yes (as a presentation) | yes, with the slide-show content type | Handed over by the system (command line, file association) it starts the slide show, as in PowerPoint; File › Open opens it for editing. The macOS Finder event arrives with #432 | `crates/ui-egui/src/opening.rs` tests |

@@ -124,6 +124,19 @@ pub fn decode(bytes: &[u8]) -> Option<image::RgbaImage> {
     decode_at(bytes, crate::metafile::DEFAULT_SIDE)
 }
 
+/// Whether `bytes` is a PNG that decodes completely with a strict decoder: every chunk sound and
+/// every row present (a cut-off zlib stream fails). [`decode`] is lenient and draws what it can
+/// read of a broken PNG; a writer that hands the file to a strict decoder later checks this first.
+pub fn png_is_whole(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(PNG_SIGNATURE) || bytes.len() > 512 << 20 {
+        return false;
+    }
+    let Ok((w, h)) = image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png).into_dimensions() else {
+        return false;
+    };
+    fits(w, h, MAX_RGBA) && image::load_from_memory_with_format(bytes, image::ImageFormat::Png).is_ok()
+}
+
 /// [`decode`], with a metafile drawn with its longer side `side` px.
 fn decode_at(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
     if bytes.len() > 512 << 20 {
@@ -675,6 +688,39 @@ mod tests {
         }
         let (len, newest) = with(|c| (c.anims.len(), c.anims.contains_key(&(Arc::as_ptr(&gifs[69]) as usize, adjust_key(&adj)))));
         assert!(newest && len >= 32, "{len} cached");
+    }
+
+    #[test]
+    fn a_png_cut_off_mid_data_is_not_whole_but_still_decodes() {
+        let img =
+            image::RgbaImage::from_fn(64, 48, |x, y| image::Rgba([(x * 37 % 251) as u8, (y * 91 % 241) as u8, ((x ^ y) * 13 % 199) as u8, 255]));
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).expect("encode");
+        let png = out.into_inner();
+        assert!(png_is_whole(&png));
+        // Rebuild the file with half of its joined IDAT data, valid chunk lengths and CRCs.
+        let (mut ihdr, mut idat, mut i) = (Vec::new(), Vec::new(), 8);
+        while let Some(n) = be_u32(&png, i) {
+            let n = n as usize;
+            let (kind, data) = (&png[i + 4..i + 8], &png[i + 8..i + 8 + n]);
+            match kind {
+                b"IHDR" => ihdr = data.to_vec(),
+                b"IDAT" => idat.extend_from_slice(data),
+                _ => {}
+            }
+            i += 12 + n;
+        }
+        let mut cut = PNG_SIGNATURE.to_vec();
+        png_chunk(&mut cut, b"IHDR", &ihdr).expect("IHDR");
+        png_chunk(&mut cut, b"IDAT", &idat[..idat.len() / 2]).expect("IDAT");
+        png_chunk(&mut cut, b"IEND", &[]).expect("IEND");
+        assert!(!png_is_whole(&cut));
+        // Drawn as far as it reads: the first row is there, the rows past the cut are empty.
+        let d = decode(&cut).expect("lenient decode");
+        assert_eq!(d.dimensions(), (64, 48));
+        assert_eq!(d.get_pixel(0, 0).0[3], 255);
+        assert_eq!(d.get_pixel(0, 47).0[3], 0);
+        assert!(!png_is_whole(b"not a png"));
     }
 
     #[test]

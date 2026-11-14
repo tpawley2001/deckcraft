@@ -1100,3 +1100,61 @@ fn huge_paper_and_long_notes_export_in_bounded_work() {
     let bytes = export(&p, &opts(PageLayout::Notes)).expect("export");
     assert!(bytes.starts_with(b"%PDF-"));
 }
+
+fn png_crc(bytes: &[u8]) -> u32 {
+    let mut c = 0xFFFF_FFFFu32;
+    for &b in bytes {
+        c ^= u32::from(b);
+        for _ in 0..8 {
+            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+        }
+    }
+    !c
+}
+
+/// A PNG whose chunk structure is valid but whose compressed image data stops early (seen in real
+/// .ppt files) must not fail the whole export: the picture is embedded as the pixels that decode.
+#[test]
+fn a_png_with_truncated_image_data_still_exports() {
+    let mut p = deck(1);
+    let px: Vec<u8> =
+        (0..64u32 * 48).flat_map(|i| [(i.wrapping_mul(97) % 251) as u8, (i.wrapping_mul(31) % 241) as u8, (i % 199) as u8, 255]).collect();
+    let png = deckcraft_render::Image { width: 64, height: 48, pixels: px }.to_png();
+    // Gather the chunks, then cut the joined IDAT data in half.
+    let mut chunks: Vec<([u8; 4], Vec<u8>)> = Vec::new();
+    let mut i = 8;
+    while i + 8 <= png.len() {
+        let n = u32::from_be_bytes(png[i..i + 4].try_into().unwrap()) as usize;
+        let kind: [u8; 4] = png[i + 4..i + 8].try_into().unwrap();
+        chunks.push((kind, png[i + 8..i + 8 + n].to_vec()));
+        i += 12 + n;
+    }
+    let idat: Vec<u8> = chunks.iter().filter(|c| &c.0 == b"IDAT").flat_map(|c| c.1.clone()).collect();
+    assert!(idat.len() > 200, "noisy pixels give a real data stream");
+    let mut broken = png[..8].to_vec();
+    let mut put = |kind: &[u8; 4], data: &[u8]| {
+        broken.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let mut body = kind.to_vec();
+        body.extend_from_slice(data);
+        broken.extend_from_slice(&body);
+        broken.extend_from_slice(&png_crc(&body).to_be_bytes());
+    };
+    put(b"IHDR", &chunks.iter().find(|c| &c.0 == b"IHDR").expect("IHDR").1);
+    put(b"IDAT", &idat[..idat.len() / 2]);
+    put(b"IEND", &[]);
+    let media = p.add_media("cut.png", "image/png", broken).expect("media");
+    let pic = Shape {
+        id: ShapeId(900),
+        xfrm: Some(Xfrm::new(100.0, 100.0, 320.0, 240.0)),
+        kind: ShapeKind::Picture { fill: PictureFill { media, ..Default::default() } },
+        ..Default::default()
+    };
+    add(&mut p, 0, pic);
+    let pdf = plain(&p, &opts(PageLayout::Slides));
+    // The picture itself, plus its 64 x 48 soft mask: the rows past the cut decode as transparent.
+    let found = images(&pdf);
+    assert!(
+        matches!(found.len(), 1 | 2) && found.iter().all(|&size| size == (64, 48)),
+        "the decoded picture is embedded at its own size (with at most its soft mask): {found:?}"
+    );
+}
