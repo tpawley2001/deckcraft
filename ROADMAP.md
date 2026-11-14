@@ -1,5 +1,7 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0478: legacy .ppt mid-tone text casts a soft shadow on solid white sheet backgrounds; other backgrounds and shadow geometry stay unchanged. Scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes; the four presets pin their adjustments as ECMA-376 does. Scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged; earlier: D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged)
@@ -158,6 +160,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 | 2026-11-14 | D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged. |
+| 2026-11-14 | D0478: legacy .ppt mid-tone text casts a soft shadow on solid white sheet backgrounds; other backgrounds and shadow geometry stay unchanged. Scores unchanged. |
 | 2026-11-14 | D0467: chart legend keys for filled series are drawn at PowerPoint's size (0.55 x the legend text, was 0.7 x) with the text 0.25 x the size after them, like PowerPoint. Scores unchanged. |
 | 2026-11-14 | D0458: SmartArt org chart nodes laid out from the outline are sized from their words measured in the theme font, with orgChart1's font-relative margins: 16 pt like PowerPoint, not 12.5 pt. Scores unchanged. |
 | 2026-11-13 | D0432: `.ppt` table rows take their stored height (`tableRowProperties`) and grow to their text, like PowerPoint, instead of the cell rectangles' height (stale rectangles drew rows up to 24 pt too tall). Scores unchanged. |
@@ -639,3 +642,4 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-10-10 | minor | Stage checked against the new core-workflow gate: passes, stays alpha |
 | 2026-10-10 | major | Restructured: stage, two numbers, dimensions, features, languages; parity estimate moved to docs/target-app-parity.md, "Working today" to its evidence section, the alpha checklist to docs/roadmap.md |
 | 2026-10-07 | major | Alpha checklist (~80% to a self-defined alpha), breadth ~80%, overall ~62%, ~190 h to full parity |
+| 2026-11-14 | minor | D0478: legacy .ppt mid-tone text casts a soft shadow on solid white sheet backgrounds; other backgrounds and shadow geometry stay unchanged. Scores unchanged. |
