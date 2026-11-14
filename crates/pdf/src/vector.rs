@@ -264,13 +264,13 @@ impl<'a, 'b> PdfCanvas<'a, 'b> {
     }
 }
 
-/// The 8 × 8 tile `bits` as straight RGBA pixels, row 0 the top row of tile space: `fg` where
+/// The 8 × 8 tile `bits` doubled to 16 × 16 straight RGBA pixels, row 0 the top row of tile space: `fg` where
 /// [`deckcraft_render::pattern_is_fg`], `bg` elsewhere.
 fn tile_pixels(bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color::Rgba) -> Vec<u8> {
-    let mut px = Vec::with_capacity(8 * 8 * 4);
-    for y in 0..8 {
-        for x in 0..8 {
-            let c = if deckcraft_render::pattern_is_fg(bits, x, y) { fg } else { bg };
+    let mut px = Vec::with_capacity(16 * 16 * 4);
+    for y in 0..16 {
+        for x in 0..16 {
+            let c = if deckcraft_render::pattern_is_fg(bits, x / 2, y / 2) { fg } else { bg };
             px.extend_from_slice(&[c.r, c.g, c.b, c.a]);
         }
     }
@@ -292,23 +292,22 @@ fn uniform_tile(bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color
 
 impl PdfCanvas<'_, '_> {
     /// A PDF tiling pattern (ISO 32000-1 §8.7.3) repeating the 8 × 8 tile `bits` of
-    /// [`Paint::Tile`] as one 8 × 8 image, its cells laid out by `transform` in the space of the
+    /// [`Paint::Tile`] as one 16 × 16 image, its cells laid out by `transform` in the space of the
     /// path it fills.
     fn tile(&mut self, bits: &[u8; 8], fg: &deckcraft_color::Rgba, bg: &deckcraft_color::Rgba, transform: Affine) -> Option<Pattern> {
         if !finite(transform) {
             return None;
         }
-        // One 8 × 8 image of the cells (one pixel per cell, not interpolated), as PowerPoint writes
-        // it: viewers resample an image to the device, so at low zoom the cells average to their
-        // true lightness; vector cells smaller than a device pixel would each be drawn darker.
+        // Double each cell in both directions to preserve the image sampling used by
+        // PowerPoint's PDF export. Halve the matrix scale to keep the page period unchanged.
         // An alpha channel (and so an SMask) only when a colour is translucent.
-        let size = Size::from_wh(8.0, 8.0)?;
-        let image = Image::from_rgba8(tile_pixels(bits, fg, bg), 8, 8);
+        let size = Size::from_wh(16.0, 16.0)?;
+        let image = Image::from_rgba8(tile_pixels(bits, fg, bg), 16, 16);
         let mut sb = self.s.stream_builder();
         let mut surface = sb.surface();
         surface.draw_image(image, size);
         surface.finish();
-        Some(Pattern { stream: sb.finish(), transform: tf(transform), width: 8.0, height: 8.0 })
+        Some(Pattern { stream: sb.finish(), transform: tf(transform * Affine::scale(0.5)), width: 16.0, height: 16.0 })
     }
 }
 

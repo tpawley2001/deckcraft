@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged; earlier: D0456: preset pattern fills export as 16 × 16 images with doubled cells and half-scale matrices, preserving their page period. Scores unchanged)
 
 > **Last updated:** 2026-11-13 · **Change:** minor (D0447: a `.ppt` embedded object keeps its preview's transparent colour, grayscale, black and white, brightness and contrast, and object previews draw them, so keyed images show the slide through. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged; earlier: D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged)
 
@@ -19,6 +19,7 @@ PowerPoint opens and saves; Viewer = opens only).
 
 | Format | PowerPoint | DeckCraft read | DeckCraft write | Fidelity / notes | Tested by |
 |---|---|---|---|---|---|
+| 2026-11-13 | minor | D0456: PDF preset pattern tiles use 16 × 16 images with each cell doubled and the pattern matrix halved, matching PowerPoint’s sampling while retaining the 6 pt period. Translucent colours retain a doubled soft mask. Tests `crates/pdf/src/tests_pattern_tile16.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0449: vector PDF export passes a PNG picture's file to the PDF writer only when it decodes completely with a strict decoder; a PNG whose zlib data ends early (or that decodes only after repair) is embedded as the RGBA pixels the lenient decoder reads, as PNG export draws it, instead of failing the whole export. JPEG handling unchanged. |
 | `.pptx` presentation | Editor | yes | yes | Broad (see below); an owned corpus of decks we author round-trips tables, charts, animations, media, sections, masters and layouts, comments, links and actions, custom shows, rotated groups, inherited placeholders, text effects and body layout, theme effects, fills, bevels, connectors, 3-D models and animation bounce end. Not measured against PowerPoint renders or decks from outside this repo | `crates/pptx/tests/it/corpus.rs`, `corpus_kinds.rs`, `corpus_elements.rs`, `corpus_style.rs`, `corpus_themes.rs`, `corpus_charts.rs`, `corpus_media.rs`, `roundtrip.rs`, `sample.rs`, `malformed.rs`, `sniff.rs`; opened in PowerPoint by hand 2026-10-06 |
 | `.potx` template | Editor | yes (as a presentation) | yes, with the template content type | `file.saveTemplate` is Save As under another name | `crates/pptx/tests/it/roundtrip.rs` |
