@@ -535,6 +535,9 @@ mod tests_legacy_circular_arrow;
 /// Negative TextRulerAtom margins and indents ([MS-PPT] 2.9.39) start the text at 0.
 #[path = "tests_negative_ruler_indent.rs"]
 mod tests_negative_ruler_indent;
+/// Bulleted paragraphs in .ppt table cells get no automatic hang (PowerPoint PDF measured).
+#[path = "tests_table_cell_no_auto_hang.rs"]
+mod tests_table_cell_no_auto_hang;
 #[path = "tests_textbox_auto_hang.rs"]
 mod tests_textbox_auto_hang;
 #[path = "tests_textbox_ruler_hang.rs"]
