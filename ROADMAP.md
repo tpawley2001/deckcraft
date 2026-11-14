@@ -1,5 +1,7 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0471: `.ppt` single-arrow callouts map legacy box, shaft and head coordinates; geometry exceeding the preset shorter-side limits remains a gap. Scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
 
 > **Last updated:** 2026-11-09 · **Change:** minor (D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged; earlier: D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged; earlier: D0205: .ppt octagons, donuts, bevels, cubes, pentagons and chevrons keep their proportions; scores unchanged)
@@ -478,6 +480,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0471: `.ppt` single-arrow callouts map legacy box, shaft and head coordinates; geometry exceeding the preset shorter-side limits remains a gap. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-11 | trivial | Opus and container code moved to craft-libs crates; parity scores unchanged |

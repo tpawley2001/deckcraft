@@ -12,6 +12,7 @@ use crate::draw::Props;
 use crate::geom::geometry_in;
 use crate::record::Rec;
 use crate::record::build::atom;
+use deckcraft_geom::KurboShape;
 use deckcraft_model::Geom;
 
 const ADJ1: u16 = 0x0147;

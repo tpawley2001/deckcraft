@@ -383,7 +383,7 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
             let box_length = if reverse { SPACE - box_edge } else { box_edge };
             let head_length = if reverse { head_base } else { SPACE - head_base };
             vec![
-                pin((SPACE - 2.0 * a(prop::ADJUST4_VALUE, 8100.0)) / SPACE * across * FULL, FULL),
+                pin((SPACE - 2.0 * a(0x014A, 8100.0)) / SPACE * across * FULL, FULL),
                 pin((SPACE / 2.0 - a2(5400.0)) / SPACE * across * FULL, FULL),
                 pin(head_length / SPACE * along * FULL, FULL),
                 pin(box_length / SPACE * FULL, FULL),
