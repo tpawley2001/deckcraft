@@ -1059,6 +1059,8 @@ mod tests;
 #[cfg(test)]
 mod tests_pattern_image_tile;
 #[cfg(test)]
+mod tests_pattern_tile16;
+#[cfg(test)]
 mod tests_pattern_uniform;
 #[cfg(test)]
 mod tests_vector_effects;

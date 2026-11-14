@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-13 · **Change:** minor (D0445: tilted 3-D body text (`bodyPr` `scene3d` camera `lat`) turns about its own laid-out block, so top-anchored text stays near the top. Scores unchanged; earlier: D0444: automatically laid out 2-D bar and column charts put the label row under the plot 0.70 em below it; horizontal bar plots keep a 0.33 em top inset and a 1.89 em value-label band. Scores unchanged; earlier: D0433: `.ppt` date fields in text boxes that are not placeholders follow the Header & Footer date setting. Scores unchanged)
+> **Last updated:** 2026-11-13 · **Change:** minor (D0456: preset pattern fills export as 16 × 16 images with doubled cells and half-scale matrices, preserving their page period. Scores unchanged.)
 
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
@@ -17,6 +17,7 @@ PowerPoint opens and saves; Viewer = opens only).
 
 | Format | PowerPoint | DeckCraft read | DeckCraft write | Fidelity / notes | Tested by |
 |---|---|---|---|---|---|
+| 2026-11-13 | minor | D0456: PDF preset pattern tiles use 16 × 16 images with each cell doubled and the pattern matrix halved, matching PowerPoint’s sampling while retaining the 6 pt period. Translucent colours retain a doubled soft mask. Tests `crates/pdf/src/tests_pattern_tile16.rs`. Scores unchanged. |
 | `.pptx` presentation | Editor | yes | yes | Broad (see below); an owned corpus of decks we author round-trips tables, charts, animations, media, sections, masters and layouts, comments, links and actions, custom shows, rotated groups, inherited placeholders, text effects and body layout, theme effects, fills, bevels, connectors, 3-D models and animation bounce end. Not measured against PowerPoint renders or decks from outside this repo | `crates/pptx/tests/it/corpus.rs`, `corpus_kinds.rs`, `corpus_elements.rs`, `corpus_style.rs`, `corpus_themes.rs`, `corpus_charts.rs`, `corpus_media.rs`, `roundtrip.rs`, `sample.rs`, `malformed.rs`, `sniff.rs`; opened in PowerPoint by hand 2026-10-06 |
 | `.potx` template | Editor | yes (as a presentation) | yes, with the template content type | `file.saveTemplate` is Save As under another name | `crates/pptx/tests/it/roundtrip.rs` |
 | `.ppsx` slide show | Editor | yes (as a presentation) | yes, with the slide-show content type | Handed over by the system (command line, file association) it starts the slide show, as in PowerPoint; File › Open opens it for editing. The macOS Finder event arrives with #432 | `crates/ui-egui/src/opening.rs` tests |
