@@ -835,15 +835,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         return;
     }
     if matches!(c.kind, ChartType::Radar | ChartType::RadarMarkers | ChartType::FilledRadar) {
-        if auto && !c.legend_overlay && c.legend.as_deref() == Some("r") && !legend_items.is_empty() {
-            // PowerPoint centres an automatically laid out web closer to a right legend than the
-            // gap it leaves beside other charts' plots.
-            area.x1 = (area.x1 + base * (LEGEND_GAP - RADAR_LEGEND_GAP)).min(w);
-        }
-        // The category labels take the whole chart's text size (`c:chartSpace/c:txPr`) when the
-        // file gives no label size of its own.
-        let label_pt = c.text_size.or(style.labels()).or(c.chart_text_size).unwrap_or(base);
-        crate::radar::draw(ctx, rctx, c, m, area, label_pt, text_col);
+        draw_radar(ctx, rctx, c, m, (area, auto, !legend_items.is_empty()), base, text_col);
         return;
     }
     area = draw_axis_titles(ctx, rctx, &AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz }, area);
@@ -1499,6 +1491,19 @@ fn is_flat_pie(c: &Chart) -> bool {
 /// frame); other charts keep 1.7.
 fn title_band(flat_pie: bool) -> f64 {
     if flat_pie { PIE_TITLE_BAND } else { 1.7 }
+}
+
+/// A radar chart in `area` (`auto`: PowerPoint's automatic layout; `legend`: a legend is drawn).
+fn draw_radar(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (mut area, auto, legend): (Rect, bool, bool), base: f64, text_col: Rgba) {
+    if auto && legend && !c.legend_overlay && c.legend.as_deref() == Some("r") {
+        // PowerPoint centres an automatically laid out web closer to a right legend than the
+        // gap it leaves beside other charts' plots.
+        area.x1 += base * (LEGEND_GAP - RADAR_LEGEND_GAP);
+    }
+    // The category labels take the whole chart's text size (`c:chartSpace/c:txPr`) when the file
+    // gives no label size of its own.
+    let label_pt = c.text_size.or(c.style_text_sizes.labels()).or(c.chart_text_size).unwrap_or(base);
+    crate::radar::draw(ctx, rctx, c, m, area, label_pt, text_col);
 }
 
 /// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
