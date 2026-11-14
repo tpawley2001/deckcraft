@@ -21,7 +21,12 @@ fn missing_tahoma_is_condensed_dejavu_sans() {
             assert_eq!(face.family, "DejaVu Sans", "{family} {style}");
             assert!((face.x_scale() - scale).abs() < 1e-9, "{family} {style}: x_scale {}", face.x_scale());
             assert_eq!(face.weight >= 600.0, style.contains("Bold"), "{family} {style}: weight {}", face.weight);
-            assert_eq!(face.italic, style.contains("Italic"), "{family} {style}");
+            // DejaVu Sans may have no oblique face installed; then the upright face is returned and
+            // the renderer slants it (PowerPoint also slants Tahoma, which has no italic). An upright
+            // request must never get an oblique face.
+            if face.italic {
+                assert!(style.contains("Italic"), "{family} {style}: got an oblique face");
+            }
         }
     }
 }
