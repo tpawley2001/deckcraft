@@ -253,7 +253,7 @@ fn shape_cells(
     let drawn: Vec<char> = chars
         .iter()
         .enumerate()
-        .map(|(i, &c)| match styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.symbol_codes) {
+        .map(|(i, &c)| match styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.codes_for(c)) {
             Some(sc) => symbol_code_char(c, sc),
             None => c,
         })
@@ -361,7 +361,10 @@ fn shape_cells(
     let lang = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.lang.as_deref());
     let kern = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).is_some_and(|st| st.kern);
     let up = |i: usize| cells.get(i).is_some_and(|c| c.upright);
-    let codes = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.symbol_codes);
+    let codes = |i: usize| {
+        let c = chars.get(i).copied().unwrap_or(' ');
+        styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.codes_for(c))
+    };
     let key =
         |i: usize| (levels.get(i).copied(), char_face.get(i).copied(), scripts.get(i).map(|s| s.0), upper(i), lang(i), kern(i), up(i), codes(i));
     let mut items: Vec<(usize, usize)> = Vec::new();
@@ -554,10 +557,10 @@ fn shape_item(
     let features = shaping_features(cells.get(range.clone()).unwrap_or(&[]), styles, script);
     let params = ShapeParams { features: &features, rtl, script, language: lang };
     let sym = styles.get(first.style).and_then(|st| st.sym.as_deref());
-    let codes = styles.get(first.style).and_then(|st| st.symbol_codes);
+    let st = styles.get(first.style);
     let glyphs = deckcraft_fonts::shape_range(face, text, b0..b1, &params, |ch| {
         let ch = if upper { caps_char(ch) } else { ch };
-        let ch = codes.map_or(ch, |sc| symbol_code_char(ch, sc));
+        let ch = st.and_then(|st| st.codes_for(ch)).map_or(ch, |sc| symbol_code_char(ch, sc));
         symbol_map_char(face, ch, sym).unwrap_or(ch)
     });
     let upem = face.upem.max(1.0);
