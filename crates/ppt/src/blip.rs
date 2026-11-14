@@ -129,7 +129,13 @@ pub fn decode(b: &Rec, limit: usize) -> Option<Picture> {
     match kind {
         // EMF, WMF: a metafile header then (usually deflated) data.
         0xF01A | 0xF01B => {
-            let data = metafile_bytes(b.data, uids, limit)?;
+            let mut data = metafile_bytes(b.data, uids, limit)?;
+            if kind == 0xF01B
+                && let Some(header) = placeable_header(b.data, uids, &data)
+                && data.len().checked_add(header.len()).is_some_and(|n| n <= limit)
+            {
+                data.splice(0..0, header);
+            }
             let (ext, content_type) = if kind == 0xF01A { ("emf", "image/x-emf") } else { ("wmf", "image/x-wmf") };
             Some(Picture { ext, content_type, data })
         }
@@ -157,6 +163,38 @@ fn metafile_bytes(data: &[u8], uids: usize, limit: usize) -> Option<Vec<u8>> {
     } else {
         body.get(..size.min(body.len())).filter(|d| d.len() <= limit).map(<[u8]>::to_vec)
     }
+}
+
+/// The Aldus placeable header ([MS-WMF] 2.3.2.3 META_PLACEABLE) for a WMF blip, which the blip
+/// stores without one: the bounding box is the metafile header's `rcBounds` and Inch the logical
+/// units per inch that make it `ptSize` (EMU) wide, so the picture keeps its natural size.
+/// `None` when the WMF already has one or the header gives no usable size.
+fn placeable_header(data: &[u8], uids: usize, wmf: &[u8]) -> Option<[u8; 22]> {
+    const KEY: u32 = 0x9AC6_CDD7;
+    if crate::cfb::u32_at(wmf, 0)? == KEY {
+        return None;
+    }
+    let h = data.get(uids..uids.checked_add(34)?)?;
+    let i32_at = |o: usize| crate::cfb::u32_at(h, o).map(|v| v as i32);
+    let [l, t, r, b] = [4, 8, 12, 16].map(i32_at);
+    let (l, t, r, b) = (i16::try_from(l?).ok()?, i16::try_from(t?).ok()?, i16::try_from(r?).ok()?, i16::try_from(b?).ok()?);
+    let pt_x = i32_at(20)?;
+    let width = i32::from(r) - i32::from(l);
+    if width <= 0 || i32::from(b) <= i32::from(t) || pt_x <= 0 {
+        return None;
+    }
+    let inch = (f64::from(width) * 914_400.0 / f64::from(pt_x)).round().clamp(1.0, f64::from(u16::MAX)) as u16;
+    let mut out = [0u8; 22];
+    let mut words: Vec<u16> = Vec::with_capacity(11);
+    words.extend([KEY as u16, (KEY >> 16) as u16, 0]);
+    words.extend([l, t, r, b].map(|v| v as u16));
+    words.extend([inch, 0, 0]);
+    let checksum = words.iter().fold(0u16, |a, w| a ^ w);
+    words.push(checksum);
+    for (dst, w) in out.chunks_exact_mut(2).zip(words) {
+        dst.copy_from_slice(&w.to_le_bytes());
+    }
+    Some(out)
 }
 
 /// A device-independent bitmap with the 14-byte file header a `.bmp` needs in front.
@@ -240,6 +278,30 @@ mod tests {
         // Damaged deflate data is no picture rather than a panic.
         let bad = [&[0u8; 16][..], &header, &[1, 2, 3]].concat();
         assert!(decode_all(&Rec::at(&atom(0xF01A, 0x3D4, &bad), 0).unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_wmf_blip_gets_a_placeable_header_with_its_natural_size() {
+        let wmf = b"\x01\x00\x09\x00\x00\x03 a tiny metafile".to_vec();
+        let mut header = vec![0u8; 34];
+        header[..4].copy_from_slice(&(wmf.len() as u32).to_le_bytes());
+        for (i, v) in [0i32, 0, 29602, 32185, 5_501_640, 5_981_700].into_iter().enumerate() {
+            header[4 + i * 4..8 + i * 4].copy_from_slice(&v.to_le_bytes());
+        }
+        header[28..32].copy_from_slice(&(wmf.len() as u32).to_le_bytes());
+        header[32] = 0xFE; // stored, not deflated
+        let body = [&[0u8; 16][..], &header, &wmf].concat();
+        let p = decode_all(&Rec::at(&atom(0xF01B, 0x216, &body), 0).unwrap()).unwrap();
+        let d = &p.data;
+        let u16_at = |o: usize| u16::from_le_bytes([d[o], d[o + 1]]);
+        assert_eq!(u32::from_le_bytes([d[0], d[1], d[2], d[3]]), 0x9AC6_CDD7);
+        assert_eq!([6, 8, 10, 12].map(u16_at), [0, 0, 29602, 32185]);
+        assert_eq!(u16_at(14), 4920);
+        assert_eq!((0..20).step_by(2).fold(0u16, |a, o| a ^ u16_at(o)), u16_at(20), "checksum");
+        assert_eq!(&d[22..], &wmf[..]);
+        // Natural size: 433.2 x 471.0 pt, as ptSize says.
+        let (w, h): (f64, f64) = (29602.0 * 72.0 / 4920.0, 32185.0 * 72.0 / 4920.0);
+        assert!((w - 433.2).abs() < 0.1 && (h - 471.0).abs() < 0.1, "{w} x {h}");
     }
 
     #[test]
