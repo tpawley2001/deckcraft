@@ -51,8 +51,8 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         "verdana" => &["DejaVu Sans", "Inter", "Helvetica Neue", "Arial", "Liberation Sans"],
         "tahoma" | "ms sans serif" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
         "georgia" | "garamond" | "book antiqua" | "palatino" | "palatino linotype" | "constantia" => &["Merriweather", "Liberation Serif", "Georgia"],
-        "century gothic" | "futura bk bt" | "futura lt bt" | "futura mdit bt" | "avenir" | "avenir next" | "futura" | "gill sans"
-        | "gill sans mt" | "trebuchet ms" | "corbel" | "candara" => &["Montserrat", "Poppins", "Avenir Next", "Inter"],
+        "century gothic" | "futura bk bt" | "futura lt bt" | "futura md bt" | "futura mdit bt" | "avenir" | "avenir next" | "futura"
+        | "gill sans" | "gill sans mt" | "trebuchet ms" | "corbel" | "candara" => &["Montserrat", "Poppins", "Avenir Next", "Inter"],
         "franklin gothic" | "franklin gothic book" | "franklin gothic medium" | "univers" => &["Open Sans", "Inter"],
         "open sans" | "lato" | "roboto" | "montserrat" | "poppins" | "nunito sans" => &["Inter"],
         "playfair display" | "merriweather" | "source serif 4" | "source serif pro" => &["Merriweather", "Liberation Serif", "Georgia"],
