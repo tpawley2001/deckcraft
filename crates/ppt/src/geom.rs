@@ -372,6 +372,23 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         67 => vec![shaft(a2(5400.0)), pin((SPACE - a1(16200.0)) / SPACE * hr * FULL, FULL * hr)],
         // Up arrow: the head ends at y = a1.
         68 => vec![shaft(a2(5400.0)), pin(a1(5400.0) / SPACE * hr * FULL, FULL * hr)],
+        // Single-arrow callouts: OfficeArt stores box/head coordinates and symmetric
+        // shaft/head edges. DrawingML measures the first three lengths in shorter sides,
+        // and the box length in the arrow's longitudinal dimension.
+        77..=80 => {
+            let reverse = matches!(shape_type, 77 | 79);
+            let (along, across) = if shape_type <= 78 { (wr, hr) } else { (hr, wr) };
+            let box_edge = a1(if reverse { 7200.0 } else { 14400.0 });
+            let head_base = a(prop::ADJUST3_VALUE, if reverse { 3600.0 } else { 18000.0 });
+            let box_length = if reverse { SPACE - box_edge } else { box_edge };
+            let head_length = if reverse { head_base } else { SPACE - head_base };
+            vec![
+                pin((SPACE - 2.0 * a(prop::ADJUST4_VALUE, 8100.0)) / SPACE * across * FULL, FULL),
+                pin((SPACE / 2.0 - a2(5400.0)) / SPACE * across * FULL, FULL),
+                pin(head_length / SPACE * along * FULL, FULL),
+                pin(box_length / SPACE * FULL, FULL),
+            ]
+        }
         // Octagon, plaque, bevel and donut: the corner cut, inset, bevel width or ring thickness.
         // OfficeArt scales it by width and height separately; DrawingML uses the shorter side.
         10 => vec![pin(a1(6326.0) / SPACE * FULL, FULL / 2.0)],
