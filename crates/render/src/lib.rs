@@ -112,6 +112,8 @@ mod tests_legacy_oblique;
 #[cfg(test)]
 mod tests_metafile_hairline;
 #[cfg(test)]
+mod tests_text_camera_pivot;
+#[cfg(test)]
 mod tests_wild;
 
 #[cfg(test)]
