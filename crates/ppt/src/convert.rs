@@ -67,6 +67,8 @@ struct Scope<'s, 'a> {
     /// The slide list's outline text, for placeholders that point at it.
     outline: &'s [crate::record::Records<'a>],
     master: bool,
+    /// Whether the resolved sheet background is a solid, opaque white fill.
+    solid_white_background: bool,
     date_kind: Option<String>,
     /// What a footer metacharacter (`FooterMCAtom`) draws: the governing `FooterAtom` text when
     /// the header/footer settings turn the footer on. `None` draws nothing for the field.
@@ -450,8 +452,9 @@ impl<'a> Ctx<'a> {
         self.p.next_id = next;
         let drawing = draw::drawing(&m.rec);
         self.remember_master_props(&drawing.shapes, 0);
-        let scope = Scope {
+        let mut scope = Scope {
             scheme,
+            solid_white_background: false,
             styles: &styles,
             outline: &m.outline,
             master: true,
@@ -462,6 +465,7 @@ impl<'a> Ctx<'a> {
             outline_id: Some(m.slide_id),
         };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
+        scope.solid_white_background = solid_white_background(master.background.as_ref());
         if let Some(name) = crate::names::slide_name(&m.rec) {
             master.name = name;
         }
@@ -557,9 +561,9 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
-        master.title_style = self.list_style(&styles, ty::TITLE, &scheme);
-        master.body_style = self.list_style(&styles, ty::BODY, &scheme);
-        master.other_style = self.list_style(&styles, ty::OTHER, &scheme);
+        master.title_style = self.list_style(&styles, ty::TITLE, &scheme, scope.solid_white_background);
+        master.body_style = self.list_style(&styles, ty::BODY, &scheme, scope.solid_white_background);
+        master.other_style = self.list_style(&styles, ty::OTHER, &scheme, scope.solid_white_background);
         let index = self.p.masters.len();
         if blank_date {
             self.blank_date_masters.insert(index);
@@ -578,8 +582,9 @@ impl<'a> Ctx<'a> {
         self.remember_master_props(&drawing.shapes, 0);
         let own9 = crate::pp9::master_ppt9(&m.rec);
         let pp9 = if own9.is_empty() { parent.pp9.clone() } else { Arc::new(own9) };
-        let scope = Scope {
+        let mut scope = Scope {
             scheme,
+            solid_white_background: false,
             styles: &parent.styles,
             outline: &m.outline,
             master: true,
@@ -589,12 +594,14 @@ impl<'a> Ctx<'a> {
             pp9: &pp9,
             outline_id: Some(m.slide_id),
         };
+        let inherited = self.p.masters.get(parent.index).and_then(|m| m.background.clone());
         let background = if atom.follow_master_background {
-            let inherited = self.p.masters.get(parent.index).and_then(|m| m.background.clone());
-            self.rescheme_master_background(d, &atom, &scope, inherited)
+            self.rescheme_master_background(d, &atom, &scope, inherited.clone())
         } else {
             drawing.background.as_ref().and_then(|b| self.background(b, &scope))
         };
+        scope.solid_white_background =
+            solid_white_background(background.as_ref().or_else(|| atom.follow_master_background.then_some(inherited.as_ref()).flatten()));
         let mut shapes: Vec<Shape> =
             drawing.shapes.iter().filter(|r| r.placeholder.is_none_or(|p| p.kind == 0)).filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
         self.glue_connectors(&mut shapes, &drawing.rules);
@@ -733,8 +740,9 @@ impl<'a> Ctx<'a> {
         let id = MasterId(self.alloc()?);
         let drawing = draw::drawing(rec);
         let pp9 = crate::pp9::master_ppt9(rec);
-        let scope = Scope {
+        let mut scope = Scope {
             scheme,
+            solid_white_background: false,
             styles: &styles,
             outline: &[],
             master: false,
@@ -745,11 +753,12 @@ impl<'a> Ctx<'a> {
             outline_id: None,
         };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
+        scope.solid_white_background = solid_white_background(background.as_ref());
         self.builds.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
         self.builds.clear();
         self.glue_connectors(&mut shapes, &drawing.rules);
-        let body_style = self.list_style(&styles, ty::NOTES, &scheme);
+        let body_style = self.list_style(&styles, ty::NOTES, &scheme, scope.solid_white_background);
         Some(Master {
             id,
             name: crate::names::slide_name(rec).unwrap_or_else(|| name.into()),
@@ -797,11 +806,11 @@ impl<'a> Ctx<'a> {
         t
     }
 
-    fn list_style(&self, styles: &StyleSheet, text_type: u32, scheme: &Scheme) -> ListStyle {
+    fn list_style(&self, styles: &StyleSheet, text_type: u32, scheme: &Scheme, solid_white_background: bool) -> ListStyle {
         let mut ls = ListStyle::default();
         for level in 0..5u8 {
             let (pf, cf) = styles.resolve(text_type, level);
-            let run = self.run_props(&cf, scheme, None);
+            let run = self.run_props(&cf, scheme, None, solid_white_background);
             let para = self.para_props(&pf, &crate::pp9::Pf9::default(), scheme, run.size.unwrap_or(18.0));
             ls.set(level, LevelStyle { para, run });
         }
@@ -823,8 +832,9 @@ impl<'a> Ctx<'a> {
         })?;
         let drawing = draw::drawing(&s.rec);
         let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)).map(|hf| self.master_hf.fill(hf));
-        let scope = Scope {
+        let mut scope = Scope {
             scheme,
+            solid_white_background: false,
             styles: &styles,
             outline: &s.outline,
             master: false,
@@ -835,16 +845,18 @@ impl<'a> Ctx<'a> {
             pp9: &pp9,
             outline_id: Some(s.slide_id),
         };
+        let inherited = self
+            .p
+            .masters
+            .get(index)
+            .and_then(|m| m.layouts.iter().find(|l| l.id == layout).and_then(|l| l.background.clone()).or_else(|| m.background.clone()));
         let background = if atom.follow_master_background {
-            let inherited = self
-                .p
-                .masters
-                .get(index)
-                .and_then(|m| m.layouts.iter().find(|l| l.id == layout).and_then(|l| l.background.clone()).or_else(|| m.background.clone()));
-            self.rescheme_master_background(d, &atom, &scope, inherited)
+            self.rescheme_master_background(d, &atom, &scope, inherited.clone())
         } else {
             drawing.background.as_ref().and_then(|b| self.background(b, &scope))
         };
+        scope.solid_white_background =
+            solid_white_background(background.as_ref().or_else(|| atom.follow_master_background.then_some(inherited.as_ref()).flatten()));
         self.builds.clear();
         self.master_builds = info.as_ref().map_or_else(|| Arc::new([]) as Arc<[_]>, |m| m.builds.clone());
         self.pp10_spids.clear();
@@ -976,8 +988,9 @@ impl<'a> Ctx<'a> {
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
         let pp9 = crate::pp9::MasterPp9::default();
-        let scope = Scope {
+        let mut scope = Scope {
             scheme,
+            solid_white_background: false,
             styles,
             outline: &n.outline,
             master: false,
@@ -987,6 +1000,13 @@ impl<'a> Ctx<'a> {
             pp9: &pp9,
             outline_id: Some(n.slide_id),
         };
+        let follows_master = n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u16(4)).is_none_or(|flags| flags & 0x4 != 0);
+        let background = if follows_master {
+            self.p.notes_master.as_ref().and_then(|m| m.background.clone())
+        } else {
+            drawing.background.as_ref().and_then(|b| self.background(b, &scope))
+        };
+        scope.solid_white_background = solid_white_background(background.as_ref());
         for raw in &drawing.shapes {
             let Some(block) = self.text_block(raw, &scope) else { continue };
             // The notes body placeholder; a slide number or header placeholder on the page isn't notes.
@@ -1893,7 +1913,7 @@ impl<'a> Ctx<'a> {
                 }
                 cf
             };
-            let first = self.run_props(&cf_at(start), &scope.scheme, Some(emboss_body));
+            let first = self.run_props(&cf_at(start), &scope.scheme, Some(emboss_body), scope.solid_white_background);
             // The StyleTextProp9 entry is the one `pp9rt` of the character run at the paragraph's
             // first character names; a run whose exception leaves pp9rt unset has the default 0
             // ([MS-PPT] 2.9.13). Files whose runs carry no pp9rt index it by paragraph run.
@@ -1923,7 +1943,7 @@ impl<'a> Ctx<'a> {
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
-                let mut props = self.run_props(&cf_at(i), &scope.scheme, Some(emboss_body));
+                let mut props = self.run_props(&cf_at(i), &scope.scheme, Some(emboss_body), scope.solid_white_background);
                 props.link = link_at(i, false);
                 props.hover = link_at(i, true);
                 // A click-linked range always draws in the scheme's hyperlink colour, underlined, in
@@ -2001,9 +2021,9 @@ impl<'a> Ctx<'a> {
                     .is_some_and(|(s, r)| s.saturating_add(r.0 as usize) > i)
             };
             para.end_props = if covers(end) {
-                self.run_props(&cf_at(end), &scope.scheme, Some(emboss_body))
+                self.run_props(&cf_at(end), &scope.scheme, Some(emboss_body), scope.solid_white_background)
             } else if end > start && covers(end - 1) {
-                self.run_props(&cf_at(end - 1), &scope.scheme, Some(emboss_body))
+                self.run_props(&cf_at(end - 1), &scope.scheme, Some(emboss_body), scope.solid_white_background)
             } else {
                 first
             };
@@ -2075,7 +2095,7 @@ impl<'a> Ctx<'a> {
     /// The run formatting of a resolved CF. `emboss_body` is the colour an embossed run
     /// ([MS-PPT] 2.9.13 fontStyle bit 9) draws in: the owning shape's fill, else the slide
     /// background. `None` leaves emboss out (styles not attached to a shape).
-    fn run_props(&self, cf: &Cf, scheme: &Scheme, emboss_body: Option<Rgba>) -> RunProps {
+    fn run_props(&self, cf: &Cf, scheme: &Scheme, emboss_body: Option<Rgba>, solid_white_background: bool) -> RunProps {
         let font = |i: Option<u16>| i.and_then(|i| self.fonts.get(usize::from(i))).filter(|f| !f.is_empty()).cloned();
         let mut run = RunProps {
             font: font(cf.font).or_else(|| self.fonts.first().cloned()),
@@ -2091,7 +2111,7 @@ impl<'a> Ctx<'a> {
             // 18 pt. A run without its own colour takes the scheme's text colour.
             shadow: (cf.shadow == Some(true)).then(|| {
                 let size = cf.size.map(f64::from).filter(|s| (1.0..=4000.0).contains(s)).unwrap_or(18.0);
-                let (color, dist, blur) = legacy_shadow(text_color(cf.color.unwrap_or(TextColor::Scheme(1)), scheme), size);
+                let (color, dist, blur) = legacy_shadow(text_color(cf.color.unwrap_or(TextColor::Scheme(1)), scheme), size, solid_white_background);
                 Shadow {
                     color: ColorRef::rgb(color),
                     blur,
@@ -2324,15 +2344,23 @@ fn modify_sys_color(c: Rgba, op: u8, param: u8) -> Rgba {
     Rgba { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
 }
 
+fn solid_white_background(background: Option<&Background>) -> bool {
+    matches!(background, Some(Background::Fill { fill: Fill::Solid { color }, .. })
+        if color.resolve(&Default::default(), None) == Rgba::WHITE)
+}
+
 /// The colour, distance (pt, at 45 degrees) and blur (pt) of a legacy `.ppt` text shadow for text
 /// drawn in `text` at `size` pt. Measured on PowerPoint's PDF export, the shadow edge sits
 /// 0.29 + 0.024 x size pt right and down with a 10-90% edge ramp of 0.04 x size pt, for light and
 /// dark text alike. The ramp is a Gaussian with sigma = ramp / 2.563, and the renderer's sigma is
 /// blur / 2. Colour: opaque black under light text, black at 54/255 under dark text, split at a
-/// Rec. 601 luma of 0.52.
-fn legacy_shadow(text: Rgba, size: f64) -> (Rgba, f64, f64) {
+/// Rec. 601 luma of 0.52. On solid white only, mid-tones below 0.60 also cast the soft shadow:
+/// FF6600 (0.534), FF6633 (0.557), 729FC4 (0.587). Other measured mid-tones stay opaque:
+/// 00CCCC on navy, 00CC99 on a tiled picture, 95934B on a gradient. Lighter D1AC23/FFCC66
+/// on a stretched picture stay opaque. Soft shadows above 0.587 remain unverified.
+fn legacy_shadow(text: Rgba, size: f64, solid_white_background: bool) -> (Rgba, f64, f64) {
     let luma = (0.299 * f64::from(text.r) + 0.587 * f64::from(text.g) + 0.114 * f64::from(text.b)) / 255.0;
-    let color = if luma < 0.52 { Rgba::rgba(0, 0, 0, 54) } else { Rgba::BLACK };
+    let color = if luma < 0.52 || (solid_white_background && luma < 0.60) { Rgba::rgba(0, 0, 0, 54) } else { Rgba::BLACK };
     let dist = (0.29 + 0.024 * size) * std::f64::consts::SQRT_2;
     let blur = 2.0 * 0.04 * size / 2.563;
     (color, dist, blur)
