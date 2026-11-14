@@ -139,8 +139,8 @@ fn a_table_group_imports_as_a_table_with_its_grid() {
     assert!(close(t.cols[0], 100.0) && close(t.cols[1], 300.0), "{:?}", t.cols);
     let heights: Vec<f64> = t.rows.iter().map(|r| r.height).collect();
     assert_eq!(heights.len(), 3);
-    // Grid heights win over the smaller minimum heights (400 master units = 50 pt each).
-    assert!(close(heights[0], 50.0) && close(heights[1], 50.0) && close(heights[2], 100.0), "{heights:?}");
+    // The stored row heights win (400 master units = 50 pt each), as PowerPoint draws them.
+    assert!(close(heights[0], 50.0) && close(heights[1], 50.0) && close(heights[2], 50.0), "{heights:?}");
 }
 
 #[test]

@@ -505,6 +505,8 @@ mod tests_header_footer;
 mod tests_ole;
 #[path = "tests_table.rs"]
 mod tests_table;
+#[path = "tests_table_row_minimums.rs"]
+mod tests_table_row_minimums;
 /// .ppt text direction relative to the shape (`cdirFont`).
 #[path = "tests_text_direction.rs"]
 mod tests_text_direction;
