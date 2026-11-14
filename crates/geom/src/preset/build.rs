@@ -876,10 +876,12 @@ fn bracket_and_arrow_shapes(c: &Ctx) -> Option<Geometry> {
             };
             let (l, t) = len_thick(d, w, h);
             let ss2 = l.min(t);
-            let shaft = ss2 * a(0).clamp(0.0, 100000.0) / 1e5;
-            let head = ss2 * a(1).clamp(0.0, 100000.0) / 1e5;
-            let hl = ss2 * a(2).clamp(0.0, 100000.0) / 1e5;
-            let boxl = (l * a(3).clamp(0.0, 100000.0) / 1e5).min(l - hl);
+            // ECMA-376 pins: the head half-width up to half the thickness, the shaft up to the
+            // head's width, the head length up to the length, the box to what the head leaves.
+            let head = (ss2 * a(1).max(0.0) / 1e5).min(t / 2.0);
+            let shaft = (ss2 * a(0).max(0.0) / 1e5).min(head * 2.0);
+            let hl = (ss2 * a(2).max(0.0) / 1e5).min(l);
+            let boxl = (l * a(3).max(0.0) / 1e5).min(l - hl);
             let c = t / 2.0;
             let pts = [
                 (0.0, 0.0),
