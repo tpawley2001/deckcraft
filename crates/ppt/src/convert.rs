@@ -1182,6 +1182,7 @@ impl<'a> Ctx<'a> {
             s.kind = ShapeKind::Connector { start: None, end: None };
         }
         // A picture: a picture frame, or any shape showing a picture (an OLE object's preview).
+        let mut preview = false;
         if let Some(pib) = props.get(prop::PIB).filter(|&i| i > 0)
             && let Some(media) = self.media(pib as usize)
         {
@@ -1195,12 +1196,15 @@ impl<'a> Ctx<'a> {
                     ..Default::default()
                 },
             };
+            preview = true;
             // An embedded OLE object showing that preview stays an object.
             if let Some(kind) = raw.ex_obj_ref.and_then(|id| self.ole_object(id, media, &s)) {
                 s.kind = kind;
             }
         }
+        let mut clip_shape = false;
         if let Some((media, clip)) = raw.ex_obj_ref.and_then(|id| self.linked_clip(id)) {
+            clip_shape = true;
             let poster = match &s.kind {
                 ShapeKind::Picture { fill } => Some(fill.media),
                 _ => None,
@@ -1211,6 +1215,13 @@ impl<'a> Ctx<'a> {
         unflip_linear_gradient(&mut fill, raw.flip_h, raw.flip_v);
         s.fill = Some(fill);
         s.line = Some(self.line(&props, scope));
+        if raw.ole_shape && raw.ex_obj_ref.is_some() && !preview && !clip_shape {
+            // An object shape without a usable preview picture (no `pib`, or a blip that does not
+            // load; MS-OLEDS 2.3.4 has nothing to draw): PowerPoint draws the empty object frame,
+            // a black hairline on the anchor with no fill, whatever the shape's fill and line say.
+            s.fill = Some(Fill::None);
+            s.line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 0)), OLE_FRAME_WIDTH));
+        }
         if let Some(shadow) = self.shadow(&props, scope) {
             s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
         }
@@ -2320,6 +2331,9 @@ fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {
 const PICTURE_FRAME: u16 = 75;
 /// The FSP shape type of a straight line (`msosptLine`).
 const LINE_SHAPE: u16 = 20;
+/// The width, in points, of the hairline frame PowerPoint draws for an embedded object that has
+/// no preview picture.
+const OLE_FRAME_WIDTH: f64 = 0.25;
 
 fn no_fill_no_line<'a>() -> Props<'a> {
     let mut p = Props::default();

@@ -577,6 +577,9 @@ mod tests_text_shadow;
 mod tests_emboss;
 #[path = "tests_kerning.rs"]
 mod tests_kerning;
+/// .ppt embedded objects without a preview picture draw their empty object frame.
+#[path = "tests_ole_no_preview.rs"]
+mod tests_ole_no_preview;
 #[path = "tests_text_shadow_off.rs"]
 mod tests_text_shadow_off;
 #[path = "tests_text_shadow_size.rs"]

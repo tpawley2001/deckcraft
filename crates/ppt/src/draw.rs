@@ -266,6 +266,8 @@ pub struct RawShape<'a> {
     pub spid: u32,
     pub flip_h: bool,
     pub flip_v: bool,
+    /// `fOleShape` ([MS-ODRAW] 2.2.40): the shape shows an OLE object.
+    pub ole_shape: bool,
     pub background: bool,
     pub patriarch: bool,
     pub deleted: bool,
@@ -369,6 +371,7 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
         spid: 0,
         flip_h: false,
         flip_v: false,
+        ole_shape: false,
         background: false,
         patriarch: false,
         deleted: false,
@@ -396,6 +399,7 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
                 let f = r.u32(4).unwrap_or(0);
                 s.patriarch = f & 0x4 != 0;
                 s.deleted = f & 0x8 != 0;
+                s.ole_shape = f & 0x10 != 0;
                 s.flip_h = f & 0x40 != 0;
                 s.flip_v = f & 0x80 != 0;
                 s.background = f & 0x400 != 0;
