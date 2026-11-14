@@ -197,10 +197,19 @@ pub fn layout(d: &Diagram, area: Xfrm) -> Vec<Shape> {
 /// Lay out `d`, painted with its style and colours, each shape with the nodes it shows; text is
 /// shrunk per shape so its longest word fits on a line.
 pub(super) fn layout_items(d: &Diagram, area: Xfrm) -> Vec<Item> {
+    layout_items_in(d, area, None)
+}
+
+/// [`layout_items`], with the words measured by the text layout in `ctx` when there is one.
+fn layout_items_in(d: &Diagram, area: Xfrm, ctx: Option<&deckcraft_model::resolve::Ctx>) -> Vec<Item> {
     let mut v = layout_raw(d, area);
     let conn = connector_style(d);
-    for (sh, _) in &mut v {
-        fit_words(sh);
+    let margin = font_margin(&d.kind);
+    for (sh, m) in &mut v {
+        if let Some(f) = margin.filter(|_| !m.is_empty()) {
+            set_font_margins(sh, f);
+        }
+        fit_words(sh, ctx);
         restyle_connectors(sh, &conn, 0);
     }
     if equal_node_text(&d.kind) {
@@ -212,6 +221,12 @@ pub(super) fn layout_items(d: &Diagram, area: Xfrm) -> Vec<Item> {
             }
         }
     }
+    if let Some(f) = margin {
+        // The margins follow the size the text ended at.
+        for (sh, _) in v.iter_mut().filter(|(_, m)| !m.is_empty()) {
+            set_font_margins(sh, f);
+        }
+    }
     v
 }
 
@@ -220,7 +235,7 @@ pub(super) fn layout_items(d: &Diagram, area: Xfrm) -> Vec<Item> {
 /// computed with the text layout in `ctx`, and the smallest is stored in every node box, so all
 /// are drawn at one size that fits the tightest box.
 pub fn layout_fitted(d: &Diagram, area: Xfrm, ctx: &deckcraft_model::resolve::Ctx) -> Vec<Shape> {
-    let mut v = layout_items(d, area);
+    let mut v = layout_items_in(d, area, Some(ctx));
     if equal_node_text(&d.kind) {
         let mut fit: Option<(f64, f64)> = None;
         for (sh, _) in v.iter().filter(|(_, m)| !m.is_empty()) {
@@ -245,6 +260,26 @@ pub fn layout_fitted(d: &Diagram, area: Xfrm, ctx: &deckcraft_model::resolve::Ct
 /// the organization charts and hierarchies.
 fn equal_node_text(kind: &str) -> bool {
     matches!(kind, "orgChart" | "halfCircleOrgChart" | "nameTitleOrgChart" | "hierarchy" | "horizontalHierarchy")
+}
+
+/// Node text margins as a fraction of the node's font size, for the layouts whose definition sets
+/// them that way (`<dgm:constr type="lMarg" refType="primFontSz" fact=".."/>` and the same for
+/// `rMarg`, `tMarg`, `bMarg`, ECMA-376 Part 1, 21.4.2.8). orgChart1 gives its nodes 0.05 of the
+/// font size (PowerPoint saves a 22 pt node with 1.1 pt insets); the other layouts keep the body's
+/// default insets.
+fn font_margin(kind: &str) -> Option<f64> {
+    (kind == "orgChart").then_some(0.05)
+}
+
+/// Set the shape's text insets to `fact` times its first run's size.
+fn set_font_margins(sh: &mut Shape, fact: f64) {
+    let Some(size) = run_size(sh).filter(|s| s.is_finite() && *s > 0.0) else { return };
+    let Some(body) = &mut sh.text else { return };
+    let m = Some(size * fact);
+    body.body.inset_l = m;
+    body.body.inset_r = m;
+    body.body.inset_t = m;
+    body.body.inset_b = m;
 }
 
 /// The size of the shape's first sized run.
@@ -316,7 +351,8 @@ fn restyle_connectors(sh: &mut Shape, style: &ShapeStyle, depth: usize) {
     }
 }
 
-/// Rough advance of a character as a fraction of the font size (a sans text face).
+/// Rough advance of a character as a fraction of the font size (a sans text face), for when the
+/// shape's font cannot be measured.
 const CHAR_W: f64 = 0.6;
 
 /// Smallest font scale shrinking to fit goes to.
@@ -324,24 +360,26 @@ pub(super) const MIN_SCALE: f64 = 0.25;
 
 /// Shrink the shape's text (all paragraphs together, as PowerPoint's per-shape font size does) so
 /// no word is wider than its line and would break mid-word. Overflow in height is left to the
-/// body's shrink-on-overflow autofit.
-fn fit_words(sh: &mut Shape) {
+/// body's shrink-on-overflow autofit. With `ctx` each word is measured in the run's resolved font
+/// (theme fonts included) by the text layout; without it, or when that fails, the width is estimated.
+fn fit_words(sh: &mut Shape, ctx: Option<&deckcraft_model::resolve::Ctx>) {
     let Some(w) = sh.xfrm.map(|x| x.w) else { return };
     // Round shapes keep their text in the inscribed rectangle (about 71% of the width).
     let text_w = match sh.geom.preset_name() {
         Some("ellipse" | "gear6" | "gear9") => w * 0.71,
         _ => w,
     };
+    let measured = ctx.map(|c| measured_words(c, sh));
     let Some(body) = &mut sh.text else { return };
     let avail = text_w - body.body.inset_l.unwrap_or(7.2) - body.body.inset_r.unwrap_or(7.2);
     let mut scale: f64 = 1.0;
-    for p in &body.paragraphs {
+    for (pi, p) in body.paragraphs.iter().enumerate() {
         let line = avail - p.props.margin_left.unwrap_or(0.0).max(0.0);
-        for r in &p.runs {
+        for (ri, r) in p.runs.iter().enumerate() {
             let size = r.props.size.unwrap_or(18.0);
-            let word = r.text.split_whitespace().map(|t| t.chars().count()).max().unwrap_or(0) as f64;
-            let need = word * size * CHAR_W;
-            if need > 0.0 {
+            let estimate = || r.text.split_whitespace().map(|t| t.chars().count()).max().unwrap_or(0) as f64 * size * CHAR_W;
+            let need = measured.as_ref().and_then(|m| m.get(pi)).and_then(|p| p.get(ri)).copied().flatten().unwrap_or_else(estimate);
+            if need > 0.0 && need.is_finite() {
                 scale = scale.min(line.max(0.0) / need);
             }
         }
@@ -365,6 +403,53 @@ fn fit_words(sh: &mut Shape) {
             *i *= scale;
         }
     }
+}
+
+/// Most words measured per run; longer runs fall back to the estimate.
+const MAX_MEASURED_WORDS: usize = 64;
+
+/// Width of the widest word of every run of the shape's text (by paragraph, then run), measured
+/// unwrapped by the text layout in the run's own properties; `None` where it cannot be measured.
+fn measured_words(ctx: &deckcraft_model::resolve::Ctx, sh: &Shape) -> Vec<Vec<Option<f64>>> {
+    let Some(body) = &sh.text else { return vec![] };
+    let mut probe = sh.clone();
+    if let Some(t) = &mut probe.text {
+        t.body.wrap = Some(false);
+        t.body.autofit = None;
+    }
+    let rect = deckcraft_geom::Rect::new(0.0, 0.0, 100_000.0, 1_000.0);
+    let opts = deckcraft_text::Opts { rect, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: true };
+    let width = |p: &Paragraph, r: &deckcraft_model::text::Run, word: &str| -> Option<f64> {
+        let mut para = Paragraph::new(word);
+        para.props = p.props.clone();
+        para.props.margin_left = Some(0.0);
+        para.props.indent = Some(0.0);
+        para.props.bullet = None;
+        for run in &mut para.runs {
+            run.props = r.props.clone();
+        }
+        para.end_props = r.props.clone();
+        let mut b = probe.text.clone()?;
+        b.paragraphs = vec![para];
+        let l = deckcraft_text::layout(ctx, &probe, &b, &opts);
+        let w = l.lines.iter().map(|li| li.extent.1 - li.extent.0).fold(0.0, f64::max);
+        (w.is_finite() && w > 0.0).then_some(w)
+    };
+    body.paragraphs
+        .iter()
+        .map(|p| {
+            p.runs
+                .iter()
+                .map(|r| {
+                    let words: Vec<&str> = r.text.split_whitespace().take(MAX_MEASURED_WORDS + 1).collect();
+                    if words.is_empty() || words.len() > MAX_MEASURED_WORDS {
+                        return None;
+                    }
+                    words.iter().map(|w| width(p, r, w)).try_fold(0.0_f64, |m, w| w.map(|w| m.max(w)))
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// A picture placeholder for node `node`: its picture when it has one, else a pale box.
