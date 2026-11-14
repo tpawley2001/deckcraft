@@ -206,6 +206,8 @@ mod tests_chart_style_shadow_pie;
 #[cfg(test)]
 mod tests_chart_sunburst_order;
 #[cfg(test)]
+mod tests_chart_under_plot_labels;
+#[cfg(test)]
 mod tests_hit;
 #[cfg(test)]
 mod tests_object_preview_crop;
