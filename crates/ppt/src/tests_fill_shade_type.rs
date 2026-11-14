@@ -1,7 +1,9 @@
 //! Sigma shading of .ppt mirrored linear gradients ([MS-ODRAW] 2.3.7 fillShadeType 0x019C, bit 1
 //! fShadeSigma). Measured from PowerPoint's PDF export: each half of a gradient whose fillFocus lies
-//! strictly between -100 and 100 (not 0) ramps as sin(pi*t/2) from the edge colour to the focus
-//! colour. Without the property, or without the sigma bit, the blend stays linear.
+//! strictly between -100 and 100 (not 0) ramps from the edge colour to the focus colour as
+//! sin(pi*t/2) when bit 3 (0x8) is also set (0x4000000B), and as the S-curve 3t^2 - 2t^3 when it is
+//! clear (0x40000003, the usual document default). Without the property, or without the sigma bit,
+//! the blend stays linear.
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::style::Fill;
@@ -48,7 +50,8 @@ fn blue_at(list: &[(f64, u8)], pos: f64) -> u8 {
 
 #[test]
 fn sigma_eases_negative_focus() {
-    for shade in [0x4000_000B, 0x4000_0003] {
+    {
+        let shade = 0x4000_000B;
         let s = stops(-50, Some(shade));
         assert_eq!(s.len(), 17, "{s:?}");
         assert_eq!(blue_at(&s, 0.0), 14);
@@ -91,4 +94,38 @@ fn sigma_follows_an_off_centre_focus() {
     assert_eq!(blue_at(&s, 0.3), 153);
     assert_eq!(blue_at(&s, 0.15), 112);
     assert_eq!(blue_at(&s, 1.0), 14);
+}
+
+#[test]
+fn sigma_without_bit3_uses_smoothstep() {
+    let s = stops(-50, Some(0x4000_0003));
+    assert_eq!(s.len(), 17, "{s:?}");
+    assert_eq!(blue_at(&s, 0.0), 14);
+    assert_eq!(blue_at(&s, 0.0625), 20);
+    assert_eq!(blue_at(&s, 0.125), 36);
+    assert!((83..=84).contains(&blue_at(&s, 0.25)), "{s:?}");
+    assert_eq!(blue_at(&s, 0.375), 131);
+    assert_eq!(blue_at(&s, 0.5), 153);
+    assert_eq!(blue_at(&s, 0.625), 131);
+    assert_eq!(blue_at(&s, 0.9375), 20);
+    assert_eq!(blue_at(&s, 1.0), 14);
+}
+
+#[test]
+fn sigma_without_bit3_uses_smoothstep_positive_focus() {
+    let s = stops(50, Some(0x4000_0003));
+    assert_eq!(s.len(), 17);
+    assert_eq!(blue_at(&s, 0.0), 153);
+    // edge 153 -> centre 14: 153 - 139 * smoothstep(0.25) = 153 - 139 * 0.15625
+    assert_eq!(blue_at(&s, 0.125), 131);
+    assert_eq!(blue_at(&s, 0.5), 14);
+    assert_eq!(blue_at(&s, 1.0), 153);
+}
+
+#[test]
+fn sin_curve_kept_when_bit3_set() {
+    let s = stops(-50, Some(0x4000_000B));
+    assert_eq!(blue_at(&s, 0.0625), 41);
+    let t = stops(-50, Some(0x4000_0003));
+    assert!(blue_at(&t, 0.0625) < blue_at(&s, 0.0625), "S-curve stays nearer the edge colour: {t:?}");
 }
