@@ -940,6 +940,10 @@ fn emit_line_runs(out: &mut TextLayout, p: &ParaShaped, line: &LineInfo, place: 
         let size = if st.baseline != 0.0 { st.size * SUB_SUPER } else { st.size };
         let small = st.caps == Caps::Small && cell.ch.is_lowercase();
         let size = if small { size * 0.8 } else { size };
+        // A design small capital (lowercase in a missing Copperplate Gothic) draws its capital smaller.
+        let design = p.faces.get(cell.face).is_some_and(|f| st.design_small_cap(f, cell.ch));
+        let size = if design { size * deckcraft_fonts::DESIGN_SMALL_CAP_SCALE } else { size };
+        let small = small || design;
         let pos = CellPos { k, ci, cx, cx1, base_y, size };
         // Small capitals are drawn smaller than the capitals beside them: a run of their own.
         let key = (cell.style, cell.face, small, cell.upright);

@@ -98,6 +98,24 @@ pub(crate) struct Style {
     /// measured complex-script widths exist for it (Hebrew in Arial): those characters advance by
     /// them whichever face draws them.
     pub(crate) cs_measured: Option<(String, bool, bool)>,
+    /// The run's family has small capitals for lowercase by design (Copperplate Gothic) and is
+    /// not installed: its stand-in draws lowercase letters as capitals at
+    /// [`deckcraft_fonts::DESIGN_SMALL_CAP_SCALE`].
+    pub(crate) design_small: bool,
+}
+
+impl Style {
+    /// Does `ch`, drawn in `face`, take the stand-in's small capital (see `design_small`)? Only in
+    /// the style's own face and only when the run has no capitals setting of its own (`cap="small"`
+    /// and `"all"` win).
+    pub(crate) fn design_small_cap(&self, face: &FontFace, ch: char) -> bool {
+        self.design_small_face(face) && ch.is_lowercase() && super::shape::caps_char(ch) != ch
+    }
+
+    /// Does text of this style drawn in `face` map its lowercase letters to small capitals?
+    pub(crate) fn design_small_face(&self, face: &FontFace) -> bool {
+        self.design_small && self.caps == Caps::None && std::ptr::eq(Arc::as_ptr(&self.face), face)
+    }
 }
 
 /// One character of a paragraph after shaping.
@@ -284,6 +302,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
         measured,
         cs_measured,
+        design_small: deckcraft_fonts::design_small_cap(&family, 'a').is_some(),
     }
 }
 

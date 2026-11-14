@@ -2260,3 +2260,29 @@ fn close_open_paren_token_wraps_whole() {
     }
     assert!(two_line_widths > 0, "no width wrapped the text onto two lines");
 }
+
+#[test]
+fn missing_copperplate_lowercase_advances_as_small_capitals() {
+    if deckcraft_fonts::FontDb::global().has_family("Copperplate Gothic Bold") {
+        return; // installed: drawn as itself
+    }
+    let (p, mut sh) = setup("qlQ", 2000.0, 300.0);
+    let para = &mut sh.text.as_mut().unwrap().paragraphs[0];
+    para.props.bullet = Some(Bullet::None);
+    para.runs[0].props.size = Some(100.0);
+    para.runs[0].props.font = Some("Copperplate Gothic Bold".into());
+    let l = lay(&p, &sh, 2000.0, 300.0);
+    let x = &l.lines[0].caret_x;
+    let adv = |i: usize| x[i + 1] - x[i];
+    // 'q' has no measured width: 0.80 of the stand-in's 'Q' (one font unit at 100 pt is 0.1 pt).
+    assert!((adv(0) - 0.8 * adv(2)).abs() <= 0.1, "q {} vs Q {}", adv(0), adv(2));
+    // 'l' keeps PowerPoint's measured width.
+    assert!((adv(1) - 57.4).abs() <= 0.1, "l {}", adv(1));
+    // The lowercase letters draw the stand-in's capitals at 80 %, the capital at full size.
+    let r = l.runs.iter().find(|r| r.cells.first().is_some_and(|c| c.1 == 'q')).unwrap();
+    assert_eq!(r.glyphs[0].0, r.face.glyph_for('Q'));
+    assert_eq!(r.glyphs[1].0, r.face.glyph_for('L'));
+    assert!((r.size - 80.0).abs() < 1e-9, "{}", r.size);
+    let big = l.runs.iter().find(|r| r.cells.first().is_some_and(|c| c.1 == 'Q')).unwrap();
+    assert!((big.size - 100.0).abs() < 1e-9, "{}", big.size);
+}
