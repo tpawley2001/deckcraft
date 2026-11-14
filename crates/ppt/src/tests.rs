@@ -698,6 +698,10 @@ mod tests_textbox_anchor;
 #[path = "tests_autoshape_anchor.rs"]
 mod tests_autoshape_anchor;
 
+/// .ppt text boxes without their own insets ignore the drawing defaults ([MS-ODRAW] 2.3.21).
+#[path = "tests_textbox_default_insets.rs"]
+mod tests_textbox_default_insets;
+
 /// .ppt title slides: fOmitTitlePlace and title masters without footer placeholders.
 #[rustfmt::skip]
 #[path = "tests_title_footers.rs"]
