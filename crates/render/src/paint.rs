@@ -261,13 +261,19 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
             return;
         }
         let (nw, nh) = images::natural_size(&item.data).unwrap_or((iw, ih));
-        // PowerPoint draws the tile at a whole number of output pixels.
-        // Per axis: a group can stretch its child space unevenly, and a pixel is then a different
-        // number of shape units across and down.
-        let c = m.as_coeffs();
-        let (kx, ky) = (c[0].hypot(c[1]).max(1e-9), c[2].hypot(c[3]).max(1e-9));
-        let snap = |v: f64, k: f64| (v * k).round().max(1.0) / k;
-        let (tile_w, tile_h) = (snap(nw * 0.75 * sx, kx), snap(nh * 0.75 * sy, ky));
+        let (tile_w, tile_h) = (nw * 0.75 * sx, nh * 0.75 * sy);
+        // On pixels PowerPoint draws the tile at a whole number of output pixels. Per axis: a group
+        // can stretch its child space unevenly, and a pixel is then a different number of shape
+        // units across and down. Vector canvases (PDF) keep the exact size: rounding there would
+        // round to whole points and the pattern would drift across the slide.
+        let (tile_w, tile_h) = if ctx.raster().is_some() {
+            let c = m.as_coeffs();
+            let (kx, ky) = (c[0].hypot(c[1]).max(1e-9), c[2].hypot(c[3]).max(1e-9));
+            let snap = |v: f64, k: f64| (v * k).round().max(1.0) / k;
+            (snap(tile_w, kx), snap(tile_h, ky))
+        } else {
+            (tile_w, tile_h)
+        };
         if !(tile_w > 1e-6 && tile_h > 1e-6 && tile_w.is_finite() && tile_h.is_finite()) {
             return;
         }
