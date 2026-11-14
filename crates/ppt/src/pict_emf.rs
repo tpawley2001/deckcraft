@@ -826,3 +826,7 @@ fn mac_roman(b: u8) -> char {
 #[cfg(test)]
 #[path = "tests_pict_emf.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests_pict_text_rotation.rs"]
+mod tests_pict_text_rotation;
