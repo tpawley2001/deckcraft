@@ -31,9 +31,9 @@ pub fn bundled() -> Vec<&'static [u8]> {
 }
 
 /// Open substitutes for families documents often ask for but we can't ship (metric-compatible
-/// where one exists), tried in order after the family itself.
+/// where one exists), tried in order after the family itself. Trimmed, case-insensitive.
 pub fn substitutes(family: &str) -> &'static [&'static str] {
-    let f = family.to_ascii_lowercase();
+    let f = family.trim().to_ascii_lowercase();
     if is_monospace_family(&f) {
         return &["Liberation Mono", "Courier New", "Menlo", "Courier", "DejaVu Sans Mono"];
     }
@@ -43,6 +43,7 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         "arial" | "arial unicode ms" | "helvetica" | "helvetica neue" | "arial nova" => {
             &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"]
         }
+        "calisto mt" | "bell mt" | "perpetua" | "lucida bright" => &["Merriweather", "Liberation Serif"],
         "times new roman" | "times" => &["Liberation Serif", "Times New Roman", "Times", "Merriweather"],
         "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" | "lucida grande" => {
             &["Inter", "Helvetica Neue", "Arial", "Liberation Sans"]
@@ -1370,7 +1371,8 @@ impl FontDb {
     /// with measured PowerPoint widths is drawn in the available stand-in whose widths are closest
     /// to the measured ones, so its glyphs fill their cells; any other missing family is drawn in
     /// Calibri (or Carlito).
-    /// Monospaced families keep a monospaced substitute instead of falling back to Calibri.
+    /// Monospaced families and the unmeasured Office serifs Calisto MT, Bell MT, Perpetua and
+    /// Lucida Bright keep their ordered substitutes instead of falling back to Calibri.
     /// DeckCraft's own default family keeps [`FontDb::face`]'s fallbacks.
     pub fn document_face(&self, family: &str, style: &str) -> Arc<FontFace> {
         if family.eq_ignore_ascii_case(FALLBACK_FAMILY) || has_metric_twin(family) || is_office_cloud_font(family) || self.has_family(family) {
@@ -1390,6 +1392,15 @@ impl FontDb {
         }
         if let Some(stand_in) = document_stand_in(family) {
             return self.face(stand_in, style);
+        }
+        // These serif families have no measured widths: retain their ordered serif stand-ins
+        // rather than sending them through the generic missing-family Calibri fallback.
+        if matches!(family.trim().to_ascii_lowercase().as_str(), "calisto mt" | "bell mt" | "perpetua" | "lucida bright") {
+            for sub in substitutes(family) {
+                if let Some(face) = self.try_family(sub, style) {
+                    return face;
+                }
+            }
         }
         if is_monospace_family(family) {
             return self.face(family, style);

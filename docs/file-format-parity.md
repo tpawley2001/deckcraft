@@ -1,8 +1,7 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged.)
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0478: legacy .ppt mid-tone text (luma 0.52–0.60) casts a soft shadow only on a solid white effective sheet background; geometry unchanged. Scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged; earlier: D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged; earlier: D0478: legacy .ppt mid-tone text (luma 0.52–0.60) casts a soft shadow only on a solid white effective sheet background; geometry unchanged. Scores unchanged)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes. Scores unchanged; earlier: D0466: automatic chart markers on a series whose line is `noFill` are outlined at 0.75 pt with a round join, so they are PowerPoint's size. Scores unchanged; earlier: D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged)
 
@@ -182,6 +181,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged. |
 | 2026-11-14 | minor | D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged. |
 | 2026-11-14 | minor | D0477: `.ppt` table cells skip the automatic bullet hang, preserving resolved ruler, master and paragraph margins and indents so text follows the bullet and wrapped lines return to the left inset. Plain text boxes are unchanged. Tests `crates/ppt/src/tests_table_cell_no_auto_hang.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0475: private-use codes U+F020–U+F0FF in a run whose `a:sym` font is an absent Symbol, Zapf Dingbats or Marlett draw that font's character (U+F06C as λ), like D0279 does for runs in those fonts; the run's other characters keep its Latin font and are not remapped. They drew as empty boxes. Tests `crates/text/tests/symbol_sym_font_absent.rs`. Scores unchanged. |

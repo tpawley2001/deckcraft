@@ -1,8 +1,7 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged.)
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0478: legacy .ppt mid-tone text casts a soft shadow on solid white sheet backgrounds; other backgrounds and shadow geometry stay unchanged. Scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged; earlier: D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged; earlier: D0478: legacy .ppt mid-tone text casts a soft shadow on solid white sheet backgrounds; other backgrounds and shadow geometry stay unchanged. Scores unchanged)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes; the four presets pin their adjustments as ECMA-376 does. Scores unchanged.)
 
@@ -162,6 +161,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 | 2026-11-14 | D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged. |
+| 2026-11-14 | D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged. |
 | 2026-11-14 | D0478: legacy .ppt mid-tone text casts a soft shadow on solid white sheet backgrounds; other backgrounds and shadow geometry stay unchanged. Scores unchanged. |
 | 2026-11-14 | D0467: chart legend keys for filled series are drawn at PowerPoint's size (0.55 x the legend text, was 0.7 x) with the text 0.25 x the size after them, like PowerPoint. Scores unchanged. |
 | 2026-11-14 | D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged. |
@@ -488,6 +488,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged. |
 | 2026-11-14 | minor | D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged. |
 | 2026-11-14 | minor | D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes; the four presets pin their adjustments as ECMA-376 does. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
