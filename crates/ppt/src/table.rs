@@ -177,7 +177,7 @@ impl<'a> Ctx<'a> {
         cell.row_span = u32::try_from(p.rs).unwrap_or(1);
         cell.fill = self.fill(&props, scope, false);
         if let Some(block) = self.text_block(shape, scope) {
-            let mut body = self.text_body(&block, scope, &props, true, false);
+            let mut body = self.text_body(&block, scope, &props, true, false, true);
             cell.anchor = body.body.anchor;
             // MSOANCHOR *Centered values also centre the text block between the insets. A cell
             // storing no anchorText (itself or through its master shape) keeps no flag of its own.

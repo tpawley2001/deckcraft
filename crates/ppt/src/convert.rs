@@ -921,7 +921,7 @@ impl<'a> Ctx<'a> {
         if !literal {
             return None;
         }
-        Some(self.text_body(&block, scope, &raw.props, true, true).paragraphs)
+        Some(self.text_body(&block, scope, &raw.props, true, true, false).paragraphs)
     }
 
     /// Slides inherit geometry from their model master; notes use the page's default positions.
@@ -995,7 +995,7 @@ impl<'a> Ctx<'a> {
                 None => block.text_type == ty::NOTES,
             };
             if is_notes {
-                let mut body = self.text_body(&block, &scope, &raw.props, true, true);
+                let mut body = self.text_body(&block, &scope, &raw.props, true, true, false);
                 body.body = BodyProps::default();
                 return body;
             }
@@ -1264,14 +1264,14 @@ impl<'a> Ctx<'a> {
                     para
                 })
                 .collect();
-            let mut body = self.text_body(&TextBlock::default(), scope, &props, anchor_from_defaults, ph.is_some());
+            let mut body = self.text_body(&TextBlock::default(), scope, &props, anchor_from_defaults, ph.is_some(), false);
             body.body.warp = Some(art.warp.into());
             body.body.from_word_art = Some(true);
             body.body.wrap = Some(false);
             body.body.raw3d = text3d;
             s.text = Some(TextBody { body: body.body, paragraphs, ..Default::default() });
         } else if let Some(block) = self.text_block(raw, scope) {
-            let mut body = self.text_body(&block, scope, &props, anchor_from_defaults, ph.is_some());
+            let mut body = self.text_body(&block, scope, &props, anchor_from_defaults, ph.is_some(), false);
             body.body.wrap = Some(self.own_wrap_mode(raw) != Some(2));
             s.text = Some(body);
         } else if ph.is_some() {
@@ -1786,7 +1786,15 @@ impl<'a> Ctx<'a> {
     /// `placeholder` is whether the text is in a placeholder: text outside one takes its defaults
     /// from the document environment's style for its text type, not the master's (see
     /// `paragraphs`).
-    fn text_body(&mut self, block: &TextBlock, scope: &Scope, props: &Props, anchor_from_defaults: bool, placeholder: bool) -> TextBody {
+    fn text_body(
+        &mut self,
+        block: &TextBlock,
+        scope: &Scope,
+        props: &Props,
+        anchor_from_defaults: bool,
+        placeholder: bool,
+        table_cell: bool,
+    ) -> TextBody {
         // Text Boolean Properties ([MS-ODRAW] 2.3.21.13): fAutoTextMargin ignores the stored insets.
         let auto_margin = props.flag(prop::TEXT_BOOLS, 3) == Some(true);
         let fit_shape = props.flag(prop::TEXT_BOOLS, 1) == Some(true);
@@ -1825,11 +1833,11 @@ impl<'a> Ctx<'a> {
         } else {
             scope.scheme.first().copied().unwrap_or(Rgba::WHITE)
         };
-        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder, emboss_body), ..Default::default() }
+        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder, emboss_body, table_cell), ..Default::default() }
     }
 
     /// `emboss_body` is the colour embossed runs draw in (see [`Self::run_props`]).
-    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool, emboss_body: Rgba) -> Vec<Paragraph> {
+    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool, emboss_body: Rgba, table_cell: bool) -> Vec<Paragraph> {
         // PowerPoint draws text outside a placeholder with the environment's style for its text
         // type (TextMasterStyleAtom in the EnvironmentContainer, [MS-PPT] 2.4.2), not the
         // master's. Without such a style the master's applies over the environment defaults.
@@ -1917,7 +1925,9 @@ impl<'a> Ctx<'a> {
             if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) && para_props.bullet_font.is_none() {
                 para_props.bullet_font_follow_text = Some(true);
             }
-            if block.ruler.present {
+            // Native table cells keep their resolved margins: wrapped lines start under the
+            // bullet rather than at a synthetic hanging text position.
+            if block.ruler.present && !table_cell {
                 auto_hang(&mut para_props, first.size.unwrap_or(18.0));
             }
             let mut para = Paragraph { level, props: para_props, ..Default::default() };

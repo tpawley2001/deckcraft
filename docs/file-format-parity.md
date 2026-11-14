@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0472: `.ppt` template placeholders absent from the stored main master default to Top on the master and its layouts; explicit slide anchors still win. Scores unchanged; earlier: D0473: a flat pie whose chart text size comes from the file sizes its right legend from the measured entry text, so a style-18 pie and its legend sit where PowerPoint puts them (were 9-13 pt left). Scores unchanged; earlier: D0468: an automatically laid out 2-D radar chart takes the measured charts' fixed padding, so its web is about 6% larger and a right legend ends 10 pt inside the frame like PowerPoint's (was inset 4%). Scores unchanged)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0477: `.ppt` table-cell paragraphs retain their resolved margins and indents without the text-box automatic bullet hang. Scores unchanged.)
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
 Gaps are itemized in [gaps.md](gaps.md#file-formats). Dimension score: **~58% ready**
@@ -174,6 +174,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0477: `.ppt` table cells skip the automatic bullet hang, preserving resolved ruler, master and paragraph margins and indents so text follows the bullet and wrapped lines return to the left inset. Plain text boxes are unchanged. Tests `crates/ppt/src/tests_table_cell_no_auto_hang.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0474: charts: a vertical legend (`c:legendPos` l, r or tr) steps between entries by PowerPoint's row pitch, 1.20874 x the text size + 6.00311 pt (16.88 pt at 9 pt, 27.76 pt at 18 pt), not 1.5 x the size, and the legend's height is the sum of those pitches; legend markers' outlines have round joins (10.5 pt for a size-7 marker with a 3.5 pt line, as PowerPoint measures). Tests `crates/render/tests/chart_legend_row_pitch.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0472: `.ppt` main masters with no non-deleted title placeholder leave titles top-anchored on the master and its layouts, rather than centred by the template. Other absent placeholder families also take the property default; explicit slide anchors still win. Tests `crates/ppt/src/tests_master_without_title_anchor.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0473: charts: a flat pie with an automatic layout, a right legend and a chart text size from the file sizes the legend from its measured text: the widest entry's text ends 10.5 pt inside the frame and the plot keeps PowerPoint's gap beside it (style 18, three 18 pt Calibri entries: keys at x 519, pie x 184..446, were 506 and 175..437). Test `crates/pptx/tests/chart_pie_style18_legend.rs`. Scores unchanged. |
