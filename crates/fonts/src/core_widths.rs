@@ -3,6 +3,7 @@
 //! (see [`crate::FontDb::document_face`]) but advances by the widths PowerPoint uses, so lines
 //! break, centre and wrap where PowerPoint puts them.
 //! Garamond regular/bold kern pairs are measured from PowerPoint's PDF export.
+//! Tahoma, Verdana, Century Gothic and Trebuchet MS also use measured PowerPoint PDF pair kerning.
 //!
 //! Widths are in 1/1000 em, read from the font `Widths` arrays of PDFs PowerPoint exported
 //! (observed behaviour; no font data is copied). Families with italic tables (Garamond, Georgia,
@@ -36,7 +37,7 @@ struct Family {
 
 const FAMILIES: &[Family] = &[
     Family { name: "Comic Sans MS", regular: COMIC_SANS_REGULAR, bold: COMIC_SANS_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
-    Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD, italic: None, bold_italic: None, kern: VERDANA_KERN, kern_bold: &[] },
     Family {
         name: "Arial Black",
         regular: ARIAL_BLACK,
@@ -46,7 +47,7 @@ const FAMILIES: &[Family] = &[
         kern: ARIAL_BLACK_KERN,
         kern_bold: ARIAL_BLACK_KERN,
     },
-    Family { name: "Tahoma", regular: TAHOMA_REGULAR, bold: TAHOMA_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Tahoma", regular: TAHOMA_REGULAR, bold: TAHOMA_BOLD, italic: None, bold_italic: None, kern: TAHOMA_KERN, kern_bold: &[] },
     Family {
         name: "Arial Narrow",
         regular: ARIAL_NARROW_REGULAR,
@@ -89,7 +90,7 @@ const FAMILIES: &[Family] = &[
         bold: CENTURY_GOTHIC_BOLD,
         italic: Some(CENTURY_GOTHIC_ITALIC),
         bold_italic: Some(CENTURY_GOTHIC_BOLD_ITALIC),
-        kern: &[],
+        kern: CENTURY_GOTHIC_KERN,
         kern_bold: &[],
     },
     Family {
@@ -98,8 +99,8 @@ const FAMILIES: &[Family] = &[
         bold: TREBUCHET_BOLD,
         italic: Some(TREBUCHET_ITALIC),
         bold_italic: None,
-        kern: &[],
-        kern_bold: &[],
+        kern: TREBUCHET_KERN,
+        kern_bold: TREBUCHET_BOLD_KERN,
     },
     Family { name: "Aptos", regular: APTOS_REGULAR, bold: APTOS_BOLD, italic: Some(APTOS_ITALIC), bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Aptos Display", regular: APTOS_DISPLAY, bold: APTOS_DISPLAY, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
@@ -359,6 +360,36 @@ const ARIAL_BLACK: &[(char, u16)] = &[
     ('f', 389), ('g', 667), ('h', 667), ('i', 333), ('j', 333), ('k', 667), ('l', 333), ('m', 1000), ('n', 667), ('o', 667),
     ('p', 667), ('q', 667), ('r', 444), ('s', 611), ('t', 444), ('u', 667), ('v', 611), ('w', 944), ('x', 667), ('y', 611),
     ('z', 556), ('®', 800), ('é', 667),
+];
+
+/// Tahoma pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of PowerPoint's PDF export.
+#[rustfmt::skip]
+const TAHOMA_KERN: &[((char, char), i16)] = &[
+    (('.', ')'), -50), (('.', ','), -63), (('.', '7'), -24), (('4', ','), -9), (('7', ','), -74), (('7', '.'), -74), (('A', 'T'), -56), (('A', 'V'), -26), (('A', 'W'), -23), (('A', 'Y'), -39), (('A', 'v'), -14), (('B', 'T'), -26), (('D', ','), -22), (('D', '.'), -24), (('D', 'T'), -24), (('D', 'Y'), -8), (('F', ','), -135), (('F', 'A'), -46), (('F', 'T'), 12), (('F', 'a'), -46), (('F', 'e'), -23), (('F', 'o'), -23), (('I', 'c'), -12), (('I', 'd'), -9), (('I', 's'), -10), (('K', 'a'), -22), (('K', 'e'), -28), (('K', 'o'), -31), (('K', 'u'), -20), (('L', 'A'), -19), (('L', 'O'), -8), (('L', 'T'), -78), (('L', 'Y'), -74), (('L', 'v'), -54), (('O', ','), -14), (('O', '.'), -15), (('O', 'T'), -22), (('P', ','), -139), (('P', '.'), -138), (('P', 'A'), -22), (('P', 'a'), -22), (('P', 'e'), -23), (('P', 'o'), -23), (('R', 'T'), -25), (('R', 'e'), -18), (('R', 'o'), -18), (('S', 'S'), -12), (('S', 'y'), -13), (('T', ')'), 9), (('T', '.'), -131), (('T', 'A'), -55), (('T', 'C'), -18), (('T', 'O'), -21), (('T', 'a'), -110), (('T', 'e'), -101), (('T', 'o'), -101), (('T', 'r'), -94), (('T', 's'), -82), (('T', 'u'), -94), (('T', 'w'), -94), (('T', 'y'), -94), (('U', ','), -10), (('U', '.'), -8), (('V', ','), -137), (('V', '.'), -131), (('V', 'a'), -47), (('V', 'e'), -40), (('V', 'o'), -47), (('W', '.'), -103), (('W', 'A'), -22), (('W', 'a'), -36), (('W', 'e'), -38), (('W', 'o'), -37), (('W', 'r'), -18), (('Y', ','), -132), (('Y', '.'), -132), (('Y', 'a'), -66), (('Y', 'o'), -61), (('Y', 's'), -52), (('Y', 'u'), -49), (('Z', 'O'), -9), (('Z', 'e'), -27), (('[', 'T'), 10), (('b', ','), -12), (('c', 'T'), -43), (('f', ')'), 49), (('f', ','), -73), (('f', '.'), -75), (('f', 'a'), -11), (('f', 'e'), -10), (('f', 'o'), -9), (('f', 's'), -10), (('f', 'u'), -9), (('f', 'y'), -11), (('h', 'y'), -8), (('k', 'o'), -10), (('m', 'y'), -8), (('n', 'v'), -8), (('n', 'y'), -8), (('o', ','), -14), (('o', '.'), -8), (('o', 'x'), -9), (('p', ','), -13), (('r', ','), -133), (('r', '.'), -133), (('r', 'a'), -17), (('t', 't'), -8), (('t', 'y'), -9), (('v', ','), -85), (('v', '.'), -82), (('v', 'a'), -18), (('v', 'e'), -8), (('v', 'o'), -8), (('w', ','), -33), (('w', '.'), -33), (('w', 'a'), -8), (('x', 'c'), -8), (('x', 'e'), -12), (('x', 'o'), -10), (('y', ','), -88), (('y', '.'), -86), (('y', 'a'), -18), (('y', 'e'), -8), (('y', 'o'), -8),
+];
+
+/// Verdana pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of PowerPoint's PDF export.
+#[rustfmt::skip]
+const VERDANA_KERN: &[((char, char), i16)] = &[
+    (('.', ','), -64), (('A', 'T'), -62), (('D', '.'), -24), (('D', 'T'), -26), (('F', 'A'), -50), (('F', 'T'), 14), (('F', 'e'), -28), (('F', 'o'), -25), (('K', 'a'), -28), (('K', 'e'), -33), (('L', 'C'), -10), (('O', ','), -14), (('O', '.'), -15), (('O', 'T'), -26), (('P', 'A'), -24), (('P', 'a'), -23), (('P', 'e'), -24), (('P', 'o'), -23), (('R', 'a'), -19), (('R', 'e'), -24), (('R', 'o'), -23), (('R', 'u'), -10), (('S', '.'), -8), (('S', 'A'), -9), (('S', 'w'), -14), (('S', 'y'), -14), (('T', ','), -142), (('T', 'A'), -60), (('T', 'C'), -17), (('T', 'G'), -18), (('T', 'O'), -25), (('T', 'a'), -114), (('T', 'e'), -106), (('T', 'o'), -107), (('T', 'r'), -96), (('T', 'u'), -98), (('T', 'w'), -98), (('U', '.'), -12), (('V', 'a'), -49), (('V', 'o'), -48), (('W', 'A'), -21), (('W', 'a'), -49), (('W', 'e'), -49), (('W', 'o'), -49), (('W', 'r'), -28), (('Y', 'o'), -64), (('a', 'v'), -8), (('b', ','), -14), (('b', '.'), -9), (('f', ','), -65), (('h', 'y'), -8), (('i', 'x'), 9), (('k', 'e'), -11), (('k', 'o'), -12), (('n', 'v'), -10), (('n', 'y'), -9), (('o', ','), -9), (('o', 'x'), -10), (('p', ','), -13), (('r', ','), -143), (('r', '.'), -143), (('r', 'a'), -17), (('v', ','), -91), (('v', '.'), -89), (('v', 'a'), -21), (('v', 'e'), -9), (('v', 'o'), -8), (('w', ','), -34), (('w', '.'), -32), (('x', 'c'), -11), (('x', 'e'), -13), (('y', ','), -93), (('y', '.'), -92), (('y', 'o'), -12),
+];
+
+/// Century Gothic pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of PowerPoint's PDF export.
+#[rustfmt::skip]
+const CENTURY_GOTHIC_KERN: &[((char, char), i16)] = &[
+    (('(', 'e'), -23), ((',', '0'), -11), (('.', 'S'), -8), (('.', 'c'), -8), (('.', 'o'), -10), (('A', 'R'), 12), (('A', 'c'), 11), (('A', 'g'), 11), (('A', 'l'), 12), (('A', 'n'), 12), (('A', 's'), 12), (('I', 'B'), -8), (('I', 'T'), 14), (('I', 'm'), 12), (('I', 'n'), 13), (('I', 's'), 10), (('M', 'B'), 8), (('T', 'r'), -12), (('U', 'n'), -15), (('U', 's'), -8), (('V', 'a'), -9), (('W', 'e'), -32), (('W', 'h'), -30), (('W', 'i'), -28), (('i', 'a'), 8), (('i', 'b'), 11), (('i', 't'), 9), (('i', 'x'), 9), (('i', 'z'), 10), (('j', 'u'), 8), (('l', ','), 10), (('o', 'a'), -8), (('v', 'i'), 8), (('w', 'w'), -11),
+];
+
+/// Trebuchet MS pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of PowerPoint's PDF export.
+#[rustfmt::skip]
+const TREBUCHET_KERN: &[((char, char), i16)] = &[
+    (('A', 'w'), -46), (('P', 'A'), -109), (('P', 'a'), -48), (('P', 'e'), -49), (('P', 'o'), -49), (('P', 'r'), -48), (('R', 'e'), -41), (('R', 'o'), -42), (('R', 'u'), -28), (('T', 'e'), -126), (('T', 'o'), -126), (('T', 'r'), -111), (('T', 'w'), -139), (('W', 'a'), -56), (('W', 'e'), -47), (('W', 'i'), -13), (('W', 'o'), -48), (('Y', 'o'), -115), (('r', ','), -139), (('w', '.'), -102), (('y', ','), -120), (('y', '.'), -122),
+];
+
+/// Trebuchet MS Bold pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of PowerPoint's PDF export.
+#[rustfmt::skip]
+const TREBUCHET_BOLD_KERN: &[((char, char), i16)] = &[
+    (('F', 'a'), -42), (('F', 'o'), -46), (('F', 'u'), -46), (('P', 'e'), -46), (('T', 'a'), -111), (('T', 'e'), -111), (('r', 'a'), -31), (('v', 'i'), 27),
 ];
 
 /// Garamond pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of PowerPoint's PDF export.
