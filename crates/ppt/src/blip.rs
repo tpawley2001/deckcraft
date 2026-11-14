@@ -191,8 +191,8 @@ fn placeable_header(data: &[u8], uids: usize, wmf: &[u8]) -> Option<[u8; 22]> {
     words.extend([inch, 0, 0]);
     let checksum = words.iter().fold(0u16, |a, w| a ^ w);
     words.push(checksum);
-    for (dst, w) in out.chunks_exact_mut(2).zip(words) {
-        dst.copy_from_slice(&w.to_le_bytes());
+    for (dst, w) in out.as_chunks_mut::<2>().0.iter_mut().zip(words) {
+        *dst = w.to_le_bytes();
     }
     Some(out)
 }
