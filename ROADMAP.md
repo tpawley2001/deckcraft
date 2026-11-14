@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0471: `.ppt` single-arrow callouts map legacy box, shaft and head coordinates; geometry exceeding the preset shorter-side limits remains a gap. Scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes; the four presets pin their adjustments as ECMA-376 does. Scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
 
@@ -480,7 +480,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-14 | minor | D0471: `.ppt` single-arrow callouts map legacy box, shaft and head coordinates; geometry exceeding the preset shorter-side limits remains a gap. Scores unchanged. |
+| 2026-11-14 | minor | D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes; the four presets pin their adjustments as ECMA-376 does. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-11 | trivial | Opus and container code moved to craft-libs crates; parity scores unchanged |

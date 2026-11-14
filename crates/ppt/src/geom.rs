@@ -375,9 +375,6 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         // Single-arrow callouts: OfficeArt stores box/head coordinates and symmetric
         // shaft/head edges. DrawingML measures the first three lengths in shorter sides,
         // and the box length in the arrow's longitudinal dimension.
-        // The preset builder caps shaft width and head half-width at ss: for a
-        // 357 x 66 up callout the legacy defaults need 89.25 for both, so this
-        // mapping alone cannot preserve that geometry until the builder is corrected.
         77..=80 => {
             let reverse = matches!(shape_type, 77 | 79);
             let (along, across) = if shape_type <= 78 { (wr, hr) } else { (hr, wr) };
@@ -386,9 +383,9 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
             let box_length = if reverse { SPACE - box_edge } else { box_edge };
             let head_length = if reverse { head_base } else { SPACE - head_base };
             vec![
-                pin((SPACE - 2.0 * a(0x014A, 8100.0)) / SPACE * across * FULL, FULL),
-                pin((SPACE / 2.0 - a2(5400.0)) / SPACE * across * FULL, FULL),
-                pin(head_length / SPACE * along * FULL, FULL),
+                pin((SPACE - 2.0 * a(0x014A, 8100.0)) / SPACE * across * FULL, FULL * across),
+                pin((SPACE / 2.0 - a2(5400.0)) / SPACE * across * FULL, FULL / 2.0 * across),
+                pin(head_length / SPACE * along * FULL, FULL * along),
                 pin(box_length / SPACE * FULL, FULL),
             ]
         }
