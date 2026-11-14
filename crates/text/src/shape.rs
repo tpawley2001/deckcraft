@@ -97,7 +97,7 @@ pub(crate) fn shape_para(
             rp.highlight = None;
             let mut st = make_style(ctx, &rp, scale, opts.prompt_color);
             st.baseline = 0.0;
-            if char.chars().next().is_some_and(|c| st.codes_for(c) == Some(SymbolCodes::Marlett) && symbol_code_char(c, SymbolCodes::Marlett) != c) {
+            if char.chars().next().is_some_and(|c| mapped_marlett(&st, c)) {
                 bullet_advance = Some(1.0);
             }
             // Symbol fonts (Wingdings) aren't available: map common private-use bullets.
@@ -419,6 +419,11 @@ fn shape_cells(
     cells
 }
 
+/// Whether a missing Marlett face maps this code to a Unicode substitute.
+fn mapped_marlett(st: &Style, ch: char) -> bool {
+    st.codes_for(ch) == Some(SymbolCodes::Marlett) && symbol_code_char(ch, SymbolCodes::Marlett) != ch
+}
+
 /// A character in capitals (`cap="all"`/`"small"`): its uppercase when that is one character.
 /// PowerPoint leaves characters whose capital is a sequence as they are: "ß" stays "ß" (not "SS"),
 /// "ﬁ" and "ŉ" stay.
@@ -689,9 +694,7 @@ fn shape_item(
     // and line breaks do not depend on the substitute symbol face's widths.
     for &h in &heads {
         let Some(cell) = cells.get(h) else { continue };
-        if styles.get(cell.style).and_then(|st| st.codes_for(cell.ch)) == Some(SymbolCodes::Marlett)
-            && symbol_code_char(cell.ch, SymbolCodes::Marlett) != cell.ch
-        {
+        if styles.get(cell.style).is_some_and(|st| mapped_marlett(st, cell.ch)) {
             width.insert(h, full_scale_of(cell) * upem);
         }
     }
