@@ -2346,7 +2346,8 @@ fn modify_sys_color(c: Rgba, op: u8, param: u8) -> Rgba {
 
 fn solid_white_background(background: Option<&Background>) -> bool {
     matches!(background, Some(Background::Fill { fill: Fill::Solid { color }, .. })
-        if color.resolve(&Default::default(), None) == Rgba::WHITE)
+        if matches!(&color.base, deckcraft_model::style::ColorBase::Rgb { rgb }
+            if deckcraft_color::apply(*rgb, &color.mods) == Rgba::WHITE))
 }
 
 /// The colour, distance (pt, at 45 degrees) and blur (pt) of a legacy `.ppt` text shadow for text
