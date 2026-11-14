@@ -63,6 +63,9 @@ pub mod prop {
     pub const FILL_TO_BOTTOM: u16 = 0x0190;
     /// IMsoArray of {colour, 16.16 position} gradient stops ([MS-ODRAW] fillShadeColors).
     pub const FILL_SHADE_COLORS: u16 = 0x0197;
+    /// MSOSHADETYPE flags ([MS-ODRAW] fillShadeType): bit 0 fShadeGamma, bit 1 fShadeSigma,
+    /// bit 2 fShadeBand, bit 3 fShadeOneColor; the high 16 bits are a shading parameter.
+    pub const FILL_SHADE_TYPE: u16 = 0x019C;
     pub const FILL_BOOLS: u16 = 0x01BF;
     pub const LINE_COLOR: u16 = 0x01C0;
     pub const LINE_OPACITY: u16 = 0x01C1;
