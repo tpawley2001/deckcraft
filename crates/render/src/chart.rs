@@ -2038,7 +2038,14 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                             (
                                 symbol.to_string(),
                                 size,
-                                marker_paint(rctx, s.marker_fill.as_ref(), s.marker_line.as_ref(), series_line(rctx, c, i, s), width),
+                                marker_paint(
+                                    rctx,
+                                    s.marker_fill.as_ref(),
+                                    s.marker_line.as_ref(),
+                                    series_line(rctx, c, i, s),
+                                    width,
+                                    series_line_hidden(s),
+                                ),
                             )
                         })
                     } else {
@@ -2648,7 +2655,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
                 let size = point.and_then(|p| p.size).filter(|v| v.is_finite()).unwrap_or(size).clamp(2.0, 72.0);
                 let fill = point.and_then(|p| p.fill.as_ref()).or(s.marker_fill.as_ref());
                 let line = point.and_then(|p| p.line.as_ref()).or(s.marker_line.as_ref());
-                let paint = marker_paint(rctx, fill, line, col, width);
+                let paint = marker_paint(rctx, fill, line, col, width, series_line_hidden(s));
                 draw_marker(ctx, *q, symbol, size, &paint, m);
             }
         }
@@ -2820,10 +2827,24 @@ pub(crate) struct MarkerPaint {
     fill: Paint,
     outline: Option<(Paint, f64)>,
     automatic_outline: bool,
+    round_join: bool,
 }
 
-/// An explicit marker outline has its own width; automatic outlines keep the series width.
-pub(crate) fn marker_paint(rctx: &Ctx, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>, fallback: Rgba, width: f64) -> MarkerPaint {
+/// Whether a series' own line is `noFill` (markers only).
+pub(crate) fn series_line_hidden(s: &deckcraft_model::chart::Series) -> bool {
+    matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None))
+}
+
+/// An explicit marker outline has its own width; automatic outlines keep the series width, except
+/// on a series whose line is `noFill`, where they are 0.75 pt with a round join (as PowerPoint draws them).
+pub(crate) fn marker_paint(
+    rctx: &Ctx,
+    fill: Option<&Fill>,
+    line: Option<&deckcraft_model::Line>,
+    fallback: Rgba,
+    width: f64,
+    line_hidden: bool,
+) -> MarkerPaint {
     let paint = |fill: Option<&Fill>| match fill {
         Some(Fill::Gradient(g)) => Paint::Gradient(g.shape.clone(), g.stops.iter().map(|s| (s.pos, rctx.color(&s.color, None))).collect(), fallback),
         _ => paint_of(rctx, fill, fallback),
@@ -2831,9 +2852,10 @@ pub(crate) fn marker_paint(rctx: &Ctx, fill: Option<&Fill>, line: Option<&deckcr
     let outline = match line {
         Some(l) if matches!(l.fill, Some(Fill::None)) => None,
         Some(l) => Some((paint(l.fill.as_ref()), l.width.filter(|w| w.is_finite()).unwrap_or(0.75).clamp(0.0, 20.0))),
+        None if line_hidden => Some((Paint::Color(fallback), 0.75)),
         None => Some((Paint::Color(fallback), width)),
     };
-    MarkerPaint { fill: paint(fill), outline, automatic_outline: line.is_none() }
+    MarkerPaint { fill: paint(fill), outline, automatic_outline: line.is_none(), round_join: line.is_none() && line_hidden }
 }
 
 fn stroke_marker(ctx: &mut dyn Canvas, path: &BezPath, paint: &MarkerPaint, m: Affine, open: bool) {
@@ -2845,7 +2867,11 @@ fn stroke_marker(ctx: &mut dyn Canvas, path: &BezPath, paint: &MarkerPaint, m: A
             Paint::Pattern(_, fg, _) => ctx.set_paint(color(*fg, 1.0)),
             Paint::Nothing => return,
         }
-        ctx.set_stroke(kurbo::Stroke::new(if open && paint.automatic_outline { 0.75 } else { *width }).with_join(kurbo::Join::Miter));
+        ctx.set_stroke(kurbo::Stroke::new(if open && paint.automatic_outline { 0.75 } else { *width }).with_join(if paint.round_join {
+            kurbo::Join::Round
+        } else {
+            kurbo::Join::Miter
+        }));
         ctx.stroke_path(path);
     }
 }

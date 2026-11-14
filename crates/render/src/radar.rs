@@ -10,6 +10,7 @@ use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 
 use crate::chart::{
     IMPLICIT_LINE, automatic_marker_symbol, axis_label_extent, chart_line, draw_marker, label, marker_paint, series_fill, series_line,
+    series_line_hidden,
 };
 use crate::color;
 
@@ -208,7 +209,7 @@ pub fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
                 // Lines with markers: the automatic marker at every point, as a line chart's.
                 let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(si));
                 let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 72.0);
-                let paint = marker_paint(rctx, s.marker_fill.as_ref(), s.marker_line.as_ref(), col, lw);
+                let paint = marker_paint(rctx, s.marker_fill.as_ref(), s.marker_line.as_ref(), col, lw, series_line_hidden(s));
                 for q in &pts {
                     draw_marker(ctx, *q, symbol, size, &paint, m);
                 }
