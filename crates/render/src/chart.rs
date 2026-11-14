@@ -1910,7 +1910,13 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     } else {
         ((item_ws.iter().sum::<f64>() - trail).min(width * 0.9), tallest * 1.4)
     };
-    let gap = base * if draw.measured { LEGEND_GAP } else { 0.5 };
+    let mut gap = base * if draw.measured { LEGEND_GAP } else { 0.5 };
+    // The plot's place beside a side legend was fitted to PowerPoint (LEGEND_GAP, 3-D margins) when
+    // square keys took a 1.0 x size slot (0.7 key, 0.3 gap). PowerPoint's own slot is smaller and its
+    // plot ends where it did: beside square keys the gap to the plot takes the difference.
+    if matches!(pos.as_str(), "l" | "r" | "tr") && legend_items.iter().any(filled_square) {
+        gap += base * (1.0 - LEGEND_SQUARE_KEY_EM - LEGEND_SQUARE_KEY_GAP_EM);
+    }
     let (mut origin, plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
     if draw.hug_right && pos.as_str() == "r" {
         // The block above ends with the space after its widest entry (an estimated legend keeps

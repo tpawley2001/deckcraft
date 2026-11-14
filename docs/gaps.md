@@ -479,7 +479,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-14 | trivial | D0467: filled-series legend keys are 0.5493 x the legend text size (9.89 pt at 18 pt, was 12.6) and the text starts 0.25 x the size after them (was 0.3); layout uses the same widths. Line, marker and bubble keys unchanged. Scores unchanged. |
+| 2026-11-14 | trivial | D0467: filled-series legend keys are 0.5493 x the legend text size (9.89 pt at 18 pt, was 12.6) and the text starts 0.25 x the size after them (was 0.3); layout uses the same widths, and beside a side legend with square keys the plot keeps its PowerPoint-fitted edge (the gap takes the 0.2 x size the slot lost). Line, marker and bubble keys unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | trivial | D0430: SmartArt connectors laid out from the outline carry a shape style: line width and dash from the quick style's `a:lnRef@idx` into the theme's line styles, colour from the colour definition's `dgm:linClrLst` (default accent 1 shaded 60%). Tests `crates/engine/tests/smartart_connector_style.rs`. Scores unchanged |
