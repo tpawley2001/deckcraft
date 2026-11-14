@@ -90,10 +90,11 @@ impl Cache {
                     let bytes = data.as_slice();
                     // krilla reads a JPEG's headers now (and copies its data as it is), but decodes
                     // a PNG only when the document is written: a broken one would fail the whole
-                    // export, so PNGs are checked first.
+                    // export, so a PNG is passed on only when it decodes completely and strictly
+                    // (a cut-off data stream decodes leniently, so it is embedded as pixels below).
                     let embedded = if bytes.starts_with(&[0xFF, 0xD8]) {
                         Image::from_jpeg(data.clone().into(), true).ok()
-                    } else if deckcraft_render::decode_image(bytes).is_some() {
+                    } else if deckcraft_render::png_is_whole(bytes) {
                         Image::from_png(data.clone().into(), true).ok()
                     } else {
                         None
