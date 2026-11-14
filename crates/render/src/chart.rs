@@ -835,7 +835,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         return;
     }
     if matches!(c.kind, ChartType::Radar | ChartType::RadarMarkers | ChartType::FilledRadar) {
-        crate::radar::draw(ctx, rctx, c, m, area, base, text_col);
+        draw_radar(ctx, rctx, c, m, (area, auto, !legend_items.is_empty()), base, text_col);
         return;
     }
     area = draw_axis_titles(ctx, rctx, &AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz }, area);
@@ -1493,11 +1493,24 @@ fn title_band(flat_pie: bool) -> f64 {
     if flat_pie { PIE_TITLE_BAND } else { 1.7 }
 }
 
+/// A radar chart in `area` (`auto`: PowerPoint's automatic layout; `legend`: a legend is drawn).
+fn draw_radar(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (mut area, auto, legend): (Rect, bool, bool), base: f64, text_col: Rgba) {
+    if auto && legend && !c.legend_overlay && c.legend.as_deref() == Some("r") {
+        // PowerPoint centres an automatically laid out web closer to a right legend than the
+        // gap it leaves beside other charts' plots.
+        area.x1 += base * (LEGEND_GAP - RADAR_LEGEND_GAP);
+    }
+    // The category labels take the whole chart's text size (`c:chartSpace/c:txPr`) when the file
+    // gives no label size of its own.
+    let label_pt = c.text_size.or(c.style_text_sizes.labels()).or(c.chart_text_size).unwrap_or(base);
+    crate::radar::draw(ctx, rctx, c, m, area, label_pt, text_col);
+}
+
 /// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
-/// column, bar, line, area, scatter or bubble chart (or a combo of them) is placed as PowerPoint's
-/// automatic layout places it, with a small fixed padding inside the frame (the plot area's
-/// `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds
-/// (pie, radar, stock, surface), whose automatic layout has not been measured, keep a 4 % inset,
+/// column, bar, line, area, scatter, bubble or radar chart (or a combo of them) is placed as
+/// PowerPoint's automatic layout places it, with a small fixed padding inside the frame (the plot
+/// area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other
+/// kinds (pie, stock, surface), whose automatic layout has not been measured, keep a 4 % inset,
 /// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
 /// `chart_ex`: a waterfall or box & whisker chart, padded as the measured kinds are.
 fn start_area(c: &Chart, no_axes: bool, chart_ex: bool, w: f64, h: f64) -> (Rect, bool) {
@@ -1520,6 +1533,9 @@ fn start_area(c: &Chart, no_axes: bool, chart_ex: bool, w: f64, h: f64) -> (Rect
                 | ChartType::Combo
                 | ChartType::Scatter
                 | ChartType::Bubble
+                | ChartType::Radar
+                | ChartType::RadarMarkers
+                | ChartType::FilledRadar
         );
     if no_axes || !measured {
         (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
@@ -1563,6 +1579,10 @@ pub(crate) const BAR_PLOT_TOP_INSET: f64 = 0.33;
 pub(crate) const UNDER_PLOT_BAND: f64 = 1.89;
 /// The gap between an automatically placed legend and the plot, in multiples of the text size.
 const LEGEND_GAP: f64 = 0.82;
+/// The gap between an automatically placed right legend and a radar chart's area, in multiples of
+/// the text size (PowerPoint, 480 x 320 pt frame with 18 pt text: the web's centre 203.5 pt from
+/// the frame's left, the legend's text ending 10 pt inside its right edge).
+const RADAR_LEGEND_GAP: f64 = 0.2;
 /// The band a flat pie's title takes above the plot, in multiples of the title size.
 const PIE_TITLE_BAND: f64 = 1.5;
 
