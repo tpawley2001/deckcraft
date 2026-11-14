@@ -151,6 +151,12 @@ impl FontDb {
         {
             return f;
         }
+        // A symbol (♥ ▲ ▪ ●) the run's font lacks: Arial's glyph, as PowerPoint draws it.
+        if let Some(key) = cluster.iter().copied().find(|c| !ignorable(*c))
+            && let Some(f) = self.symbol_fallback(key, style).filter(|f| covers_cluster(f, cluster))
+        {
+            return f;
+        }
         let first = || chain.first().cloned().unwrap_or_else(|| self.face(crate::DEFAULT_FAMILY, style));
         let Some(key) = cluster.iter().copied().find(|c| !ignorable(*c)) else { return first() };
         let script = cluster.iter().find_map(|c| script_of(*c));

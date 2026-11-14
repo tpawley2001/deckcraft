@@ -300,6 +300,12 @@ fn shape_cells(
             .filter(|f| db.has_family(f))
             .map(|f| db.face(f, st.style_name))
             .filter(|f| covers_symbol(f, cluster.first().copied().unwrap_or(' ')));
+        let chain = chains.entry((si, slot, sc)).or_insert_with(|| face_chain(ctx, st, slot, sc));
+        // After a character the run's fonts lack (a ♥ in Book Antiqua drawn from a fallback face),
+        // the spaces and punctuation the run's fonts draw go back to them: PowerPoint switches face
+        // for the missing character alone.
+        let after_fallback =
+            |p: &Arc<FontFace>| !chain.iter().any(|f| Arc::ptr_eq(f, p)) && chain.iter().any(|f| deckcraft_fonts::covers_cluster(f, cluster));
         let face = match (sym_face, prev.as_ref()) {
             (Some(f), _) => f,
             (None, Some(p))
@@ -307,14 +313,12 @@ fn shape_cells(
                     && !p.is_color()
                     && !is_symbol_font(&p.family)
                     && deckcraft_fonts::covers_cluster(p, cluster)
-                    && char_style.get(a.wrapping_sub(1)) == Some(&si) =>
+                    && char_style.get(a.wrapping_sub(1)) == Some(&si)
+                    && !after_fallback(p) =>
             {
                 p.clone()
             }
-            (None, _) => {
-                let chain = chains.entry((si, slot, sc)).or_insert_with(|| face_chain(ctx, st, slot, sc));
-                db.cascade(cluster, chain, st.style_name)
-            }
+            (None, _) => db.cascade(cluster, chain, st.style_name),
         };
         let fi = face_index(faces, &face);
         for f in char_face.get_mut(a..b).into_iter().flatten() {
