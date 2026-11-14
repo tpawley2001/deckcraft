@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0464: an automatically laid out 2-D bubble chart pads its frame like scatter charts, so its plot, axis labels and legend fill the frame as in PowerPoint).
+> **Last updated:** 2026-11-14 · **Change:** minor (D0464: an automatically laid out 2-D bubble chart pads its frame like scatter charts, so its plot, axis labels and legend fill the frame as in PowerPoint. Scores unchanged; earlier: D0459: text in `.ppt` Mac PICT pictures between TextBegin / TextEnd picture comments is drawn turned at the comment's angle, so rotated chart axis labels and titles show. Scores unchanged)
 
 > **Last updated:** 2026-11-13 · **Change:** minor (D0447: a `.ppt` embedded object keeps its preview's transparent colour, grayscale, black and white, brightness and contrast, and object previews draw them, so keyed images show the slide through. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged; earlier: D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged)
 
