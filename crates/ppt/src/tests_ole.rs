@@ -239,3 +239,6 @@ fn an_embedded_worksheet_survives_a_pptx_round_trip() {
 /// The preview's crop on an object frame ([MS-ODRAW] 2.3.23 cropFrom*).
 #[path = "tests_ole_crop.rs"]
 mod crop;
+/// .ppt embedded-object previews keep their transparent colour and colour mode.
+#[path = "tests_ole_preview_adjust.rs"]
+mod preview_adjust;

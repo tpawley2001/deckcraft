@@ -214,6 +214,8 @@ mod tests_chart_under_plot_labels;
 #[cfg(test)]
 mod tests_hit;
 #[cfg(test)]
+mod tests_object_preview_adjust;
+#[cfg(test)]
 mod tests_object_preview_crop;
 #[cfg(test)]
 mod tests_object_preview_shadow;

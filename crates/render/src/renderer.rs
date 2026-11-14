@@ -892,7 +892,12 @@ impl Renderer {
                 // An embedded object casts from its preview picture, stretched over the frame as
                 // its face is drawn.
                 (ShapeKind::Opaque { xml, preview: Some(media), .. }, _) => {
-                    let pf = deckcraft_model::style::PictureFill { media: *media, crop: preview_crop(xml), ..Default::default() };
+                    let pf = deckcraft_model::style::PictureFill {
+                        media: *media,
+                        crop: preview_crop(xml),
+                        adjust: preview_adjust(xml),
+                        ..Default::default()
+                    };
                     Some(paint::resolved(rctx, &pf, None).into_owned())
                 }
                 _ => None,
@@ -1039,7 +1044,8 @@ impl Renderer {
                     self.fill_geometry(ctx, f, rctx, fl, fill_ph, geo, (w, h), m, pt_xy, &fade);
                 }
                 ctx.set_transform(m);
-                let pf = deckcraft_model::style::PictureFill { media: *media, crop: preview_crop(xml), ..Default::default() };
+                let pf =
+                    deckcraft_model::style::PictureFill { media: *media, crop: preview_crop(xml), adjust: preview_adjust(xml), ..Default::default() };
                 paint::picture(ctx, f.pres, &pf, Rect::new(0.0, 0.0, w, h), m, None);
             }
             ShapeKind::Media(mc) => {
@@ -1528,6 +1534,86 @@ impl Renderer {
             ctx.pop_layer();
         }
     }
+}
+
+/// The content of a kept object frame's first `blipFill` (start tag excluded, up to its end tag),
+/// whatever prefix the XML uses.
+fn preview_blip_fill(xml: &str) -> Option<&str> {
+    let start = xml.find(":blipFill").or_else(|| xml.find("<blipFill"))?;
+    let fill = xml.get(start + "blipFill".len() + 1..)?;
+    Some(fill.find("blipFill").and_then(|end| fill.get(..end)).unwrap_or(fill))
+}
+
+/// The value of attribute `name` in the start tag `tag`.
+fn tag_attr<'x>(tag: &'x str, name: &str) -> Option<&'x str> {
+    let key = format!(" {name}=\"");
+    let rest = tag.get(tag.find(&key)? + key.len()..)?;
+    rest.get(..rest.find('"')?)
+}
+
+/// An ST_Percentage (1/1000 percent, or "50%") as a fraction.
+fn percentage(v: &str) -> Option<f64> {
+    let v = match v.trim().strip_suffix('%') {
+        Some(pc) => pc.trim().parse::<f64>().ok().map(|x| x / 100.0),
+        None => v.trim().parse::<f64>().ok().map(|x| x / 100_000.0),
+    };
+    v.filter(|v| v.is_finite())
+}
+
+/// The start tag of the first element named `name` (any prefix, or none) in `xml`.
+fn start_tag<'x>(xml: &'x str, name: &str) -> Option<&'x str> {
+    let mut from = 0;
+    while let Some(at) = xml.get(from..).and_then(|rest| rest.find(name)).map(|i| i + from) {
+        let before = xml.get(..at).and_then(|b| b.chars().next_back());
+        let after = xml.get(at + name.len()..).and_then(|a| a.chars().next());
+        let named = matches!(before, Some('<' | ':')) && matches!(after, Some(' ' | '/' | '>' | '\t' | '\n' | '\r'));
+        let opening = named && xml.get(..at).is_some_and(|b| b.rfind('<').and_then(|lt| b.get(lt + 1..)).is_some_and(|t| !t.starts_with('/')));
+        if opening {
+            let tag = xml.get(at..)?;
+            return Some(tag.find('>').and_then(|end| tag.get(..end)).unwrap_or(tag));
+        }
+        from = at + name.len();
+    }
+    None
+}
+
+/// The colour settings of a kept object frame's preview picture: the `a:blip` effects of its first
+/// `blipFill` (ECMA-376 Part 1 §20.1.8.13), as a picture's are drawn. A `clrChange` (§20.1.8.16)
+/// from an RGB colour to full transparency is its transparent colour; `grayscl` (§20.1.8.33),
+/// `biLevel` (§20.1.8.11) and `lum` (§20.1.8.40, 1/1000 percent) as read. The XML keeps the file's
+/// own prefixes.
+pub(crate) fn preview_adjust(xml: &str) -> deckcraft_model::style::PictureAdjust {
+    let mut adj = deckcraft_model::style::PictureAdjust::default();
+    let Some(fill) = preview_blip_fill(xml) else { return adj };
+    // The blip's content: from its start tag to its end tag (none when it is self-closing).
+    let Some(open) = start_tag(fill, "blip") else { return adj };
+    if open.ends_with('/') {
+        return adj;
+    }
+    let Some(body) = fill.find(open).and_then(|at| fill.get(at + open.len()..)) else { return adj };
+    let body = body.find("blip>").and_then(|end| body.get(..end)).unwrap_or(body);
+    // The colour change's content, after its start tag and up to its end tag.
+    if let Some(at) = body.find("clrChange")
+        && let Some(change) = body.get(at + "clrChange".len()..)
+    {
+        let change = change.find("clrChange>").and_then(|end| change.get(..end)).unwrap_or(change);
+        let from = change.find("clrFrom").and_then(|at| change.get(at..)).and_then(|f| f.find("clrTo").and_then(|end| f.get(..end)));
+        let to = change.find("clrTo").and_then(|at| change.get(at..));
+        let rgb = from.and_then(|f| start_tag(f, "srgbClr")).and_then(|t| tag_attr(t, "val")).and_then(deckcraft_model::Rgba::from_hex);
+        let clear = to.and_then(|t| start_tag(t, "alpha")).and_then(|t| tag_attr(t, "val")).and_then(percentage) == Some(0.0);
+        if clear {
+            adj.clear_color = rgb;
+        }
+    }
+    adj.grayscale = start_tag(body, "grayscl").is_some();
+    if let Some(t) = start_tag(body, "biLevel") {
+        adj.bilevel = Some(tag_attr(t, "thresh").and_then(percentage).unwrap_or(0.5).clamp(0.0, 1.0));
+    }
+    if let Some(t) = start_tag(body, "lum") {
+        adj.brightness = tag_attr(t, "bright").and_then(percentage).unwrap_or(0.0).clamp(-1.0, 1.0);
+        adj.contrast = tag_attr(t, "contrast").and_then(percentage).unwrap_or(0.0).clamp(-1.0, 1.0);
+    }
+    adj
 }
 
 /// The crop of a kept object frame's preview picture: the `srcRect` of its first `blipFill`

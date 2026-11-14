@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+use deckcraft_model::style::PictureAdjust;
+
 use crate::doc::{Doc, rt};
 use crate::record::Rec;
 
@@ -88,8 +90,17 @@ fn esc(s: &str) -> String {
 /// The `p:graphicFrame` of an embedded object, its storage at relationship `ole_rid` and its
 /// preview at `preview_rid`; the box is in EMUs (`x`, `y`, `cx`, `cy`). The preview's `crop`
 /// (fractions: left, top, right, bottom; negative pads) is its `a:srcRect` (ECMA-376 Part 1
-/// §20.1.8.55, in 1/1000 percent), written only for the sides that are cropped.
-pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y, cx, cy]: [i64; 4], crop: [f64; 4]) -> String {
+/// §20.1.8.55, in 1/1000 percent), written only for the sides that are cropped. Its colour
+/// settings (`adjust`) are the `a:blip` children a picture's would be: see [`blip_effects`].
+pub fn frame_xml(
+    e: &Embed,
+    name: &str,
+    ole_rid: &str,
+    preview_rid: &str,
+    [x, y, cx, cy]: [i64; 4],
+    crop: [f64; 4],
+    adjust: &PictureAdjust,
+) -> String {
     let attr = |k: &str, v: &str| if v.is_empty() { String::new() } else { format!(" {k}=\"{}\"", esc(v)) };
     let icon = if e.draw_aspect == ASPECT_ICON { " showAsIcon=\"1\"" } else { "" };
     let mut src = String::new();
@@ -99,6 +110,12 @@ pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y,
             src.push_str(&format!(" {k}=\"{v}\""));
         }
     }
+    let effects = blip_effects(adjust);
+    let blip = if effects.is_empty() {
+        format!("<a:blip r:embed=\"{}\"/>", esc(preview_rid))
+    } else {
+        format!("<a:blip r:embed=\"{}\">{effects}</a:blip>", esc(preview_rid))
+    };
     let src_rect = if src.is_empty() { String::new() } else { format!("<a:srcRect{src}/>") };
     let off = format!("<a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/>");
     format!(
@@ -111,7 +128,7 @@ pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y,
             "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/presentationml/2006/ole\">",
             "<p:oleObj{menu} r:id=\"{ole}\"{prog}{icon}><p:embed/>",
             "<p:pic><p:nvPicPr><p:cNvPr id=\"0\" name=\"\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>",
-            "<p:blipFill><a:blip r:embed=\"{preview}\"/>{src_rect}<a:stretch><a:fillRect/></a:stretch></p:blipFill>",
+            "<p:blipFill>{blip}{src_rect}<a:stretch><a:fillRect/></a:stretch></p:blipFill>",
             "<p:spPr><a:xfrm>{off}</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
             "</p:oleObj></a:graphicData></a:graphic></p:graphicFrame>"
         ),
@@ -121,7 +138,37 @@ pub fn frame_xml(e: &Embed, name: &str, ole_rid: &str, preview_rid: &str, [x, y,
         ole = esc(ole_rid),
         prog = attr("progId", &e.prog_id),
         icon = icon,
-        preview = esc(preview_rid),
+        blip = blip,
         src_rect = src_rect,
     )
+}
+
+/// A fraction as an ECMA-376 percentage (1/1000 percent).
+fn pct(v: f64) -> i64 {
+    if v.is_finite() { (v.clamp(-1.0, 1.0) * 100_000.0).round() as i64 } else { 0 }
+}
+
+/// The colour effects of an object's preview picture ([MS-ODRAW] 2.3.23 pictureTransparent,
+/// pictureContrast, pictureBrightness and the Blip Boolean Properties) as `a:blip` children, in the
+/// order ECMA-376 Part 1 §20.1.8.13 gives them: the transparent colour as `a:clrChange` to the same
+/// colour at alpha 0 (§20.1.8.16), `a:biLevel` (§20.1.8.11), `a:grayscl` (§20.1.8.33) and `a:lum`
+/// (§20.1.8.40). Empty when the picture has none of them.
+fn blip_effects(adjust: &PictureAdjust) -> String {
+    let mut out = String::new();
+    if let Some(c) = adjust.clear_color {
+        let hex = c.hex();
+        out.push_str(&format!(
+            "<a:clrChange><a:clrFrom><a:srgbClr val=\"{hex}\"/></a:clrFrom><a:clrTo><a:srgbClr val=\"{hex}\"><a:alpha val=\"0\"/></a:srgbClr></a:clrTo></a:clrChange>"
+        ));
+    }
+    if let Some(t) = adjust.bilevel {
+        out.push_str(&format!("<a:biLevel thresh=\"{}\"/>", pct(t.clamp(0.0, 1.0))));
+    }
+    if adjust.grayscale {
+        out.push_str("<a:grayscl/>");
+    }
+    if adjust.brightness != 0.0 || adjust.contrast != 0.0 {
+        out.push_str(&format!("<a:lum bright=\"{}\" contrast=\"{}\"/>", pct(adjust.brightness), pct(adjust.contrast)));
+    }
+    out
 }
