@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
@@ -315,6 +317,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   imported diagram's outline redraws it with DeckCraft's layout; a diagram with no cached drawing
   isn't drawn (a drawing part named by `dsp:dataModelExt` that holds no shapes falls back to the
   slide's other `diagramDrawing` part).
+- Imported layout font-relative text margins are respected per side; older organization charts without them use body defaults (`smartart_layout_margins.rs`).
 - **Impact:** a PowerPoint diagram edited in DeckCraft changes look.
 - **Estimate:** 6–10 h.
 
@@ -481,6 +484,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged. |
 | 2026-11-14 | minor | D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged. |
 | 2026-11-14 | trivial | D0467: filled-series legend keys are 0.5493 x the legend text size (9.89 pt at 18 pt, was 12.6) and the text starts 0.25 x the size after them (was 0.3); layout uses the same widths, and beside a side legend with square keys the plot keeps its PowerPoint-fitted edge (the gap takes the 0.2 x size the slot lost). Line, marker and bubble keys unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |

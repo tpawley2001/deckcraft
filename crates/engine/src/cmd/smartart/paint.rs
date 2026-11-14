@@ -204,10 +204,10 @@ pub(super) fn layout_items(d: &Diagram, area: Xfrm) -> Vec<Item> {
 fn layout_items_in(d: &Diagram, area: Xfrm, ctx: Option<&deckcraft_model::resolve::Ctx>) -> Vec<Item> {
     let mut v = layout_raw(d, area);
     let conn = connector_style(d);
-    let margin = font_margin(&d.kind);
+    let margins = layout_font_margins(d);
     for (sh, m) in &mut v {
-        if let Some(f) = margin.filter(|_| !m.is_empty()) {
-            set_font_margins(sh, f);
+        if !m.is_empty() {
+            set_font_margins(sh, margins);
         }
         fit_words(sh, ctx);
         restyle_connectors(sh, &conn, 0);
@@ -221,11 +221,9 @@ fn layout_items_in(d: &Diagram, area: Xfrm, ctx: Option<&deckcraft_model::resolv
             }
         }
     }
-    if let Some(f) = margin {
-        // The margins follow the size the text ended at.
-        for (sh, _) in v.iter_mut().filter(|(_, m)| !m.is_empty()) {
-            set_font_margins(sh, f);
-        }
+    // Each margin follows the size the text ended at, including the equal-size pass.
+    for (sh, _) in v.iter_mut().filter(|(_, m)| !m.is_empty()) {
+        set_font_margins(sh, margins);
     }
     v
 }
@@ -271,15 +269,42 @@ fn font_margin(kind: &str) -> Option<f64> {
     (kind == "orgChart").then_some(0.05)
 }
 
-/// Set the shape's text insets to `fact` times its first run's size.
-fn set_font_margins(sh: &mut Shape, fact: f64) {
+/// Font-relative left, right, top and bottom insets from the file's layout definition.
+/// Missing constraints preserve the body's defaults; only app-created layouts use the kind fallback.
+fn layout_font_margins(d: &Diagram) -> [Option<f64>; 4] {
+    let Some(xml) = &d.layout_xml else { return [font_margin(&d.kind); 4] };
+    let Ok(doc) = deckcraft_pptx::parse_xml(xml.as_bytes()) else { return [None; 4] };
+    if !doc.root.is("layoutDef") {
+        return [None; 4];
+    }
+    let mut constraints = Vec::new();
+    doc.root.find_all("constr", &mut constraints);
+    let mut margins = [None; 4];
+    let mut seen = [false; 4];
+    for c in constraints {
+        if c.attr("refType") != Some("primFontSz") {
+            continue;
+        }
+        for ((side, margin), seen) in ["lMarg", "rMarg", "tMarg", "bMarg"].into_iter().zip(&mut margins).zip(&mut seen) {
+            if c.attr("type") == Some(side) && !*seen {
+                // The first matching constraint wins even when its factor is invalid.
+                *seen = true;
+                *margin = if c.has_attr("fact") { c.f64("fact") } else { Some(1.0) };
+            }
+        }
+    }
+    margins
+}
+
+/// Set each specified inset to its factor times the shape's first run size.
+fn set_font_margins(sh: &mut Shape, factors: [Option<f64>; 4]) {
     let Some(size) = run_size(sh).filter(|s| s.is_finite() && *s > 0.0) else { return };
     let Some(body) = &mut sh.text else { return };
-    let m = Some(size * fact);
-    body.body.inset_l = m;
-    body.body.inset_r = m;
-    body.body.inset_t = m;
-    body.body.inset_b = m;
+    for (inset, factor) in [&mut body.body.inset_l, &mut body.body.inset_r, &mut body.body.inset_t, &mut body.body.inset_b].into_iter().zip(factors) {
+        if let Some(value) = factor.map(|f| f * size).filter(|v| v.is_finite()) {
+            *inset = Some(value);
+        }
+    }
 }
 
 /// The size of the shape's first sized run.
@@ -461,4 +486,24 @@ pub(super) fn picture_shape(d: &Diagram, preset: &str, x: Xfrm, i: usize, node: 
         sh.line = Some(Line::solid(ColorRef::scheme(SchemeSlot::Lt1), 1.5));
     }
     sh
+}
+
+#[cfg(test)]
+mod margin_tests {
+    use super::*;
+
+    #[test]
+    fn layout_margins_use_first_constraint_and_default_factor() {
+        let d = Diagram {
+            layout_xml: Some(r#"<x:layoutDef xmlns:x="urn:test"><x:constr fact="0.3" refType="primFontSz" type="lMarg"/><x:constr type="lMarg" refType="primFontSz" fact="0.8"/><x:constr type="rMarg" refType="primFontSz"/><x:constr type="tMarg" refType="primFontSz" fact="bad"/><x:constr type="tMarg" refType="primFontSz" fact="0.2"/><x:constr type="bMarg" refType="primFontSz" fact="NaN"/></x:layoutDef>"#.into()),
+            ..Default::default()
+        };
+        assert_eq!(layout_font_margins(&d), [Some(0.3), Some(1.0), None, None]);
+    }
+
+    #[test]
+    fn unreadable_layout_keeps_default_insets() {
+        let d = Diagram { kind: "orgChart".into(), layout_xml: Some("<layoutDef><constr".into()), ..Default::default() };
+        assert_eq!(layout_font_margins(&d), [None; 4]);
+    }
 }
