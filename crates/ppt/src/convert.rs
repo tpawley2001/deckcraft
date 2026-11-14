@@ -60,6 +60,14 @@ fn scheme_of(container: &Rec) -> Option<Scheme> {
     Some(s)
 }
 
+/// The text container controls inherited styles and automatic bullet hanging.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TextContext {
+    Placeholder,
+    TextBox,
+    TableCell,
+}
+
 /// What converting one drawing needs besides the shapes.
 struct Scope<'s, 'a> {
     scheme: Scheme,
@@ -921,7 +929,7 @@ impl<'a> Ctx<'a> {
         if !literal {
             return None;
         }
-        Some(self.text_body(&block, scope, &raw.props, true, true, false).paragraphs)
+        Some(self.text_body(&block, scope, &raw.props, true, TextContext::Placeholder).paragraphs)
     }
 
     /// Slides inherit geometry from their model master; notes use the page's default positions.
@@ -995,7 +1003,7 @@ impl<'a> Ctx<'a> {
                 None => block.text_type == ty::NOTES,
             };
             if is_notes {
-                let mut body = self.text_body(&block, &scope, &raw.props, true, true, false);
+                let mut body = self.text_body(&block, &scope, &raw.props, true, TextContext::Placeholder);
                 body.body = BodyProps::default();
                 return body;
             }
@@ -1264,14 +1272,26 @@ impl<'a> Ctx<'a> {
                     para
                 })
                 .collect();
-            let mut body = self.text_body(&TextBlock::default(), scope, &props, anchor_from_defaults, ph.is_some(), false);
+            let mut body = self.text_body(
+                &TextBlock::default(),
+                scope,
+                &props,
+                anchor_from_defaults,
+                if ph.is_some() { TextContext::Placeholder } else { TextContext::TextBox },
+            );
             body.body.warp = Some(art.warp.into());
             body.body.from_word_art = Some(true);
             body.body.wrap = Some(false);
             body.body.raw3d = text3d;
             s.text = Some(TextBody { body: body.body, paragraphs, ..Default::default() });
         } else if let Some(block) = self.text_block(raw, scope) {
-            let mut body = self.text_body(&block, scope, &props, anchor_from_defaults, ph.is_some(), false);
+            let mut body = self.text_body(
+                &block,
+                scope,
+                &props,
+                anchor_from_defaults,
+                if ph.is_some() { TextContext::Placeholder } else { TextContext::TextBox },
+            );
             body.body.wrap = Some(self.own_wrap_mode(raw) != Some(2));
             s.text = Some(body);
         } else if ph.is_some() {
@@ -1783,18 +1803,10 @@ impl<'a> Ctx<'a> {
     /// `anchor_from_defaults` is false for a slide placeholder that stores no `AnchorText` of its
     /// own or from its master shape: its anchor stays unset and comes from its master placeholder.
     ///
-    /// `placeholder` is whether the text is in a placeholder: text outside one takes its defaults
+    /// Text outside a placeholder takes its defaults
     /// from the document environment's style for its text type, not the master's (see
     /// `paragraphs`).
-    fn text_body(
-        &mut self,
-        block: &TextBlock,
-        scope: &Scope,
-        props: &Props,
-        anchor_from_defaults: bool,
-        placeholder: bool,
-        table_cell: bool,
-    ) -> TextBody {
+    fn text_body(&mut self, block: &TextBlock, scope: &Scope, props: &Props, anchor_from_defaults: bool, context: TextContext) -> TextBody {
         // Text Boolean Properties ([MS-ODRAW] 2.3.21.13): fAutoTextMargin ignores the stored insets.
         let auto_margin = props.flag(prop::TEXT_BOOLS, 3) == Some(true);
         let fit_shape = props.flag(prop::TEXT_BOOLS, 1) == Some(true);
@@ -1833,15 +1845,15 @@ impl<'a> Ctx<'a> {
         } else {
             scope.scheme.first().copied().unwrap_or(Rgba::WHITE)
         };
-        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder, emboss_body, table_cell), ..Default::default() }
+        TextBody { body, paragraphs: self.paragraphs(block, scope, context, emboss_body), ..Default::default() }
     }
 
     /// `emboss_body` is the colour embossed runs draw in (see [`Self::run_props`]).
-    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool, emboss_body: Rgba, table_cell: bool) -> Vec<Paragraph> {
+    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, context: TextContext, emboss_body: Rgba) -> Vec<Paragraph> {
         // PowerPoint draws text outside a placeholder with the environment's style for its text
         // type (TextMasterStyleAtom in the EnvironmentContainer, [MS-PPT] 2.4.2), not the
         // master's. Without such a style the master's applies over the environment defaults.
-        let env_style = !placeholder && self.env_styles.has_type(block.text_type);
+        let env_style = context != TextContext::Placeholder && self.env_styles.has_type(block.text_type);
         let chars = &block.chars;
         let total = chars.len();
         let fields: HashMap<usize, FieldKind> = block.fields.iter().map(|(p, k)| (*p as usize, *k)).collect();
@@ -1927,7 +1939,7 @@ impl<'a> Ctx<'a> {
             }
             // Native table cells keep their resolved margins: wrapped lines start under the
             // bullet rather than at a synthetic hanging text position.
-            if block.ruler.present && !table_cell {
+            if block.ruler.present && context != TextContext::TableCell {
                 auto_hang(&mut para_props, first.size.unwrap_or(18.0));
             }
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
@@ -1946,7 +1958,7 @@ impl<'a> Ctx<'a> {
                 let c = chars.get(i).copied().unwrap_or(0);
                 if let Some(k) = fields.get(&i) {
                     // A text box's date follows the Header & Footer settings, as its placeholder does.
-                    if !placeholder
+                    if context != TextContext::Placeholder
                         && matches!(k, FieldKind::DateTime(_))
                         && let Some(text) = &scope.date_text
                     {
