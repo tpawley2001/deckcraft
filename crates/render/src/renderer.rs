@@ -1342,7 +1342,9 @@ impl Renderer {
                 }
                 let raw3d = resolve::body(rctx, s).raw3d;
                 let raw3d = raw3d.as_deref();
-                let face = text_draw::body_camera(m, tr, raw3d);
+                // The body camera turns the laid-out block about its own centre, not the text rect's.
+                let frame = text_draw::text_block_rect(&l, tr);
+                let face = text_draw::body_camera(m, frame, raw3d);
                 let tm = text_transform(face, tr, l.rotation);
                 for b in l.lines.iter().filter_map(line_bounds) {
                     // Glyphs reach a little past their carets and line box (italics, swashes).
@@ -1358,7 +1360,7 @@ impl Renderer {
                     Some(w) => warp::draw(ctx, &l, tr, m, TextStates { paras: &st.paras, units: &st.units }, &w),
                     None => {
                         if let Some(raw) = raw3d {
-                            text_draw::draw_extrusion(ctx, rctx, &l, tr, m, raw, &st.paras);
+                            text_draw::draw_extrusion(ctx, rctx, &l, tr, frame, m, raw, &st.paras);
                         }
                         draw_layout_states(ctx, &l, tr, face, TextStates { paras: &st.paras, units: &st.units });
                     }

@@ -238,14 +238,24 @@ fn picture_bullet(ctx: &mut dyn Canvas, pb: &deckcraft_text::PictureBullet, m: A
     ctx.draw_image(&CanvasImage { width: iw, height: ih, pixmap: Some(pm), encoded: None }, opacity.clamp(0.0, 1.0));
 }
 
+/// The frame a text body's own camera turns: the laid-out lines' block (top of the first line to
+/// the bottom of the last) across the text rect `tr`'s width, in unrotated text space; `tr` when
+/// nothing is laid out. PowerPoint turns 3-D body text about its own centre, so top-anchored text
+/// stays near the top.
+pub(crate) fn text_block_rect(l: &deckcraft_text::TextLayout, tr: Rect) -> Rect {
+    let (y0, y1) = l.lines.iter().filter_map(line_bounds).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), r| (a.min(r.y0), b.max(r.y1)));
+    let r = Rect::new(tr.x0, y0, tr.x1, y1);
+    if r.is_finite() && r.width() > 0.0 && r.height() > 0.0 { r } else { tr }
+}
+
 /// `m` with the text body's own camera (`bodyPr` `scene3d`, kept as `raw`) turning the text in its
-/// rect `tr` about the rect's centre, as `camera::affine` turns a shape (an orthographic tilt of
-/// `lat`: the text's height times cos(lat), as PowerPoint draws it); `m` when the camera faces the
-/// text. The shape's own camera, if any, is already in `m`.
-pub(crate) fn body_camera(m: Affine, tr: Rect, raw: Option<&str>) -> Affine {
-    let turn = raw.and_then(crate::camera::from_raw).and_then(|c| crate::camera::affine(&c, tr.width(), tr.height()));
+/// block `frame` (`text_block_rect`) about the frame's centre, as `camera::affine` turns a shape (an
+/// orthographic tilt of `lat`: the text's height times cos(lat), as PowerPoint draws it); `m` when
+/// the camera faces the text. The shape's own camera, if any, is already in `m`.
+pub(crate) fn body_camera(m: Affine, frame: Rect, raw: Option<&str>) -> Affine {
+    let turn = raw.and_then(crate::camera::from_raw).and_then(|c| crate::camera::affine(&c, frame.width(), frame.height()));
     match turn {
-        Some(t) => m * Affine::translate(tr.origin().to_vec2()) * t * Affine::translate(-tr.origin().to_vec2()),
+        Some(t) => m * Affine::translate(frame.origin().to_vec2()) * t * Affine::translate(-frame.origin().to_vec2()),
         None => m,
     }
 }
@@ -253,22 +263,24 @@ pub(crate) fn body_camera(m: Affine, tr: Rect, raw: Option<&str>) -> Affine {
 /// The extrusion sides of 3-D text (`bodyPr` `scene3d` + `sp3d`, kept as `raw`), drawn behind
 /// the glyphs: each run's glyph outlines, turned by the camera as the faces are (`body_camera`),
 /// swept towards the back face the camera's view of the depth away (10 pt under a 30° tilt: 5 pt
-/// above), the text rect `tr` as the frame.
+/// above), the text block `frame` (`text_block_rect`) as the frame, inside the text rect `tr`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_extrusion(
     ctx: &mut dyn Canvas,
     rctx: &Ctx,
     l: &deckcraft_text::TextLayout,
     tr: Rect,
+    frame: Rect,
     m: Affine,
     raw: &str,
     paras: &[(usize, ParaState)],
 ) {
     let (Some(ex), Some(cam)) = (crate::extrude::from_raw(raw), crate::camera::from_raw(raw)) else { return };
-    let (w, h) = (tr.width(), tr.height());
+    let (w, h) = (frame.width(), frame.height());
     let Some(turn) = crate::camera::affine(&cam, w, h).filter(|t| t.determinant().abs() > 1e-9) else { return };
     let lit = crate::light::Lighting::from_raw(raw);
     let m = text_transform(m, tr, l.rotation);
-    let origin = Affine::translate(-tr.origin().to_vec2());
+    let origin = Affine::translate(-frame.origin().to_vec2());
     for run in &l.runs {
         if run.alpha <= 0.0 || run.color.a == 0 {
             continue;
@@ -290,7 +302,7 @@ pub(crate) fn draw_extrusion(
             continue;
         }
         let side = crate::extrude::side_color(rctx, &ex, Some(run.color));
-        let pre = m * Affine::translate(tr.origin().to_vec2());
+        let pre = m * Affine::translate(frame.origin().to_vec2());
         crate::extrude::draw(ctx, &outline, w, h, &cam, ex.depth, pre, turn, side, &lit);
     }
 }
