@@ -146,7 +146,9 @@ fn box_chart_early_return_keeps_labels_over_boxes() {
     c.categories = (1..=4).flat_map(|i| vec![format!("Category {i}"); 4]).collect();
     c.series[0].values = [-4.0, -3.0, 2.0, 3.0].repeat(4).into_iter().map(Some).collect();
     let actual = render(&c);
-    let (mut view, _) = crate::chartex::box_view(&c);
+    // The same box chart with its boxes unfilled: its labels alone (the box chart pads its frame
+    // as PowerPoint does, unlike the column chart of its boxes).
+    let mut view = c.clone();
     view.series[0].fill = Some(Fill::None);
     let ink = render(&view);
     for (x0, y0, x1, y1) in [(320, 300, 1350, 680), (208, 220, 248, 730)] {

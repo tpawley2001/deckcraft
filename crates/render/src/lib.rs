@@ -198,6 +198,8 @@ mod tests_metafile_wingdings_disc;
 #[cfg(test)]
 mod tests_chart_bubble_legend;
 #[cfg(test)]
+mod tests_chart_ex_auto_pad;
+#[cfg(test)]
 mod tests_chart_hidden_axis_plot;
 #[cfg(test)]
 mod tests_chart_placed_text;
