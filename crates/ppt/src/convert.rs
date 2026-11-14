@@ -68,6 +68,9 @@ struct Scope<'s, 'a> {
     outline: &'s [crate::record::Records<'a>],
     master: bool,
     date_kind: Option<String>,
+    /// What a footer metacharacter (`FooterMCAtom`) draws: the governing `FooterAtom` text when
+    /// the header/footer settings turn the footer on. `None` draws nothing for the field.
+    footer: Option<String>,
     /// What a date field in a text box that is not a placeholder draws instead of the live date,
     /// from the governing Header & Footer settings ([`hf_date_text`]); `None` keeps the field.
     date_text: Option<String>,
@@ -116,6 +119,9 @@ struct Ctx<'a> {
     /// The main master's footer and date placeholder text, for header/footer settings that turn
     /// them on without a `FooterAtom` / `UserDateAtom`.
     master_hf: MasterHfText,
+    /// What a footer metacharacter on a master draws: the document's slide header/footer
+    /// `FooterAtom` text, when they turn the footer on.
+    doc_footer: Option<String>,
     /// The date text a master's text box draws from the document's slide Header & Footer ([`hf_date_text`]).
     master_date_text: Option<String>,
     /// Indices into `p.masters` of main masters whose date placeholder stores no text and no field.
@@ -159,6 +165,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         pp9: crate::pp9::doc_ppt9(&d.document),
         bullet_media: HashMap::new(),
         master_hf: master_hf_text(d),
+        doc_footer: doc::headers_footers(d, 3).as_ref().and_then(footer_field_text),
         master_date_text: None,
         env_styles: StyleSheet::default(),
     };
@@ -333,6 +340,12 @@ fn master_hf_text(d: &Doc) -> MasterHfText {
     out
 }
 
+/// The text a footer metacharacter draws under `hf`: its `FooterAtom` text, when `hf` turns the
+/// footer on and stores some.
+fn footer_field_text(hf: &doc::HeadersFooters) -> Option<String> {
+    (hf.atom.has_footer() && !hf.footer.is_empty()).then(|| hf.footer.clone())
+}
+
 /// Which of date, footer and slide number a slide that follows the title master `master_id` may
 /// show: none when the deck omits them on title slides (`DocumentAtom.fOmitTitlePlace`), otherwise
 /// those the title master has a placeholder for (PlaceholderEnum 0x07, 0x09, 0x08).
@@ -443,6 +456,7 @@ impl<'a> Ctx<'a> {
             outline: &m.outline,
             master: true,
             date_kind: None,
+            footer: self.doc_footer.clone(),
             date_text: self.master_date_text.clone(),
             pp9: &pp9,
             outline_id: Some(m.slide_id),
@@ -565,6 +579,7 @@ impl<'a> Ctx<'a> {
             outline: &m.outline,
             master: true,
             date_kind: None,
+            footer: self.doc_footer.clone(),
             date_text: self.master_date_text.clone(),
             pp9: &pp9,
             outline_id: Some(m.slide_id),
@@ -713,7 +728,17 @@ impl<'a> Ctx<'a> {
         let id = MasterId(self.alloc()?);
         let drawing = draw::drawing(rec);
         let pp9 = crate::pp9::master_ppt9(rec);
-        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None, date_text: None, pp9: &pp9, outline_id: None };
+        let scope = Scope {
+            scheme,
+            styles: &styles,
+            outline: &[],
+            master: false,
+            date_kind: None,
+            footer: None,
+            date_text: None,
+            pp9: &pp9,
+            outline_id: None,
+        };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         self.builds.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -799,6 +824,8 @@ impl<'a> Ctx<'a> {
             outline: &s.outline,
             master: false,
             date_kind: header_footer.as_ref().map(|hf| hf.atom.date_kind()),
+            // The FooterAtom itself, not the master's footer text `header_footer` carries.
+            footer: doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)).as_ref().and_then(footer_field_text),
             date_text: header_footer.as_ref().and_then(hf_date_text),
             pp9: &pp9,
             outline_id: Some(s.slide_id),
@@ -944,8 +971,17 @@ impl<'a> Ctx<'a> {
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
         let pp9 = crate::pp9::MasterPp9::default();
-        let scope =
-            Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None, date_text: None, pp9: &pp9, outline_id: Some(n.slide_id) };
+        let scope = Scope {
+            scheme,
+            styles,
+            outline: &n.outline,
+            master: false,
+            date_kind: None,
+            footer: None,
+            date_text: None,
+            pp9: &pp9,
+            outline_id: Some(n.slide_id),
+        };
         for raw in &drawing.shapes {
             let Some(block) = self.text_block(raw, &scope) else { continue };
             // The notes body placeholder; a slide number or header placeholder on the page isn't notes.
@@ -1889,7 +1925,15 @@ impl<'a> Ctx<'a> {
                             format!("datetime{number}")
                         }
                         FieldKind::DateTime(None) => scope.date_kind.clone().unwrap_or_else(|| "datetime1".into()),
-                        // A footer/header metacharacter stands in for the field and draws nothing.
+                        // A footer metacharacter draws the footer text when the footer is on, as a
+                        // plain run in the metacharacter's formatting.
+                        FieldKind::Footer if scope.footer.is_some() => {
+                            para.runs.push(Run::with(scope.footer.clone().unwrap_or_default(), props));
+                            i += 1;
+                            continue;
+                        }
+                        // Otherwise it, and a header metacharacter, stands in for the field and
+                        // draws nothing.
                         FieldKind::Footer | FieldKind::Header => {
                             i += 1;
                             continue;

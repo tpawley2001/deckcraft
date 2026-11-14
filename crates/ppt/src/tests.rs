@@ -722,6 +722,9 @@ mod blip_win_copy;
 #[rustfmt::skip]
 #[path = "tests_master_footer_kinds.rs"]
 mod tests_master_footer_kinds;
+/// .ppt footer fields ("*" + FooterMCAtom) draw the FooterAtom text when the footer is on.
+#[path = "tests_footer_mc_text.rs"]
+mod tests_footer_mc_text;
 #[path = "tests_footer_meta_char.rs"]
 mod tests_footer_meta_char;
 /// .ppt master footer text with a slide number field ("Slide *") keeps the field on every slide.
