@@ -78,6 +78,10 @@ pub(crate) struct Style {
     /// characters U+0020–U+00FF are that font's codes and draw as their Unicode equivalents ("a" as
     /// α in Symbol, "u" as ◆ in Zapf Dingbats).
     pub(crate) symbol_codes: Option<crate::symbol::SymbolCodes>,
+    /// The `a:sym` font has a legacy code table ("Symbol", "Zapf Dingbats", "Marlett") and is not
+    /// installed: the run's private-use codes U+F020–U+F0FF draw as the Unicode characters they
+    /// stand for in it (U+F06C as λ for "Symbol"); its other characters are not remapped.
+    pub(crate) sym_codes: Option<crate::symbol::SymbolCodes>,
     /// The run's font is "Symbol" (installed or not): its Latin letters are Greek letters.
     pub(crate) symbol_font: bool,
     /// The run's Latin typeface is a symbol font (Symbol, Wingdings, ...), installed or not: its
@@ -171,6 +175,14 @@ fn style_name(bold: bool, italic: bool) -> &'static str {
     }
 }
 
+impl Style {
+    /// The legacy code table character `c` of this run is drawn through when its font is absent:
+    /// the Latin font's for every character, else the `a:sym` font's for its private-use codes.
+    pub(crate) fn codes_for(&self, c: char) -> Option<crate::symbol::SymbolCodes> {
+        self.symbol_codes.or_else(|| self.sym_codes.filter(|_| ('\u{F020}'..='\u{F0FF}').contains(&c)))
+    }
+}
+
 /// The legacy encoding a run in `family` stores its codes in, when that font is not installed:
 /// "Symbol", "Zapf Dingbats" and "Marlett" draw their codes as the Unicode characters they stand for.
 fn symbol_codes(family: &str) -> Option<crate::symbol::SymbolCodes> {
@@ -232,6 +244,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
     };
     let ea = slot_family(&r.font_ea, if major { "+mj-ea" } else { "+mn-ea" });
     let cs = slot_family(&r.font_cs, if major { "+mj-cs" } else { "+mn-cs" });
+    let sym = r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty());
     let cs_family = cs.as_deref().unwrap_or(&family);
     let cs_measured = deckcraft_fonts::has_measured_cs_widths(cs_family).then(|| (cs_family.trim().to_string(), bold, italic));
     // `a:uFillTx` (follow the text colour) wins over an inherited `a:uFill`.
@@ -262,7 +275,8 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         lang: r.lang.clone().filter(|l| !l.is_empty()),
         ea,
         cs,
-        sym: r.font_sym.as_deref().map(|f| ctx.master.theme.font(f)).filter(|f| !f.trim().is_empty()),
+        sym_codes: sym.as_deref().and_then(symbol_codes),
+        sym,
         symbol_codes: symbol_codes(&family),
         symbol_font: family.trim().eq_ignore_ascii_case("symbol"),
         symbol_typeface: crate::symbol::is_symbol_font(family.trim()),
