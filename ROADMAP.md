@@ -155,6 +155,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-14 | D0458: SmartArt org chart nodes laid out from the outline are sized from their words measured in the theme font, with orgChart1's font-relative margins: 16 pt like PowerPoint, not 12.5 pt. Scores unchanged. |
 | 2026-11-13 | D0432: `.ppt` table rows take their stored height (`tableRowProperties`) and grow to their text, like PowerPoint, instead of the cell rectangles' height (stale rectangles drew rows up to 24 pt too tall). Scores unchanged. |
 | 2026-11-13 | D0430: SmartArt connectors laid out from the outline use the quick style's theme line and the colour definition's line colour, as PowerPoint draws them. Scores unchanged. |
 | 2026-11-13 | D0421: radar charts draw gridlines in the axes' own format (868686 on unformatted imported charts) and fill the plot area like PowerPoint (radius sized from the measured category labels; was ~13 % small). Scores unchanged. |

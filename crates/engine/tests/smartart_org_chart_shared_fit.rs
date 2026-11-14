@@ -38,7 +38,10 @@ fn effective(s: &Shape) -> f64 {
 
 #[test]
 fn longest_label_fits_at_the_shared_size() {
-    let nodes = [node("Top", 0), node("Mid-Left", 1), node("Bottom-Left", 2), node("Mid-Right", 1), node("Bottom-Right", 2), node("Bottom-Right", 2)];
+    // The words are measured in the theme font, so the longest one must be wider than its box
+    // (133.6 pt here) at the base size: "Bottom-Right" alone fits at 20 pt.
+    let nodes =
+        [node("Top", 0), node("Mid-Left", 1), node("Bottom-Left", 2), node("Mid-Right", 1), node("Bottom-Rightmost", 2), node("Bottom-Right", 2)];
     let (p, v) = fitted("orgChart", &nodes);
     assert_eq!(v.len(), nodes.len());
     let sizes: Vec<f64> = v.iter().map(effective).collect();
