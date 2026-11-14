@@ -2,7 +2,7 @@
 //! node's text at ONE size, as PowerPoint does: orgChart1's layout constrains the primary font size of
 //! all descendant nodes equal (`<dgm:constr type="primFontSz" for="des" ptType="node" op="equ"/>`,
 //! ECMA-376 Part 1, 21.4.2.8). Measured from Microsoft 365 PowerPoint's PDF of such a deck: every node's
-//! word box is 15.96 pt tall (~13 pt Calibri), "Top" as well as "Bottom-Right".
+//! run is set at 15.96 pt (`Tf`; the 44 pt title is 44.04 in the same PDF, so 16 pt), "Top" as well as "Bottom-Right".
 
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
@@ -168,12 +168,13 @@ fn org_chart_nodes_share_one_text_size() {
     let sizes = opened_sizes();
     let lo = sizes.iter().map(|s| s.1).fold(f64::INFINITY, f64::min);
     let hi = sizes.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max);
-    assert!(hi - lo <= 0.05, "every node at one size (PowerPoint: all 9 boxes ~13 pt); got {sizes:?}");
+    assert!(hi - lo <= 0.05, "every node at one size (PowerPoint: all 9 boxes 16 pt); got {sizes:?}");
 }
 
 #[test]
 fn org_chart_shared_size_is_the_one_the_tightest_box_fits() {
     let sizes = opened_sizes();
-    let hi = sizes.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max);
-    assert!(hi < 14.0, "the long labels (Bottom-Right) need a shrink, so the shared size is below 14 pt; got {sizes:?}");
+    for (label, size) in &sizes {
+        assert!((size - 16.0).abs() <= 0.3, "{label}: PowerPoint draws every node at 16 pt (15.96 in its PDF); got {sizes:?}");
+    }
 }
