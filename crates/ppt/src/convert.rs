@@ -1087,6 +1087,15 @@ impl<'a> Ctx<'a> {
             // the drawing defaults give newly drawn shapes.
             props.set(prop::ANCHOR_TEXT, 0);
         }
+        if raw.shape_type == 202 && raw.placeholder.is_none_or(|p| p.kind == 0) {
+            // Text boxes use the inset property defaults ([MS-ODRAW] 2.3.21), not the
+            // drawing defaults for autoshapes. Own and master-shape insets still win.
+            for (id, default) in [(prop::TEXT_LEFT, 91440), (prop::TEXT_TOP, 45720), (prop::TEXT_RIGHT, 91440), (prop::TEXT_BOTTOM, 45720)] {
+                if props.get(id).is_none() {
+                    props.set(id, default);
+                }
+            }
+        }
         if white_fill && props.get(prop::FILL_COLOR).is_none() {
             // A stored background, text box, autoshape or table cell without a `fillColor` of its
             // own or from its master shape is filled in that property's default, white
