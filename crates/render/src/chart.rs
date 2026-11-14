@@ -973,6 +973,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         names: &names,
         label_text: &cat_text,
         levels: levels.as_ref(),
+        side_gap: base * if horiz && measured_category_gutter(c, auto) { VALUE_LABEL_GAP } else { 0.4 },
     };
 
     draw_category_gridlines(
@@ -1331,6 +1332,10 @@ fn value_gutters(rctx: &Ctx, c: &Chart, primary: &[f64], second: Option<(f64, f6
     // horizontal bar chart).
     let gutter = if horiz && c.x_hidden {
         base * HIDDEN_LABEL_INSET
+    } else if horiz && measured_category_gutter(c, auto) {
+        // PowerPoint fits the gutter to the widest category label plus the value-label gap.
+        let widest = category_names(c).iter().map(|n| axis_label_extent(rctx, n, base, &c.cat_label_text).0).fold(0.0, f64::max);
+        clamp_soft(widest + base * VALUE_LABEL_GAP, min_gutter, area.width() * 0.3)
     } else if horiz {
         base * 4.5
     } else if c.y_hidden {
@@ -1346,6 +1351,12 @@ fn value_gutters(rctx: &Ctx, c: &Chart, primary: &[f64], second: Option<(f64, f6
         })
         .unwrap_or(0.0);
     (gutter, gutter_r)
+}
+
+/// Whether a horizontal bar chart's category gutter is fitted to its labels (automatic layout,
+/// shown and unrotated labels, no date axis); otherwise it keeps a fixed width.
+fn measured_category_gutter(c: &Chart, auto: bool) -> bool {
+    auto && !c.x_hidden && label_angle(&c.cat_label_text) == 0.0 && crate::chart_date::DateAxisLayout::of(c).is_none()
 }
 
 /// The room a value axis' labels `vals` take beside the plot: the widest label as drawn plus the
@@ -2232,6 +2243,8 @@ struct CategoryLabelDrawing<'a, 'ctx> {
     label_text: &'a deckcraft_model::chart::AxisLabelText,
     /// A multi-level axis' levels, drawn in place of the plain labels.
     levels: Option<&'a crate::chart_levels::Levels>,
+    /// The gap between labels left of a horizontal bar chart's plot and the plot, before `c:lblOffset`.
+    side_gap: f64,
 }
 
 fn draw_category_labels(ctx: &mut dyn Canvas, draw: &CategoryLabelDrawing<'_, '_>) {
@@ -2311,7 +2324,7 @@ fn draw_category_labels(ctx: &mut dyn Canvas, draw: &CategoryLabelDrawing<'_, '_
                 rctx,
                 m,
                 name,
-                Rect::new(area.x0, mid - base, plot.x0 - (base * 0.4 + shift).max(0.0), mid + base),
+                Rect::new(area.x0, mid - base, plot.x0 - (draw.side_gap + shift).max(0.0), mid + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
                 axis,
             );

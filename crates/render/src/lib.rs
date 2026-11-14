@@ -163,6 +163,8 @@ mod tests_chart_axis_label_rot;
 #[cfg(test)]
 mod tests_chart_axis_text_size;
 #[cfg(test)]
+mod tests_chart_bar_cat_gutter;
+#[cfg(test)]
 mod tests_chart_bar_value_unit;
 #[cfg(test)]
 mod tests_chart_box_axis;
