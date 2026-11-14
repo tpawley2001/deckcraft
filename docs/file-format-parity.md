@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged; earlier: D0456: preset pattern fills export as 16 × 16 images with doubled cells and half-scale matrices, preserving their page period. Scores unchanged)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
 
 > **Last updated:** 2026-11-13 · **Change:** minor (D0447: a `.ppt` embedded object keeps its preview's transparent colour, grayscale, black and white, brightness and contrast, and object previews draw them, so keyed images show the slide through. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged; earlier: D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged)
 
@@ -177,6 +177,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | minor | D0451: on a vector canvas (PDF export) an outline (`a:ln@w`, ECMA-376 Part 1 §20.1.2.2.24, 0 allowed) thinner than 0.5 pt strokes at its own width on the page, floored at 0.14 pt, the width PowerPoint's PDF export writes for `w="0"` and few-EMU `.ppt` lines (was 0.5 pt for all of them; 0.25 pt lines drew twice as thick). The floor is measured in page points, inside scaled groups too. The pixel renderer keeps its half-pixel floor. Tests `crates/render/src/tests_hairline_floor.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0439: a line whose spacing is under single (`a:lnSpc/a:spcPct` below 100 %, `.ppt` TextPFException lineSpacing 1–99, or `lnSpcReduction`) loses its height above the baseline only: the baseline sits at `top + ascent - (natural - pitch)` and the descent stays full size, as PowerPoint's PDF export measures it (28 pt Arial at 80 %: 20.5 pt below the text top, was 21.8). Pitch, exact and >100 % spacing unchanged. Test `crates/text/src/tests_reduced_line_spacing.rs`. Scores unchanged. |
