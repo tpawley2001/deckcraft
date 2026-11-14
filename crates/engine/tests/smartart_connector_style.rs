@@ -13,7 +13,7 @@ fn node(text: &str, level: u8) -> DiagramNode {
 }
 
 fn collect<'a>(s: &'a Shape, out: &mut Vec<&'a Shape>) {
-    if s.name == "SmartArt connector" {
+    if s.name == "Diagram connector" {
         out.push(s);
     }
     if let ShapeKind::Group { children, .. } = &s.kind {

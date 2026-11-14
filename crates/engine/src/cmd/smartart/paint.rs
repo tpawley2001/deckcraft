@@ -302,7 +302,7 @@ fn connector_style(d: &Diagram) -> ShapeStyle {
 /// Give every laid-out connector (in groups too) the diagram's connector style, with no line of
 /// its own so the theme line's width and dash apply.
 fn restyle_connectors(sh: &mut Shape, style: &ShapeStyle, depth: usize) {
-    if sh.name == "SmartArt connector" {
+    if sh.name == "Diagram connector" {
         sh.style = Some(style.clone());
         sh.line = None;
         sh.fill = Some(Fill::None);

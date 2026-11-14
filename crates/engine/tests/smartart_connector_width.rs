@@ -11,7 +11,7 @@ fn node(text: &str, level: u8) -> DiagramNode {
 
 fn first_connector(shapes: &[Shape]) -> Option<Shape> {
     shapes.iter().find_map(|s| {
-        if s.name == "SmartArt connector" {
+        if s.name == "Diagram connector" {
             return Some(s.clone());
         }
         match &s.kind {
