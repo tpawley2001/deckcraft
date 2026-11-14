@@ -1663,7 +1663,7 @@ impl FontDb {
 
     /// The Arial-metric face (Liberation Sans, in the run's style) for a symbol a run's font lacks:
     /// arrows, box drawing, block elements, geometric shapes and miscellaneous symbols (U+2190-21FF,
-    /// U+2500-26FF). PowerPoint draws such a symbol with Arial's glyph (a 32 pt ♥ in Book Antiqua text
+    /// U+2500-26FF). PowerPoint draws such a symbol in text with Arial's glyph (a 32 pt ♥ in Book Antiqua text
     /// advances 18.94 pt; Arial's and Liberation Sans' ♥ is 0.5938 em). None for other characters or
     /// when the face does not cover `c`.
     pub fn symbol_fallback(&self, c: char, style: &str) -> Option<Arc<FontFace>> {

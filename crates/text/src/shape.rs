@@ -318,7 +318,14 @@ fn shape_cells(
             {
                 p.clone()
             }
-            (None, _) => db.cascade(cluster, chain, st.style_name),
+            // A symbol (♥ ▲ ▪ ●) the run's fonts lack: Arial's glyph, as PowerPoint draws it.
+            // Bullets and emoji keep their own cascade.
+            (None, _) => cluster
+                .first()
+                .filter(|_| !deckcraft_fonts::is_emoji_cluster(cluster) && !chain.iter().any(|f| deckcraft_fonts::covers_cluster(f, cluster)))
+                .and_then(|c| db.symbol_fallback(*c, st.style_name))
+                .filter(|f| deckcraft_fonts::covers_cluster(f, cluster))
+                .unwrap_or_else(|| db.cascade(cluster, chain, st.style_name)),
         };
         let fi = face_index(faces, &face);
         for f in char_face.get_mut(a..b).into_iter().flatten() {
