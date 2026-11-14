@@ -778,6 +778,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // that suits the chart.
     // An Office 2016 chart's style part gives the defaults the chart itself leaves unset.
     let style = &c.style_text_sizes;
+    let text_size_given = c.text_size.or(style.labels()).is_some();
     let base = c.text_size.or(style.labels()).unwrap_or_else(|| (h.min(w) / 22.0).clamp(7.0, 18.0));
     // A title without a size of its own is drawn, as PowerPoint draws it, at 1.2 times the whole
     // chart's text size, else at 18 pt; and bold unless the file says otherwise.
@@ -820,7 +821,10 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             base,
             text_color: text_col,
             width: w,
-            measured: auto,
+            // A flat pie whose text size comes from the file sizes its legend from the measured text
+            // too: PowerPoint ends the widest entry's text at the chart's inner margin and leaves
+            // the plot the gap beside it (measured with 18 pt Calibri entries, style 18 or 2).
+            measured: auto || (flat_pie && text_size_given),
             hug_right: flat_pie,
             hug_text: chart3d,
         },
