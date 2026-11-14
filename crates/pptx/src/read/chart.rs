@@ -169,6 +169,31 @@ pub fn read_chart_xml(bytes: &[u8]) -> Option<Chart> {
     Some(c)
 }
 
+/// PowerPoint's chart text size when nothing sets one, in points: measured on its axis, legend
+/// and data labels.
+const DEFAULT_CHART_TEXT_SIZE: f64 = 10.0;
+
+/// A chart part that sets no text size anywhere (`sized` false) and whose style part gives no
+/// label size draws its labels, legend and data labels at the application default
+/// (ECMA-376 §21.2.2.216, §21.2.2.29), not at a size scaled to the chart frame. The chart space
+/// and title sizes stay unset, so the title keeps its own default.
+pub(crate) fn default_text_size(c: &mut Chart, sized: bool) {
+    if !sized && c.text_size.is_none() && c.style_text_sizes.labels().is_none() {
+        c.text_size = Some(DEFAULT_CHART_TEXT_SIZE);
+    }
+}
+
+/// Whether any run property in the chart part (`a:defRPr`, `a:rPr`, `a:endParaRPr`) sets a size.
+fn has_any_size(e: &El, depth: usize) -> bool {
+    if depth > 64 {
+        return false;
+    }
+    if (e.is("defRPr") || e.is("rPr") || e.is("endParaRPr")) && e.attr("sz").is_some() {
+        return true;
+    }
+    e.elements().any(|c| has_any_size(c, depth + 1))
+}
+
 /// The chart style of a `c:chartSpace` before its markup compatibility is resolved: a direct
 /// `c:style`, else the `c14:style` (100 + the style) of an `mc:AlternateContent` choice or the
 /// `c:style` of its fallback, else 2.
@@ -353,6 +378,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     c.date1904 = root.child("date1904").and_then(|d| d.bool("val")) == Some(true);
     let (val_ax, cat_ax) = read_axes(&mut c, pa, &primary_val);
     read_text_styles(&mut c, root, ch, val_ax, cat_ax);
+    default_text_size(&mut c, has_any_size(root, 0));
     Some(c)
 }
 
@@ -1176,6 +1202,10 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 mod chart_text_inherit_tests;
 
 #[cfg(test)]
+#[path = "chart_unsized_text_tests.rs"]
+mod chart_unsized_text_tests;
+
+#[cfg(test)]
 #[path = "pie_label_parts_tests.rs"]
 mod pie_label_parts_tests;
 
@@ -1514,7 +1544,7 @@ mod tests {
         let xml = format!(
             r#"<c:chartSpace {ns}><c:chart><c:plotArea><c:barChart><c:barDir val="col"/></c:barChart></c:plotArea></c:chart></c:chartSpace>"#
         );
-        assert_eq!(read_chart_xml(xml.as_bytes()).unwrap().text_size, None, "no sizes: the renderer picks one");
+        assert_eq!(read_chart_xml(xml.as_bytes()).unwrap().text_size, Some(10.0), "no sizes: PowerPoint's 10 pt default");
     }
 
     #[test]
