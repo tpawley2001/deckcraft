@@ -395,8 +395,43 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         34 | 38 => vec![conn(prop::ADJUST_VALUE)],
         35 | 39 => vec![conn(prop::ADJUST_VALUE), conn(prop::ADJUST2_VALUE)],
         36 | 40 => vec![conn(prop::ADJUST_VALUE), conn(prop::ADJUST2_VALUE), conn(prop::ADJUST3_VALUE)],
+        102..=105 => curved_arrow_adjust(shape_type, props, w, h),
         _ => vec![],
     }
+}
+
+/// Legacy curved arrows (`msosptCurvedRightArrow`..`msosptCurvedDownArrow`): their three adjust
+/// values mapped to DrawingML's band thickness (adj1), head width (adj2) and head length (adj3).
+///
+/// In the curvedRightArrow orientation (the band sweeps down the left side, the head points right
+/// at the bottom) the legacy values are 21600-space coordinates: the head spans y = a1 to the
+/// bottom edge, so its tip sits at y = (a1 + 21600) / 2; a2 is the y of the band's lower edge
+/// where it meets the head, so the band is 2 (a2 - tip) = 2 a2 - a1 - 21600 thick; the head's base
+/// is at x = a3. The cross-axis values scale with the height, the head length with the width.
+/// DrawingML gives all three in fractions of the shorter side, so
+///   adj1 = (2 a2 - a1 - 21600) / 21600 * h / ss,
+///   adj2 = (21600 - a1) / 21600 * h / ss,
+///   adj3 = (21600 - a3) / 21600 * w / ss.
+/// The left arrow is the mirror image (its head base at x = a3, so the head is a3 long); the down
+/// and up arrows swap the axes the same way (down: head base at y = a3; up: head ends at y = a3).
+/// Absent values take the legacy defaults, 12960, 19440 and 14400 (7200 for the left and up
+/// arrows): at those PowerPoint draws a band 0.2 and a head 0.4 of the cross side, with a head a
+/// third of the long side.
+fn curved_arrow_adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
+    let head_at_far_end = matches!(shape_type, 102 | 105);
+    let a = |id: u16, default: f64| props.get(id).map_or(default, |v| f64::from(v as i32));
+    let a1 = a(prop::ADJUST_VALUE, 12960.0);
+    let a2 = a(prop::ADJUST2_VALUE, 19440.0);
+    let a3 = a(prop::ADJUST3_VALUE, if head_at_far_end { 14400.0 } else { 7200.0 });
+    let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
+    let ss = w.min(h);
+    // The cross axis (band thickness, head width) and the long axis (head length).
+    let (cross, long) = if matches!(shape_type, 102 | 103) { (h / ss, w / ss) } else { (w / ss, h / ss) };
+    let pin = |v: f64, max: f64| if v.is_finite() { v.clamp(0.0, max) } else { 0.0 };
+    let head = pin((SPACE - a1) / SPACE * cross * FULL, FULL * cross);
+    let band = pin((2.0 * a2 - a1 - SPACE) / SPACE * cross * FULL, head);
+    let len = if head_at_far_end { SPACE - a3 } else { a3 };
+    vec![band, head, pin(len / SPACE * long * FULL, FULL * long)]
 }
 
 /// Segments followed at most in one path.

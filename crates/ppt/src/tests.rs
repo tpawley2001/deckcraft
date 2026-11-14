@@ -603,6 +603,9 @@ mod adjust2;
 /// .ppt speech-bubble callout tail positions.
 #[path = "tests_adjust_callouts.rs"]
 mod adjust_callouts;
+/// .ppt legacy curved arrows' adjust values.
+#[path = "tests_curved_arrow_adjust.rs"]
+mod curved_arrow_adjust;
 #[path = "tests_date_fields.rs"]
 mod tests_date_fields;
 
@@ -790,3 +793,6 @@ mod tests_recolor_info;
 #[rustfmt::skip]
 #[path = "tests_footer_slide_rules.rs"]
 mod tests_footer_slide_rules;
+/// .ppt date fields in text boxes that are not placeholders follow the Header & Footer date setting.
+#[path = "tests_textbox_date_field_hf.rs"]
+mod tests_textbox_date_field_hf;
