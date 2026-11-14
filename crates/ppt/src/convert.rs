@@ -1039,7 +1039,8 @@ impl<'a> Ctx<'a> {
 
     /// The shape's properties with what it inherits: its master shape's, then (for placeholders
     /// and text boxes) no fill and no line, then the drawing defaults (except the text anchor of a
-    /// text box, which is top unless the box or its master shape stores one, and the fill colour of
+    /// text box, which is top unless the box or its master shape stores one, its missing insets,
+    /// which use the property defaults for non-placeholder text boxes, and the fill colour of
     /// a background, text box or autoshape, i.e. any stored shape that is not a placeholder, which
     /// is white unless the shape or its master shape stores one). A stored shape's fill type,
     /// fill back colour, shadow and 3-D are their property defaults (solid, white, none, flat)
