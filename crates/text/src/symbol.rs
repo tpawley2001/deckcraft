@@ -493,7 +493,24 @@ pub(crate) enum VectorBullet {
     /// left edge is `left` em right of the bullet's origin, its bottom `bottom` em above the
     /// baseline.
     PlacedTriangle { left: f64, width: f64, height: f64, bottom: f64, right: bool },
+    /// A filled horizontal bar `width` x `thickness` em, its left edge `left` em right of the
+    /// bullet's origin and its bottom edge `bottom` em above the baseline.
+    Bar { left: f64, width: f64, thickness: f64, bottom: f64 },
 }
+
+impl VectorBullet {
+    /// The advance, in em, of the glyph this shape stands in for, when it differs from the
+    /// look-alike's: Symbol's minus (0x2D) advances 0.549 em.
+    pub(crate) fn advance(self) -> Option<f64> {
+        match self {
+            VectorBullet::Bar { .. } => Some(SYMBOL_MINUS_ADVANCE),
+            _ => None,
+        }
+    }
+}
+
+/// The advance width, in em, of Symbol's minus (code 0x2D), as PowerPoint lays the bullet out.
+const SYMBOL_MINUS_ADVANCE: f64 = 0.549;
 
 /// Wingdings ornaments drawn as four diamonds (code, left, width, height in em), measured from
 /// PowerPoint's PDF export: 0x76 is the four-diamond ornament (U+2756).
@@ -519,8 +536,10 @@ const WEBDINGS_TRIANGLES: &[(u32, f64, f64, f64, f64)] = &[(0x34, 0.371, 0.312, 
 /// right of the origin, its bottom corner 0.145 em above the baseline) and Wingdings 3 0xB4 (a
 /// pentagon arrow 0.705 x 0.375 em, its point starting 0.527 em in, 0.082 em right of the bullet's
 /// origin and 0.170 em above the baseline) and Wingdings 0xD8 (a 3-D arrowhead,
-/// [`WINGDINGS_ARROWHEADS`]) and Webdings 0x34 (a small right triangle, [`WEBDINGS_TRIANGLES`]),
-/// sizes as PowerPoint draws them.
+/// [`WINGDINGS_ARROWHEADS`]), Webdings 0x34 (a small right triangle, [`WEBDINGS_TRIANGLES`])
+/// and Symbol 0x2D (the minus sign, a thin bar 0.527 x 0.047 em, 0.011 em right of the
+/// bullet's origin, its bottom 0.233 em above the baseline, advancing
+/// [`SYMBOL_MINUS_ADVANCE`]), sizes as PowerPoint draws them.
 pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
     if let Some(right) = wingdings3_triangle(c, font) {
         return Some(VectorBullet::Triangle { right });
@@ -539,6 +558,7 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
         ("wingdings", 0x6c) => Some(VectorBullet::Disc { size: 0.566, centre: 0.375 }),
         ("wingdings", 0x77) => Some(VectorBullet::Diamond { left: 0.084, size: 0.406, bottom: 0.145 }),
         ("wingdings 3", 0xb4) => Some(VectorBullet::Pentagon { left: 0.082, width: 0.705, body: 0.527, height: 0.375, bottom: 0.170 }),
+        ("symbol", 0x2d) => Some(VectorBullet::Bar { left: 0.011, width: 0.527, thickness: 0.047, bottom: 0.233 }),
         ("wingdings", code) => {
             WINGDINGS_DIAMONDS.iter().find(|d| d.0 == code).map(|&(_, left, width, height)| VectorBullet::Diamonds { left, width, height }).or_else(
                 || {
@@ -758,7 +778,8 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
 /// charset is SYMBOL_CHARSET (2), a single code U+0020–U+00FF or U+F020–U+F0FF is written as the
 /// private-use character U+F000 + code, as PowerPoint's Export to PDF does (measured from its PDFs).
 /// The Symbol font does the same (its diamond 0xA8 copies as U+F0A8, nabla 0xD1 as U+F0D1, measured
-/// from PowerPoint's PDFs), except the round bullet 0xB7, which keeps its own mapping (U+2022).
+/// from PowerPoint's PDFs), except the round bullet 0xB7, which keeps its own mapping (U+2022),
+/// and the minus 0x2D, which PowerPoint writes as U+2212.
 /// Zapf Dingbats keeps its own mappings: `None` for it, for Symbol 0xB7, and for text fonts.
 pub(crate) fn symbol_bullet_text(c: &str, font: Option<&str>, charset: Option<i8>) -> Option<String> {
     if let Some(t) = wingdings_text(c, font) {
@@ -780,6 +801,9 @@ pub(crate) fn symbol_bullet_text(c: &str, font: Option<&str>, charset: Option<i8
     }
     if symbol && cp & 0xFF == 0xB7 {
         return None;
+    }
+    if symbol && cp & 0xFF == 0x2D {
+        return Some('\u{2212}'.to_string());
     }
     char::from_u32(0xF000 | (cp & 0xFF)).map(String::from)
 }

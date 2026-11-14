@@ -2,8 +2,8 @@ use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, PictureBulletShaped, Style, face_chain, make_style, scaled_size};
 use super::symbol::{
-    covers_symbol, is_symbol_font, map_symbol_bullet, symbol_bullet_text, symbol_code_char, symbol_font_char, symbol_map_char, vector_bullet,
-    webdings_advance, wingdings_advance,
+    VectorBullet, covers_symbol, is_symbol_font, map_symbol_bullet, symbol_bullet_text, symbol_code_char, symbol_font_char, symbol_map_char,
+    vector_bullet, webdings_advance, wingdings_advance,
 };
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
@@ -108,6 +108,9 @@ pub(crate) fn shape_para(
                 Some(c) => c.to_string(),
                 None => {
                     bullet_shape = vector_bullet(char, props.bullet_font.as_deref());
+                    if let Some(em) = bullet_shape.and_then(VectorBullet::advance) {
+                        bullet_advance = Some(em);
+                    }
                     map_symbol_bullet(char, props.bullet_font.as_deref())
                 }
             };
