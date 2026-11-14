@@ -174,3 +174,27 @@ pub fn first_glyph(face: &FontFace, chars: &[char]) -> u32 {
 
 #[cfg(test)]
 mod tests;
+
+/// Scale PowerPoint draws a design small capital at, relative to the capital (Copperplate Gothic).
+pub const DESIGN_SMALL_CAP_SCALE: f64 = 0.80;
+
+/// Whether `family`'s lowercase letters are small capitals by design (Copperplate Gothic).
+pub fn small_caps_by_design(family: &str) -> bool {
+    const FAMILIES: [&str; 2] = ["Copperplate Gothic Bold", "Copperplate Gothic Light"];
+    let family = family.trim();
+    FAMILIES.iter().any(|f| f.eq_ignore_ascii_case(family))
+}
+
+/// For a family drawn by a stand-in whose lowercase are small capitals by design: the character
+/// whose stand-in glyph draws `c` and the scale to draw it at; `None` when `c` draws as itself.
+pub fn design_small_cap(family: &str, c: char) -> Option<(char, f64)> {
+    if !c.is_lowercase() || !small_caps_by_design(family) {
+        return None;
+    }
+    let mut up = c.to_uppercase();
+    let (Some(u), None) = (up.next(), up.next()) else { return None };
+    if u == c || FontDb::global().has_family(family.trim()) {
+        return None;
+    }
+    Some((u, DESIGN_SMALL_CAP_SCALE))
+}

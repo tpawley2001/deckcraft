@@ -365,8 +365,15 @@ fn shape_cells(
         let c = chars.get(i).copied().unwrap_or(' ');
         styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.codes_for(c))
     };
-    let key =
-        |i: usize| (levels.get(i).copied(), char_face.get(i).copied(), scripts.get(i).map(|s| s.0), upper(i), lang(i), kern(i), up(i), codes(i));
+    // Lowercase drawn as the stand-in's capitals (a missing family with small capitals by design).
+    let design = |i: usize| {
+        let st = styles.get(char_style.get(i).copied().unwrap_or(0));
+        let face = char_face.get(i).and_then(|&f| faces.get(f));
+        st.zip(face).is_some_and(|(st, f)| st.design_small_face(f))
+    };
+    let key = |i: usize| {
+        (levels.get(i).copied(), char_face.get(i).copied(), scripts.get(i).map(|s| s.0), upper(i), lang(i), kern(i), up(i), codes(i), design(i))
+    };
     let mut items: Vec<(usize, usize)> = Vec::new();
     let mut a = 0;
     while a < n {
@@ -558,13 +565,15 @@ fn shape_item(
     let params = ShapeParams { features: &features, rtl, script, language: lang };
     let sym = styles.get(first.style).and_then(|st| st.sym.as_deref());
     let st = styles.get(first.style);
+    let design = st.is_some_and(|st| st.design_small_face(face));
     let glyphs = deckcraft_fonts::shape_range(face, text, b0..b1, &params, |ch| {
-        let ch = if upper { caps_char(ch) } else { ch };
+        let ch = if upper || design { caps_char(ch) } else { ch };
         let ch = st.and_then(|st| st.codes_for(ch)).map_or(ch, |sc| symbol_code_char(ch, sc));
         symbol_map_char(face, ch, sym).unwrap_or(ch)
     });
     let upem = face.upem.max(1.0);
-    let scale_of = |cell: &Cell| {
+    // The scale of a cell's glyphs before a design small capital is made smaller (see below).
+    let full_scale_of = |cell: &Cell| {
         let st = styles.get(cell.style);
         let size = st.map(|s| s.size).unwrap_or(18.0);
         let small = st.is_some_and(|s| s.caps == Caps::Small) && cell.ch.is_lowercase();
@@ -573,6 +582,14 @@ fn shape_item(
         // two thirds too.
         let size = if st.is_some_and(|s| s.baseline != 0.0) { size * SUB_SUPER } else { size };
         size / upem
+    };
+    // A design small capital (lowercase in a missing Copperplate Gothic) is the stand-in's capital
+    // drawn at `DESIGN_SMALL_CAP_SCALE`, and advances by that capital at the same scale unless
+    // the family's measured widths have the letter.
+    let design_small = |cell: &Cell| styles.get(cell.style).is_some_and(|st| st.design_small_cap(face, cell.ch));
+    let scale_of = |cell: &Cell| {
+        let s = full_scale_of(cell);
+        if design_small(cell) { s * deckcraft_fonts::DESIGN_SMALL_CAP_SCALE } else { s }
     };
     // Cluster heads in this item, ascending; each cluster spans to the next head.
     let mut heads: Vec<usize> = glyphs.iter().filter_map(|g| char_at_byte.get(&g.cluster).copied()).filter(|h| range.contains(h)).collect();
@@ -608,6 +625,12 @@ fn shape_item(
             continue;
         }
         let chars: Vec<char> = cells.get(h..end).unwrap_or(&[]).iter().map(|c| if upper { caps_char(c.ch) } else { c.ch }).collect();
+        // A design small capital's measured width is its full-size width (PowerPoint's font has
+        // the small capital at that width); without one it keeps its scaled capital's advance.
+        let s = if design_small(cell) { full_scale_of(cell) } else { s };
+        if s <= 0.0 || !s.is_finite() {
+            continue;
+        }
         let new = m.cluster_advance(&chars, old / s) * s;
         if !new.is_finite() || new < 0.0 {
             continue;
