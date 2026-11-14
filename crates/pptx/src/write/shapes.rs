@@ -933,6 +933,9 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
     if let Some(f) = &t.background {
         dml::fill(w, x, o, f);
     }
+    if let Some(fx) = &t.effects {
+        dml::effects(w, fx);
+    }
     w.elt("a:tableStyleId", &guid);
     w.close("a:tblPr");
     w.open0("a:tblGrid");

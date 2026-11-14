@@ -140,6 +140,26 @@ fn border_look(ctx: &Ctx, b: &TableBorder) -> (Rgba, f64) {
     }
 }
 
+/// The outer shadow table `t` casts under its cells, with the colour that stands for its `phClr`:
+/// the table's own effect list (`a:tblPr/a:effectLst`) wins; otherwise its style's `a:tblBg`
+/// effect, given in place (`a:effect`) or as a theme effect style (`a:effectRef`, 1-based into
+/// `a:effectStyleLst`, 0 for none; ECMA-376 §20.1.4.2.8). Inner shadows are not cast.
+pub(crate) fn table_shadow<'a>(ctx: &'a Ctx, t: &'a Table) -> Option<(&'a deckcraft_model::style::Shadow, Option<Rgba>)> {
+    let fx: (&deckcraft_model::Effects, Option<Rgba>) = match &t.effects {
+        Some(e) => (&**e, None),
+        None => {
+            let bg = resolve_style(ctx, t)?.background.as_ref()?;
+            let ph = bg.effect_ref.as_ref().map(|(_, c)| ctx.color(c, None));
+            match (&bg.effects, &bg.effect_ref) {
+                (Some(e), _) => (e, ph),
+                (None, Some((idx, _))) if *idx > 0 => (ctx.master.theme.format.effects.get((*idx - 1) as usize)?, ph),
+                _ => return None,
+            }
+        }
+    };
+    fx.0.outer_shadow.as_ref().filter(|sh| !sh.inner).map(|sh| (sh, fx.1))
+}
+
 pub fn resolve_style<'a>(ctx: &'a Ctx, t: &Table) -> Option<&'a TableStyleDef> {
     ctx.pres.table_styles.iter().find(|d| d.id.eq_ignore_ascii_case(&t.style))
 }
@@ -434,6 +454,10 @@ pub fn draw(
     let style_bg = style_def.and_then(|d| d.background.as_ref()).and_then(|b| style_fill(rctx, b));
     let own_bg = t.background.clone().map(|f| (f, None));
     if let Some(all) = rects.iter().map(|(_, _, r)| *r).reduce(|a, b| a.union(b)) {
+        // The table's effect is cast once, from the whole table, under its fills and borders.
+        if let Some((sh, ph)) = table_shadow(rctx, t) {
+            crate::chart::cast_shadows(ctx, rctx, sh, m, &[(all.to_path(0.1), ph.unwrap_or(Rgba::BLACK))]);
+        }
         for (bg, ph) in style_bg.into_iter().chain(own_bg) {
             ctx.set_transform(m);
             crate::paint::fill_path(ctx, rctx, &bg, ph, &all.to_path(0.1), all, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);

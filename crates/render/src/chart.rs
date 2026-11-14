@@ -206,7 +206,7 @@ fn paint_color(p: &Paint) -> Option<Rgba> {
 /// colour that stands for `phClr`), by the shape-shadow rule: offset `dist` along `dir`, blurred
 /// with a sigma of a third of the blur radius, the colour's alpha as the layer's opacity. Items
 /// sharing a shadow colour share one blurred layer.
-fn cast_shadows(ctx: &mut dyn Canvas, rctx: &Ctx, sh: &deckcraft_model::style::Shadow, m: Affine, items: &[(BezPath, Rgba)]) {
+pub(crate) fn cast_shadows(ctx: &mut dyn Canvas, rctx: &Ctx, sh: &deckcraft_model::style::Shadow, m: Affine, items: &[(BezPath, Rgba)]) {
     let k = crate::scale_of(m);
     let d = kurbo::Vec2::new(sh.dir.to_radians().cos(), sh.dir.to_radians().sin()) * sh.dist;
     if !d.x.is_finite() || !d.y.is_finite() || !sh.blur.is_finite() {

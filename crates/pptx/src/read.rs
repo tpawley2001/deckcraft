@@ -1415,6 +1415,15 @@ fn table_styles(imp: &mut Imp, part: &Part, root: &El) -> Vec<deckcraft_model::t
                         dml::color(fr).unwrap_or(deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Accent1)),
                     ));
                 }
+                if let Some(er) = bg.child("effectRef") {
+                    ps.effect_ref = Some((
+                        er.u32("idx").unwrap_or(0),
+                        dml::color(er).unwrap_or(deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Accent1)),
+                    ));
+                }
+                if let Some(lst) = bg.child("effect").and_then(|e| e.child("effectLst")) {
+                    ps.effects = Some(dml::effects(lst));
+                }
                 def.background = Some(ps);
             }
             for el in st.elements() {

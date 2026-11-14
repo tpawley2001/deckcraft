@@ -19,6 +19,11 @@ fn style_xml() -> String {
 
 /// An exported deck with a 3x2 table using the probe style.
 fn table_deck() -> Vec<u8> {
+    deck_with_styles(&style_xml())
+}
+
+/// An exported deck with a 3x2 table using the style `STYLE_GUID` from the style part `xml`.
+fn deck_with_styles(xml: &str) -> Vec<u8> {
     let mut p = defaults::new_presentation(None);
     let id = ShapeId(p.alloc_id().expect("ids"));
     let first = p.slides[0].id;
@@ -42,7 +47,7 @@ fn table_deck() -> Vec<u8> {
         f.read_to_end(&mut d).expect("read");
         let name = f.name().to_string();
         if name == "ppt/tableStyles.xml" {
-            d = style_xml().into_bytes();
+            d = xml.as_bytes().to_vec();
         } else if name.starts_with("ppt/slides/slide") && name.ends_with(".xml") {
             let s = String::from_utf8(d).expect("utf8");
             let start = s.find("<a:tableStyleId>").map(|i| i + "<a:tableStyleId>".len());
@@ -94,4 +99,53 @@ fn table_style_no_table_uses_is_kept_on_save() {
     let q = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("reimport");
     let d = q.table_styles.iter().find(|d| d.id == STYLE_GUID).expect("style kept");
     assert_eq!(d.name, "Probe Style");
+}
+
+/// "Themed Style 1"'s table background: a theme fill and the theme's first effect style
+/// (ECMA-376 §20.1.4.2.8 `a:effectRef`), both in accent 1.
+#[test]
+fn table_background_effect_ref_is_read() {
+    use deckcraft_color::SchemeSlot;
+    use deckcraft_model::style::ColorRef;
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{STYLE_GUID}"><a:tblStyle styleId="{STYLE_GUID}" styleName="Themed"><a:tblBg><a:fillRef idx="2"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="1"><a:schemeClr val="accent1"/></a:effectRef></a:tblBg><a:wholeTbl><a:tcStyle><a:tcBdr/><a:fill><a:noFill/></a:fill></a:tcStyle></a:wholeTbl></a:tblStyle></a:tblStyleLst>"#
+    );
+    let p = deckcraft_pptx::import(&deck_with_styles(&xml)).expect("import");
+    let def = p.table_styles.iter().find(|d| d.id == STYLE_GUID).expect("style read");
+    let bg = def.background.as_ref().expect("table background");
+    assert_eq!(bg.effect_ref, Some((1, ColorRef::scheme(SchemeSlot::Accent1))));
+    assert!(bg.effects.is_none());
+    // An effect list given in place is read too.
+    let inline = xml.replace(
+        r#"<a:effectRef idx="1"><a:schemeClr val="accent1"/></a:effectRef>"#,
+        r#"<a:effect><a:effectLst><a:outerShdw blurRad="63500" dist="25400" dir="5400000"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst></a:effect>"#,
+    );
+    let p = deckcraft_pptx::import(&deck_with_styles(&inline)).expect("import");
+    let bg = p.table_styles.iter().find(|d| d.id == STYLE_GUID).and_then(|d| d.background.clone()).expect("table background");
+    let sh = bg.effects.and_then(|e| e.outer_shadow).expect("outer shadow");
+    assert!((sh.blur - 5.0).abs() < 1e-6 && (sh.dist - 2.0).abs() < 1e-6 && (sh.dir - 90.0).abs() < 1e-6);
+}
+
+/// A table's own effect list (`a:tblPr/a:effectLst`), empty or not, survives a save.
+#[test]
+fn table_effect_list_round_trips() {
+    for fx in [deckcraft_model::Effects::default(), deckcraft_model::Effects { soft_edge: Some(3.0), ..Default::default() }] {
+        let mut p = defaults::new_presentation(None);
+        let id = ShapeId(p.alloc_id().expect("ids"));
+        let first = p.slides[0].id;
+        let mut t = deckcraft_model::Table::new(2, 2, 200.0, 30.0);
+        t.effects = Some(Box::new(fx.clone()));
+        p.slide_mut(first).expect("slide").shapes.push(Shape {
+            id,
+            name: "Fx".into(),
+            xfrm: Some(Xfrm::new(10.0, 10.0, 200.0, 60.0)),
+            kind: deckcraft_model::ShapeKind::Table(t),
+            ..Default::default()
+        });
+        let q = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("reimport");
+        let s = q.slides[0].shapes.iter().find(|s| s.name == "Fx").expect("table");
+        let deckcraft_model::ShapeKind::Table(t) = &s.kind else { panic!("table") };
+        assert_eq!(t.effects.as_deref(), Some(&fx));
+    }
 }
