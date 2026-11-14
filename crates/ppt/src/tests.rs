@@ -619,6 +619,10 @@ mod tests_sys_color_mods;
 #[rustfmt::skip]
 #[path = "tests_fill_focus.rs"]
 mod tests_fill_focus;
+/// .ppt sigma-shaded mirrored gradients (fillShadeType 0x019C, fShadeSigma).
+#[rustfmt::skip]
+#[path = "tests_fill_shade_type.rs"]
+mod tests_fill_shade_type;
 /// .ppt path gradient focus rectangle (fillToLeft/Top/Right/Bottom, [MS-ODRAW] 0x018D-0x0190).
 #[rustfmt::skip]
 #[path = "tests_fill_to_rect.rs"]

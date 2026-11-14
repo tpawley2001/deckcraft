@@ -1539,17 +1539,24 @@ impl<'a> Ctx<'a> {
                 // back); a negative one the other way round.
                 let stop = |pos: f64, c: &ColorRef| GradientStop { pos, color: c.clone() };
                 let shades = if focus == 100 { self.shade_stops(props, scope) } else { None };
+                // fShadeSigma (bit 1 of fillShadeType, when stored) eases each half of a mirrored
+                // gradient: measured from PowerPoint, the colour follows sin(pi*s/2) from the edge to the
+                // focus colour. Without the property the blend stays linear.
+                let sigma = matches!(t, 4 | 7 | 8) && props.get(prop::FILL_SHADE_TYPE).is_some_and(|v| v & 0x2 != 0);
                 let stops = shades.unwrap_or_else(|| match focus {
                     0 => vec![stop(0.0, &bg), stop(1.0, &fg)],
                     100 => vec![stop(0.0, &fg), stop(1.0, &bg)],
                     -100 => vec![stop(0.0, &bg), stop(1.0, &fg)],
-                    f if f > 0 => {
-                        let mid = f64::from(f) / 100.0;
-                        vec![stop(0.0, &fg), stop(mid, &bg), stop(1.0, &fg)]
-                    }
                     f => {
-                        let mid = f64::from(-f) / 100.0;
-                        vec![stop(0.0, &bg), stop(mid, &fg), stop(1.0, &bg)]
+                        let mid = f64::from(f.abs()) / 100.0;
+                        let (edge, centre) = if f > 0 { (&fg, &bg) } else { (&bg, &fg) };
+                        if sigma {
+                            let mut v = eased_stops(edge, centre, 0.0, mid);
+                            v.extend(eased_stops(edge, centre, 1.0, mid).into_iter().rev().skip(1));
+                            v
+                        } else {
+                            vec![stop(0.0, edge), stop(mid, centre), stop(1.0, edge)]
+                        }
                     }
                 });
                 let shape = if matches!(t, 5 | 6) {
@@ -2247,6 +2254,33 @@ fn drop_dangling_jumps(shapes: &mut [Shape], kept: &std::collections::HashSet<Sl
 /// Applies an OfficeArt system-colour modification ([MS-ODRAW] 2.2.2): `op` 1 darkens each channel
 /// to `param`/255 of itself, 2 lightens it towards white by (255 - `param`)/255. Other operations
 /// leave the colour as it is.
+/// Nine stops from `edge` at `p0` to `centre` at `p1`, the colour easing as sin(pi*s/2): quick
+/// near the edge, flat near the centre (fShadeSigma, [MS-ODRAW] fillShadeType). Both colours are
+/// the plain RGB (plus optional alpha) values the .ppt importer builds.
+fn eased_stops(edge: &ColorRef, centre: &ColorRef, p0: f64, p1: f64) -> Vec<deckcraft_model::style::GradientStop> {
+    const STEPS: u8 = 8;
+    let rgb = |c: &ColorRef| match &c.base {
+        deckcraft_model::style::ColorBase::Rgb { rgb } => *rgb,
+        _ => Rgba::BLACK,
+    };
+    let (e, c) = (rgb(edge), rgb(centre));
+    let has_alpha = edge.mods.iter().chain(&centre.mods).any(|m| matches!(m, ColorTransform::Alpha(_)));
+    let (ea, ca) = (edge.alpha(), centre.alpha());
+    (0..=STEPS)
+        .map(|k| {
+            let s = f64::from(k) / f64::from(STEPS);
+            let w = (std::f64::consts::FRAC_PI_2 * s).sin();
+            let mix = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * w).round().clamp(0.0, 255.0) as u8;
+            let mut color = ColorRef::rgb(Rgba::rgb(mix(e.r, c.r), mix(e.g, c.g), mix(e.b, c.b)));
+            if has_alpha {
+                let a = (ea + (ca - ea) * w).clamp(0.0, 1.0);
+                color = color.with(ColorTransform::Alpha((a * 100_000.0).round() as i32));
+            }
+            deckcraft_model::style::GradientStop { pos: p0 + (p1 - p0) * s, color }
+        })
+        .collect()
+}
+
 fn modify_sys_color(c: Rgba, op: u8, param: u8) -> Rgba {
     let p = f64::from(param);
     let f = |v: u8| -> u8 {
