@@ -181,6 +181,8 @@ struct FontDesc {
     italic: bool,
     underline: bool,
     charset: u8,
+    /// Baseline angle, tenths of a degree counter-clockwise (LogFont escapement and orientation).
+    escapement: i32,
 }
 
 impl Obj {
@@ -211,7 +213,7 @@ impl Obj {
             Obj::Font(f) => {
                 // LogFont: height, width, escapement, orientation, weight, then eight bytes of
                 // flags, then a 32-character face name.
-                body.extend_from_slice(&ints(&[-f.height, 0, 0, 0, f.weight]));
+                body.extend_from_slice(&ints(&[-f.height, 0, f.escapement, f.escapement, f.weight]));
                 body.extend_from_slice(&[u8::from(f.italic), u8::from(f.underline), 0, f.charset, 0, 0, 0, 0]);
                 let mut face: Vec<u16> = f.name.encode_utf16().take(31).collect();
                 face.resize(32, 0);
@@ -271,6 +273,10 @@ struct Qd {
     selected: [bool; 3],
     text_color: Option<u32>,
     clip_saved: bool,
+    /// The clip rectangle in force while `clip_saved`.
+    clip_rect: [i32; 4],
+    /// Rotated text from a TextBegin picture comment, until TextEnd.
+    rot: Option<TextRot>,
     /// Drawing records written.
     drawn: usize,
 }
@@ -300,6 +306,8 @@ impl Qd {
             selected: [false; 3],
             text_color: None,
             clip_saved: false,
+            clip_rect: [0; 4],
+            rot: None,
             drawn: 0,
         }
     }
@@ -348,6 +356,14 @@ impl Qd {
             0x0030..=0x006F if op & 7 <= 4 => self.shape_op(r, op),
             0x0070..=0x0074 => self.poly(r, op),
             0x0090 | 0x0091 | 0x0098..=0x009B => self.bits(r, op),
+            0x00A0 => r.u16().map(|kind| self.comment(kind, &[])),
+            0x00A1 => {
+                let kind = r.u16()?;
+                let len = usize::from(r.u16()?);
+                let data = r.take(len)?;
+                self.comment(kind, data);
+                Some(())
+            }
             _ => pict::skip(r, op),
         }
     }
@@ -456,7 +472,24 @@ impl Qd {
         self.out.rec(EMR_SAVEDC, &[])?;
         self.out.ints(EMR_INTERSECTCLIPRECT, &[l, t, rr, b])?;
         self.clip_saved = true;
+        self.clip_rect = [l, t, rr, b];
         Some(())
+    }
+
+    /// Picture comments (Apple Technical Note QD 091): TextBegin (150) turns the text opcodes
+    /// up to TextEnd (151) by its angle about the point TextCenter (154) gives. Other comments,
+    /// and comments whose data is too short, change nothing.
+    fn comment(&mut self, kind: u16, data: &[u8]) {
+        match kind {
+            150 => self.rot = TextRot::begin(data),
+            151 => self.rot = None,
+            154 => {
+                if let (Some(rot), Some(y), Some(x)) = (self.rot.as_mut(), fixed(data, 0), fixed(data, 4)) {
+                    rot.center = (x, y);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn select_stock(&mut self) -> Option<()> {
@@ -681,6 +714,7 @@ impl Qd {
             italic: self.face & 2 != 0,
             underline: self.face & 4 != 0,
             charset,
+            escapement: self.rot.as_ref().map_or(0, TextRot::escapement),
         }
     }
 
@@ -692,18 +726,34 @@ impl Qd {
         if units.is_empty() {
             return Some(());
         }
+        // The picture's clip was written for readers that ignore the comments and may hide the
+        // turned string, so the clip is lifted around it and set again afterwards.
+        let lift = self.rot.is_some() && self.clip_saved;
+        if lift {
+            self.select_stock()?;
+            self.out.ints(EMR_RESTOREDC, &[-1])?;
+            self.clip_saved = false;
+        }
         self.select(Obj::Font(font))?;
         if self.text_color != Some(self.fg) {
             self.out.ints(EMR_SETTEXTCOLOR, &[self.fg as i32])?;
             self.text_color = Some(self.fg);
         }
         let n = i32::try_from(units.len()).ok()?;
+        let at = self.rot.as_ref().map_or(at, |rot| rot.origin(at));
         // Bounds (not computed), graphics mode, scales, then the EmrText: reference point, count,
         // string offset, options, an empty rectangle and no advances; the string follows at 76.
         let mut body = ints(&[0, 0, -1, -1, GM_COMPATIBLE, 0, 0, at.0, at.1, n, 76, 0, 0, 0, 0, 0, 0]);
         body.extend(units.iter().flat_map(|u| u.to_le_bytes()));
         self.drawn += 1;
-        self.out.rec(EMR_EXTTEXTOUTW, &body)
+        self.out.rec(EMR_EXTTEXTOUTW, &body)?;
+        if lift {
+            self.select_stock()?;
+            self.out.rec(EMR_SAVEDC, &[])?;
+            self.out.ints(EMR_INTERSECTCLIPRECT, &self.clip_rect)?;
+            self.clip_saved = true;
+        }
+        Some(())
     }
 
     /// A bitmap opcode: the part of its source rectangle inside the pixels, as a 24-bit DIB
@@ -778,6 +828,64 @@ impl Emf {
 
 /// The EMF arc ends for a QuickDraw arc in `bx`: EMF arcs run counter-clockwise from start to
 /// end, QuickDraw's clockwise from `start` through `arc` degrees.
+/// A Fixed 16.16 at `at` in picture-comment data.
+fn fixed(data: &[u8], at: usize) -> Option<f64> {
+    let b = data.get(at..at.checked_add(4)?)?;
+    Some(f64::from(i32::from_be_bytes([*b.first()?, *b.get(1)?, *b.get(2)?, *b.get(3)?])) / 65536.0)
+}
+
+/// Text turned by a TextBegin picture comment.
+#[derive(Clone, Copy)]
+struct TextRot {
+    /// Where the text's +x axis points on the page (y down), a unit vector.
+    dir: (f64, f64),
+    /// The map of the flip then the turn, as columns `[ax, ay, bx, by]`.
+    m: [f64; 4],
+    /// TextCenter: the turning centre, offset from the pen, pixels.
+    center: (f64, f64),
+}
+
+impl TextRot {
+    /// TextBegin data: justification, flip (0 none, 1 horizontal, 2 vertical), angle in whole
+    /// degrees clockwise, then two more bytes and, when present, the angle as a Fixed. `None`
+    /// for plain text (no turn and no flip) or data too short to hold the angle.
+    fn begin(data: &[u8]) -> Option<TextRot> {
+        let flip = *data.get(1)?;
+        let whole = f64::from(i16::from_be_bytes([*data.get(2)?, *data.get(3)?]));
+        let deg = fixed(data, 6).filter(|_| data.len() >= 10).unwrap_or(whole).rem_euclid(360.0);
+        if deg == 0.0 && flip == 0 {
+            return None;
+        }
+        let (s, c) = deg.to_radians().sin_cos();
+        // Clockwise on a y-down page: (1, 0) goes to (c, s), (0, 1) to (-s, c).
+        let (fx, fy) = match flip {
+            1 => (-1.0, 1.0),
+            2 => (1.0, -1.0),
+            _ => (1.0, 1.0),
+        };
+        let m = [c * fx, s * fx, -s * fy, c * fy];
+        Some(TextRot { dir: (m[0], m[1]), m, center: (0.0, 0.0) })
+    }
+
+    /// The LogFont escapement: the baseline's angle in tenths of a degree counter-clockwise.
+    fn escapement(&self) -> i32 {
+        let tenths = (-self.dir.1).atan2(self.dir.0).to_degrees() * 10.0;
+        (tenths.round() as i32).rem_euclid(3600)
+    }
+
+    /// The pen location `at` moved by the turn about `at` + centre.
+    fn origin(&self, at: (i32, i32)) -> (i32, i32) {
+        let (cx, cy) = self.center;
+        let [ax, ay, bx, by] = self.m;
+        // at - centre point = -center; turned and put back.
+        let (px, py) = (-cx, -cy);
+        let x = f64::from(at.0) + cx + ax * px + bx * py;
+        let y = f64::from(at.1) + cy + ay * px + by * py;
+        let clamp = |v: f64| v.round().clamp(-1e9, 1e9) as i32;
+        (clamp(x), clamp(y))
+    }
+}
+
 fn arc_ends(bx: [i32; 4], start: i16, arc: i16) -> ((i32, i32), (i32, i32)) {
     let [l, t, r, b] = bx.map(f64::from);
     let (cx, cy, rx, ry) = ((l + r) / 2.0, (t + b) / 2.0, (r - l).abs().max(1.0), (b - t).abs().max(1.0));
