@@ -1579,6 +1579,19 @@ pub(crate) const BAR_PLOT_TOP_INSET: f64 = 0.33;
 pub(crate) const UNDER_PLOT_BAND: f64 = 1.89;
 /// The gap between an automatically placed legend and the plot, in multiples of the text size.
 const LEGEND_GAP: f64 = 0.82;
+/// A vertical legend's step from one entry to the next (`c:legendPos` l, r or tr) is
+/// `LEGEND_ROW_PITCH_EM` x the entry's text size plus [`LEGEND_ROW_PITCH_PT`]. Measured baseline to
+/// baseline on PowerPoint's PDF export: 16.88 pt at 9 pt Calibri Light, 27.75 / 27.77 pt at 18 pt
+/// Calibri, 30.17 pt at 20 pt Lucida Sans bold. The least-squares line fits all three within 0.02 pt
+/// and does not depend on the face.
+const LEGEND_ROW_PITCH_EM: f64 = 1.208_74;
+/// The constant part of a vertical legend's row pitch, in points (see [`LEGEND_ROW_PITCH_EM`]).
+const LEGEND_ROW_PITCH_PT: f64 = 6.003_11;
+
+/// The distance from one vertical legend entry to the next for text of `size` points.
+fn legend_row_pitch(size: f64) -> f64 {
+    LEGEND_ROW_PITCH_EM * size + LEGEND_ROW_PITCH_PT
+}
 /// The gap between an automatically placed right legend and a radar chart's area, in multiples of
 /// the text size (PowerPoint, 480 x 320 pt frame with 18 pt text: the web's centre 203.5 pt from
 /// the frame's left, the legend's text ending 10 pt inside its right edge).
@@ -1923,7 +1936,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     let trail = if draw.measured { base * 0.6 } else { 0.0 };
     let tallest = styles.iter().map(|s| s.0).fold(base, f64::max);
     let size = if vertical {
-        ((item_ws.iter().copied().fold(0.0, f64::max) - trail).min(width * 0.4), styles.iter().map(|s| s.0 * 1.5).sum::<f64>())
+        ((item_ws.iter().copied().fold(0.0, f64::max) - trail).min(width * 0.4), styles.iter().map(|s| legend_row_pitch(s.0)).sum::<f64>())
     } else {
         ((item_ws.iter().sum::<f64>() - trail).min(width * 0.9), tallest * 1.4)
     };
@@ -1999,7 +2012,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             LabelStyle { size: sz, align: Align::Left, anchor: Anchor::Middle, col, bold },
         );
         if vertical {
-            y += sz * 1.5;
+            y += legend_row_pitch(sz);
         } else {
             x += tw + sz * 0.6;
         }
@@ -2087,18 +2100,18 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         (symbol != "none").then(|| {
                             let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 7.0);
                             let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
-                            (
-                                symbol.to_string(),
-                                size,
-                                marker_paint(
-                                    rctx,
-                                    s.marker_fill.as_ref(),
-                                    s.marker_line.as_ref(),
-                                    series_line(rctx, c, i, s),
-                                    width,
-                                    series_line_hidden(s),
-                                ),
-                            )
+                            let paint = marker_paint(
+                                rctx,
+                                s.marker_fill.as_ref(),
+                                s.marker_line.as_ref(),
+                                series_line(rctx, c, i, s),
+                                width,
+                                series_line_hidden(s),
+                            );
+                            // The legend's marker outline has round joins: PowerPoint's size-7 marker
+                            // with a 3.5 pt outline measures 10-11 pt (7 + 3.5) on its PDF, where a
+                            // mitred triangle tip would reach 12.7 pt.
+                            (symbol.to_string(), size, MarkerPaint { round_join: true, ..paint })
                         })
                     } else {
                         None

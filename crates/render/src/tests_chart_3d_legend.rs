@@ -66,9 +66,9 @@ fn right_legend_of_a_3d_column_chart_ends_at_powerpoints_margin() {
     assert!((end - (W - PP_END_GAP)).abs() <= 1.5, "legend text ends at {end:.2} (PowerPoint {:.2}); {all:?}", W - PP_END_GAP);
     // Was 532.08, ~49 pt short of PowerPoint's place.
     assert!(start > 545.0, "legend starts at {start:.2}");
-    // Entries keep their pitch, vertically.
+    // Entries step by PowerPoint's row pitch, vertically: 1.20874 x 18 + 6.00311 = 27.76 pt.
     let (y1, y2) = (get(&all, "Series 1").3, get(&all, "Series 2").3);
-    assert!((y2 - y1 - 27.0).abs() < 0.01, "pitch {}", y2 - y1);
+    assert!((y2 - y1 - 27.760_43).abs() < 0.01, "pitch {}", y2 - y1);
 }
 
 #[test]
