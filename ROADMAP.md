@@ -651,4 +651,5 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-10-10 | minor | Stage checked against the new core-workflow gate: passes, stays alpha |
 | 2026-10-10 | major | Restructured: stage, two numbers, dimensions, features, languages; parity estimate moved to docs/target-app-parity.md, "Working today" to its evidence section, the alpha checklist to docs/roadmap.md |
 | 2026-10-07 | major | Alpha checklist (~80% to a self-defined alpha), breadth ~80%, overall ~62%, ~190 h to full parity |
+| 2026-11-14 | minor | D0483: missing Tahoma draws as DejaVu Sans condensed to Tahoma's widths (0.88 regular, 0.89 bold), the narrow sibling of its Verdana stand-in; Liberation Sans remains the stand-in without DejaVu Sans. Scores unchanged. |
 | 2026-11-14 | minor | D0478: legacy .ppt mid-tone text casts a soft shadow on solid white sheet backgrounds; other backgrounds and shadow geometry stay unchanged. Scores unchanged. |

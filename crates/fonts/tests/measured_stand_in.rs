@@ -64,7 +64,7 @@ fn verdana_is_not_drawn_in_calibri_when_a_closer_face_exists() {
 #[test]
 fn tahoma_and_unmeasured_families_keep_their_fallbacks() {
     let db = FontDb::global();
-    if !db.has_family("Tahoma") {
+    if !db.has_family("Tahoma") && !db.has_family("DejaVu Sans") {
         assert_eq!(db.document_face("Tahoma", "Regular").family, db.face("Liberation Sans", "Regular").family);
     }
     for missing in ["Qqq Nonexistent", "Avenir Next Qqq"] {
