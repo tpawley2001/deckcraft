@@ -24,6 +24,10 @@ mod xml;
 /// 3-D settings) instead of scanning strings.
 pub use xml::{Doc as XmlDoc, El as XmlEl, parse as parse_xml};
 
+/// A DrawingML colour element (`a:srgbClr`, `a:schemeClr`, …) with its transforms, as the importer
+/// reads it; for kept fragments such as a diagram's colour definition.
+pub use read::dml::color_el as xml_color;
+
 use deckcraft_model::Presentation;
 
 /// Extension URI of the PowerPoint 2010 section list in `presentation.xml`.
