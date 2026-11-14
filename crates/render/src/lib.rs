@@ -175,6 +175,8 @@ mod tests_chart_bar_value_unit;
 #[cfg(test)]
 mod tests_chart_box_axis;
 #[cfg(test)]
+mod tests_chart_bubble_auto_pad;
+#[cfg(test)]
 mod tests_chart_bubble_axis;
 #[cfg(test)]
 mod tests_chart_label_order;
