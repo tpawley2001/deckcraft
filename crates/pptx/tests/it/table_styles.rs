@@ -135,7 +135,7 @@ fn table_effect_list_round_trips() {
         let id = ShapeId(p.alloc_id().expect("ids"));
         let first = p.slides[0].id;
         let mut t = deckcraft_model::Table::new(2, 2, 200.0, 30.0);
-        t.effects = Some(fx.clone());
+        t.effects = Some(Box::new(fx.clone()));
         p.slide_mut(first).expect("slide").shapes.push(Shape {
             id,
             name: "Fx".into(),
@@ -146,6 +146,6 @@ fn table_effect_list_round_trips() {
         let q = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("reimport");
         let s = q.slides[0].shapes.iter().find(|s| s.name == "Fx").expect("table");
         let deckcraft_model::ShapeKind::Table(t) = &s.kind else { panic!("table") };
-        assert_eq!(t.effects.as_ref(), Some(&fx));
+        assert_eq!(t.effects.as_deref(), Some(&fx));
     }
 }

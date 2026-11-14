@@ -63,7 +63,7 @@ fn deck(bg: Bg, uses_style: bool, own: Option<Effects>) -> Presentation {
     p.table_styles.push(TableStyleDef { id: STYLE.into(), name: "Themed Style 1".into(), background: Some(background), ..Default::default() });
     let mut t = Table::new(5, 5, 648.0, 72.0);
     t.style = if uses_style { STYLE.into() } else { "none".into() };
-    t.effects = own;
+    t.effects = own.map(Box::new);
     let sh = Shape { id: ShapeId(700), xfrm: Some(Xfrm::new(36.0, 126.0, 648.0, 360.0)), kind: ShapeKind::Table(t), ..Default::default() };
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
     p

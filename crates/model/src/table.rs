@@ -75,7 +75,7 @@ pub struct Table {
     /// `a:tblPr/a:effectLst`: effects of the whole table, over the style's `a:tblBg` effect (an
     /// empty list turns the style's effect off).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub effects: Option<Effects>,
+    pub effects: Option<Box<Effects>>,
     /// Column identity ids (`a16:colId`), kept as read, by column (empty when the file has none);
     /// a new column has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]

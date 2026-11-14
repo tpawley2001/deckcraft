@@ -146,7 +146,7 @@ fn border_look(ctx: &Ctx, b: &TableBorder) -> (Rgba, f64) {
 /// `a:effectStyleLst`, 0 for none; ECMA-376 §20.1.4.2.8). Inner shadows are not cast.
 pub(crate) fn table_shadow<'a>(ctx: &'a Ctx, t: &'a Table) -> Option<(&'a deckcraft_model::style::Shadow, Option<Rgba>)> {
     let fx: (&deckcraft_model::Effects, Option<Rgba>) = match &t.effects {
-        Some(e) => (e, None),
+        Some(e) => (&**e, None),
         None => {
             let bg = resolve_style(ctx, t)?.background.as_ref()?;
             let ph = bg.effect_ref.as_ref().map(|(_, c)| ctx.color(c, None));
