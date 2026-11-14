@@ -290,7 +290,12 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         c.title = None;
     }
     c.legend = ch.child("legend").map(|l| l.child_val("legendPos").unwrap_or("r").to_string());
-    c.legend_overlay = ch.child("legend").and_then(|l| l.child("overlay")).and_then(|o| o.bool("val")).unwrap_or(false);
+    // An explicit `c:overlay` wins; without one, a legend that also has no `c:legendPos` is drawn
+    // over the plot (PowerPoint), while a positioned legend makes room.
+    c.legend_overlay = ch.child("legend").is_some_and(|l| match l.child("overlay") {
+        Some(o) => o.bool("val").unwrap_or(false),
+        None => l.child("legendPos").is_none(),
+    });
     // An entry's own text (`c:legendEntry/c:txPr`) over the legend's, as for any text.
     c.legend_entries = ch
         .child("legend")
