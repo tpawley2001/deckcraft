@@ -1,5 +1,7 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
 
 > **Last updated:** 2026-11-12 · **Change:** minor (D0353: Wingdings bullets with no measured mapping draw their standard Unicode symbol (droplet, star, check box, arrows), not a round dot. Scores unchanged; earlier: D0291: Export to PDF P → D: slides export as vector shapes and real text, upstream #1470. P0 92 → 93 %, Files 78 → 82 %; earlier: D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged; earlier: D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged)
@@ -83,7 +85,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Open PowerPoint .pptx | P0 | D |
 | Files | Save as PowerPoint .pptx | P0 | D |
 | Files | Open/save .potx/.ppsx/.pptm variants (.potx/.ppsx open and save; .pptm/.ppsm/.potm engine saves retain VBA and write their content types; Save As, Change File Type and Export list all six) | P2 | P |
-| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion-path animations; import remains partial) | P2 | P |
+| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion-path animations and placeholder bullet positioning; import remains partial) | P2 | P |
 | Files | Save as template | P1 | D |
 | Files | Autosave and crash recovery | P0 | D |
 | Files | Document properties | P2 | D |
@@ -266,6 +268,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | trivial | D0421: radar charts draw their rings and spokes in the axes' own gridline format, else 868686 on an unformatted imported chart, and size the radius from the measured category labels with PowerPoint's small gaps (108.9 pt measured, ~108 now; was ~95). Scores unchanged |
