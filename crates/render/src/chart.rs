@@ -809,7 +809,18 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let legend_items = build_legend_items(rctx, c, pie, waterfall);
     area = draw_legend(
         ctx,
-        &LegendDraw { rctx, chart: c, transform: m, items: &legend_items, base, text_color: text_col, width: w, measured: auto, hug_right: flat_pie },
+        &LegendDraw {
+            rctx,
+            chart: c,
+            transform: m,
+            items: &legend_items,
+            base,
+            text_color: text_col,
+            width: w,
+            measured: auto,
+            hug_right: flat_pie,
+            hug_text: chart3d,
+        },
         area,
     );
     if pie {
@@ -1804,7 +1815,17 @@ struct LegendDraw<'a, 'ctx> {
     /// A right legend whose entries end [`AUTO_PAD_RIGHT`] from the frame's right edge, as PowerPoint
     /// places a flat pie's, rather than at the edge of the inset chart area.
     hug_right: bool,
+    /// A right legend whose widest entry's measured text ends [`RIGHT_LEGEND_TEXT_END`] from the
+    /// frame's right edge, as PowerPoint places a 3-D chart's automatic right legend. The plot keeps
+    /// the room the legend block leaves.
+    hug_text: bool,
 }
+
+/// Where PowerPoint ends the text of an automatically placed right legend on a 3-D chart: this
+/// many points plus [`RIGHT_LEGEND_TEXT_END_EM`] times the text size inside the frame's right edge
+/// (measured: 19.1 pt at 18 pt text, in a 648 pt frame).
+const RIGHT_LEGEND_TEXT_END: f64 = AUTO_PAD_RIGHT;
+const RIGHT_LEGEND_TEXT_END_EM: f64 = 0.48;
 
 fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
     let rctx = draw.rctx;
@@ -1862,6 +1883,21 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         // plot area keeps the room the full block leaves, so the pie stays where PowerPoint centres it.
         let spare = if draw.measured { 0.0 } else { base * 0.6 };
         origin.x = origin.x.max(width - AUTO_PAD_RIGHT - (size.0 - spare));
+    } else if draw.hug_text && pos.as_str() == "r" {
+        // The entries' measured extent (key, gap, text): the widest one's text ends at PowerPoint's
+        // margin. Never left of where the block already sits (a legend capped at 40 % keeps its place).
+        let widest = legend_items
+            .iter()
+            .zip(&styles)
+            .map(|(item, &(sz, bold, _))| {
+                let text = deckcraft_model::chart::AxisLabelText { bold: bold.then_some(true), ..Default::default() };
+                axis_label_extent(rctx, &item.name, sz, &text).0 + key_width(item) + key_gap(item)
+            })
+            .fold(0.0, f64::max);
+        let end = width - RIGHT_LEGEND_TEXT_END - base * RIGHT_LEGEND_TEXT_END_EM;
+        if end.is_finite() && widest.is_finite() {
+            origin.x = origin.x.max(end - widest);
+        }
     }
     area = plot_area;
     let (mut x, mut y) = (origin.x, origin.y);

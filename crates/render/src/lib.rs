@@ -159,6 +159,8 @@ mod mt_tests {
 }
 
 #[cfg(test)]
+mod tests_chart_3d_legend;
+#[cfg(test)]
 mod tests_chart_area;
 #[cfg(test)]
 mod tests_chart_auto_slant;
