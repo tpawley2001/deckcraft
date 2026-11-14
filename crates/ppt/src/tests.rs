@@ -580,6 +580,9 @@ mod tests_kerning;
 /// .ppt embedded objects without a preview picture draw their empty object frame.
 #[path = "tests_ole_no_preview.rs"]
 mod tests_ole_no_preview;
+/// .ppt legacy text shadow colour versus the slide background.
+#[path = "tests_text_shadow_background.rs"]
+mod tests_text_shadow_background;
 #[path = "tests_text_shadow_off.rs"]
 mod tests_text_shadow_off;
 #[path = "tests_text_shadow_size.rs"]
