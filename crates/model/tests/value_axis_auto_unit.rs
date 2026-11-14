@@ -35,9 +35,11 @@ fn auto_h(lo: f64, hi: f64, axis_len: f64, label_pt: f64) -> (f64, f64, f64) {
 }
 
 #[test]
-fn horizontal_axis_allows_one_interval_per_3_1_label_heights() {
-    // floor(axis_len / (3.1 * label_pt)), at least 2 and at most 10.
-    assert_eq!(value_axis_max_intervals(273.9, 18.0, true), 4);
+fn horizontal_axis_allows_one_interval_per_3_label_heights() {
+    // floor(axis_len / (3.0 * label_pt)), at least 2 and at most 10. PowerPoint draws data up to 4.3
+    // on a 273.9 pt axis with 18 pt labels as 0..5 by 1, so that axis allows 5 intervals (was 4 here,
+    // derived from the 3.1 fit); data to 5.0 there still needs 0..6 and steps by 2 (test below).
+    assert_eq!(value_axis_max_intervals(273.9, 18.0, true), 5);
     assert_eq!(value_axis_max_intervals(311.5, 18.0, true), 5);
     assert_eq!(value_axis_max_intervals(345.0, 11.97, true), 9);
     assert_eq!(value_axis_max_intervals(2000.0, 10.0, true), 10);
