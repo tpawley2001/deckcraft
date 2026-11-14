@@ -1,5 +1,7 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged.)
+
 > **Last updated:** 2026-11-13 · **Change:** minor (D0447: a `.ppt` embedded object keeps its preview's transparent colour, grayscale, black and white, brightness and contrast, and object previews draw them, so keyed images show the slide through. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged; earlier: D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged)
 
 
@@ -173,6 +175,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | minor | D0439: a line whose spacing is under single (`a:lnSpc/a:spcPct` below 100 %, `.ppt` TextPFException lineSpacing 1–99, or `lnSpcReduction`) loses its height above the baseline only: the baseline sits at `top + ascent - (natural - pitch)` and the descent stays full size, as PowerPoint's PDF export measures it (28 pt Arial at 80 %: 20.5 pt below the text top, was 21.8). Pitch, exact and >100 % spacing unchanged. Test `crates/text/src/tests_reduced_line_spacing.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0436: a kerned run (`a:rPr@kern`, ECMA-376 §21.1.2.3.9; `.ppt` text at 12 pt and above) in a family with measured widths adds the family's measured pair kerning after the left letter; the substitute's own kerning was replaced by the plain table widths. Arial Black has a table of 37 pairs read from the `TJ` adjustments of PowerPoint's PDF export (`r t` +50, `T a` -52, `Y o` -86 per 1000 em...); other families have none yet. Pairs stay within one item and table, never end in whitespace and skip RTL text. Test `crates/text/src/tests_measured_kern.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0438: a Webdings bullet with code 0x34 (U+0034 or U+F034) draws, when Webdings is not installed, as PowerPoint's small filled right triangle (0.312 x 0.617 em, 0.371 em right of the bullet's origin, on the baseline) instead of the large look-alike `▶`, and advances 1.000 em (Webdings' width), as PowerPoint's PDF export measures it. Tests `crates/text/src/tests_webdings_triangle_bullet.rs`. Scores unchanged. |

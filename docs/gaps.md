@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged.)
+
 > **Last updated:** 2026-11-13 · **Change:** minor (D0430: SmartArt connectors laid out from the outline take the quick style's theme line and the colour definition's line colour (2 pt #3D6696 with the 2007 theme), not a fixed 1.25 pt. Scores unchanged; earlier: D0424: scatter charts with automatic layout take the measured plot layout, and a marker-only legend key keeps the 23 pt line-key slot with no text gap: the plot reaches PowerPoint's width and a right legend sits at the frame's edge. Scores unchanged; earlier: D0405: a hyphen-minus between two digits may end the line ("1998-" / "1999"), as PowerPoint wraps it. Scores unchanged; earlier: D0363: a hyphen-minus between a space and a digit may end the line ("9/1/87 -" / "7/4/94"), as PowerPoint wraps it. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
@@ -192,7 +194,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   reference PDFs; drawn in Liberation Sans, ~1.5 % off before) and Arial Narrow (31; drawn in the
   generic fallback, far wider before; now Liberation Sans condensed to 82 %, its glyphs as well as
   its advances, `crates/fonts/tests/arial_narrow_condensed.rs`), pinned by `crates/fonts/tests/tahoma_narrow_widths.rs`, and
-  Garamond, Georgia, Book Antiqua, Century Gothic, Trebuchet MS and Aptos (with italic tables),
+  Garamond (with measured regular/bold pair kerning for kerned runs; italic styles remain unkerned),
+  Georgia, Book Antiqua, Century Gothic, Trebuchet MS and Aptos (with italic tables),
   Aptos Display and Arial Rounded MT Bold, pinned by `crates/fonts/tests/serif_modern_widths.rs`,
   and Palatino Linotype and Bookman Old Style (with italic tables), Monotype Corsiva and Microsoft
   Sans Serif (one table for every style), pinned by `crates/fonts/tests/palatino_bookman_widths.rs`,
@@ -473,6 +476,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | trivial | D0430: SmartArt connectors laid out from the outline carry a shape style: line width and dash from the quick style's `a:lnRef@idx` into the theme's line styles, colour from the colour definition's `dgm:linClrLst` (default accent 1 shaded 60%). Tests `crates/engine/tests/smartart_connector_style.rs`. Scores unchanged |
 | 2026-11-13 | minor | D0424: scatter charts with automatic layout (`c:plotArea/c:layout` empty) use the measured automatic layout instead of a 4 % inset, and a legend key that is a marker without its line is centred in the 23 pt line-key slot with the text right after it. With the body font PowerPoint used, the value axis, markers and right-legend key land within 2 pt of its PDF export (axis 32.0 pt was 46.0; key 420.8 pt, PowerPoint 422.5, was 383.5). Column, bar and line charts unchanged; scores unchanged |
 | 2026-11-13 | trivial | D0418: 3-D column and bar charts shade bar tops darker than the front (×0.75) and sides darker still (×0.635), as measured in PowerPoint's export; tops were lighter. Scores unchanged |
