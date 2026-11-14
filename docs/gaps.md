@@ -1,6 +1,8 @@
 # Where DeckCraft falls short of PowerPoint
 
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged; earlier: D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged; earlier: D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged)
@@ -145,6 +147,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Estimate:** 4–8 h (an SVG renderer through `resvg`-style crates).
 
 ### Legacy `.ppt` import is partial
+Masters with round-trip DrawingML text styles take their kerning from them (D0484).
 Bulleted placeholders retain their resolved margins and indents without a synthetic hang (D0481).
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
@@ -488,6 +491,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged. |
 | 2026-11-14 | minor | D0479: SmartArt node text insets follow each side of the file’s layout constraints; older organization charts without margin constraints retain body defaults. Scores unchanged. |

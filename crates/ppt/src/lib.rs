@@ -33,6 +33,7 @@ mod show;
 mod sound;
 mod text;
 mod transition;
+mod txstyles12;
 mod view;
 mod wordart;
 
