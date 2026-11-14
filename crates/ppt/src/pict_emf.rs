@@ -248,6 +248,12 @@ struct Qd {
     pen: (i32, i32),
     /// The pen pattern is all background (`PnPat` of zeros).
     pen_bg: bool,
+    /// The solid colour of a colour pen, fill or background pattern (PnPixPat, FillPixPat,
+    /// BkPixPat). QuickDraw paints a PixPat in its own colours, so these win over `fg` / `bg`
+    /// until a classic pattern replaces them.
+    pen_pix: Option<u32>,
+    fill_pix: Option<u32>,
+    bk_pix: Option<u32>,
     /// Pen location, frame coordinates.
     loc: (i32, i32),
     /// Where the last text was drawn, frame coordinates.
@@ -278,6 +284,9 @@ impl Qd {
             bg: WHITE,
             pen: (1, 1),
             pen_bg: false,
+            pen_pix: None,
+            fill_pix: None,
+            bk_pix: None,
             loc: (0, 0),
             text_loc: (0, 0),
             last_rect: None,
@@ -321,11 +330,17 @@ impl Qd {
             0x0003 => r.u16().map(|id| self.font_id = id),
             0x0004 => r.u8().map(|face| self.face = face),
             0x0007 => self.point_pair(r).map(|(h, v)| self.pen = (h.clamp(0, MAX_PEN), v.clamp(0, MAX_PEN))),
-            0x0009 => r.take(8).map(|pat| self.pen_bg = pat.iter().all(|&b| b == 0)),
+            0x0002 => r.take(8).map(|_| self.bk_pix = None),
+            0x0009 => r.take(8).map(|pat| {
+                self.pen_bg = pat.iter().all(|&b| b == 0);
+                self.pen_pix = None;
+            }),
+            0x000A => r.take(8).map(|_| self.fill_pix = None),
             0x000B => self.point_pair(r).map(|(h, v)| self.oval = (h, v)),
             0x000D => r.u16().map(|size| self.size = size),
             0x000E | 0x000F => self.classic_color(r, op),
             0x0010 => self.text_ratio(r),
+            0x0012..=0x0014 => self.pix_pat(r, op),
             0x001A | 0x001B => self.rgb_color(r, op),
             0x0020..=0x0023 => self.line(r, op),
             0x0028..=0x002B => self.text_op(r, op),
@@ -354,6 +369,17 @@ impl Qd {
     fn rect(&self, q: Rect) -> [i32; 4] {
         let (x, y) = (i32::from(self.frame.left), i32::from(self.frame.top));
         [i32::from(q.left) - x, i32::from(q.top) - y, i32::from(q.right) - x, i32::from(q.bottom) - y]
+    }
+
+    /// BkPixPat, PnPixPat, FillPixPat: the pattern's colour, drawn solid.
+    fn pix_pat(&mut self, r: &mut Reader, op: u16) -> Option<()> {
+        let c = pict::pix_pat(r)?.map(|[red, green, blue]| u32::from(red) | u32::from(green) << 8 | u32::from(blue) << 16);
+        match op {
+            0x0012 => self.bk_pix = c,
+            0x0013 => self.pen_pix = c,
+            _ => self.fill_pix = c,
+        }
+        Some(())
     }
 
     fn rgb_color(&mut self, r: &mut Reader, op: u16) -> Option<()> {
@@ -466,9 +492,19 @@ impl Qd {
         Some(())
     }
 
-    /// The colour the pen draws in.
+    /// The colour the pen draws (frames, lines and paint verbs) in.
     fn pen_color(&self) -> u32 {
-        if self.pen_bg { self.bg } else { self.fg }
+        self.pen_pix.unwrap_or(if self.pen_bg { self.bg } else { self.fg })
+    }
+
+    /// The colour of the fill verbs.
+    fn fill_color(&self) -> u32 {
+        self.fill_pix.unwrap_or(self.fg)
+    }
+
+    /// The colour of the erase verbs.
+    fn erase_color(&self) -> u32 {
+        self.bk_pix.unwrap_or(self.bg)
     }
 
     /// Select a solid pen of the current pen colour and size and no brush. `false` when the pen
@@ -535,8 +571,9 @@ impl Qd {
         let Some(q) = read.or(self.last_rect) else { return Some(()) };
         let verb = match op & 7 {
             0 => Verb::Frame,
-            1 | 4 => Verb::Fill(self.fg),
-            2 => Verb::Fill(self.bg),
+            1 => Verb::Fill(self.pen_color()),
+            2 => Verb::Fill(self.erase_color()),
+            4 => Verb::Fill(self.fill_color()),
             // Invert has no EMF counterpart without raster operations; it is left out.
             _ => return Some(()),
         };
@@ -599,12 +636,13 @@ impl Qd {
                 let (dx, dy) = (self.pen.0 / 2, self.pen.1 / 2);
                 (pts.iter().map(|p| (p.0 + dx, p.1 + dy)).collect(), EMR_POLYLINE, EMR_POLYLINE16)
             }
-            1 | 4 => {
-                self.fill_with(self.fg)?;
-                (pts, EMR_POLYGON, EMR_POLYGON16)
-            }
-            2 => {
-                self.fill_with(self.bg)?;
+            1 | 2 | 4 => {
+                let c = match op & 7 {
+                    1 => self.pen_color(),
+                    2 => self.erase_color(),
+                    _ => self.fill_color(),
+                };
+                self.fill_with(c)?;
                 (pts, EMR_POLYGON, EMR_POLYGON16)
             }
             _ => return Some(()),

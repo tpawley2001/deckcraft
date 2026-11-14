@@ -157,27 +157,42 @@ pub(crate) fn skip(r: &mut Reader, op: u16) -> Option<()> {
 /// Skip the PixPat data of BkPixPat, PnPixPat or FillPixPat (0x0012-0x0014). The pattern isn't
 /// drawn. `None` for an unknown pattern type or data that runs past the end.
 fn skip_pix_pat(r: &mut Reader) -> Option<()> {
+    pix_pat(r).map(|_| ())
+}
+
+/// Read the PixPat data of BkPixPat, PnPixPat or FillPixPat (0x0012-0x0014) and return the colour
+/// it paints as one solid RGB: a dither pattern's RGBColor, or the average of a full pattern's
+/// pixels. The inner `None` when a full pattern's colour can't be worked out. The outer `None`
+/// for an unknown pattern type or data that runs past the end.
+pub(crate) fn pix_pat(r: &mut Reader) -> Option<Option<[u8; 3]>> {
     let pat_type = r.u16()?;
-    r.take(8)?; // pat1Data
+    r.take(8)?; // pat1Data: the 1-bit fallback, not used for colour
     match pat_type {
-        // Dither pattern: an RGBColor ends it.
-        2 => return r.take(6).map(|_| ()),
+        // Dither pattern: an RGBColor ends it; the high byte of each component is the colour.
+        2 => {
+            let c = r.take(6)?;
+            return Some(Some([*c.first()?, *c.get(2)?, *c.get(4)?]));
+        }
         1 => {}
         _ => return None,
     }
     // PixMap without baseAddr.
     let row_bytes = usize::from(r.u16()? & 0x3FFF);
     let bounds = r.rect()?;
-    r.take(36)?; // pmVersion through pmReserved
-    // ColorTable.
+    let fields = r.take(36)?; // pmVersion through pmReserved
+    let pixel_size = u16::from_be_bytes([*fields.get(18)?, *fields.get(19)?]);
+    // ColorTable: entries of (value, red, green, blue), u16 each.
     r.take(6)?; // ctSeed, ctFlags
     let entries = usize::from(r.u16()?) + 1;
-    r.take(entries.checked_mul(8)?)?;
+    let raw = r.take(entries.checked_mul(8)?)?;
+    let table: Vec<[u8; 3]> = raw.as_chunks::<8>().0.iter().map(|e| [e[2], e[4], e[6]]).collect();
     // Pixel data.
     let rows = i64::from(bounds.bottom) - i64::from(bounds.top);
     if rows < 0 {
         return None;
     }
+    let mut avg = PixAverage::new(pixel_size, i64::from(bounds.right) - i64::from(bounds.left), row_bytes);
+    let mut buf = vec![];
     for _ in 0..rows {
         let n = if row_bytes < 8 {
             row_bytes
@@ -186,9 +201,65 @@ fn skip_pix_pat(r: &mut Reader) -> Option<()> {
         } else {
             usize::from(r.u16()?)
         };
-        r.take(n)?;
+        let data = r.take(n)?;
+        let row = if row_bytes < 8 { Some(data) } else { unpack_bits(data, row_bytes, false, &mut buf).map(|()| buf.as_slice()) };
+        avg.row(row, &table);
     }
-    Some(())
+    Some(avg.color())
+}
+
+/// The running average colour of an indexed pattern's pixels.
+struct PixAverage {
+    /// Bits per pixel: 1, 2, 4 or 8, else the colour is unknown.
+    bits: usize,
+    /// Pixels in a row.
+    w: usize,
+    sum: [u64; 3],
+    count: u64,
+    ok: bool,
+}
+
+impl PixAverage {
+    fn new(pixel_size: u16, w: i64, row_bytes: usize) -> Self {
+        let bits = usize::from(pixel_size);
+        let ok = matches!(bits, 1 | 2 | 4 | 8) && w > 0;
+        let max = row_bytes.saturating_mul(8) / bits.max(1);
+        let w = usize::try_from(w).unwrap_or(0).min(max);
+        PixAverage { bits, w, sum: [0; 3], count: 0, ok }
+    }
+
+    fn row(&mut self, row: Option<&[u8]>, table: &[[u8; 3]]) {
+        let Some(row) = row.filter(|_| self.ok) else {
+            self.ok = false;
+            return;
+        };
+        let per_byte = 8 / self.bits;
+        let mask = (1u16 << self.bits) - 1;
+        for x in 0..self.w {
+            let Some(&byte) = row.get(x / per_byte) else {
+                self.ok = false;
+                return;
+            };
+            let shift = 8 - self.bits * (x % per_byte + 1);
+            let index = usize::from((u16::from(byte) >> shift) & mask);
+            let Some(c) = table.get(index) else {
+                self.ok = false;
+                return;
+            };
+            for (s, v) in self.sum.iter_mut().zip(c) {
+                *s += u64::from(*v);
+            }
+            self.count += 1;
+        }
+    }
+
+    fn color(&self) -> Option<[u8; 3]> {
+        if !self.ok || self.count == 0 {
+            return None;
+        }
+        let [r, g, b] = self.sum.map(|s| u8::try_from((s + self.count / 2) / self.count).unwrap_or(u8::MAX));
+        Some([r, g, b])
+    }
 }
 
 /// Read one bitmap opcode and draw it. `None` when it can't be read: the picture stops there.

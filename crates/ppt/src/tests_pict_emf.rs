@@ -499,3 +499,6 @@ fn vector_pict_blip_decodes_to_emf() {
     assert_eq!((p.ext, p.content_type), ("emf", "image/x-emf"));
     assert!(deckcraft_metafile::parse(&p.data).is_ok());
 }
+
+#[path = "tests_pict_pen_pixpat.rs"]
+mod pen_pixpat;
