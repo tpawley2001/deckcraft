@@ -30,12 +30,14 @@ pub(crate) fn is_marlett_font(family: &str) -> bool {
 
 /// The real-Unicode character drawn for the Marlett font's code `code` when Marlett is not
 /// installed. Old .ppt decks put a Marlett "h" (0x68, a small round dot) in front of list lines;
-/// PowerPoint draws the dot. Only the codes listed have a look-alike; `None` for the rest, which
-/// draw as themselves.
+/// PowerPoint draws the dot. Code 0x70 is a size grip, approximated by a black lower-right
+/// triangle rather than its diagonal hatching. Mapped fallback glyphs occupy one em. Only the
+/// codes listed have a look-alike; `None` for the rest, which draw as themselves.
 pub(crate) const fn marlett_unicode(code: u32) -> Option<u32> {
     Some(match code {
         0x61 => 0x2713,
         0x68 => 0x2022,
+        0x70 => 0x25E2,
         0x72 => 0x2715,
         _ => return None,
     })

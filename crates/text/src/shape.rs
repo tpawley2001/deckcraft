@@ -2,8 +2,8 @@ use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, PictureBulletShaped, Style, face_chain, make_style, scaled_size};
 use super::symbol::{
-    VectorBullet, covers_symbol, is_symbol_font, map_symbol_bullet, symbol_bullet_text, symbol_code_char, symbol_font_char, symbol_map_char,
-    vector_bullet, webdings_advance, wingdings_advance,
+    SymbolCodes, VectorBullet, covers_symbol, is_symbol_font, map_symbol_bullet, symbol_bullet_text, symbol_code_char, symbol_font_char,
+    symbol_map_char, vector_bullet, webdings_advance, wingdings_advance,
 };
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
@@ -97,6 +97,9 @@ pub(crate) fn shape_para(
             rp.highlight = None;
             let mut st = make_style(ctx, &rp, scale, opts.prompt_color);
             st.baseline = 0.0;
+            if char.chars().next().is_some_and(|c| st.codes_for(c) == Some(SymbolCodes::Marlett) && symbol_code_char(c, SymbolCodes::Marlett) != c) {
+                bullet_advance = Some(1.0);
+            }
             // Symbol fonts (Wingdings) aren't available: map common private-use bullets.
             let ch = map_symbol_bullet(char, props.bullet_font.as_deref());
             bullet_face(db, &mut st, &ch);
@@ -681,6 +684,16 @@ fn shape_item(
             }
         }
         width.insert(h, new);
+    }
+    // Marlett's mapped fallback glyphs retain its fixed one-em cells, so following text
+    // and line breaks do not depend on the substitute symbol face's widths.
+    for &h in &heads {
+        let Some(cell) = cells.get(h) else { continue };
+        if styles.get(cell.style).and_then(|st| st.codes_for(cell.ch)) == Some(SymbolCodes::Marlett)
+            && symbol_code_char(cell.ch, SymbolCodes::Marlett) != cell.ch
+        {
+            width.insert(h, full_scale_of(cell) * upem);
+        }
     }
     for (hi, &h) in heads.iter().enumerate() {
         let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);

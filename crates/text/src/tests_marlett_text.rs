@@ -55,3 +55,15 @@ fn text_fonts_keep_their_letters() {
     let l = lay_run("h", "Arial");
     assert!(draws(&l, 'h'));
 }
+
+#[test]
+fn marlett_size_grip_draws_the_triangle() {
+    if FontDb::global().has_family("Marlett") {
+        return;
+    }
+    for text in ["p", "\u{F070}"] {
+        let l = lay_run(text, "Marlett");
+        assert!(draws(&l, '\u{25E2}'), "{text:?} must draw the size-grip substitute");
+        assert!(!draws(&l, 'p'), "{text:?} must not draw the Latin letter");
+    }
+}
