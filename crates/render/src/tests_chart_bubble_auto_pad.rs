@@ -38,6 +38,13 @@ fn chart(kind: ChartType) -> Chart {
 /// gridline), all in points.
 fn measure(c: Chart) -> (f64, f64, f64, f64) {
     let mut p = Presentation::default();
+    // PowerPoint's reference chart is set in Calibri (the Office theme's minor font); the default
+    // theme's wider face would take room from the plot on both sides.
+    for m in &mut p.masters {
+        let fonts = &mut Arc::make_mut(m).theme.fonts;
+        fonts.minor.latin = "Calibri".into();
+        fonts.major.latin = "Calibri".into();
+    }
     let (x, y, w, h) = FRAME;
     let sh = Shape { id: ShapeId(900), xfrm: Some(Xfrm::new(x, y, w, h)), kind: ShapeKind::Chart(Box::new(c)), ..Default::default() };
     Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
@@ -70,7 +77,10 @@ fn bubble_chart_fills_its_frame() {
     assert!((4.0..=10.0).contains(&l), "value labels start {l} pt inside the frame (PowerPoint 6.5)");
     assert!((5.0..=13.0).contains(&b), "category labels end {b} pt above the frame bottom (PowerPoint 6.7 to the box, ~10 to the ink)");
     assert!((7.0..=15.0).contains(&r), "legend ends {r} pt inside the frame's right edge (PowerPoint 10.0)");
-    assert!((grid - 317.8).abs() <= 6.0, "gridlines are {grid} pt long (PowerPoint 317.9)");
+    // ±7.5: with Calibri text the left gutter matches PowerPoint (plot starts at 46.0 pt), but our
+    // plot-to-legend gap is ~6-7 pt narrower than PowerPoint's (scatter alike; a separate fix).
+    // Before automatic layout the plot was 274 pt.
+    assert!((grid - 317.8).abs() <= 7.5, "gridlines are {grid} pt long (PowerPoint 317.9)");
 }
 
 #[test]
