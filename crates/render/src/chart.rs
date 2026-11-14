@@ -791,7 +791,10 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // that draws no axis labels takes the measured padding, which doesn't depend on the text.
     let sized = c.text_size.or(style.labels()).or(c.chart_text_size).is_some();
     let axis_text = !c.y_hidden || (!c.x_hidden && category_names(c).iter().any(|n| !n.is_empty()));
-    let (mut area, auto) = start_area(c, pie || chart3d || (!sized && axis_text), w, h);
+    // A waterfall, or a box & whisker chart (drawn as the column chart of its boxes), takes
+    // PowerPoint's measured padding whatever its text size.
+    let chart_ex = c.kind == ChartType::Waterfall || boxes.is_some();
+    let (mut area, auto) = start_area(c, pie || chart3d || (!sized && axis_text && !chart_ex), chart_ex, w, h);
     if let Some(t) = &c.title {
         label(
             ctx,
@@ -1500,29 +1503,32 @@ fn title_band(flat_pie: bool) -> f64 {
     if flat_pie { PIE_TITLE_BAND } else { 1.7 }
 }
 
-fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
-    let measured = matches!(
-        c.kind,
-        ChartType::Column
-            | ChartType::StackedColumn
-            | ChartType::PercentColumn
-            | ChartType::Bar
-            | ChartType::StackedBar
-            | ChartType::PercentBar
-            | ChartType::Line
-            | ChartType::LineMarkers
-            | ChartType::StackedLine
-            | ChartType::PercentLine
-            | ChartType::Area
-            | ChartType::StackedArea
-            | ChartType::PercentArea
-            | ChartType::Combo
-            | ChartType::Scatter
-    );
+/// `chart_ex`: a waterfall or box & whisker chart, padded as the measured kinds are.
+fn start_area(c: &Chart, no_axes: bool, chart_ex: bool, w: f64, h: f64) -> (Rect, bool) {
+    let measured = chart_ex
+        || matches!(
+            c.kind,
+            ChartType::Column
+                | ChartType::StackedColumn
+                | ChartType::PercentColumn
+                | ChartType::Bar
+                | ChartType::StackedBar
+                | ChartType::PercentBar
+                | ChartType::Line
+                | ChartType::LineMarkers
+                | ChartType::StackedLine
+                | ChartType::PercentLine
+                | ChartType::Area
+                | ChartType::StackedArea
+                | ChartType::PercentArea
+                | ChartType::Combo
+                | ChartType::Scatter
+        );
     if no_axes || !measured {
         (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
     } else {
-        (Rect::new(AUTO_PAD_LEFT, AUTO_PAD_TOP, (w - AUTO_PAD_RIGHT).max(AUTO_PAD_LEFT), (h - AUTO_PAD_BOTTOM).max(AUTO_PAD_TOP)), true)
+        let right = if chart_ex { CHART_EX_PAD_RIGHT } else { AUTO_PAD_RIGHT };
+        (Rect::new(AUTO_PAD_LEFT, AUTO_PAD_TOP, (w - right).max(AUTO_PAD_LEFT), (h - AUTO_PAD_BOTTOM).max(AUTO_PAD_TOP)), true)
     }
 }
 
@@ -1531,6 +1537,11 @@ const AUTO_PAD_LEFT: f64 = 6.5;
 const AUTO_PAD_TOP: f64 = 6.5;
 const AUTO_PAD_RIGHT: f64 = 10.5;
 const AUTO_PAD_BOTTOM: f64 = 6.5;
+/// The right padding of an automatically laid out waterfall or box & whisker chart, in points
+/// (PowerPoint, 640 pt waterfall frame with no right legend: the plot ends ~6.5 pt inside the
+/// frame, column pitch 75.4 pt with the last centre 37.7 pt before it; [`AUTO_PAD_RIGHT`] left
+/// ours 10 pt in).
+const CHART_EX_PAD_RIGHT: f64 = 6.5;
 /// The gap between the value labels and the plot, in multiples of the text size.
 const VALUE_LABEL_GAP: f64 = 0.93;
 /// The inset left on the side of an axis whose labels are hidden, in multiples of the text size.
