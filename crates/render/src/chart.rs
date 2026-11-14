@@ -928,7 +928,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         base,
         text_color: text_col,
         label_gap: base * if auto { VALUE_LABEL_GAP } else { 0.4 },
-        under_gap: if auto { under_plot_label_gap(base, true, 0.0) } else { 2.0 },
+        under_gap: value_label_under_gap(base, auto),
         grid_line,
         minor_line,
         min,
@@ -1414,6 +1414,12 @@ pub(crate) fn plot_rect(
 /// category labels' `c:lblOffset` shift (see `cat_label_shift`).
 pub(crate) fn under_plot_label_gap(base: f64, auto: bool, shift: f64) -> f64 {
     (if auto { base * UNDER_PLOT_LABEL_GAP } else { 3.0 } + shift).max(0.0)
+}
+
+/// The gap between the plot's bottom and a horizontal value axis' labels: as for the category
+/// labels with automatic layout (`auto`), else the older fixed 2 pt.
+fn value_label_under_gap(base: f64, auto: bool) -> f64 {
+    if auto { under_plot_label_gap(base, true, 0.0) } else { 2.0 }
 }
 
 /// How much further the category labels sit from their axis than by default: the file's
