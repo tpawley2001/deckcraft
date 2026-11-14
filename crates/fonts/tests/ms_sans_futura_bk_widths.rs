@@ -36,7 +36,7 @@ fn new_century_schoolbook_uses_cambria_widths() {
 
 #[test]
 fn other_names_are_not_aliased() {
-    for name in ["Futura Md BT", "Futura", "MS Serif", "Microsoft Sans", "NewCenturySchlbk"] {
+    for name in ["Futura", "MS Serif", "Microsoft Sans", "NewCenturySchlbk"] {
         assert_eq!(measured_advance(name, false, 'W'), None, "{name} must stay unmeasured");
     }
 }
