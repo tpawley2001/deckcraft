@@ -612,7 +612,16 @@ fn place_line(env: &ParaEnv, pi: usize, rl: &RawLine, li: usize, is_last: bool, 
     // Exact spacing (`spcPts`), as PowerPoint sets it: the baseline sits at 80 % of the
     // line pitch, and the text ends at the last line's descent rather than a full pitch.
     let exact = matches!(props.line_spacing, Some(Spacing::Pts(_)));
-    let baseline = if exact { top + lh * 0.8 } else { top + asc * ratio };
+    // Spacing under single (a percentage below 100 %, or `lnSpcReduction`): PowerPoint takes
+    // the whole reduction off the space above the baseline and keeps the full descent.
+    // Measured from its PDF export: 28 pt at 80 % puts the first baseline at lh - desc.
+    let baseline = if exact {
+        top + lh * 0.8
+    } else if lh < natural {
+        top + (asc - (natural - lh)).max(0.0)
+    } else {
+        top + asc * ratio
+    };
     flow.tail = if exact { (lh * 0.2 - desc).max(-lh) } else { 0.0 };
     flow.y += lh;
     let x0 = env.start_x(li);

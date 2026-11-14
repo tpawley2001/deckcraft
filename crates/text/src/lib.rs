@@ -635,6 +635,8 @@ mod tests_measured_kern;
 #[cfg(test)]
 mod tests_picture_bullet;
 #[cfg(test)]
+mod tests_reduced_line_spacing;
+#[cfg(test)]
 mod tests_webdings_triangle_bullet;
 #[cfg(test)]
 mod tests_wingdings3_pentagon_bullet;
