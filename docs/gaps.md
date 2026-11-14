@@ -1,5 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
 
 > **Last updated:** 2026-11-13 · **Change:** minor (D0430: SmartArt connectors laid out from the outline take the quick style's theme line and the colour definition's line colour (2 pt #3D6696 with the 2007 theme), not a fixed 1.25 pt. Scores unchanged; earlier: D0424: scatter charts with automatic layout take the measured plot layout, and a marker-only legend key keeps the 23 pt line-key slot with no text gap: the plot reaches PowerPoint's width and a right legend sits at the frame's edge. Scores unchanged; earlier: D0405: a hyphen-minus between two digits may end the line ("1998-" / "1999"), as PowerPoint wraps it. Scores unchanged; earlier: D0363: a hyphen-minus between a space and a digit may end the line ("9/1/87 -" / "7/4/94"), as PowerPoint wraps it. Scores unchanged)
@@ -478,6 +480,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | trivial | D0430: SmartArt connectors laid out from the outline carry a shape style: line width and dash from the quick style's `a:lnRef@idx` into the theme's line styles, colour from the colour definition's `dgm:linClrLst` (default accent 1 shaded 60%). Tests `crates/engine/tests/smartart_connector_style.rs`. Scores unchanged |

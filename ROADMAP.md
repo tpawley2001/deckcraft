@@ -1,5 +1,7 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
 
 > **Last updated:** 2026-11-09 · **Change:** minor (D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged; earlier: D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged; earlier: D0205: .ppt octagons, donuts, bevels, cubes, pentagons and chevrons keep their proportions; scores unchanged)
@@ -155,6 +157,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-14 | D0470: horizontal value axes (horizontal bar charts, scatter x axes without bubbles) allow one automatic interval per 3.0 label heights, so a scatter x axis over 0.7..2.6 draws 0..3 by 1 and a bar axis over 2.5..4.3 draws 0..5 by 1, as PowerPoint does. Scores unchanged. |
 | 2026-11-14 | D0458: SmartArt org chart nodes laid out from the outline are sized from their words measured in the theme font, with orgChart1's font-relative margins: 16 pt like PowerPoint, not 12.5 pt. Scores unchanged. |
 | 2026-11-13 | D0432: `.ppt` table rows take their stored height (`tableRowProperties`) and grow to their text, like PowerPoint, instead of the cell rectangles' height (stale rectangles drew rows up to 24 pt too tall). Scores unchanged. |
 | 2026-11-13 | D0430: SmartArt connectors laid out from the outline use the quick style's theme line and the colour definition's line colour, as PowerPoint draws them. Scores unchanged. |

@@ -468,8 +468,7 @@ fn value_x_scale(c: &Chart, max_intervals: usize) -> Option<(f64, f64, f64)> {
 /// A scatter or bubble chart's (x axis, y axis) scales as (min, max, major unit) for a plot area of
 /// `plot` (points) with axis labels of `label_pt` points. `None` unless every series is scatter or bubble.
 ///
-/// A scatter chart's x axis allows one interval per 2.5 label heights, its y axis
-/// [`value_axis_max_intervals`]. With bubbles, PowerPoint widens both axes so the bubbles fit; this
+/// A scatter chart's axes take [`value_axis_max_intervals`] (the x axis as a horizontal value axis). With bubbles, PowerPoint widens both axes so the bubbles fit; this
 /// rule reproduces its automatic axes (measured on charts with 18 pt labels and several bubble
 /// scales, plot sizes and sign mixes):
 ///
@@ -486,7 +485,7 @@ pub(crate) fn xy_axis_scales(c: &Chart, plot: Rect, label_pt: f64) -> Option<((f
     let y_intervals = value_axis_max_intervals(plot.height(), label_pt, false);
     let reach = bubble_reach(c);
     if reach.is_empty() {
-        let x = value_x_scale(c, (plot.width() / (label_pt * 2.5)).floor().clamp(2.0, 12.0) as usize)?;
+        let x = value_x_scale(c, value_axis_max_intervals(plot.width(), label_pt, true))?;
         let y = c.axis_scale(false, y_intervals)?;
         return Some((x, y));
     }
