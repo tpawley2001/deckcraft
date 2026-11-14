@@ -1801,6 +1801,10 @@ fn draw_axis_lines(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, axes:
 
 /// Diameter of a bubble series' legend dot, in points, as PowerPoint draws it.
 const LEGEND_DOT_DIAMETER: f64 = 10.0;
+/// A filled series' square legend key, as a fraction of the legend text size (PowerPoint's PDF export).
+const LEGEND_SQUARE_KEY_EM: f64 = 0.5493;
+/// The space from that key's right edge to the text origin, as a fraction of the text size.
+const LEGEND_SQUARE_KEY_GAP_EM: f64 = 0.25;
 
 struct LegendItem {
     name: String,
@@ -1858,11 +1862,31 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             (size, e.and_then(|e| e.bold).unwrap_or(false), col)
         })
         .collect();
-    let key_width = |item: &LegendItem| base * if item.line_width.is_some() || item.marker.is_some() { 23.0 / 18.0 } else { 0.7 };
+    // A filled series' square key (bar, column, area, pie): PowerPoint draws it 0.5493 x the legend
+    // text size (9.89 pt at 18 pt, 4.94 pt at 9 pt, on its PDF export) and starts the text 0.25 x
+    // the size after it. A bubble series' round dot keeps its own slot.
+    let filled_square = |item: &LegendItem| item.line_width.is_none() && item.marker.is_none() && !item.round;
+    let key_width = |item: &LegendItem| {
+        base * if item.line_width.is_some() || item.marker.is_some() {
+            23.0 / 18.0
+        } else if filled_square(item) {
+            LEGEND_SQUARE_KEY_EM
+        } else {
+            0.7
+        }
+    };
     // A marker drawn without its line (a scatter series whose line is `a:noFill`) sits centred in
     // the line key's slot, and PowerPoint starts the text right after that slot: measured on its
     // PDF, the text begins 10.4 pt right of the marker's centre at 18 pt (half the 23 pt slot).
-    let key_gap = |item: &LegendItem| if item.marker.is_some() && item.line_width.is_none() { 0.0 } else { base * 0.3 };
+    let key_gap = |item: &LegendItem| {
+        if item.marker.is_some() && item.line_width.is_none() {
+            0.0
+        } else if filled_square(item) {
+            base * LEGEND_SQUARE_KEY_GAP_EM
+        } else {
+            base * 0.3
+        }
+    };
     let text_ws: Vec<f64> = legend_items
         .iter()
         .zip(&styles)
@@ -1927,7 +1951,9 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             let key = if *round {
                 kurbo::Circle::new((x + kw * 0.5, y + base * 0.65), LEGEND_DOT_DIAMETER / 2.0).to_path(0.1)
             } else {
-                Rect::new(x, y + base * 0.3, x + kw, y + base).to_path(0.1)
+                // Centred where the old 0.7-size key was centred (0.65 x the size down).
+                let cy = y + base * 0.65;
+                Rect::new(x, cy - kw / 2.0, x + kw, cy + kw / 2.0).to_path(0.1)
             };
             fill_path_with(ctx, paint, &key, m);
             if let Some((oc, ow)) = outline.filter(|o| o.1 > 0.0) {
