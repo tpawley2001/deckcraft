@@ -2,7 +2,7 @@
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged.)
 
-> **Last updated:** 2026-11-13 · **Change:** minor (D0430: SmartArt connectors laid out from the outline take the quick style's theme line and the colour definition's line colour (2 pt #3D6696 with the 2007 theme), not a fixed 1.25 pt. Scores unchanged; earlier: D0424: scatter charts with automatic layout take the measured plot layout, and a marker-only legend key keeps the 23 pt line-key slot with no text gap: the plot reaches PowerPoint's width and a right legend sits at the frame's edge. Scores unchanged; earlier: D0405: a hyphen-minus between two digits may end the line ("1998-" / "1999"), as PowerPoint wraps it. Scores unchanged; earlier: D0363: a hyphen-minus between a space and a digit may end the line ("9/1/87 -" / "7/4/94"), as PowerPoint wraps it. Scores unchanged)
+> **Last updated:** 2026-11-13 · **Change:** trivial (D0467: filled-series chart legend keys at PowerPoint's size (0.5493 x the text size) and key-to-text gap (0.25 x). Scores unchanged; earlier: D0430: SmartArt connectors laid out from the outline take the quick style's theme line and the colour definition's line colour (2 pt #3D6696 with the 2007 theme), not a fixed 1.25 pt. Scores unchanged; earlier: D0424: scatter charts with automatic layout take the measured plot layout, and a marker-only legend key keeps the 23 pt line-key slot with no text gap: the plot reaches PowerPoint's width and a right legend sits at the frame's edge. Scores unchanged; earlier: D0405: a hyphen-minus between two digits may end the line ("1998-" / "1999"), as PowerPoint wraps it. Scores unchanged; earlier: D0363: a hyphen-minus between a space and a digit may end the line ("9/1/87 -" / "7/4/94"), as PowerPoint wraps it. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
 
@@ -251,6 +251,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   pie3D and of-pie series retain explosion but still use the flat pie renderer; separate 3-D pie
   geometry and of-pie layouts remain open. Existing chart scores are unchanged.
 - Line-series legend keys use the series stroke, 23 pt long at 18 pt text, with the series marker centred and capped at size 7 (D0077).
+- Filled-series legend keys (bar, column, area, pie) are squares 0.5493 x the legend text size with the text 0.25 x the size after them, as PowerPoint's PDF export draws them (D0467).
 
 100% stacked line and area charts now import, normalize and save with percentStacked grouping (D0070).
 - Chart-local theme overrides now supply scheme colours and the default palette; original XML
@@ -478,6 +479,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | trivial | D0467: filled-series legend keys are 0.5493 x the legend text size (9.89 pt at 18 pt, was 12.6) and the text starts 0.25 x the size after them (was 0.3); layout uses the same widths, and beside a side legend with square keys the plot keeps its PowerPoint-fitted edge (the gap takes the 0.2 x size the slot lost). Line, marker and bubble keys unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | trivial | D0430: SmartArt connectors laid out from the outline carry a shape style: line width and dash from the quick style's `a:lnRef@idx` into the theme's line styles, colour from the colour definition's `dgm:linClrLst` (default accent 1 shaded 60%). Tests `crates/engine/tests/smartart_connector_style.rs`. Scores unchanged |

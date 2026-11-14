@@ -99,9 +99,11 @@ fn the_3d_plot_stays_where_it_was() {
 #[test]
 fn left_and_bottom_3d_legends_are_unchanged() {
     let all = texts(chart(ChartType::Column, true, "l"));
-    assert!((legend(&all).0 - 43.92).abs() <= 0.01, "{all:?}");
+    // Text start follows the legend key (0.5493 x 18 pt) and gap (0.25 x 18 pt), D0467; was 43.92.
+    assert!((legend(&all).0 - 40.3074).abs() <= 0.01, "{all:?}");
     let all = texts(chart(ChartType::Column, true, "b"));
-    for (s, x) in [("Series 1", 180.0), ("Series 2", 288.0), ("Series 3", 396.0)] {
+    // Entries are 3.6 pt narrower each with the smaller key and gap (D0467); were 180 / 288 / 396.
+    for (s, x) in [("Series 1", 181.8063), ("Series 2", 286.1937), ("Series 3", 390.5811)] {
         assert!((get(&all, s).1 - x).abs() <= 0.01, "{s:?}: {all:?}");
     }
 }
