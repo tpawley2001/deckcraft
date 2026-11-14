@@ -14,6 +14,9 @@ use skrifa::{GlyphId, MetadataProvider};
 
 /// The family used when a requested family is unknown and has no substitute.
 pub const FALLBACK_FAMILY: &str = "Inter";
+/// The family a symbol (arrows, geometric shapes, miscellaneous symbols) missing from the run's
+/// font is drawn from: Arial's metric clone. See [`FontDb::symbol_fallback`].
+const SYMBOL_FALLBACK_FAMILY: &str = "Liberation Sans";
 
 /// The always-available last-resort face (Ubuntu Light, compiled in through
 /// `epaint_default_fonts`; licence in ATTRIBUTION.md).
@@ -1656,6 +1659,18 @@ impl FontDb {
             return self.loaded_fallback_filtered(c, exclude, &accept);
         }
         None
+    }
+
+    /// The Arial-metric face (Liberation Sans, in the run's style) for a symbol a run's font lacks:
+    /// arrows, box drawing, block elements, geometric shapes and miscellaneous symbols (U+2190-21FF,
+    /// U+2500-26FF). PowerPoint draws such a symbol in text with Arial's glyph (a 32 pt ♥ in Book Antiqua text
+    /// advances 18.94 pt; Arial's and Liberation Sans' ♥ is 0.5938 em). None for other characters or
+    /// when the face does not cover `c`.
+    pub fn symbol_fallback(&self, c: char, style: &str) -> Option<Arc<FontFace>> {
+        if !matches!(c as u32, 0x2190..=0x21FF | 0x2500..=0x26FF) {
+            return None;
+        }
+        self.try_family(SYMBOL_FALLBACK_FAMILY, style).filter(|f| f.family.eq_ignore_ascii_case(SYMBOL_FALLBACK_FAMILY) && f.covers(c))
     }
 
     fn loaded_fallback(&self, c: char, exclude: u32) -> Option<Arc<FontFace>> {
