@@ -1061,6 +1061,8 @@ mod tests_pattern_image_tile;
 #[cfg(test)]
 mod tests_pattern_uniform;
 #[cfg(test)]
+mod tests_tile_exact;
+#[cfg(test)]
 mod tests_vector_effects;
 #[cfg(test)]
 mod tests_vector_inner_shadow;
