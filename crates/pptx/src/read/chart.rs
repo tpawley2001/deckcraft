@@ -290,7 +290,12 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         c.title = None;
     }
     c.legend = ch.child("legend").map(|l| l.child_val("legendPos").unwrap_or("r").to_string());
-    c.legend_overlay = ch.child("legend").and_then(|l| l.child("overlay")).and_then(|o| o.bool("val")).unwrap_or(false);
+    // An explicit `c:overlay` wins; without one, a legend that also has no `c:legendPos` is drawn
+    // over the plot (PowerPoint), while a positioned legend makes room.
+    c.legend_overlay = ch.child("legend").is_some_and(|l| match l.child("overlay") {
+        Some(o) => o.bool("val").unwrap_or(false),
+        None => l.child("legendPos").is_none(),
+    });
     // An entry's own text (`c:legendEntry/c:txPr`) over the legend's, as for any text.
     c.legend_entries = ch
         .child("legend")
@@ -1422,7 +1427,26 @@ mod tests {
         let xml = br#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/></c:barChart></c:plotArea><c:legend/></c:chart></c:chartSpace>"#;
         let c = read_chart_xml(xml).unwrap();
         assert_eq!(c.legend.as_deref(), Some("r"));
-        assert!(!c.legend_overlay);
+        // No `c:legendPos` and no `c:overlay`: PowerPoint draws the legend over the plot.
+        assert!(c.legend_overlay);
+    }
+
+    #[test]
+    fn legend_without_position_overlays_unless_told() {
+        let read = |legend: &str| {
+            let xml = format!(
+                r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/></c:barChart></c:plotArea>{legend}</c:chart></c:chartSpace>"#
+            );
+            let c = read_chart_xml(xml.as_bytes()).unwrap();
+            (c.legend.unwrap_or_default(), c.legend_overlay)
+        };
+        // Measured in PowerPoint: no position -> drawn over the plot at the right.
+        assert_eq!(read("<c:legend><c:layout/></c:legend>"), ("r".to_string(), true));
+        // A position without c:overlay makes room (PowerPoint), as does an explicit overlay of 0.
+        assert_eq!(read(r#"<c:legend><c:legendPos val="r"/><c:layout/></c:legend>"#), ("r".to_string(), false));
+        assert_eq!(read(r#"<c:legend><c:legendPos val="b"/></c:legend>"#), ("b".to_string(), false));
+        assert_eq!(read(r#"<c:legend><c:layout/><c:overlay val="0"/></c:legend>"#), ("r".to_string(), false));
+        assert_eq!(read(r#"<c:legend><c:legendPos val="t"/><c:overlay val="1"/></c:legend>"#), ("t".to_string(), true));
     }
 
     #[test]
