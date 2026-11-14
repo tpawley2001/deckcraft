@@ -2,6 +2,7 @@
 //! DeckCraft cannot bundle. Text in such a family is drawn with its substitute face's outlines
 //! (see [`crate::FontDb::document_face`]) but advances by the widths PowerPoint uses, so lines
 //! break, centre and wrap where PowerPoint puts them.
+//! Garamond regular/bold kern pairs are measured from PowerPoint's PDF export.
 //!
 //! Widths are in 1/1000 em, read from the font `Widths` arrays of PDFs PowerPoint exported
 //! (observed behaviour; no font data is copied). Families with italic tables (Garamond, Georgia,
@@ -29,15 +30,41 @@ struct Family {
     /// Measured pair kerning, sorted `((left, right), kern)` in 1/1000 em (positive is looser),
     /// applied to kerned runs; empty until measured for the family.
     kern: &'static [((char, char), i16)],
+    /// Bold pair kerning, in the same units and order as regular kerning.
+    kern_bold: &'static [((char, char), i16)],
 }
 
 const FAMILIES: &[Family] = &[
-    Family { name: "Comic Sans MS", regular: COMIC_SANS_REGULAR, bold: COMIC_SANS_BOLD, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Arial Black", regular: ARIAL_BLACK, bold: ARIAL_BLACK, italic: None, bold_italic: None, kern: ARIAL_BLACK_KERN },
-    Family { name: "Tahoma", regular: TAHOMA_REGULAR, bold: TAHOMA_BOLD, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Arial Narrow", regular: ARIAL_NARROW_REGULAR, bold: ARIAL_NARROW_BOLD, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Garamond", regular: GARAMOND_REGULAR, bold: GARAMOND_BOLD, italic: Some(GARAMOND_ITALIC), bold_italic: None, kern: &[] },
+    Family { name: "Comic Sans MS", regular: COMIC_SANS_REGULAR, bold: COMIC_SANS_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family {
+        name: "Arial Black",
+        regular: ARIAL_BLACK,
+        bold: ARIAL_BLACK,
+        italic: None,
+        bold_italic: None,
+        kern: ARIAL_BLACK_KERN,
+        kern_bold: ARIAL_BLACK_KERN,
+    },
+    Family { name: "Tahoma", regular: TAHOMA_REGULAR, bold: TAHOMA_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family {
+        name: "Arial Narrow",
+        regular: ARIAL_NARROW_REGULAR,
+        bold: ARIAL_NARROW_BOLD,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family {
+        name: "Garamond",
+        regular: GARAMOND_REGULAR,
+        bold: GARAMOND_BOLD,
+        italic: Some(GARAMOND_ITALIC),
+        bold_italic: None,
+        kern: GARAMOND_KERN,
+        kern_bold: GARAMOND_BOLD_KERN,
+    },
     Family {
         name: "Georgia",
         regular: GEORGIA_REGULAR,
@@ -45,6 +72,7 @@ const FAMILIES: &[Family] = &[
         italic: Some(GEORGIA_ITALIC),
         bold_italic: Some(GEORGIA_BOLD_ITALIC),
         kern: &[],
+        kern_bold: &[],
     },
     Family {
         name: "Book Antiqua",
@@ -53,6 +81,7 @@ const FAMILIES: &[Family] = &[
         italic: Some(BOOK_ANTIQUA_ITALIC),
         bold_italic: Some(BOOK_ANTIQUA_BOLD_ITALIC),
         kern: &[],
+        kern_bold: &[],
     },
     Family {
         name: "Century Gothic",
@@ -61,11 +90,28 @@ const FAMILIES: &[Family] = &[
         italic: Some(CENTURY_GOTHIC_ITALIC),
         bold_italic: Some(CENTURY_GOTHIC_BOLD_ITALIC),
         kern: &[],
+        kern_bold: &[],
     },
-    Family { name: "Trebuchet MS", regular: TREBUCHET_REGULAR, bold: TREBUCHET_BOLD, italic: Some(TREBUCHET_ITALIC), bold_italic: None, kern: &[] },
-    Family { name: "Aptos", regular: APTOS_REGULAR, bold: APTOS_BOLD, italic: Some(APTOS_ITALIC), bold_italic: None, kern: &[] },
-    Family { name: "Aptos Display", regular: APTOS_DISPLAY, bold: APTOS_DISPLAY, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Arial Rounded MT Bold", regular: ARIAL_ROUNDED_BOLD, bold: ARIAL_ROUNDED_BOLD, italic: None, bold_italic: None, kern: &[] },
+    Family {
+        name: "Trebuchet MS",
+        regular: TREBUCHET_REGULAR,
+        bold: TREBUCHET_BOLD,
+        italic: Some(TREBUCHET_ITALIC),
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family { name: "Aptos", regular: APTOS_REGULAR, bold: APTOS_BOLD, italic: Some(APTOS_ITALIC), bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Aptos Display", regular: APTOS_DISPLAY, bold: APTOS_DISPLAY, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family {
+        name: "Arial Rounded MT Bold",
+        regular: ARIAL_ROUNDED_BOLD,
+        bold: ARIAL_ROUNDED_BOLD,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
     Family {
         name: "Palatino Linotype",
         regular: PALATINO_REGULAR,
@@ -73,6 +119,7 @@ const FAMILIES: &[Family] = &[
         italic: Some(PALATINO_ITALIC),
         bold_italic: Some(PALATINO_BOLD_ITALIC),
         kern: &[],
+        kern_bold: &[],
     },
     Family {
         name: "Bookman Old Style",
@@ -81,9 +128,26 @@ const FAMILIES: &[Family] = &[
         italic: Some(BOOKMAN_ITALIC),
         bold_italic: Some(BOOKMAN_BOLD_ITALIC),
         kern: &[],
+        kern_bold: &[],
     },
-    Family { name: "Monotype Corsiva", regular: MONOTYPE_CORSIVA, bold: MONOTYPE_CORSIVA, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Microsoft Sans Serif", regular: MICROSOFT_SANS_SERIF, bold: MICROSOFT_SANS_SERIF, italic: None, bold_italic: None, kern: &[] },
+    Family {
+        name: "Monotype Corsiva",
+        regular: MONOTYPE_CORSIVA,
+        bold: MONOTYPE_CORSIVA,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family {
+        name: "Microsoft Sans Serif",
+        regular: MICROSOFT_SANS_SERIF,
+        bold: MICROSOFT_SANS_SERIF,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
     Family {
         name: "Segoe UI",
         regular: SEGOE_UI_REGULAR,
@@ -91,6 +155,7 @@ const FAMILIES: &[Family] = &[
         italic: Some(SEGOE_UI_ITALIC),
         bold_italic: Some(SEGOE_UI_BOLD_ITALIC),
         kern: &[],
+        kern_bold: &[],
     },
     Family {
         name: "Lucida Sans",
@@ -99,9 +164,18 @@ const FAMILIES: &[Family] = &[
         italic: Some(LUCIDA_SANS_ITALIC),
         bold_italic: Some(LUCIDA_SANS_DEMI_ITALIC),
         kern: &[],
+        kern_bold: &[],
     },
-    Family { name: "Lucida Sans Unicode", regular: LUCIDA_SANS_UNICODE, bold: LUCIDA_SANS_UNICODE, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Impact", regular: IMPACT, bold: IMPACT, italic: None, bold_italic: None, kern: &[] },
+    Family {
+        name: "Lucida Sans Unicode",
+        regular: LUCIDA_SANS_UNICODE,
+        bold: LUCIDA_SANS_UNICODE,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family { name: "Impact", regular: IMPACT, bold: IMPACT, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family {
         name: "Franklin Gothic Medium",
         regular: FRANKLIN_GOTHIC_MEDIUM,
@@ -109,10 +183,11 @@ const FAMILIES: &[Family] = &[
         italic: None,
         bold_italic: None,
         kern: &[],
+        kern_bold: &[],
     },
-    Family { name: "Calibri Light", regular: CALIBRI_LIGHT, bold: CALIBRI_LIGHT, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Cambria", regular: CAMBRIA_REGULAR, bold: CAMBRIA_BOLD, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Consolas", regular: CONSOLAS, bold: CONSOLAS, italic: None, bold_italic: None, kern: &[] },
+    Family { name: "Calibri Light", regular: CALIBRI_LIGHT, bold: CALIBRI_LIGHT, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Cambria", regular: CAMBRIA_REGULAR, bold: CAMBRIA_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Consolas", regular: CONSOLAS, bold: CONSOLAS, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family {
         name: "Gill Sans MT",
         regular: GILL_SANS_MT_REGULAR,
@@ -120,14 +195,47 @@ const FAMILIES: &[Family] = &[
         italic: Some(GILL_SANS_MT_ITALIC),
         bold_italic: None,
         kern: &[],
+        kern_bold: &[],
     },
-    Family { name: "Lucida Console", regular: LUCIDA_CONSOLE, bold: LUCIDA_CONSOLE, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Tw Cen MT", regular: TW_CEN_MT_REGULAR, bold: TW_CEN_MT_BOLD, italic: Some(TW_CEN_MT_ITALIC), bold_italic: None, kern: &[] },
-    Family { name: "Berlin Sans FB", regular: BERLIN_SANS_FB_REGULAR, bold: BERLIN_SANS_FB_BOLD, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Tempus Sans ITC", regular: TEMPUS_SANS_ITC, bold: TEMPUS_SANS_ITC, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Footlight MT Light", regular: FOOTLIGHT_MT_LIGHT, bold: FOOTLIGHT_MT_LIGHT, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Lucida Handwriting", regular: LUCIDA_HANDWRITING, bold: LUCIDA_HANDWRITING, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Felix Titling", regular: FELIX_TITLING, bold: FELIX_TITLING, italic: None, bold_italic: None, kern: &[] },
+    Family { name: "Lucida Console", regular: LUCIDA_CONSOLE, bold: LUCIDA_CONSOLE, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family {
+        name: "Tw Cen MT",
+        regular: TW_CEN_MT_REGULAR,
+        bold: TW_CEN_MT_BOLD,
+        italic: Some(TW_CEN_MT_ITALIC),
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family {
+        name: "Berlin Sans FB",
+        regular: BERLIN_SANS_FB_REGULAR,
+        bold: BERLIN_SANS_FB_BOLD,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family { name: "Tempus Sans ITC", regular: TEMPUS_SANS_ITC, bold: TEMPUS_SANS_ITC, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family {
+        name: "Footlight MT Light",
+        regular: FOOTLIGHT_MT_LIGHT,
+        bold: FOOTLIGHT_MT_LIGHT,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family {
+        name: "Lucida Handwriting",
+        regular: LUCIDA_HANDWRITING,
+        bold: LUCIDA_HANDWRITING,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family { name: "Felix Titling", regular: FELIX_TITLING, bold: FELIX_TITLING, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family {
         name: "Century Schoolbook",
         regular: CENTURY_SCHOOLBOOK_REGULAR,
@@ -135,6 +243,7 @@ const FAMILIES: &[Family] = &[
         italic: None,
         bold_italic: None,
         kern: &[],
+        kern_bold: &[],
     },
     Family {
         name: "Lucida Sans Typewriter",
@@ -143,9 +252,18 @@ const FAMILIES: &[Family] = &[
         italic: None,
         bold_italic: None,
         kern: &[],
+        kern_bold: &[],
     },
-    Family { name: "Elephant", regular: ELEPHANT, bold: ELEPHANT, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Franklin Gothic Book", regular: FRANKLIN_GOTHIC_BOOK, bold: FRANKLIN_GOTHIC_BOOK, italic: None, bold_italic: None, kern: &[] },
+    Family { name: "Elephant", regular: ELEPHANT, bold: ELEPHANT, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family {
+        name: "Franklin Gothic Book",
+        regular: FRANKLIN_GOTHIC_BOOK,
+        bold: FRANKLIN_GOTHIC_BOOK,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
     Family {
         name: "Copperplate Gothic Bold",
         regular: COPPERPLATE_GOTHIC_BOLD,
@@ -153,14 +271,23 @@ const FAMILIES: &[Family] = &[
         italic: None,
         bold_italic: None,
         kern: &[],
+        kern_bold: &[],
     },
-    Family { name: "Broadway", regular: BROADWAY, bold: BROADWAY, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Mistral", regular: MISTRAL, bold: MISTRAL, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Stencil", regular: STENCIL, bold: STENCIL, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Haettenschweiler", regular: HAETTENSCHWEILER, bold: HAETTENSCHWEILER, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Century", regular: CENTURY, bold: CENTURY, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Lucida Fax", regular: LUCIDA_FAX_REGULAR, bold: LUCIDA_FAX_DEMI, italic: None, bold_italic: None, kern: &[] },
-    Family { name: "Rockwell", regular: ROCKWELL, bold: ROCKWELL, italic: None, bold_italic: None, kern: &[] },
+    Family { name: "Broadway", regular: BROADWAY, bold: BROADWAY, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Mistral", regular: MISTRAL, bold: MISTRAL, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Stencil", regular: STENCIL, bold: STENCIL, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family {
+        name: "Haettenschweiler",
+        regular: HAETTENSCHWEILER,
+        bold: HAETTENSCHWEILER,
+        italic: None,
+        bold_italic: None,
+        kern: &[],
+        kern_bold: &[],
+    },
+    Family { name: "Century", regular: CENTURY, bold: CENTURY, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Lucida Fax", regular: LUCIDA_FAX_REGULAR, bold: LUCIDA_FAX_DEMI, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Rockwell", regular: ROCKWELL, bold: ROCKWELL, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
@@ -232,6 +359,18 @@ const ARIAL_BLACK: &[(char, u16)] = &[
     ('f', 389), ('g', 667), ('h', 667), ('i', 333), ('j', 333), ('k', 667), ('l', 333), ('m', 1000), ('n', 667), ('o', 667),
     ('p', 667), ('q', 667), ('r', 444), ('s', 611), ('t', 444), ('u', 667), ('v', 611), ('w', 944), ('x', 667), ('y', 611),
     ('z', 556), ('®', 800), ('é', 667),
+];
+
+/// Garamond pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of PowerPoint's PDF export.
+#[rustfmt::skip]
+const GARAMOND_KERN: &[((char, char), i16)] = &[
+    (('A', 'C'), -36), (('A', 'G'), -37), (('A', 'O'), -36), (('A', 'W'), -90), (('A', 'u'), -17), (('A', 'v'), -55), (('A', 'w'), -37), (('B', '.'), -57), (('C', '.'), -19), (('D', 'A'), -48), (('D', 'V'), -29), (('F', 'A'), -64), (('F', 'a'), -25), (('F', 'e'), -43), (('F', 'o'), -38), (('F', 'r'), -12), (('J', '.'), -84), (('J', 'a'), -28), (('J', 'e'), -30), (('J', 'o'), -28), (('J', 'u'), -24), (('K', 'a'), 24), (('K', 'u'), -14), (('O', 'A'), -64), (('P', 'a'), -31), (('P', 'e'), -30), (('P', 'o'), -38), (('R', 'O'), -26), (('R', 'T'), -13), (('R', 'U'), -20), (('R', 'e'), -25), (('R', 'o'), -25), (('R', 'u'), -25), (('S', ','), -39), (('S', '.'), -37), (('T', 'A'), -27), (('T', 'a'), -44), (('T', 'e'), -56), (('T', 'h'), 14), (('T', 'o'), -76), (('T', 'r'), -50), (('T', 'u'), -43), (('U', '.'), -93), (('V', 'A'), -97), (('V', 'O'), -24), (('V', 'a'), -62), (('V', 'e'), -76), (('W', ','), -147), (('W', 'A'), -80), (('W', 'a'), -77), (('W', 'e'), -83), (('W', 'o'), -81), (('W', 'r'), -43), (('Y', 'e'), -76), (('a', 'v'), -12), (('a', 'w'), -12), (('a', 'y'), -12), (('b', '.'), -42), (('b', 'y'), -12), (('c', ','), -28), (('c', '.'), -24), (('c', 'h'), -12), (('c', 'k'), -13), (('e', ','), -13), (('e', '.'), -19), (('e', 'p'), 10), (('f', 'l'), 18), (('g', '.'), -44), (('g', 'a'), 20), (('g', 'e'), 16), (('g', 'g'), 40), (('g', 'o'), 25), (('g', 'r'), 24), (('g', 'y'), 36), (('h', 'y'), -18), (('i', 'v'), -13), (('k', 'e'), -13), (('m', 'u'), -11), (('m', 'y'), -12), (('n', 'u'), -12), (('n', 'v'), -12), (('o', ','), -44), (('o', '.'), -49), (('o', 'v'), -12), (('o', 'w'), -13), (('o', 'x'), -18), (('o', 'y'), -18), (('p', ','), -50), (('p', '.'), -40), (('r', ','), -22), (('r', '.'), -38), (('r', ':'), 26), (('r', 'm'), 37), (('r', 'n'), 21), (('r', 'p'), 12), (('r', 'r'), 26), (('r', 't'), 20), (('r', 'u'), 31), (('r', 'v'), 39), (('r', 'y'), 30), (('s', ','), -30), (('s', '.'), -39), (('v', '.'), -113), (('v', 'a'), -19), (('v', 'e'), -19), (('v', 'o'), -19), (('w', ','), -109), (('w', '.'), -113), (('w', 'a'), -14), (('w', 'e'), -14), (('w', 'o'), -26), (('x', 'c'), -24), (('x', 'e'), -17), (('y', ','), -83), (('y', '.'), -83), (('y', 'd'), -17),
+];
+
+/// Garamond Bold pair kerning in 1/1000 em, measured the same way.
+#[rustfmt::skip]
+const GARAMOND_BOLD_KERN: &[((char, char), i16)] = &[
+    (('A', 'v'), -18), (('D', '.'), -34), (('D', 'A'), -36), (('F', 'A'), -71), (('F', 'a'), -40), (('F', 'e'), -29), (('F', 'l'), 19), (('F', 'r'), -18), (('L', 'T'), -18), (('N', 'A'), -20), (('O', 'A'), -36), (('O', 'T'), -20), (('O', 'W'), -21), (('P', 'A'), -72), (('P', 'a'), -27), (('P', 'e'), -18), (('P', 'o'), -18), (('R', 'T'), -20), (('R', 'Y'), -41), (('R', 'a'), 9), (('R', 'e'), -10), (('R', 'o'), -13), (('R', 'u'), -17), (('S', ','), 16), (('T', ':'), -48), (('T', 'A'), -76), (('T', 'C'), -18), (('T', 'a'), -83), (('T', 'e'), -84), (('T', 'h'), 9), (('T', 'o'), -93), (('T', 'r'), -57), (('T', 'u'), -39), (('T', 'w'), -35), (('T', 'y'), -28), (('V', 'a'), -93), (('V', 'e'), -82), (('V', 'i'), -9), (('W', 'A'), -9), (('W', 'a'), -67), (('W', 'e'), -57), (('W', 'h'), 17), (('W', 'i'), -10), (('W', 'o'), -57), (('Y', 'o'), -81), (('a', 'b'), -18), (('a', 'g'), 19), (('a', 'v'), -10), (('a', 'w'), -9), (('e', 'b'), -19), (('f', 'a'), 10), (('f', 'f'), 19), (('f', 'l'), 41), (('f', 'o'), 10), (('g', ','), -21), (('g', 'g'), -18), (('g', 'r'), 15), (('g', 'y'), 32), (('h', 'y'), -15), (('i', 'v'), -16), (('k', 'e'), -18), (('l', 'y'), 9), (('m', 'y'), -18), (('n', 'u'), -9), (('n', 'v'), -17), (('n', 'y'), -16), (('o', 'g'), -18), (('o', 'v'), -18), (('o', 'w'), -11), (('o', 'x'), -18), (('r', ','), -33), (('r', '.'), -40), (('r', 'e'), 9), (('r', 'k'), 10), (('r', 'm'), 40), (('r', 'n'), 39), (('r', 'o'), 9), (('r', 'r'), 33), (('r', 's'), 16), (('r', 't'), 33), (('r', 'u'), 32), (('r', 'v'), 40), (('r', 'y'), 40), (('v', 'a'), -25), (('v', 'e'), -16), (('v', 'o'), -25), (('w', '.'), -73), (('w', 'a'), -25), (('w', 'c'), -17), (('w', 'e'), -8), (('w', 'o'), -19), (('x', 'c'), -14), (('x', 'e'), -19), (('y', ','), -79), (('y', 'c'), -19), (('y', 'd'), -19), (('y', 'e'), -17), (('y', 'o'), -26), (('z', 'e'), -17),
 ];
 
 /// Arial Black pair kerning in 1/1000 em (positive is looser), from the `TJ` adjustments of
@@ -1146,7 +1285,16 @@ impl MeasuredWidths {
             }
         }
         let ratio = if have > 0.0 && want > 0.0 { want / have } else { 1.0 };
-        let kern = family_entry(family).map_or(&[][..], |f| f.kern);
+        let kern = family_entry(family).map_or(&[][..], |f| {
+            if italic && (f.italic.is_some() || f.bold_italic.is_some()) {
+                // Upright measurements do not describe the family's distinct italic widths.
+                &[]
+            } else if bold {
+                f.kern_bold
+            } else {
+                f.kern
+            }
+        });
         Some(Self { table, ratio, upem, kern })
     }
 
@@ -1212,8 +1360,10 @@ mod tests {
             for t in [Some(f.regular), Some(f.bold), f.italic, f.bold_italic].into_iter().flatten() {
                 assert!(t.windows(2).all(|w| w[0].0 < w[1].0), "{}", f.name);
             }
-            assert!(f.kern.windows(2).all(|w| w[0].0 < w[1].0), "{} kern", f.name);
-            assert!(f.kern.iter().all(|((_, b), _)| !b.is_whitespace()), "{} kern", f.name);
+            for kern in [f.kern, f.kern_bold] {
+                assert!(kern.windows(2).all(|w| w[0].0 < w[1].0), "{} kern", f.name);
+                assert!(kern.iter().all(|((_, b), _)| !b.is_whitespace()), "{} kern", f.name);
+            }
         }
     }
 

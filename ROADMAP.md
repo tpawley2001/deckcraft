@@ -1,5 +1,7 @@
 # DeckCraft roadmap
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged.)
+
 > **Last updated:** 2026-11-09 · **Change:** minor (D0232: password-protected `.ppt` files (RC4 CryptoAPI, [MS-PPT] 2.3.7, [MS-OFFCRYPTO] 2.3.5) open with their password through `file.open {password}` and `deckcraft-cli --password`; a wrong password says so, other encryptions are still refused. No password prompt in the app yet. Scores unchanged; earlier: D0207: `.ppt` slide placeholders keep their master placeholder's text anchor instead of taking the drawing defaults' `AnchorText`, so bullet lists start at the top as PowerPoint draws them. Scores unchanged; earlier: D0205: .ppt octagons, donuts, bevels, cubes, pentagons and chevrons keep their proportions; scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
@@ -163,6 +165,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-12 | D0377: old `.ppt` 3-D shapes and WordArt turned in perspective draw tilted, their near end larger, with their extrusion behind, as PowerPoint; the turn and depth are kept in the saved `.pptx`. Scores unchanged. |
 | 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
+| 2026-11-14 | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-12 | D0378: Organization Charts drawn from their data (no saved drawing) keep each assistant's own boxes, put the first assistant left of the trunk and the second right, hang leaf children in a column below the top level, and fill the frame's height, centred, as PowerPoint. Scores unchanged. |
 | 2026-11-12 | D0385: `.ppt` slide numbers keep the master's text around the number ("VI - 2", not "2"), as PowerPoint. Scores unchanged. |
 | 2026-11-12 | D0358: lines of subscript or superscript text are spaced for their drawn size, and their underlines sit under the shifted letters instead of through them, as PowerPoint. Scores unchanged. |
@@ -473,6 +476,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-11 | trivial | Opus and container code moved to craft-libs crates; parity scores unchanged |
 | 2026-11-08 | minor | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-06 | minor | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |

@@ -1,6 +1,8 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-13 · **Change:** minor (D0455: vector PDF export writes tiled picture fills at their exact tile size (128 px at 75 dpi = 122.88 pt), not rounded to whole points. Scores unchanged; earlier: D0445: tilted 3-D body text (`bodyPr` `scene3d` camera `lat`) turns about its own laid-out block, so top-anchored text stays near the top. Scores unchanged; earlier: D0444: automatically laid out 2-D bar and column charts put the label row under the plot 0.70 em below it; horizontal bar plots keep a 0.33 em top inset and a 1.89 em value-label band. Scores unchanged)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged.)
+
+> **Last updated:** 2026-11-13 · **Change:** minor (D0447: a `.ppt` embedded object keeps its preview's transparent colour, grayscale, black and white, brightness and contrast, and object previews draw them, so keyed images show the slide through. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged; earlier: D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged)
 
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
@@ -174,6 +176,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | minor | D0451: on a vector canvas (PDF export) an outline (`a:ln@w`, ECMA-376 Part 1 §20.1.2.2.24, 0 allowed) thinner than 0.5 pt strokes at its own width on the page, floored at 0.14 pt, the width PowerPoint's PDF export writes for `w="0"` and few-EMU `.ppt` lines (was 0.5 pt for all of them; 0.25 pt lines drew twice as thick). The floor is measured in page points, inside scaled groups too. The pixel renderer keeps its half-pixel floor. Tests `crates/render/src/tests_hairline_floor.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0439: a line whose spacing is under single (`a:lnSpc/a:spcPct` below 100 %, `.ppt` TextPFException lineSpacing 1–99, or `lnSpcReduction`) loses its height above the baseline only: the baseline sits at `top + ascent - (natural - pitch)` and the descent stays full size, as PowerPoint's PDF export measures it (28 pt Arial at 80 %: 20.5 pt below the text top, was 21.8). Pitch, exact and >100 % spacing unchanged. Test `crates/text/src/tests_reduced_line_spacing.rs`. Scores unchanged. |
 | 2026-11-13 | minor | D0436: a kerned run (`a:rPr@kern`, ECMA-376 §21.1.2.3.9; `.ppt` text at 12 pt and above) in a family with measured widths adds the family's measured pair kerning after the left letter; the substitute's own kerning was replaced by the plain table widths. Arial Black has a table of 37 pairs read from the `TJ` adjustments of PowerPoint's PDF export (`r t` +50, `T a` -52, `Y o` -86 per 1000 em...); other families have none yet. Pairs stay within one item and table, never end in whitespace and skip RTL text. Test `crates/text/src/tests_measured_kern.rs`. Scores unchanged. |

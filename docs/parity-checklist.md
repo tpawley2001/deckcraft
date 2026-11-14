@@ -1,5 +1,7 @@
 # PowerPoint feature checklist
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged.)
+
 > **Last updated:** 2026-11-12 · **Change:** minor (D0353: Wingdings bullets with no measured mapping draw their standard Unicode symbol (droplet, star, check box, arrows), not a round dot. Scores unchanged; earlier: D0291: Export to PDF P → D: slides export as vector shapes and real text, upstream #1470. P0 92 → 93 %, Files 78 → 82 %; earlier: D0275: Wingdings 0x76 bullets draw four diamonds with PowerPoint's gap between them. Scores unchanged; earlier: D0273: Save As, Change File Type and Export list .pptm, .potx, .potm, .ppsx and .ppsm after .pptx. Scores unchanged)
 
 > **Last updated:** 2026-11-06 · **Change:** minor (D0140: Save/Save As keep .pptm/.potm/.ppsm macro-enabled, with their VBA project. Save As file-type list remains pending; scores unchanged; earlier: D0144: consecutive lumMod/lumOff steps retain unrounded HSL; 21 lighter-theme tint samples match within one RGB level. Scores unchanged; earlier: D0148: 3-D column and bar primary value axes omit automatic headroom; data maxima 5 and 90 end at 5 and 90. File bounds and units still win; chart scores unchanged)
@@ -264,6 +266,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-13 | trivial | D0421: radar charts draw their rings and spokes in the axes' own gridline format, else 868686 on an unformatted imported chart, and size the radius from the measured category labels with PowerPoint's small gaps (108.9 pt measured, ~108 now; was ~95). Scores unchanged |
 | 2026-11-12 | trivial | D0353: Wingdings bullet codes with no measured mapping draw their standard Unicode equivalent (the Unicode 7.0/13.0 Wingdings compatibility characters: droplet, snowflake, star, check boxes, wide arrows…) instead of a round dot; measured mappings unchanged. Tests `crates/text/tests/wingdings_unicode_bullets.rs`. Scores unchanged |
 | 2026-11-11 | minor | D0291: Export to PDF P → D (vector artwork and real text, upstream #1470); P0 92 → 93 %, Files 78 → 82 %; other rows and scores unchanged |
