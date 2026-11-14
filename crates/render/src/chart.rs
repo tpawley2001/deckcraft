@@ -784,6 +784,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let title_size = c.title_size.or(style.title).unwrap_or_else(|| c.chart_text_size.map_or(18.0, |s| s * 1.2));
     let title_bold = c.title_bold.unwrap_or(true);
     let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
+    let flat_pie = is_flat_pie(c);
     let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
     // The measured layout's bands are multiples of the text size PowerPoint used. A chart that gives
     // none but draws axis labels (sized by our own estimate from the frame) keeps the older inset; one
@@ -800,7 +801,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             Rect::new(0.0, area.y0, w, area.y0 + title_size * 1.3),
             LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: title_bold },
         );
-        area.y0 += title_size * 1.7;
+        area.y0 += title_size * title_band(flat_pie);
     }
     // Legend placed by `c:legendPos`.
     let waterfall = c.kind == ChartType::Waterfall;
@@ -808,7 +809,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let legend_items = build_legend_items(rctx, c, pie, waterfall);
     area = draw_legend(
         ctx,
-        &LegendDraw { rctx, chart: c, transform: m, items: &legend_items, base, text_color: text_col, width: w, measured: auto },
+        &LegendDraw { rctx, chart: c, transform: m, items: &legend_items, base, text_color: text_col, width: w, measured: auto, hug_right: flat_pie },
         area,
     );
     if pie {
@@ -866,6 +867,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // forecast keep the old band.
     // A date axis is a time scale: one slot per base unit from the first date to the last.
     let (dates, (back, fwd), nspan) = category_span(c, boxes.is_none(), ncat);
+    // Crossing at the categories (`midCat`), a line or area chart's first and last categories sit
+    // on the plot's edges: `bands` gaps between them, and every slot half a band earlier.
+    let (bands, offset) = midcat_bands(c, nspan);
     let no_levels = labels_moved || dates.is_some() || c.x_hidden;
     let plot = cat_label_offset_plot(
         c,
@@ -874,9 +878,11 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         horiz,
         labels_top,
     );
-    let mut names = category_names(c);
-    let (date_ticks, label_units) = date_axis_labels(rctx, c, dates.as_ref(), (plot, horiz, nspan, base), &mut names);
-    let cat_text = category_label_text(rctx, c, &names, plot.width() / nspan * label_units, base, horiz);
+    let labels = CategoryLabelFit { dates: dates.as_ref(), horiz, bands, base };
+    // The end labels of a `midCat` axis, centred on the plot's edges, stay inside the chart: the
+    // plot narrows.
+    let narrow = offset > 0.0 && auto && !c.x_hidden && !horiz;
+    let (plot, names, (date_ticks, label_units), cat_text) = labels.place(rctx, c, plot, narrow.then_some(area));
     let plot = axis_label_plot(
         rctx,
         &names,
@@ -887,7 +893,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         (!horiz && !labels_top && !c.x_hidden).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)),
     );
     // A multi-level category axis: its bands take the room the labels had.
-    let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, nspan) };
+    let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, bands) };
     let (plot, x2scale, top_x2) = secondary_x_layout(rctx, c, plot, area, base, horiz);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
@@ -934,12 +940,12 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         to_axis: &to_axis,
     };
     draw_gridlines(ctx, &grid_drawing);
-    let band = if horiz { plot.height() / nspan } else { plot.width() / nspan };
+    let band = if horiz { plot.height() / bands } else { plot.width() / bands };
     // Where category `i`'s band starts along its axis: left to right, or bottom to top on a
     // horizontal bar chart, unless the axis is reversed. The forecast's empty slots stay on
     // their own side of the data.
     let backwards = horiz != c.cat_reversed;
-    let slots = CategorySlots { dates: dates.as_ref(), date_ticks: &date_ticks, ncat, pad: (back, fwd), nspan, backwards };
+    let slots = CategorySlots { dates: dates.as_ref(), date_ticks: &date_ticks, ncat, pad: (back, fwd), nspan, backwards, offset };
     let slot = |i: usize| slots.slot(i);
     let label_slot = |k: usize| slots.label_slot(k);
     // Scatter and bubble charts have a value x axis: one scale over every series' x values, with its
@@ -979,6 +985,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             horiz,
             band,
             nspan,
+            offset,
             date_ticks: dates.as_ref().map(|_| date_ticks.as_slice()),
             backwards,
             xscale,
@@ -1040,7 +1047,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         },
     );
     // A category position (0-based, fractional) as a slot, the way `slot` places the bars.
-    let slot_at = |x: f64| if backwards { ncat as f64 - 1.0 - x + fwd } else { x + back };
+    let slot_at = |x: f64| if backwards { ncat as f64 - 1.0 - x + fwd } else { x + back } - offset;
     draw_trendlines(ctx, rctx, c, m, TrendlineLayout { plot, band, slot: &slot_at, xscale, ncat, horiz, base, text_col, to_axis: &to_axis });
     if !err_marks.is_empty() {
         let mut p = BezPath::new();
@@ -1066,7 +1073,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         rctx,
         c,
         m,
-        AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v, band, nspan, xscale, to_x: &to_x },
+        AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v, band, nspan, offset, xscale, to_x: &to_x },
     );
     draw_value_labels(ctx, &grid_drawing);
     draw_category_labels(ctx, &category_drawing);
@@ -1155,6 +1162,106 @@ fn date_axis_labels(
     (ticks.iter().map(|t| t.pos).collect(), spacing)
 }
 
+/// Whether a category chart's first and last categories sit on the plot's left and right edges:
+/// a 2-D line or area chart whose value axis crosses at the categories (`c:crossBetween
+/// val="midCat"`, ECMA-376 Part 1 §21.2.2.32), as PowerPoint draws them. Category `k` of `n` is
+/// then `k / (n - 1)` across the plot; bar charts keep their bands.
+fn midcat_edges(c: &Chart) -> bool {
+    c.cat_cross_mid
+        && matches!(
+            c.kind,
+            ChartType::Line
+                | ChartType::LineMarkers
+                | ChartType::StackedLine
+                | ChartType::PercentLine
+                | ChartType::Area
+                | ChartType::StackedArea
+                | ChartType::PercentArea
+        )
+}
+
+/// How the category labels are laid out along a plot: the date axis (if any), its direction, the
+/// number of bands between label positions and the text size.
+struct CategoryLabelFit<'a> {
+    dates: Option<&'a crate::chart_date::DateAxisLayout>,
+    horiz: bool,
+    bands: f64,
+    base: f64,
+}
+
+impl CategoryLabelFit<'_> {
+    /// The labels along `plot`: their texts (a date axis' tick labels), the date ticks and their
+    /// spacing in bands, and their text properties (slanted when they don't fit).
+    fn fit<'c>(
+        &self,
+        rctx: &Ctx,
+        c: &'c Chart,
+        plot: Rect,
+    ) -> (Vec<String>, (Vec<f64>, f64), std::borrow::Cow<'c, deckcraft_model::chart::AxisLabelText>) {
+        let mut names = category_names(c);
+        let (ticks, units) = date_axis_labels(rctx, c, self.dates, (plot, self.horiz, self.bands, self.base), &mut names);
+        let text = category_label_text(rctx, c, &names, plot.width() / self.bands * units, self.base, self.horiz);
+        (names, (ticks, units), text)
+    }
+
+    /// The labels along `plot` as [`Self::fit`], with the plot first narrowed to keep a `midCat`
+    /// axis' end labels inside `area` when one is given (see `midcat_label_plot`).
+    #[allow(clippy::type_complexity)]
+    fn place<'c>(
+        &self,
+        rctx: &Ctx,
+        c: &'c Chart,
+        plot: Rect,
+        area: Option<Rect>,
+    ) -> (Rect, Vec<String>, (Vec<f64>, f64), std::borrow::Cow<'c, deckcraft_model::chart::AxisLabelText>) {
+        let (names, ticks, text) = self.fit(rctx, c, plot);
+        let narrowed = area.map_or(plot, |area| midcat_label_plot(rctx, c, &names, &text, plot, area, self.base));
+        if narrowed == plot {
+            return (plot, names, ticks, text);
+        }
+        let (names, ticks, text) = self.fit(rctx, c, narrowed);
+        (narrowed, names, ticks, text)
+    }
+}
+
+/// The number of bands between a category axis' first and last slots' band starts, and the
+/// offset subtracted from every slot: `nspan` and none, or for an axis whose categories sit on
+/// the plot's edges (`midcat_edges`) one band fewer and half a band.
+fn midcat_bands(c: &Chart, nspan: f64) -> (f64, f64) {
+    if midcat_edges(c) && nspan > 1.0 { (nspan - 1.0, 0.5) } else { (nspan, 0.0) }
+}
+
+/// The plot narrowed so a `midCat` axis' end labels, centred on the plot's left and right edges,
+/// stay inside the chart: PowerPoint keeps them as far from the chart's left edge as from its
+/// right one (the automatic layout's right inset, measured 10.5-11 pt on both sides), pulling each
+/// plot edge in to half its label's width from there, but never to less than half the plot's
+/// width. Slanted labels keep the plot.
+fn midcat_label_plot(
+    rctx: &Ctx,
+    c: &Chart,
+    names: &[String],
+    text: &deckcraft_model::chart::AxisLabelText,
+    plot: Rect,
+    area: Rect,
+    base: f64,
+) -> Rect {
+    if label_angle(text) != 0.0 {
+        return plot;
+    }
+    let half = |n: Option<&String>| n.map_or(0.0, |n| axis_label_extent(rctx, n, base, text).0 / 2.0);
+    let (left, right) = if c.cat_reversed { (names.last(), names.first()) } else { (names.first(), names.last()) };
+    let inset_l = (AUTO_PAD_RIGHT - AUTO_PAD_LEFT).max(0.0);
+    let cut_l = (area.x0 + inset_l + half(left) - plot.x0).max(0.0);
+    let cut_r = (plot.x1 - (area.x1 - half(right))).max(0.0);
+    let total = cut_l + cut_r;
+    let room = plot.width() / 2.0;
+    let k = if total > room && total > 0.0 { room / total } else { 1.0 };
+    if !(k.is_finite() && total.is_finite()) {
+        return plot;
+    }
+    Rect::new(plot.x0 + cut_l * k, plot.y0, plot.x1 - cut_r * k, plot.y1)
+}
+
 /// Where categories and their labels sit along the category axis, in bands from its start.
 struct CategorySlots<'a> {
     dates: Option<&'a crate::chart_date::DateAxisLayout>,
@@ -1164,6 +1271,9 @@ struct CategorySlots<'a> {
     pad: (f64, f64),
     nspan: f64,
     backwards: bool,
+    /// Subtracted from every slot: half a band when the first and last categories sit on the
+    /// plot's edges (see `midcat_edges`), so `band * (slot + 0.5)` lands on the category.
+    offset: f64,
 }
 
 impl CategorySlots<'_> {
@@ -1174,17 +1284,18 @@ impl CategorySlots<'_> {
     /// Category `i`'s band: its date's on a date axis, else its index (the forecast's empty
     /// slots stay on their own side of the data).
     fn slot(&self, i: usize) -> f64 {
-        match self.dates {
+        let s = match self.dates {
             Some(d) => self.unit(d.pos(i)),
             None if self.backwards => self.ncat.saturating_sub(i + 1) as f64 + self.pad.1,
             None => i as f64 + self.pad.0,
-        }
+        };
+        s - self.offset
     }
 
     /// Label `k`'s band: a date axis' labels sit on its major ticks.
     fn label_slot(&self, k: usize) -> f64 {
         match self.dates {
-            Some(_) => self.unit(self.date_ticks.get(k).copied().unwrap_or(0.0)),
+            Some(_) => self.unit(self.date_ticks.get(k).copied().unwrap_or(0.0)) - self.offset,
             None => self.slot(k),
         }
     }
@@ -1314,11 +1425,27 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
 /// the frame (the plot area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); pie and 3-D charts
 /// (`no_axes`), radar and `chartex` charts keep a 4 % inset.
 /// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
-/// column, bar, line or area chart (or a combo of them) is placed as PowerPoint's automatic layout
+/// column, bar, line, area or scatter chart (or a combo of them) is placed as PowerPoint's automatic layout
 /// places it, with a small fixed padding inside the frame (the plot area's `c:layout` is empty,
-/// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, scatter, bubble,
+/// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, bubble,
 /// radar, stock, surface, `chartex`), whose automatic layout has not been measured, keep a 4 % inset,
 /// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
+/// A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
+fn is_flat_pie(c: &Chart) -> bool {
+    match c.kind {
+        ChartType::Doughnut => true,
+        ChartType::Pie => c.view3d.is_none(),
+        _ => false,
+    }
+}
+
+/// The band a title takes above the plot, in multiples of the title size: under a flat pie's
+/// title PowerPoint leaves 1.5 (measured: the pie's top at 46 pt under a 21.6 pt title in a 320 pt
+/// frame); other charts keep 1.7.
+fn title_band(flat_pie: bool) -> f64 {
+    if flat_pie { PIE_TITLE_BAND } else { 1.7 }
+}
+
 fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
     let measured = matches!(
         c.kind,
@@ -1336,6 +1463,7 @@ fn start_area(c: &Chart, no_axes: bool, w: f64, h: f64) -> (Rect, bool) {
             | ChartType::StackedArea
             | ChartType::PercentArea
             | ChartType::Combo
+            | ChartType::Scatter
     );
     if no_axes || !measured {
         (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
@@ -1363,6 +1491,8 @@ const TOP_VALUE_AXIS_BAND: f64 = 1.19;
 const CATEGORY_LABEL_BAND: f64 = 1.84;
 /// The gap between an automatically placed legend and the plot, in multiples of the text size.
 const LEGEND_GAP: f64 = 0.82;
+/// The band a flat pie's title takes above the plot, in multiples of the title size.
+const PIE_TITLE_BAND: f64 = 1.5;
 
 /// The category labels' names; with no category data PowerPoint numbers the points from 1.
 fn category_names(c: &Chart) -> Vec<String> {
@@ -1454,6 +1584,8 @@ struct AxisLines<'a> {
     /// One category's band along the category axis, and the number of bands.
     band: f64,
     nspan: f64,
+    /// Half a band when the categories sit on the band edges rather than their centres.
+    offset: f64,
     /// A scatter chart's X axis scale (low, high, major unit) and its value-to-position map.
     xscale: Option<(f64, f64, f64)>,
     to_x: &'a dyn Fn(f64) -> Option<f64>,
@@ -1494,7 +1626,7 @@ fn add_tick(ax: &mut BezPath, kind: TickMark, len: f64, (horizontal, at, pos, ou
 /// categories themselves when the value axis crosses at their centres, or at a scatter chart's X
 /// major values. Category axes take no minor ticks.
 fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLines<'_>) {
-    let AxisLines { plot, horiz, cross, band, nspan, xscale, to_x, .. } = *axes;
+    let AxisLines { plot, horiz, cross, band, nspan, offset, xscale, to_x, .. } = *axes;
     let (horizontal, out) = if horiz { (false, -1.0) } else { (true, 1.0) };
     let mut tick = |pos: f64| add_tick(ax, ticks.major, IMPLICIT_TICK, (horizontal, cross, pos, out));
     match xscale.filter(|_| !horiz) {
@@ -1508,8 +1640,8 @@ fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLine
         None => {
             let n = if nspan.is_finite() && nspan > 0.0 { (nspan.round() as usize).min(MAX_AXIS_TICKS) } else { 0 };
             let start = if horiz { plot.y0 } else { plot.x0 };
-            if c.cat_ticks_mid {
-                (0..n).for_each(|k| tick(start + band * (k as f64 + 0.5)));
+            if c.cat_ticks_mid || offset > 0.0 {
+                (0..n).for_each(|k| tick(start + band * (k as f64 + 0.5 - offset)));
             } else {
                 (0..=n).for_each(|k| tick(start + band * k as f64));
             }
@@ -1616,6 +1748,9 @@ struct LegendDraw<'a, 'ctx> {
     /// Size the legend from its measured text and set it apart by PowerPoint's gap (automatic
     /// layout); otherwise from an estimate of its text.
     measured: bool,
+    /// A right legend whose entries end [`AUTO_PAD_RIGHT`] from the frame's right edge, as PowerPoint
+    /// places a flat pie's, rather than at the edge of the inset chart area.
+    hug_right: bool,
 }
 
 fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
@@ -1639,6 +1774,10 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         })
         .collect();
     let key_width = |item: &LegendItem| base * if item.line_width.is_some() || item.marker.is_some() { 23.0 / 18.0 } else { 0.7 };
+    // A marker drawn without its line (a scatter series whose line is `a:noFill`) sits centred in
+    // the line key's slot, and PowerPoint starts the text right after that slot: measured on its
+    // PDF, the text begins 10.4 pt right of the marker's centre at 18 pt (half the 23 pt slot).
+    let key_gap = |item: &LegendItem| if item.marker.is_some() && item.line_width.is_none() { 0.0 } else { base * 0.3 };
     let text_ws: Vec<f64> = legend_items
         .iter()
         .zip(&styles)
@@ -1652,7 +1791,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         })
         .collect();
     // Each entry's key and text, and the space after it in a row.
-    let entry_w = |i: usize, item: &LegendItem| text_ws.get(i).copied().unwrap_or(0.0) + key_width(item) + base * 0.3;
+    let entry_w = |i: usize, item: &LegendItem| text_ws.get(i).copied().unwrap_or(0.0) + key_width(item) + key_gap(item);
     let item_ws: Vec<f64> = legend_items.iter().enumerate().map(|(i, item)| entry_w(i, item) + base * 0.6).collect();
     // A measured legend ends at its last entry's text.
     let trail = if draw.measured { base * 0.6 } else { 0.0 };
@@ -1663,7 +1802,14 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         ((item_ws.iter().sum::<f64>() - trail).min(width * 0.9), tallest * 1.4)
     };
     let gap = base * if draw.measured { LEGEND_GAP } else { 0.5 };
-    let (origin, plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
+    let (mut origin, plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
+    if draw.hug_right && pos.as_str() == "r" {
+        // The block above ends with the space after its widest entry (an estimated legend keeps
+        // it); PowerPoint puts the entries' end, not that space, at the chart's inner margin. The
+        // plot area keeps the room the full block leaves, so the pie stays where PowerPoint centres it.
+        let spare = if draw.measured { 0.0 } else { base * 0.6 };
+        origin.x = origin.x.max(width - AUTO_PAD_RIGHT - (size.0 - spare));
+    }
     area = plot_area;
     let (mut x, mut y) = (origin.x, origin.y);
     for (i, (item, &(sz, bold, col))) in legend_items.iter().zip(&styles).enumerate() {
@@ -1700,7 +1846,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             rctx,
             m,
             name,
-            Rect::new(x + kw + base * 0.3, y, x + kw + base * 0.3 + tw, y + sz.max(base) * 1.3),
+            Rect::new(x + kw + key_gap(item), y, x + kw + key_gap(item) + tw, y + sz.max(base) * 1.3),
             LabelStyle { size: sz, align: Align::Left, anchor: Anchor::Middle, col, bold },
         );
         if vertical {
@@ -1918,6 +2064,8 @@ struct CategoryGridlines<'a, 'b> {
     band: f64,
     /// Category slots along the axis.
     nspan: f64,
+    /// Half a band when the categories sit on the band edges (see `CategorySlots::offset`).
+    offset: f64,
     /// A date axis' major ticks, as slots.
     date_ticks: Option<&'a [f64]>,
     /// The slots run against the axis (a reversed axis, or down a horizontal bar chart's).
@@ -1979,7 +2127,7 @@ fn draw_category_gridlines(ctx: &mut dyn Canvas, d: &CategoryGridlines<'_, '_>) 
                     // The tick's slot, and where its band starts along the axis' direction.
                     let slot = if d.backwards { d.nspan - 1.0 - t } else { t };
                     let pos = if c.cat_cross_mid {
-                        slot + 0.5
+                        slot + 0.5 - d.offset
                     } else if d.backwards {
                         slot + 1.0
                     } else {
@@ -1991,7 +2139,7 @@ fn draw_category_gridlines(ctx: &mut dyn Canvas, d: &CategoryGridlines<'_, '_>) 
                     line_at(&mut major, at(if d.backwards { 0.0 } else { d.nspan }));
                 }
             }
-            None if c.cat_cross_mid => (0..n).for_each(|k| line_at(&mut major, at(k as f64 + 0.5))),
+            None if c.cat_cross_mid => (0..n).for_each(|k| line_at(&mut major, at(k as f64 + 0.5 - d.offset))),
             None => (0..=n).for_each(|k| line_at(&mut major, at(k as f64))),
         }
         // A category axis' minor unit is its major one: the minor lines fall on the major ones.
@@ -2880,6 +3028,18 @@ mod bar_label_tests {
     }
 }
 
+/// The line round each flat pie or doughnut slice: the series' own `c:spPr/a:ln` when it has one
+/// (`None` for `a:noFill`), else the chart style's. Styles 1-16 (rows 1 and 2 of the ECMA-376
+/// §21.2.2.196 grid, 2 being the default) draw slices with no outline, as PowerPoint does; the later
+/// styles separate them with a 1 pt white line.
+fn pie_slice_border(rctx: &Ctx, c: &Chart, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
+    match &s.line {
+        Some(l) => chart_line(rctx, Some(l), (Rgba::WHITE, 1.0)),
+        None if c.style > 16 => Some((Rgba::WHITE, 1.0)),
+        None => None,
+    }
+}
+
 fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(s) = c.series.first() else { return };
     let vals: Vec<f64> = s.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).collect();
@@ -2893,7 +3053,8 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
     }
     let explosion = |i| pie_explosion(s, i);
     let max_e = (0..vals.len()).map(explosion).fold(0.0, f64::max);
-    let r = (area.width().min(area.height()) / 2.0) * 0.95 / (1.0 + max_e);
+    // The pie fills the plot area's shorter side, as PowerPoint lays out a flat pie automatically.
+    let r = (area.width().min(area.height()) / 2.0) / (1.0 + max_e);
     let cen = area.center();
     let mut a0 = -std::f64::consts::FRAC_PI_2;
     let mut slices = Vec::with_capacity(vals.len());
@@ -2924,6 +3085,7 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
     }
     // Every slice's shadow first, then the slices: no shadow falls on a neighbouring slice.
     let shadow = style_shadow(rctx, c);
+    let border = pie_slice_border(rctx, c, s);
     if let Some(sh) = shadow {
         let items: Vec<(BezPath, Rgba)> = slices.iter().map(|(i, _, _, _, p, ..)| (p.clone(), pie_slice_color(rctx, c, s, *i))).collect();
         cast_shadows(ctx, rctx, sh, m, &items);
@@ -2960,21 +3122,23 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
             ctx.set_stroke(kurbo::Stroke::new(0.75).with_caps(kurbo::Cap::Butt));
             ctx.stroke_path(&rim);
         }
-        ctx.set_paint(color(Rgba::WHITE, 1.0));
-        ctx.set_stroke(kurbo::Stroke::new(1.0));
-        // Under a shadow only the straight edges between slices are lined, inside the slice: the
-        // shadow shows right up to the coloured rim, as PowerPoint draws it.
-        if shadow.is_some() {
-            let mut edges = BezPath::new();
-            for a in [a0, a0 + sweep] {
-                edges.move_to(at(inner, a));
-                edges.line_to(at(r, a));
+        if let Some((line_col, line_w)) = border {
+            ctx.set_paint(color(line_col, 1.0));
+            ctx.set_stroke(kurbo::Stroke::new(line_w));
+            // Under a shadow only the straight edges between slices are lined, inside the slice: the
+            // shadow shows right up to the coloured rim, as PowerPoint draws it.
+            if shadow.is_some() {
+                let mut edges = BezPath::new();
+                for a in [a0, a0 + sweep] {
+                    edges.move_to(at(inner, a));
+                    edges.line_to(at(r, a));
+                }
+                ctx.push_clip_layer(&p);
+                ctx.stroke_path(&edges);
+                ctx.pop_layer();
+            } else {
+                ctx.stroke_path(&p);
             }
-            ctx.push_clip_layer(&p);
-            ctx.stroke_path(&edges);
-            ctx.pop_layer();
-        } else {
-            ctx.stroke_path(&p);
         }
         if let Some(text) = c.pie_label_text(0, i) {
             let lp = at(r * 0.65, mid);

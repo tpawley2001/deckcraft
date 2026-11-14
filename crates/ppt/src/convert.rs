@@ -71,6 +71,9 @@ struct Scope<'s, 'a> {
     /// What a footer metacharacter (`FooterMCAtom`) draws: the governing `FooterAtom` text when
     /// the header/footer settings turn the footer on. `None` draws nothing for the field.
     footer: Option<String>,
+    /// What a date field in a text box that is not a placeholder draws instead of the live date,
+    /// from the governing Header & Footer settings ([`hf_date_text`]); `None` keeps the field.
+    date_text: Option<String>,
     /// The `TextMasterStyle9Atom`s of the drawing's master's own `___PPT9` tag.
     pp9: &'s crate::pp9::MasterPp9,
     /// The `SlidePersistAtom` id of the slide, master or notes page whose slide list `outline` is.
@@ -119,6 +122,8 @@ struct Ctx<'a> {
     /// What a footer metacharacter on a master draws: the document's slide header/footer
     /// `FooterAtom` text, when they turn the footer on.
     doc_footer: Option<String>,
+    /// The date text a master's text box draws from the document's slide Header & Footer ([`hf_date_text`]).
+    master_date_text: Option<String>,
     /// Indices into `p.masters` of main masters whose date placeholder stores no text and no field.
     blank_date_masters: HashSet<usize>,
     /// The document environment's text styles alone, without any master's: text outside a
@@ -161,6 +166,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         bullet_media: HashMap::new(),
         master_hf: master_hf_text(d),
         doc_footer: doc::headers_footers(d, 3).as_ref().and_then(footer_field_text),
+        master_date_text: None,
         env_styles: StyleSheet::default(),
     };
     for s in crate::sound::sounds(&d.document) {
@@ -180,6 +186,9 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
     let environment = d.document.child(rt::ENVIRONMENT);
     cx.env_styles = StyleSheet::new(environment, None);
     let header_footer = doc::headers_footers(d, 3).map(|hf| cx.master_hf.fill(hf));
+    // A master's text box draws the document's slide settings: the model keeps one master for
+    // every slide, so a slide's own settings cannot reach the master's shape.
+    cx.master_date_text = header_footer.as_ref().and_then(hf_date_text);
     if let Some(hf) = &header_footer {
         cx.p.header_footer = HeaderFooter {
             date: hf.atom.has_date(),
@@ -260,6 +269,19 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         }
     }
     cx.p
+}
+
+/// What PowerPoint draws for a date field in a text box that is not a placeholder: nothing when the
+/// Header & Footer settings turn the date off, the fixed date text when they choose one
+/// ([MS-PPT] 2.4.15.2). `None` (an automatic date) keeps the live field.
+fn hf_date_text(hf: &doc::HeadersFooters) -> Option<String> {
+    if !hf.atom.has_date() {
+        Some(String::new())
+    } else if hf.atom.has_user_date() {
+        Some(hf.user_date.clone())
+    } else {
+        None
+    }
 }
 
 /// The plain text of the main master's footer (0x09) and date (0x07) placeholders, when they hold any.
@@ -435,6 +457,7 @@ impl<'a> Ctx<'a> {
             master: true,
             date_kind: None,
             footer: self.doc_footer.clone(),
+            date_text: self.master_date_text.clone(),
             pp9: &pp9,
             outline_id: Some(m.slide_id),
         };
@@ -557,6 +580,7 @@ impl<'a> Ctx<'a> {
             master: true,
             date_kind: None,
             footer: self.doc_footer.clone(),
+            date_text: self.master_date_text.clone(),
             pp9: &pp9,
             outline_id: Some(m.slide_id),
         };
@@ -704,7 +728,17 @@ impl<'a> Ctx<'a> {
         let id = MasterId(self.alloc()?);
         let drawing = draw::drawing(rec);
         let pp9 = crate::pp9::master_ppt9(rec);
-        let scope = Scope { scheme, styles: &styles, outline: &[], master: false, date_kind: None, footer: None, pp9: &pp9, outline_id: None };
+        let scope = Scope {
+            scheme,
+            styles: &styles,
+            outline: &[],
+            master: false,
+            date_kind: None,
+            footer: None,
+            date_text: None,
+            pp9: &pp9,
+            outline_id: None,
+        };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         self.builds.clear();
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
@@ -762,7 +796,7 @@ impl<'a> Ctx<'a> {
         let mut ls = ListStyle::default();
         for level in 0..5u8 {
             let (pf, cf) = styles.resolve(text_type, level);
-            let run = self.run_props(&cf, scheme);
+            let run = self.run_props(&cf, scheme, None);
             let para = self.para_props(&pf, &crate::pp9::Pf9::default(), scheme, run.size.unwrap_or(18.0));
             ls.set(level, LevelStyle { para, run });
         }
@@ -792,6 +826,7 @@ impl<'a> Ctx<'a> {
             date_kind: header_footer.as_ref().map(|hf| hf.atom.date_kind()),
             // The FooterAtom itself, not the master's footer text `header_footer` carries.
             footer: doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)).as_ref().and_then(footer_field_text),
+            date_text: header_footer.as_ref().and_then(hf_date_text),
             pp9: &pp9,
             outline_id: Some(s.slide_id),
         };
@@ -936,8 +971,17 @@ impl<'a> Ctx<'a> {
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
         let pp9 = crate::pp9::MasterPp9::default();
-        let scope =
-            Scope { scheme, styles, outline: &n.outline, master: false, date_kind: None, footer: None, pp9: &pp9, outline_id: Some(n.slide_id) };
+        let scope = Scope {
+            scheme,
+            styles,
+            outline: &n.outline,
+            master: false,
+            date_kind: None,
+            footer: None,
+            date_text: None,
+            pp9: &pp9,
+            outline_id: Some(n.slide_id),
+        };
         for raw in &drawing.shapes {
             let Some(block) = self.text_block(raw, &scope) else { continue };
             // The notes body placeholder; a slide number or header placeholder on the page isn't notes.
@@ -1349,17 +1393,48 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// The cell of a pattern bitmap in blip property `id` (`fillBlip` or `lineFillBlip`; inline or a
-    /// BStore index, as [`Self::fill_media`] finds it), when it is an 8 × 8 one-bit DIB.
-    fn fill_pattern_mask(&self, props: &Props, id: u16) -> Option<[u8; 8]> {
-        let blip = match props.complex(id) {
-            Some(bytes) => crate::record::Rec::at(bytes, 0)?,
+    /// The pattern bitmap record in blip property `id` (`fillBlip` or `lineFillBlip`; inline or a
+    /// BStore index, as [`Self::fill_media`] finds it).
+    fn fill_pattern_blip(&self, props: &Props<'a>, id: u16) -> Option<crate::record::Rec<'a>> {
+        match props.complex(id) {
+            Some(bytes) => crate::record::Rec::at(bytes, 0),
             None => {
                 let index = (props.get(id)? & 0xFFFF) as usize;
-                self.blips.record(index.checked_sub(1)?)?
+                self.blips.record(index.checked_sub(1)?)
             }
+        }
+    }
+
+    /// The cell of a pattern bitmap in blip property `id`, when it is an 8 × 8 one-bit DIB.
+    fn fill_pattern_mask(&self, props: &Props<'a>, id: u16) -> Option<[u8; 8]> {
+        crate::pattern::mask(&self.fill_pattern_blip(props, id)?)
+    }
+
+    /// A pattern fill ([MS-ODRAW] 2.3.7.1, msofillPattern) whose `fillBlip` is a two-colour bitmap:
+    /// an 8 × 8 one-bit cell imports as its DrawingML preset; a bitmap of another size is tiled at
+    /// its own pixel size (96 dpi, see below) as a picture of its index 0 pixels in `fg` and its
+    /// index 1 pixels in `bg`, the same mapping as the 8 × 8 cell. `None` when the blip is not a
+    /// two-colour bitmap, or the colours are not plain opaque RGB (a picture can't carry them).
+    fn pattern_fill(&mut self, props: &Props<'a>, fg: &ColorRef, bg: &ColorRef) -> Option<Fill> {
+        let blip = self.fill_pattern_blip(props, prop::FILL_BLIP)?;
+        if let Some(mask) = crate::pattern::mask(&blip) {
+            let (preset, swap) = crate::pattern::preset(mask);
+            let (fg, bg) = if swap { (bg, fg) } else { (fg, bg) };
+            return Some(Fill::Pattern(deckcraft_model::style::PatternFill { preset: preset.into(), fg: fg.clone(), bg: bg.clone() }));
+        }
+        let bitmap = crate::pattern::two_colour(&blip)?;
+        let rgb = |c: &ColorRef| match &c.base {
+            deckcraft_model::style::ColorBase::Rgb { rgb } if c.mods.is_empty() && rgb.a == 255 => Some([rgb.r, rgb.g, rgb.b]),
+            _ => None,
         };
-        crate::pattern::mask(&blip)
+        let png = crate::pattern::png(&bitmap, rgb(fg)?, rgb(bg)?)?;
+        let n = self.p.media.len().saturating_add(1);
+        let media = self.p.add_media(&format!("image{n}.png"), "image/png", png)?;
+        // The tile is the bitmap's pixels at 96 dpi whatever resolution the DIB header states:
+        // PowerPoint writes 2953 pixels per metre (75 dpi) into its own 8 × 8 pattern bitmaps yet
+        // draws them as the 8-pixel presets. The PNG carries no resolution, so scale 1 is 96 dpi.
+        let mode = PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, flip: String::new(), align: "tl".into() };
+        Some(Fill::Picture(PictureFill { media, mode, ..Default::default() }))
     }
 
     fn color(&self, v: u32, props: &Props, scope: &Scope, depth: u8) -> Rgba {
@@ -1453,15 +1528,8 @@ impl<'a> Ctx<'a> {
                 }
                 None => Fill::solid(fg),
             },
-            // Pattern: an 8 x 8 two-colour bitmap.
-            1 => match self.fill_pattern_mask(props, prop::FILL_BLIP) {
-                Some(mask) => {
-                    let (preset, swap) = crate::pattern::preset(mask);
-                    let (fg, bg) = if swap { (bg, fg) } else { (fg, bg) };
-                    Fill::Pattern(deckcraft_model::style::PatternFill { preset: preset.into(), fg, bg })
-                }
-                None => Fill::solid(fg),
-            },
+            // Pattern: a two-colour bitmap; anything else stays solid in the fill colour.
+            1 => self.pattern_fill(props, &fg, &bg).unwrap_or_else(|| Fill::solid(fg)),
             // Gradients.
             t @ 4..=8 => {
                 use deckcraft_model::style::{Gradient, GradientShape, GradientStop};
@@ -1724,10 +1792,18 @@ impl<'a> Ctx<'a> {
             rot,
             ..Default::default()
         };
-        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder), ..Default::default() }
+        // Embossed runs draw in the shape's fill colour when it is filled, else in the slide's
+        // background colour (scheme index 0), whatever their own text colour.
+        let emboss_body = if props.flag(prop::FILL_BOOLS, 4).unwrap_or(true) {
+            self.color(props.get(prop::FILL_COLOR).unwrap_or(0x00FF_FFFF), props, scope, 0)
+        } else {
+            scope.scheme.first().copied().unwrap_or(Rgba::WHITE)
+        };
+        TextBody { body, paragraphs: self.paragraphs(block, scope, placeholder, emboss_body), ..Default::default() }
     }
 
-    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool) -> Vec<Paragraph> {
+    /// `emboss_body` is the colour embossed runs draw in (see [`Self::run_props`]).
+    fn paragraphs(&mut self, block: &TextBlock, scope: &Scope, placeholder: bool, emboss_body: Rgba) -> Vec<Paragraph> {
         // PowerPoint draws text outside a placeholder with the environment's style for its text
         // type (TextMasterStyleAtom in the EnvironmentContainer, [MS-PPT] 2.4.2), not the
         // master's. Without such a style the master's applies over the environment defaults.
@@ -1791,7 +1867,7 @@ impl<'a> Ctx<'a> {
                 }
                 cf
             };
-            let first = self.run_props(&cf_at(start), &scope.scheme);
+            let first = self.run_props(&cf_at(start), &scope.scheme, Some(emboss_body));
             // The StyleTextProp9 entry is the one `pp9rt` of the character run at the paragraph's
             // first character names; a run whose exception leaves pp9rt unset has the default 0
             // ([MS-PPT] 2.9.13). Files whose runs carry no pp9rt index it by paragraph run.
@@ -1821,7 +1897,7 @@ impl<'a> Ctx<'a> {
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
-                let mut props = self.run_props(&cf_at(i), &scope.scheme);
+                let mut props = self.run_props(&cf_at(i), &scope.scheme, Some(emboss_body));
                 props.link = link_at(i, false);
                 props.hover = link_at(i, true);
                 // A click-linked range always draws in the scheme's hyperlink colour, underlined, in
@@ -1833,6 +1909,15 @@ impl<'a> Ctx<'a> {
                 }
                 let c = chars.get(i).copied().unwrap_or(0);
                 if let Some(k) = fields.get(&i) {
+                    // A text box's date follows the Header & Footer settings, as its placeholder does.
+                    if !placeholder
+                        && matches!(k, FieldKind::DateTime(_))
+                        && let Some(text) = &scope.date_text
+                    {
+                        para.runs.push(Run::with(text.clone(), props));
+                        i += 1;
+                        continue;
+                    }
                     let field = match k {
                         FieldKind::SlideNumber => "slidenum".into(),
                         FieldKind::DateTime(Some(index)) => {
@@ -1890,9 +1975,9 @@ impl<'a> Ctx<'a> {
                     .is_some_and(|(s, r)| s.saturating_add(r.0 as usize) > i)
             };
             para.end_props = if covers(end) {
-                self.run_props(&cf_at(end), &scope.scheme)
+                self.run_props(&cf_at(end), &scope.scheme, Some(emboss_body))
             } else if end > start && covers(end - 1) {
-                self.run_props(&cf_at(end - 1), &scope.scheme)
+                self.run_props(&cf_at(end - 1), &scope.scheme, Some(emboss_body))
             } else {
                 first
             };
@@ -1961,9 +2046,12 @@ impl<'a> Ctx<'a> {
         FooterFormat { run, align }
     }
 
-    fn run_props(&self, cf: &Cf, scheme: &Scheme) -> RunProps {
+    /// The run formatting of a resolved CF. `emboss_body` is the colour an embossed run
+    /// ([MS-PPT] 2.9.13 fontStyle bit 9) draws in: the owning shape's fill, else the slide
+    /// background. `None` leaves emboss out (styles not attached to a shape).
+    fn run_props(&self, cf: &Cf, scheme: &Scheme, emboss_body: Option<Rgba>) -> RunProps {
         let font = |i: Option<u16>| i.and_then(|i| self.fonts.get(usize::from(i))).filter(|f| !f.is_empty()).cloned();
-        RunProps {
+        let mut run = RunProps {
             font: font(cf.font).or_else(|| self.fonts.first().cloned()),
             font_ea: font(cf.ea_font),
             font_sym: font(cf.symbol_font),
@@ -2000,7 +2088,29 @@ impl<'a> Ctx<'a> {
             // PowerPoint pair-kerns legacy text at 12 pt and above (its own default, `kern="1200"`).
             kern: Some(12.0),
             ..Default::default()
+        };
+        // PowerPoint draws embossed text as a relief: a light body in the colour beneath it
+        // (ignoring the run's own colour) with a thin dark edge down and to the right, modelled
+        // as a hard, faint black offset of 1 pt. It replaces a legacy text shadow.
+        if cf.emboss == Some(true)
+            && let Some(body) = emboss_body
+        {
+            run.fill = Some(Fill::solid(ColorRef::rgb(body)));
+            run.shadow = Some(Shadow {
+                color: ColorRef::rgb(Rgba::rgba(0, 0, 0, 71)),
+                blur: 0.0,
+                dist: 1.0,
+                dir: 45.0,
+                inner: false,
+                sx: 1.0,
+                sy: 1.0,
+                kx: 0.0,
+                ky: 0.0,
+                align: String::new(),
+                rotate_with_shape: false,
+            });
         }
+        run
     }
 
     fn para_props(&self, pf: &Pf, pf9: &crate::pp9::Pf9, scheme: &Scheme, text_size: f64) -> ParaProps {

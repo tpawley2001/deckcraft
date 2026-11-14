@@ -2,7 +2,7 @@ use super::layout::layout_raw;
 use super::nodes::Item;
 use super::{
     Align, AutoFit, ColorRef, ColorTransform, Diagram, DiagramNode, Effects, Fill, Geom, Gradient, GradientShape, GradientStop, Line, MAX_LEVEL,
-    Paragraph, SchemeSlot, Shadow, Shape, ShapeStyle, TextBody, Xfrm,
+    Paragraph, SchemeSlot, Shadow, Shape, ShapeKind, ShapeStyle, TextBody, Xfrm,
 };
 
 fn slot(i: usize) -> SchemeSlot {
@@ -198,8 +198,10 @@ pub fn layout(d: &Diagram, area: Xfrm) -> Vec<Shape> {
 /// shrunk per shape so its longest word fits on a line.
 pub(super) fn layout_items(d: &Diagram, area: Xfrm) -> Vec<Item> {
     let mut v = layout_raw(d, area);
+    let conn = connector_style(d);
     for (sh, _) in &mut v {
         fit_words(sh);
+        restyle_connectors(sh, &conn, 0);
     }
     if equal_node_text(&d.kind) {
         // One size for every node: the size the tightest box's words fit at.
@@ -269,6 +271,49 @@ fn shrink_fit(ctx: &deckcraft_model::resolve::Ctx, sh: &Shape) -> Option<(f64, f
     let opts = deckcraft_text::Opts { rect: tr, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: false };
     let l = deckcraft_text::layout(ctx, sh, &body, &opts);
     (l.font_scale.is_finite() && l.line_reduction.is_finite()).then_some((l.font_scale, l.line_reduction))
+}
+
+/// Style label of the parent-to-child connectors. PowerPoint labels them `parChTrans1D2`..`4` by
+/// depth; every built-in quick style and colour definition gives the three the same line.
+const CONNECTOR_LABEL: &str = "parChTrans1D2";
+
+/// Group depth the connector post-pass descends to.
+const MAX_GROUP_DEPTH: usize = 16;
+
+/// The `dgm:styleLbl` named `label` in a raw quick style or colour definition part.
+fn style_label<T>(xml: Option<&str>, label: &str, f: impl Fn(&deckcraft_pptx::XmlEl) -> Option<T>) -> Option<T> {
+    let doc = deckcraft_pptx::parse_xml(xml?.as_bytes()).ok()?;
+    let lbl = doc.root.children_named("styleLbl").find(|e| e.attr("name") == Some(label))?;
+    f(lbl)
+}
+
+/// The connectors' shape style: the line index from the quick style's `a:lnRef@idx` (theme line
+/// styles, ECMA-376 §21.4.7) and the colour from the colour definition's `dgm:linClrLst`
+/// (§21.4.4). Without the parts, the simple1 / accent1_2 defaults: line 2 in accent 1 shaded 60%.
+fn connector_style(d: &Diagram) -> ShapeStyle {
+    let idx = style_label(d.style_xml.as_deref(), CONNECTOR_LABEL, |l| l.path(&["style", "lnRef"]).and_then(|r| r.u32("idx"))).unwrap_or(2);
+    let color = style_label(d.colors_xml.as_deref(), CONNECTOR_LABEL, |l| {
+        l.child("linClrLst").and_then(|c| c.elements().find_map(deckcraft_pptx::xml_color))
+    })
+    .unwrap_or_else(|| ColorRef::scheme(SchemeSlot::Accent1).with(ColorTransform::Shade(60_000)));
+    ShapeStyle { line_ref: (idx, color.clone()), fill_ref: (0, color.clone()), effect_ref: (0, color), font_ref: ("minor".into(), None) }
+}
+
+/// Give every laid-out connector (in groups too) the diagram's connector style, with no line of
+/// its own so the theme line's width and dash apply.
+fn restyle_connectors(sh: &mut Shape, style: &ShapeStyle, depth: usize) {
+    if sh.name == "SmartArt connector" {
+        sh.style = Some(style.clone());
+        sh.line = None;
+        sh.fill = Some(Fill::None);
+    }
+    if depth < MAX_GROUP_DEPTH
+        && let ShapeKind::Group { children, .. } = &mut sh.kind
+    {
+        for c in children {
+            restyle_connectors(c, style, depth + 1);
+        }
+    }
 }
 
 /// Rough advance of a character as a fraction of the font size (a sans text face).

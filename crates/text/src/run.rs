@@ -135,6 +135,11 @@ pub enum DecoLine {
     /// A filled arrow pointing right: a rectangle `body` wide from the box's left edge, then a
     /// point to the middle of its right edge. Bullets drawn as shapes.
     Pentagon { body: f64 },
+    /// A right-pointing dart: corners at the box's top and bottom left, tip at the middle of its
+    /// right edge, notch `notch` in from its left edge on the middle line. The lower half is filled,
+    /// the upper half only outlined along its two outer edges, `stroke` thick. Bullets drawn as
+    /// shapes.
+    ArrowHead3d { notch: f64, stroke: f64 },
 }
 
 /// Dash patterns of the dotted and dashed underlines, in units of the line's thickness. Measured
@@ -176,14 +181,21 @@ const DIAMOND_OFFSET: f64 = 0.2976;
 impl Deco {
     /// The filled boxes of a solid or dashed line (dashes start at the box's left end). A wavy
     /// line gives a thin box along its middle, for drawing that can't stroke a path; a frame its four
-    /// sides (the whole box when the frame leaves no hole); a triangle, disc, diamond, diamonds or
-    /// pentagon none ([`Deco::triangle`], [`Deco::disc`], [`Deco::diamond`], [`Deco::diamonds`],
-    /// [`Deco::pentagon`]).
+    /// sides (the whole box when the frame leaves no hole); a triangle, disc, diamond, diamonds,
+    /// pentagon or arrowhead none ([`Deco::triangle`], [`Deco::disc`], [`Deco::diamond`],
+    /// [`Deco::diamonds`], [`Deco::pentagon`], [`Deco::arrowhead`]).
     pub fn pieces(&self) -> Vec<Rect> {
         let r = self.rect;
         match self.line {
             DecoLine::Solid => vec![r],
-            DecoLine::Triangle { .. } | DecoLine::Disc | DecoLine::Diamonds | DecoLine::Diamond | DecoLine::Pentagon { .. } => vec![],
+            DecoLine::Triangle { .. }
+            | DecoLine::Disc
+            | DecoLine::Diamonds
+            | DecoLine::Diamond
+            | DecoLine::Pentagon { .. }
+            | DecoLine::ArrowHead3d { .. } => {
+                vec![]
+            }
             DecoLine::Frame { width } => {
                 let half = r.width().min(r.height()) / 2.0;
                 if width >= half {
@@ -239,6 +251,29 @@ impl Deco {
         Some([Point::new(r.x0, r.y0), Point::new(b, r.y0), Point::new(r.x1, mid), Point::new(b, r.y1), Point::new(r.x0, r.y1)])
     }
 
+    /// The filled polygons of a 3-D arrowhead decoration, all wound the same way: the lower half
+    /// (bottom left, tip, notch), then the strips along the upper half's two outer edges, `stroke`
+    /// thick inside it (the whole upper half when the stroke leaves no hole). None for lines.
+    pub fn arrowhead(&self) -> Option<Vec<Vec<Point>>> {
+        let DecoLine::ArrowHead3d { notch, stroke } = self.line else { return None };
+        let r = self.rect;
+        let mid = (r.y0 + r.y1) / 2.0;
+        let top = Point::new(r.x0, r.y0);
+        let tip = Point::new(r.x1, mid);
+        let notch = Point::new(r.x0 + notch.clamp(0.0, r.width().max(0.0)), mid);
+        let lower = vec![Point::new(r.x0, r.y1), tip, notch];
+        let upper = vec![top, tip, notch];
+        let strips = arrowhead_strips(top, tip, notch, stroke).map_or_else(|| vec![upper], |[a, b]| vec![a.to_vec(), b.to_vec()]);
+        let mut out = vec![lower];
+        out.extend(strips);
+        for p in &mut out {
+            if signed_area(p) < 0.0 {
+                p.reverse();
+            }
+        }
+        Some(out)
+    }
+
     /// The centre and radius of a disc decoration; None for lines.
     pub fn disc(&self) -> Option<(Point, f64)> {
         if self.line != DecoLine::Disc {
@@ -288,6 +323,60 @@ impl Deco {
             .collect();
         Some((pts, stroke))
     }
+}
+
+/// Twice the signed area of polygon `p` (positive when wound one way, negative the other).
+fn signed_area(p: &[Point]) -> f64 {
+    p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a.x * b.y - b.x * a.y).sum()
+}
+
+/// Where the lines through `p` along `d` and through `q` along `e` cross; None when (nearly)
+/// parallel.
+fn cross_lines(p: Point, d: Point, q: Point, e: Point) -> Option<Point> {
+    let den = d.x * e.y - d.y * e.x;
+    if !den.is_finite() || den.abs() < 1e-9 {
+        return None;
+    }
+    let s = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / den;
+    let out = Point::new(p.x + s * d.x, p.y + s * d.y);
+    (out.x.is_finite() && out.y.is_finite()).then_some(out)
+}
+
+/// The two strips, `stroke` thick inside triangle `top`-`tip`-`notch`, along its edges from `top`
+/// to `tip` and from `top` to `notch`, ending on the `tip`-`notch` line; None when the stroke
+/// leaves no hole (or the triangle is degenerate).
+fn arrowhead_strips(top: Point, tip: Point, notch: Point, stroke: f64) -> Option<[[Point; 4]; 2]> {
+    let t = stroke.max(0.0);
+    // Offset an edge from `a` to `b` by `t` towards `other` (the triangle's third corner).
+    let inward = |a: Point, b: Point, other: Point| -> Option<Point> {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len < 1e-9 {
+            return None;
+        }
+        let (mut nx, mut ny) = (-dy / len, dx / len);
+        if nx * (other.x - a.x) + ny * (other.y - a.y) < 0.0 {
+            (nx, ny) = (-nx, -ny);
+        }
+        Some(Point::new(a.x + nx * t, a.y + ny * t))
+    };
+    let d1 = Point::new(tip.x - top.x, tip.y - top.y);
+    let d2 = Point::new(notch.x - top.x, notch.y - top.y);
+    let base = Point::new(tip.x - notch.x, tip.y - notch.y);
+    let o1 = inward(top, tip, notch)?;
+    let o2 = inward(top, notch, tip)?;
+    let inner = cross_lines(o1, d1, o2, d2)?;
+    let inner_tip = cross_lines(o1, d1, notch, base)?;
+    let inner_notch = cross_lines(o2, d2, notch, base)?;
+    // The hole must lie between the notch and the tip, below the top corner.
+    let (lo, hi) = (notch.x.min(tip.x), notch.x.max(tip.x));
+    if !(inner_notch.x < inner_tip.x && inner_notch.x >= lo && inner_tip.x <= hi) {
+        return None;
+    }
+    if (inner.y - top.y).abs() >= (notch.y - top.y).abs() {
+        return None;
+    }
+    Some([[top, tip, inner_tip, inner], [top, inner, inner_notch, notch]])
 }
 
 /// An underline style (`a:rPr/@u`).

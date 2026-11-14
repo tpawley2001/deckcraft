@@ -482,11 +482,23 @@ pub(crate) enum VectorBullet {
     /// whole `width` x `height` em, its left edge `left` em right of the bullet's origin and its
     /// bottom `bottom` em above the baseline.
     Pentagon { left: f64, width: f64, body: f64, height: f64, bottom: f64 },
+    /// A right-pointing dart (the 3-D arrowhead): corners at the top and bottom left of a
+    /// `width` x `height` em box, its tip at the middle of the right edge and its notch `notch` em
+    /// in from the left on the middle line. The lower half is filled; the upper half is only its two
+    /// outer edges, `stroke` em thick. The box's left edge is `left` em right of the bullet's origin,
+    /// its bottom on the baseline.
+    ArrowHead3d { left: f64, width: f64, height: f64, notch: f64, stroke: f64 },
 }
 
 /// Wingdings ornaments drawn as four diamonds (code, left, width, height in em), measured from
 /// PowerPoint's PDF export: 0x76 is the four-diamond ornament (U+2756).
 const WINGDINGS_DIAMONDS: &[(u32, f64, f64, f64)] = &[(0x76, 0.088, 0.718, 0.722)];
+
+/// Wingdings 3-D arrowheads (code, left, width, height, notch, stroke in em), measured from
+/// PowerPoint's PDF export: 0xD8 (U+27A2) spans 0.084..0.705 em from the bullet's origin and
+/// 0.000..0.720 em above the baseline, its notch 0.289 em from the origin, the upper half outlined
+/// about 0.025 em thick.
+const WINGDINGS_ARROWHEADS: &[(u32, f64, f64, f64, f64, f64)] = &[(0xd8, 0.084, 0.621, 0.720, 0.205, 0.025)];
 
 /// The shape bullet `c` in `font` is drawn as, if any: Wingdings 3's arrowheads, Wingdings 0xA8
 /// (a hollow square, 0.718 em across, 0.072 em stroke), Wingdings 0x6E (a filled square, 0.573 em
@@ -496,7 +508,8 @@ const WINGDINGS_DIAMONDS: &[(u32, f64, f64, f64)] = &[(0x76, 0.088, 0.718, 0.722
 /// diamonds, [`WINGDINGS_DIAMONDS`]), Wingdings 0x77 (one small diamond, 0.406 em across, 0.084 em
 /// right of the origin, its bottom corner 0.145 em above the baseline) and Wingdings 3 0xB4 (a
 /// pentagon arrow 0.705 x 0.375 em, its point starting 0.527 em in, 0.082 em right of the bullet's
-/// origin and 0.170 em above the baseline), sizes as PowerPoint draws them.
+/// origin and 0.170 em above the baseline) and Wingdings 0xD8 (a 3-D arrowhead,
+/// [`WINGDINGS_ARROWHEADS`]), sizes as PowerPoint draws them.
 pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet> {
     if let Some(right) = wingdings3_triangle(c, font) {
         return Some(VectorBullet::Triangle { right });
@@ -516,7 +529,17 @@ pub(crate) fn vector_bullet(c: &str, font: Option<&str>) -> Option<VectorBullet>
         ("wingdings", 0x77) => Some(VectorBullet::Diamond { left: 0.084, size: 0.406, bottom: 0.145 }),
         ("wingdings 3", 0xb4) => Some(VectorBullet::Pentagon { left: 0.082, width: 0.705, body: 0.527, height: 0.375, bottom: 0.170 }),
         ("wingdings", code) => {
-            WINGDINGS_DIAMONDS.iter().find(|d| d.0 == code).map(|&(_, left, width, height)| VectorBullet::Diamonds { left, width, height })
+            WINGDINGS_DIAMONDS.iter().find(|d| d.0 == code).map(|&(_, left, width, height)| VectorBullet::Diamonds { left, width, height }).or_else(
+                || {
+                    WINGDINGS_ARROWHEADS.iter().find(|d| d.0 == code).map(|&(_, left, width, height, notch, stroke)| VectorBullet::ArrowHead3d {
+                        left,
+                        width,
+                        height,
+                        notch,
+                        stroke,
+                    })
+                },
+            )
         }
         _ => None,
     }
