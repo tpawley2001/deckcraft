@@ -1,10 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0473: a flat pie whose chart text size comes from the file sizes its right legend from the measured entry text, so a style-18 pie and its legend sit where PowerPoint puts them (were 9-13 pt left). Scores unchanged; earlier: D0468: an automatically laid out 2-D radar chart takes the measured charts' fixed padding, so its web is about 6% larger and a right legend ends 10 pt inside the frame like PowerPoint's (was inset 4%). Scores unchanged; earlier: D0466: automatic chart markers on a series whose line is `noFill` are outlined at 0.75 pt with a round join, so they are PowerPoint's size. Scores unchanged)
-
-
-> **Last updated:** 2026-11-13 · **Change:** minor (D0447: a `.ppt` embedded object keeps its preview's transparent colour, grayscale, black and white, brightness and contrast, and object previews draw them, so keyed images show the slide through. Scores unchanged; earlier: D0436: kerned Arial Black text drawn with a substitute adds PowerPoint's measured kern pairs, so titles wrap where PowerPoint wraps them. Scores unchanged; earlier: D0423: flat pies with an automatic layout and a right legend fill the chart like PowerPoint; style 2 slices have no white outline. Scores unchanged)
-
+> **Last updated:** 2026-11-14 · **Change:** minor (D0472: `.ppt` template placeholders absent from the stored main master default to Top on the master and its layouts; explicit slide anchors still win. Scores unchanged; earlier: D0473: a flat pie whose chart text size comes from the file sizes its right legend from the measured entry text, so a style-18 pie and its legend sit where PowerPoint puts them (were 9-13 pt left). Scores unchanged; earlier: D0468: an automatically laid out 2-D radar chart takes the measured charts' fixed padding, so its web is about 6% larger and a right legend ends 10 pt inside the frame like PowerPoint's (was inset 4%). Scores unchanged)
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
 Gaps are itemized in [gaps.md](gaps.md#file-formats). Dimension score: **~58% ready**
@@ -178,6 +174,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0472: `.ppt` main masters with no non-deleted title placeholder leave titles top-anchored on the master and its layouts, rather than centred by the template. Other absent placeholder families also take the property default; explicit slide anchors still win. Tests `crates/ppt/src/tests_master_without_title_anchor.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0473: charts: a flat pie with an automatic layout, a right legend and a chart text size from the file sizes the legend from its measured text: the widest entry's text ends 10.5 pt inside the frame and the plot keeps PowerPoint's gap beside it (style 18, three 18 pt Calibri entries: keys at x 519, pie x 184..446, were 506 and 175..437). Test `crates/pptx/tests/chart_pie_style18_legend.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0464: charts: an automatically laid out 2-D bubble chart (`c:bubbleChart`, empty `c:layout`) takes the same fixed frame padding as scatter charts, like PowerPoint (value labels 6.5 pt from the left edge, legend text 10 pt from the right, plot 317.9 x 228.8 pt in a 480 x 320 pt frame with 18 pt text); it was inset 4% of the frame with a narrower plot. Tests `crates/render/src/tests_chart_bubble_auto_pad.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0463: missing Futura Md BT uses Century Gothic measured advances for regular and bold text and the same glyph substitutes, matching the observed footer face. Tests `crates/fonts/tests/futura_md_widths.rs`. Scores unchanged. |

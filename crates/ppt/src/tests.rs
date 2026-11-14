@@ -659,6 +659,9 @@ mod master_ph_default_anchor;
 /// .ppt main master placeholders override only the text-box properties they store.
 #[path = "tests_master_ph_props.rs"]
 mod master_ph_props;
+/// A .ppt main master without a title placeholder leaves slide titles top-anchored ([MS-ODRAW] 2.3.21.2).
+#[path = "tests_master_without_title_anchor.rs"]
+mod master_without_title_anchor;
 #[path = "tests_default_wrap.rs"]
 mod tests_default_wrap;
 
