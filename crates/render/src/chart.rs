@@ -1477,16 +1477,6 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
     }
     plot
 }
-/// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D chart
-/// with axes is placed as PowerPoint's automatic layout places it, with a small fixed padding inside
-/// the frame (the plot area's `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); pie and 3-D charts
-/// (`no_axes`), radar and `chartex` charts keep a 4 % inset.
-/// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
-/// column, bar, line, area or scatter chart (or a combo of them) is placed as PowerPoint's automatic layout
-/// places it, with a small fixed padding inside the frame (the plot area's `c:layout` is empty,
-/// ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds (pie, bubble,
-/// radar, stock, surface, `chartex`), whose automatic layout has not been measured, keep a 4 % inset,
-/// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
 /// A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
 fn is_flat_pie(c: &Chart) -> bool {
     match c.kind {
@@ -1503,6 +1493,12 @@ fn title_band(flat_pie: bool) -> f64 {
     if flat_pie { PIE_TITLE_BAND } else { 1.7 }
 }
 
+/// The area a chart is laid out in, and whether it is PowerPoint's automatic layout. A 2-D
+/// column, bar, line, area, scatter or bubble chart (or a combo of them) is placed as PowerPoint's
+/// automatic layout places it, with a small fixed padding inside the frame (the plot area's
+/// `c:layout` is empty, ECMA-376 Part 1, 21.2.2.95); 3-D charts (`no_axes`) and the other kinds
+/// (pie, radar, stock, surface), whose automatic layout has not been measured, keep a 4 % inset,
+/// as does a chart that draws axis labels without a text size of its own (also `no_axes`).
 /// `chart_ex`: a waterfall or box & whisker chart, padded as the measured kinds are.
 fn start_area(c: &Chart, no_axes: bool, chart_ex: bool, w: f64, h: f64) -> (Rect, bool) {
     let measured = chart_ex
@@ -1523,6 +1519,7 @@ fn start_area(c: &Chart, no_axes: bool, chart_ex: bool, w: f64, h: f64) -> (Rect
                 | ChartType::PercentArea
                 | ChartType::Combo
                 | ChartType::Scatter
+                | ChartType::Bubble
         );
     if no_axes || !measured {
         (Rect::new(w * 0.04, h * 0.04, w * 0.96, h * 0.96), false)
