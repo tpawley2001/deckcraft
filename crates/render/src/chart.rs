@@ -890,7 +890,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         plot,
         area,
         base,
-        (!horiz && !labels_top && !c.x_hidden).then(|| (3.0 + cat_label_shift(c, base)).max(0.0)),
+        (!horiz && !labels_top && !c.x_hidden).then(|| under_plot_label_gap(base, auto, cat_label_shift(c, base))),
     );
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, bands) };
@@ -928,6 +928,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         base,
         text_color: text_col,
         label_gap: base * if auto { VALUE_LABEL_GAP } else { 0.4 },
+        under_gap: value_label_under_gap(base, auto),
         grid_line,
         minor_line,
         min,
@@ -970,6 +971,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         text_color: text_col,
         axis_y: label_y,
         above: labels_top,
+        auto,
         names: &names,
         label_text: &cat_text,
         levels: levels.as_ref(),
@@ -1399,18 +1401,42 @@ fn chart_kinds(c: &Chart, boxed: bool) -> ChartKinds {
 /// axis' top label is centred on the top of the plot, so half its height stays inside `area`
 /// (`auto`: PowerPoint's automatic layout; otherwise the older fixed band). Hidden labels
 /// (`hidden`: category, value) leave only a small inset, as PowerPoint gives their room to the plot.
-fn plot_rect(area: Rect, (gutter, gutter_r): (f64, f64), base: f64, (horiz, labels_top, auto): (bool, bool, bool), hidden: (bool, bool)) -> Rect {
+pub(crate) fn plot_rect(
+    area: Rect,
+    (gutter, gutter_r): (f64, f64),
+    base: f64,
+    (horiz, labels_top, auto): (bool, bool, bool),
+    hidden: (bool, bool),
+) -> Rect {
     let (half_label, band) = if auto { (base * VALUE_LABEL_HALF_HEIGHT, base * CATEGORY_LABEL_BAND) } else { (0.0, base * 1.8) };
     let (cat_hidden, val_hidden) = hidden;
     let band = if cat_hidden { base * HIDDEN_LABEL_INSET } else { band };
     if horiz {
-        let value_band = if val_hidden { base * HIDDEN_LABEL_INSET } else { base * 1.6 };
-        Rect::new(area.x0 + gutter, area.y0, area.x1, area.y1 - value_band)
+        let (top, value_band) = match (val_hidden, auto) {
+            (true, _) => (0.0, base * HIDDEN_LABEL_INSET),
+            (false, true) => (base * BAR_PLOT_TOP_INSET, base * UNDER_PLOT_BAND),
+            (false, false) => (0.0, base * 1.6),
+        };
+        Rect::new(area.x0 + gutter, area.y0 + top, area.x1, area.y1 - value_band)
     } else if labels_top {
         Rect::new(area.x0 + gutter, area.y0 + band, area.x1 - gutter_r, area.y1 - half_label)
     } else {
         Rect::new(area.x0 + gutter, area.y0 + half_label, area.x1 - gutter_r, area.y1 - band)
     }
+}
+
+/// The gap between the plot's edge and the top of the label row under it (a horizontal bar chart's
+/// value labels, a column chart's category labels), or above it when the labels sit at the top:
+/// `UNDER_PLOT_LABEL_GAP` with automatic layout (`auto`), else the older fixed 3 pt; `shift` is the
+/// category labels' `c:lblOffset` shift (see `cat_label_shift`).
+pub(crate) fn under_plot_label_gap(base: f64, auto: bool, shift: f64) -> f64 {
+    (if auto { base * UNDER_PLOT_LABEL_GAP } else { 3.0 } + shift).max(0.0)
+}
+
+/// The gap between the plot's bottom and a horizontal value axis' labels: as for the category
+/// labels with automatic layout (`auto`), else the older fixed 2 pt.
+fn value_label_under_gap(base: f64, auto: bool) -> f64 {
+    if auto { under_plot_label_gap(base, true, 0.0) } else { 2.0 }
 }
 
 /// How much further the category labels sit from their axis than by default: the file's
@@ -1497,7 +1523,7 @@ const AUTO_PAD_BOTTOM: f64 = 6.5;
 /// The gap between the value labels and the plot, in multiples of the text size.
 const VALUE_LABEL_GAP: f64 = 0.93;
 /// The inset left on the side of an axis whose labels are hidden, in multiples of the text size.
-const HIDDEN_LABEL_INSET: f64 = 0.5;
+pub(crate) const HIDDEN_LABEL_INSET: f64 = 0.5;
 /// Half a value label's height, in multiples of the text size.
 const VALUE_LABEL_HALF_HEIGHT: f64 = 0.53;
 /// The label row a combo chart's top secondary x axis takes above the plot, in ems (the plot's top
@@ -1506,6 +1532,16 @@ const TOP_VALUE_AXIS_BAND: f64 = 1.19;
 /// The category labels' band along the plot (the gap to the axis and the label line), in
 /// multiples of the text size.
 const CATEGORY_LABEL_BAND: f64 = 1.84;
+/// The gap between the plot and the top of the label row under it with automatic layout, in
+/// multiples of the text size (PowerPoint: 9.55 pt from the plot's bottom to the label glyphs'
+/// top with 11.97 pt text on bar and column charts, ours drawing 1.2 pt below the box top).
+pub(crate) const UNDER_PLOT_LABEL_GAP: f64 = 0.70;
+/// A horizontal bar chart's inset above the plot with automatic layout, in multiples of the text
+/// size (PowerPoint: the plot starts 3.9 pt below the chart area with 11.97 pt text).
+pub(crate) const BAR_PLOT_TOP_INSET: f64 = 0.33;
+/// The band a horizontal bar chart's value labels take under the plot with automatic layout, in
+/// multiples of the text size (PowerPoint: 22.6 pt with 11.97 pt text).
+pub(crate) const UNDER_PLOT_BAND: f64 = 1.89;
 /// The gap between an automatically placed legend and the plot, in multiples of the text size.
 const LEGEND_GAP: f64 = 0.82;
 /// The band a flat pie's title takes above the plot, in multiples of the title size.
@@ -2011,6 +2047,8 @@ struct GridlineDrawing<'a, 'ctx> {
     text_color: Rgba,
     /// The gap between the value labels and the plot, in points.
     label_gap: f64,
+    /// The gap between the plot's bottom and a horizontal value axis' labels, in points.
+    under_gap: f64,
     /// Major and minor gridlines' colour and width; `None`: not drawn.
     grid_line: Option<(Rgba, f64)>,
     minor_line: Option<(Rgba, f64)>,
@@ -2194,7 +2232,7 @@ fn draw_value_labels(ctx: &mut dyn Canvas, draw: &GridlineDrawing<'_, '_>) {
                 rctx,
                 m,
                 &text,
-                Rect::new(pos - 30.0, plot.y1 + 2.0, pos + 30.0, plot.y1 + base * 1.5),
+                Rect::new(pos - 30.0, plot.y1 + draw.under_gap, pos + 30.0, plot.y1 + draw.under_gap + base * 1.5 - 2.0),
                 LabelStyle { size: base, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: false },
                 &c.val_label_text,
             );
@@ -2244,6 +2282,8 @@ struct CategoryLabelDrawing<'a, 'ctx> {
     /// The horizontal axis line the labels sit next to, and whether they go above it.
     axis_y: f64,
     above: bool,
+    /// PowerPoint's automatic layout (the labels' gap from the axis follows the text size).
+    auto: bool,
     /// The category names and their text properties as drawn (see `category_label_text`).
     names: &'a [String],
     label_text: &'a deckcraft_model::chart::AxisLabelText,
@@ -2291,7 +2331,7 @@ fn draw_category_labels(ctx: &mut dyn Canvas, draw: &CategoryLabelDrawing<'_, '_
     }
     // The labels' distance from the axis line (`c:lblOffset` moves it).
     let shift = cat_label_shift(c, base);
-    let gap = (3.0 + shift).max(0.0);
+    let gap = under_plot_label_gap(base, draw.auto, shift);
     // A label box `lines` high next to the axis line.
     let next_to = |x0: f64, x1: f64, lines: f64| {
         if draw.above {

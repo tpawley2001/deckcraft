@@ -81,9 +81,11 @@ fn category_labels_at_zero_are_over_columns() {
 #[test]
 fn horizontal_value_labels_are_over_bar_outlines() {
     let mut c = chart(ChartType::Bar);
-    // The outline of the bottom bar extends beyond the plot into the value-label row.
-    c.series[0].line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255)), 30.0));
-    assert_ink_over_series(&c, (400, 732, 1350, 780));
+    // The outline of the bottom bar extends beyond the plot into the value-label row (small text
+    // keeps that row within the outline's reach, 0.70 em under the plot).
+    c.text_size = Some(7.0);
+    c.series[0].line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 255)), 20.0));
+    assert_ink_over_series(&c, (400, 700, 1350, 800));
 }
 
 #[test]
@@ -132,8 +134,9 @@ fn positive_category_label_pixels_and_bounds_stay_unchanged() {
         }
     }
     assert!(count >= 100, "no category ink: {count}");
-    // Measured from the synthetic chart with the automatic layout's padding.
-    assert_eq!(bounds, (349, 748, 1313, 773));
+    // Measured from the synthetic chart with the automatic layout's padding (the labels 0.70 em
+    // under the plot).
+    assert_eq!(bounds, (349, 762, 1313, 787));
 }
 
 #[test]
