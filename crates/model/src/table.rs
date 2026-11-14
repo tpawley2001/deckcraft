@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::style::{ColorRef, Fill, Line};
+use crate::style::{ColorRef, Effects, Fill, Line};
 use crate::text::{Anchor, TextBody};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -72,6 +72,10 @@ pub struct Table {
     /// `a:tblPr` fill: a fill behind the whole table (over the style's own background).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<Fill>,
+    /// `a:tblPr/a:effectLst`: effects of the whole table, over the style's `a:tblBg` effect (an
+    /// empty list turns the style's effect off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<Effects>,
     /// Column identity ids (`a16:colId`), kept as read, by column (empty when the file has none);
     /// a new column has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -92,6 +96,7 @@ impl Default for Table {
             band_col: false,
             rtl: None,
             background: None,
+            effects: None,
             col_ids: vec![],
         }
     }
@@ -398,7 +403,8 @@ pub struct TableStyleDef {
     pub id: String,
     pub name: String,
     pub parts: Vec<(TablePart, TablePartStyle)>,
-    /// `a:tblBg`: a fill behind the whole table (only `fill` and `fill_ref` are used).
+    /// `a:tblBg`: a fill behind the whole table (`fill`, `fill_ref`) and the effect cast under it
+    /// (`effects`, `effect_ref`).
     pub background: Option<TablePartStyle>,
     /// The definition as read, written back unchanged.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -482,6 +488,13 @@ pub struct TablePartStyle {
     pub text_color: Option<ColorRef>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
+    /// `a:effectRef` (used by `a:tblBg`): the theme's effect style index (1-based, 0 for none)
+    /// with its colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect_ref: Option<(u32, ColorRef)>,
+    /// `a:effect/a:effectLst` (used by `a:tblBg`): an effect list given in place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<Effects>,
 }
 
 /// A border of a table style part: a line, or a theme line style reference.

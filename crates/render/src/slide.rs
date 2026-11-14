@@ -25,7 +25,11 @@ pub fn needs_filters(pres: &Presentation, slide: &Slide) -> bool {
                 return;
             }
             let (e, _) = resolve::effects(&rctx, s);
-            let chart_shadow = matches!(&s.kind, deckcraft_model::ShapeKind::Chart(c) if super::chart::casts_style_shadow(&rctx, c));
+            let chart_shadow = match &s.kind {
+                deckcraft_model::ShapeKind::Chart(c) => super::chart::casts_style_shadow(&rctx, c),
+                deckcraft_model::ShapeKind::Table(t) => super::table::table_shadow(&rctx, t).is_some(),
+                _ => false,
+            };
             if e.is_some_and(|e| !e.is_empty()) || text_has_effects(&rctx, s) || chart_shadow {
                 any = true;
             }
