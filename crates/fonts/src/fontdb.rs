@@ -229,6 +229,12 @@ fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
 }
 
 /// The open family drawn in place of a missing `family` because it shares the design, not only
+/// the widths (public view of the look-alike table). Trimmed, case-insensitive.
+pub fn design_look_alike(family: &str) -> Option<&'static str> {
+    look_alike(family)
+}
+
+/// The open family drawn in place of a missing `family` because it shares the design, not only
 /// the widths: Comic Relief for Comic Sans MS, EB Garamond for Garamond. Trimmed, case-insensitive.
 fn look_alike(family: &str) -> Option<&'static str> {
     match family.trim().to_ascii_lowercase().as_str() {
