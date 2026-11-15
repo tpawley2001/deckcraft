@@ -68,7 +68,9 @@ pub(super) fn paint_as(d: &Diagram, sh: &mut Shape, i: usize, light: bool, label
         Some(t) => ColorRef::scheme(a).with(t),
         None => ColorRef::scheme(a),
     };
-    if !light && let Some(l) = stored_3d_label(d, label, &base) {
+    // A diagram that names no colour definition takes the default one, accent1_2 (one accent).
+    let ph = if d.colors.is_empty() { ColorRef::scheme(SchemeSlot::Accent1) } else { base.clone() };
+    if !light && let Some(l) = stored_3d_label(d, label, &ph) {
         sh.style = Some(l.style);
         sh.fill = None;
         sh.line = if l.line_idx == 0 { Some(Line { fill: Some(Fill::None), ..Default::default() }) } else { None };
