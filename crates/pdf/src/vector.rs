@@ -23,6 +23,87 @@ use kurbo::{Affine, BezPath, Rect, Shape as _};
 use crate::tags::Tagger;
 use crate::{tf, to_path};
 
+/// Detect three-component Adobe transform-0 JPEGs before SOS so they use the RGB pixel
+/// fallback: the JPEG embedding path would incorrectly label their data as CMYK.
+/// Incomplete or malformed headers do not identify a transform-0 RGB image.
+fn jpeg_is_adobe_rgb(bytes: &[u8]) -> bool {
+    fn scan(bytes: &[u8]) -> Option<bool> {
+        let mut rest = bytes.strip_prefix(&[0xff, 0xd8])?;
+        let mut components = None;
+        let mut transform = None;
+        loop {
+            rest = rest.strip_prefix(&[0xff])?;
+            while let Some(tail) = rest.strip_prefix(&[0xff]) {
+                rest = tail;
+            }
+            let (&marker, tail) = rest.split_first()?;
+            rest = tail;
+            match marker {
+                0xda => return Some(components == Some(3) && transform == Some(0)),
+                0xd9 | 0x00 => return None,
+                0x01 | 0xd0..=0xd7 => continue,
+                _ => {}
+            }
+            let length = u16::from_be_bytes([*rest.first()?, *rest.get(1)?]);
+            let payload_len = usize::from(length).checked_sub(2)?;
+            rest = rest.get(2..)?;
+            let payload = rest.get(..payload_len)?;
+            rest = rest.get(payload_len..)?;
+            match marker {
+                0xc0..=0xc2 => {
+                    let count = *payload.get(5)?;
+                    // Each frame component needs its identifier, sampling factors and table.
+                    payload.get(..6 + usize::from(count) * 3)?;
+                    components = Some(count);
+                }
+                0xee if payload.starts_with(b"Adobe") => transform = Some(*payload.get(11)?),
+                _ => {}
+            }
+        }
+    }
+    scan(bytes).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod jpeg_header_tests {
+    use super::jpeg_is_adobe_rgb;
+
+    fn header(components: u8, transform: Option<u8>, frame: u8) -> Vec<u8> {
+        let mut bytes = vec![0xff, 0xd8];
+        if let Some(transform) = transform {
+            bytes.extend_from_slice(&[0xff, 0xee, 0, 14]);
+            bytes.extend_from_slice(b"Adobe");
+            bytes.extend_from_slice(&[0, 100, 0, 0, 0, 0, transform]);
+        }
+        bytes.extend_from_slice(&[0xff, frame, 0, 8 + components * 3, 8, 0, 1, 0, 1, components]);
+        for id in 0..components {
+            bytes.extend_from_slice(&[id, 0x11, 0]);
+        }
+        bytes.extend_from_slice(&[0xff, 0xda]);
+        bytes
+    }
+
+    #[test]
+    fn identifies_only_three_component_transform_zero() {
+        for frame in 0xc0..=0xc2 {
+            assert!(!jpeg_is_adobe_rgb(&header(3, None, frame)));
+            assert!(jpeg_is_adobe_rgb(&header(3, Some(0), frame)));
+            assert!(!jpeg_is_adobe_rgb(&header(3, Some(1), frame)));
+            assert!(!jpeg_is_adobe_rgb(&header(4, Some(0), frame)));
+            assert!(!jpeg_is_adobe_rgb(&header(4, Some(2), frame)));
+        }
+    }
+
+    #[test]
+    fn truncated_headers_are_not_rgb() {
+        let bytes = header(3, Some(0), 0xc0);
+        for end in 0..bytes.len() {
+            assert!(!jpeg_is_adobe_rgb(&bytes[..end]));
+        }
+        assert!(!jpeg_is_adobe_rgb(&[0xff, 0xd8, 0xff, 0xee, 0, 1]));
+    }
+}
+
 /// Fonts and pictures already handed to krilla, shared by every page.
 #[derive(Default)]
 pub(crate) struct Cache {
@@ -95,7 +176,8 @@ impl Cache {
                     // export, so a PNG is passed on only when it decodes completely and strictly
                     // (a cut-off data stream decodes leniently, so it is embedded as pixels below).
                     let embedded = if bytes.starts_with(&[0xFF, 0xD8]) {
-                        Image::from_jpeg(data.clone().into(), true).ok()
+                        // krilla treats Adobe transform 0 as CMYK even with three components.
+                        if jpeg_is_adobe_rgb(bytes) { None } else { Image::from_jpeg(data.clone().into(), true).ok() }
                     } else if deckcraft_render::png_is_whole(bytes) {
                         Image::from_png(data.clone().into(), true).ok()
                     } else {
