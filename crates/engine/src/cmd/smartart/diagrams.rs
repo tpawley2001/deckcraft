@@ -197,13 +197,16 @@ pub(super) fn hierarchy(d: &Diagram, area: Xfrm, horizontal: bool) -> Vec<Item> 
 // assistant). Without assistants a hanging child's left edge is HANG_IN (about a quarter box) from
 // the parent's left edge and its trunk HANG_TRUNK (about a tenth) from it. The result is scaled to
 // the frame.
-const BW: f64 = 104.5;
-const BH: f64 = 51.5;
-const GAP: f64 = 24.5;
-const VGAP: f64 = 24.25;
-const HANG: f64 = 16.75;
+// PowerPoint visible fill + half the 2 pt outline on every side. DrawingML's
+// centred outline (ECMA-376 Part 1, 20.1.2.2.24) otherwise covers the measured fill.
+// Preserve centre pitches and hanging-column/trunk positions while growing the boxes.
+const BW: f64 = 104.5 + 2.0;
+const BH: f64 = 51.5 + 2.0;
+const GAP: f64 = 24.5 - 2.0;
+const VGAP: f64 = 24.25 - 2.0;
+const HANG: f64 = 16.75 - 1.0;
 const HANG_IN: f64 = 26.5;
-const HANG_TRUNK: f64 = 10.25;
+const HANG_TRUNK: f64 = 10.25 + 1.0;
 
 /// A subtree's horizontal extent (lo, hi) on each row, from its own row down, about its trunk.
 type Contour = Vec<(f64, f64)>;
