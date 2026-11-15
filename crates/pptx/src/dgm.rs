@@ -435,6 +435,7 @@ fn outline_ids(data: &El) -> Vec<(String, DiagramNode)> {
     let mut texts: HashMap<&str, String> = HashMap::new();
     let mut assistants: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut titles: HashMap<&str, String> = HashMap::new();
+    let mut branches: HashMap<&str, String> = HashMap::new();
     let mut pt_order: Vec<&str> = Vec::new();
     let mut doc: Option<&str> = None;
     for pt in pts.children_named("pt").take(MAX_NODES * 4) {
@@ -457,6 +458,13 @@ fn outline_ids(data: &El) -> Vec<(String, DiagramNode)> {
                     && let Some(t) = pt.child("t").map(paragraphs).filter(|t| !t.is_empty())
                 {
                     titles.insert(node, t);
+                }
+                // Branch style: an empty `dgm:hierBranch` is `std` (the attribute default); the
+                // first presentation point of a node that carries one wins.
+                if let Some(node) = pr.and_then(|p| p.attr("presAssocID"))
+                    && let Some(hb) = pr.and_then(|p| p.child("presLayoutVars")).and_then(|v| v.child("hierBranch"))
+                {
+                    branches.entry(node).or_insert_with(|| hb.attr("val").unwrap_or("std").to_string());
                 }
             }
             _ => {}
@@ -493,6 +501,7 @@ fn outline_ids(data: &El) -> Vec<(String, DiagramNode)> {
                 picture: None,
                 assistant: assistants.contains(id),
                 title: titles.get(id).cloned().unwrap_or_default(),
+                hier_branch: branches.get(id).cloned(),
             },
         ));
         if let Some(v) = kids.get(id) {
@@ -512,6 +521,7 @@ fn outline_ids(data: &El) -> Vec<(String, DiagramNode)> {
                     picture: None,
                     assistant: assistants.contains(id),
                     title: titles.get(id).cloned().unwrap_or_default(),
+                    hier_branch: branches.get(id).cloned(),
                 },
             ));
         }
@@ -788,7 +798,9 @@ mod tests {
     use super::*;
 
     fn nodes(v: &[(&str, u8)]) -> Vec<DiagramNode> {
-        v.iter().map(|(t, l)| DiagramNode { text: (*t).into(), level: *l, picture: None, assistant: false, title: String::new() }).collect()
+        v.iter()
+            .map(|(t, l)| DiagramNode { text: (*t).into(), level: *l, picture: None, assistant: false, title: String::new(), hier_branch: None })
+            .collect()
     }
 
     #[test]

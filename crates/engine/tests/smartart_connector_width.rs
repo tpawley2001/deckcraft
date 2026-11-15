@@ -6,7 +6,7 @@ use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::{Diagram, DiagramNode, Presentation, Shape, ShapeKind};
 
 fn node(text: &str, level: u8) -> DiagramNode {
-    DiagramNode { text: text.into(), level, picture: None, assistant: false, title: String::new() }
+    DiagramNode { text: text.into(), level, picture: None, assistant: false, title: String::new(), hier_branch: None }
 }
 
 fn first_connector(shapes: &[Shape]) -> Option<Shape> {

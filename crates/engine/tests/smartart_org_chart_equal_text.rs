@@ -26,8 +26,10 @@ const FRAME: (f64, f64, f64, f64) = (36.0, 126.0, 648.0, 356.375);
 
 fn saved_org_chart() -> Vec<u8> {
     let mut p = defaults::new_presentation(None);
-    let nodes: Vec<DiagramNode> =
-        TEXTS.iter().map(|(t, l)| DiagramNode { text: (*t).into(), level: *l, picture: None, assistant: false, title: String::new() }).collect();
+    let nodes: Vec<DiagramNode> = TEXTS
+        .iter()
+        .map(|(t, l)| DiagramNode { text: (*t).into(), level: *l, picture: None, assistant: false, title: String::new(), hier_branch: None })
+        .collect();
     let d = Diagram { kind: "orgChart".into(), nodes, ..Default::default() };
     let area = Xfrm::new(FRAME.0, FRAME.1, FRAME.2, FRAME.3);
     let mut children = deckcraft_engine::cmd::smartart::layout(&d, area);
