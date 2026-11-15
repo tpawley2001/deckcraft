@@ -640,6 +640,8 @@ mod tests_fill_focus;
 #[rustfmt::skip]
 #[path = "tests_fill_shade_type.rs"]
 mod tests_fill_shade_type;
+#[path = "tests_fill_shade_gamma.rs"]
+mod tests_fill_shade_gamma;
 /// .ppt path gradient focus rectangle (fillToLeft/Top/Right/Bottom, [MS-ODRAW] 0x018D-0x0190).
 #[rustfmt::skip]
 #[path = "tests_fill_to_rect.rs"]

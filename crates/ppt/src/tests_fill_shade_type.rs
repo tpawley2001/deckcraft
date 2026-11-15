@@ -1,9 +1,9 @@
 //! Sigma shading of .ppt mirrored linear gradients ([MS-ODRAW] 2.3.7 fillShadeType 0x019C, bit 1
 //! fShadeSigma). Measured from PowerPoint's PDF export: each half of a gradient whose fillFocus lies
-//! strictly between -100 and 100 (not 0) ramps from the edge colour to the focus colour as
-//! sin(pi*t/2) when bit 3 (0x8) is also set (0x4000000B), and as the S-curve 3t^2 - 2t^3 when it is
-//! clear (0x40000003, the usual document default). Without the property, or without the sigma bit,
-//! the blend stays linear.
+//! strictly between -100 and 100 (not 0) ramps from the edge colour to the focus colour along the
+//! S-curve 3t^2 - 2t^3: blended in gamma-2.2 light when bit 3 (0x8) is also set (0x4000000B), on the
+//! plain sRGB values when it is clear (0x40000003). Without the sigma bit the blend stays linear;
+//! without the property see tests_fill_shade_gamma.rs.
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::style::Fill;
@@ -55,7 +55,7 @@ fn sigma_eases_negative_focus() {
         let s = stops(-50, Some(shade));
         assert_eq!(s.len(), 17, "{s:?}");
         assert_eq!(blue_at(&s, 0.0), 14);
-        assert_eq!(blue_at(&s, 0.0625), 41);
+        assert_eq!(blue_at(&s, 0.0625), 38);
         assert_eq!(blue_at(&s, 0.25), 112);
         assert_eq!(blue_at(&s, 0.5), 153);
         assert_eq!(blue_at(&s, 0.75), 112);
@@ -66,9 +66,7 @@ fn sigma_eases_negative_focus() {
 
 #[test]
 fn without_sigma_stays_linear() {
-    for shade in [None, Some(0x4000_0001)] {
-        assert_eq!(stops(-50, shade), vec![(0.0, 14), (0.5, 153), (1.0, 14)], "{shade:?}");
-    }
+    assert_eq!(stops(-50, Some(0x4000_0001)), vec![(0.0, 14), (0.5, 153), (1.0, 14)]);
 }
 
 #[test]
@@ -76,7 +74,7 @@ fn sigma_eases_positive_focus_toward_back_colour() {
     let s = stops(50, Some(0x4000_000B));
     assert_eq!(s.len(), 17);
     assert_eq!(blue_at(&s, 0.0), 153);
-    assert_eq!(blue_at(&s, 0.25), 55);
+    assert_eq!(blue_at(&s, 0.25), 112);
     assert_eq!(blue_at(&s, 0.5), 14);
     assert_eq!(blue_at(&s, 1.0), 153);
 }
@@ -125,7 +123,7 @@ fn sigma_without_bit3_uses_smoothstep_positive_focus() {
 #[test]
 fn sin_curve_kept_when_bit3_set() {
     let s = stops(-50, Some(0x4000_000B));
-    assert_eq!(blue_at(&s, 0.0625), 41);
+    assert_eq!(blue_at(&s, 0.0625), 38);
     let t = stops(-50, Some(0x4000_0003));
     assert!(blue_at(&t, 0.0625) < blue_at(&s, 0.0625), "S-curve stays nearer the edge colour: {t:?}");
 }
