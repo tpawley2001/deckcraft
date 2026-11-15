@@ -255,6 +255,9 @@ mod sound;
 /// Custom shows and Set Up Slide Show settings ([MS-PPT] 2.6.1, 2.6.2).
 #[path = "tests_show_pen.rs"]
 mod tests_show_pen;
+/// Text links whose target can't be resolved still draw as links.
+#[path = "tests_unresolved_text_links.rs"]
+mod tests_unresolved_text_links;
 /// Hyperlinked text ranges draw in the hyperlink colour, underlined.
 #[path = "tests_text_link_style.rs"]
 mod text_link_style;

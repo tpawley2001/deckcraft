@@ -149,3 +149,23 @@ pub fn hyperlink(container: &Rec, links: &Links, slides: &HashMap<u32, SlideId>,
         target_frame: None,
     })
 }
+
+/// The link a text range's `InteractiveInfo` container gives its run. As [`hyperlink`], except that
+/// a hyperlink action (`action` 4) whose target can't be resolved (a missing ExHyperlink, a slide
+/// location naming no slide, a URL link with no address) still marks the range as a link, with no
+/// action: PowerPoint draws such ranges in the hyperlink colour, underlined.
+pub fn text_hyperlink(container: &Rec, links: &Links, slides: &HashMap<u32, SlideId>, sounds: &HashMap<u32, MediaId>) -> Option<Hyperlink> {
+    hyperlink(container, links, slides, sounds).or_else(|| {
+        let is_link = container.child(rt::INTERACTIVE_INFO_ATOM).and_then(|info| info.u8(8)) == Some(4);
+        is_link.then(|| Hyperlink {
+            action: Action::NoAction,
+            tooltip: String::new(),
+            highlight_click: false,
+            sound: None,
+            stop_sound: false,
+            zoom_return: None,
+            history: None,
+            target_frame: None,
+        })
+    })
+}
