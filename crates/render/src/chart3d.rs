@@ -9,7 +9,7 @@
 
 use crate::canvas::Canvas;
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{Chart, ChartType, View3d, axis_scale, value_axis_max_intervals};
+use deckcraft_model::chart::{Chart, ChartType, View3d, axis_scale, value_axis_max_intervals, value_axis_max_intervals_3d};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
@@ -211,14 +211,27 @@ impl Scene<'_> {
 
 /// Lays out chart `c` in `area`; `None` when there is no room.
 fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
+    let horiz = c.kind.horizontal();
+    let axis_len = if horiz { area.width() } else { area.height() };
+    let sc = layout_with_intervals(c, area, base, value_axis_max_intervals(axis_len, base, horiz))?;
+    if !horiz && !c.view3d.clone().unwrap_or_default().right_angle_axes {
+        let bottom = sc.page(sc.wp(0.0, 0.0, 0.0));
+        let top = sc.page(sc.wp(0.0, sc.lv, 0.0));
+        let max_intervals = value_axis_max_intervals_3d(bottom.distance(top), base);
+        // Fit once more with the new labels: their widths can change the left margin.
+        // Do not iterate, so a margin change cannot oscillate between automatic units.
+        return layout_with_intervals(c, area, base, max_intervals);
+    }
+    Some(sc)
+}
+
+fn layout_with_intervals(c: &Chart, area: Rect, base: f64, max_intervals: usize) -> Option<Scene<'_>> {
     let view = c.view3d.clone().unwrap_or_default();
     let horiz = c.kind.horizontal();
     let stacked = c.kind.stacked();
     let ns = c.series.len().max(1);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).clamp(1, 100_000);
     let rows = if view.series_rows && !stacked { ns } else { 1 };
-    let axis_len = if horiz { area.width() } else { area.height() };
-    let max_intervals = value_axis_max_intervals(axis_len, base, horiz);
     let (min, max, step) = c.axis_scale(false, max_intervals).unwrap_or_else(|| axis_scale(0.0, 1.0, None, None, None, max_intervals, true));
     let n_ticks = if step > 0.0 { (((max - min) / step).round() as i64).clamp(1, 50) } else { 1 };
     let ticks: Vec<f64> = (0..=n_ticks).map(|k| min + k as f64 * step).collect();
