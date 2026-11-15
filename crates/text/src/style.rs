@@ -89,6 +89,10 @@ pub(crate) struct Style {
     /// The run's Latin typeface is a symbol font (Symbol, Wingdings, ...), installed or not: its
     /// line height takes the ascent/descent split of the line's ordinary text.
     pub(crate) symbol_typeface: bool,
+    /// The run's family is missing and drawn by its design look-alike (Book Antiqua in Domitian):
+    /// the symbols the original family lacks (arrows, shapes, ♥) are not taken from the
+    /// look-alike but from the Arial-metric fallback, as PowerPoint draws them.
+    pub(crate) look_alike: bool,
     /// Heading font (`+mj-…`): the theme's major font set applies.
     major: bool,
     /// Pair kerning on: `a:rPr/@kern` is set and the size reaches it.
@@ -243,6 +247,8 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
     let italic = r.italic.unwrap_or(false);
     let face = FontDb::global().document_face(&family, style_name(bold, italic));
     let fake_bold = bold && face.weight < 550.0;
+    let look_alike = deckcraft_fonts::design_look_alike(&family).is_some_and(|name| face.family.eq_ignore_ascii_case(name))
+        && !FontDb::global().has_family(&family);
     let measured = deckcraft_fonts::MeasuredWidths::for_face_styled(&family, bold, italic, &face);
     let fake_italic = italic && !face.italic;
     let base = r.size.unwrap_or(18.0);
@@ -310,6 +316,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         symbol_codes: symbol_codes(&family),
         symbol_font: family.trim().eq_ignore_ascii_case("symbol"),
         symbol_typeface: crate::symbol::is_symbol_font(family.trim()),
+        look_alike,
         major,
         kern: r.kern.is_some_and(|k| k > 0.0 && size + 1e-6 >= scaled_size(k, scale)),
         measured,

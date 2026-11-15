@@ -307,15 +307,19 @@ fn shape_cells(
         // After a character the run's fonts lack (a ♥ in Book Antiqua drawn from a fallback face),
         // the spaces and punctuation the run's fonts draw go back to them: PowerPoint switches face
         // for the missing character alone.
-        let after_fallback =
-            |p: &Arc<FontFace>| !chain.iter().any(|f| Arc::ptr_eq(f, p)) && chain.iter().any(|f| deckcraft_fonts::covers_cluster(f, cluster));
+        // A missing family's design look-alike does not supply the symbols `symbol_fallback` takes
+        // (the original family lacks them): it counts as not covering them.
+        let look_alike_symbol = st.look_alike && cluster.first().is_some_and(|c| db.symbol_fallback(*c, st.style_name).is_some());
+        let covers =
+            |f: &Arc<FontFace>| deckcraft_fonts::covers_cluster(f, cluster) && !(look_alike_symbol && f.family.eq_ignore_ascii_case(&st.face.family));
+        let after_fallback = |p: &Arc<FontFace>| !chain.iter().any(|f| Arc::ptr_eq(f, p)) && chain.iter().any(covers);
         let face = match (sym_face, prev.as_ref()) {
             (Some(f), _) => f,
             (None, Some(p))
                 if neutral
                     && !p.is_color()
                     && !is_symbol_font(&p.family)
-                    && deckcraft_fonts::covers_cluster(p, cluster)
+                    && covers(p)
                     && char_style.get(a.wrapping_sub(1)) == Some(&si)
                     && !after_fallback(p) =>
             {
@@ -325,7 +329,7 @@ fn shape_cells(
             // Bullets and emoji keep their own cascade.
             (None, _) => cluster
                 .first()
-                .filter(|_| !deckcraft_fonts::is_emoji_cluster(cluster) && !chain.iter().any(|f| deckcraft_fonts::covers_cluster(f, cluster)))
+                .filter(|_| !deckcraft_fonts::is_emoji_cluster(cluster) && !chain.iter().any(covers))
                 .and_then(|c| db.symbol_fallback(*c, st.style_name))
                 .filter(|f| deckcraft_fonts::covers_cluster(f, cluster))
                 .unwrap_or_else(|| db.cascade(cluster, chain, st.style_name)),
