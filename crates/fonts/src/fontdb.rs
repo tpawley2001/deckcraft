@@ -229,9 +229,10 @@ fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
 }
 
 /// The open family drawn in place of a missing `family` because it shares the design, not only
-/// the widths: Comic Relief for Comic Sans MS, EB Garamond for Garamond. Trimmed, case-insensitive.
-fn look_alike(family: &str) -> Option<&'static str> {
+/// the widths. Trimmed, case-insensitive.
+pub fn design_look_alike(family: &str) -> Option<&'static str> {
     match family.trim().to_ascii_lowercase().as_str() {
+        "palatino linotype" | "palatino" | "book antiqua" => Some("Domitian"),
         "comic sans ms" | "comic sans" => Some("Comic Relief"),
         "garamond" | "monotype corsiva" => Some("EB Garamond"),
         _ => None,
@@ -1454,7 +1455,7 @@ impl FontDb {
         let style = &stand_in_style(family, style);
         // A design look-alike, when installed, wins over the closest-width choice below; the
         // measured widths still decide the advances.
-        if let Some(face) = look_alike(family).and_then(|name| self.try_family(name, style)) {
+        if let Some(face) = design_look_alike(family).and_then(|name| self.try_family(name, style)) {
             return face;
         }
         if crate::has_measured_widths(family)

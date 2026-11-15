@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged; earlier: D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged)
 
 
 
@@ -237,6 +237,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   (`crates/fonts/tests/serif_substitutes_stay_serif.rs`). Where installed, Comic Relief (built to
   Comic Sans MS's widths) and EB Garamond (a Garamond revival) draw those two families instead
   (`crates/fonts/tests/comic_garamond_stand_ins.rs`).
+  Missing Palatino Linotype, Palatino and Book Antiqua prefer Domitian when installed,
+  retaining measured advances and existing fallbacks (`crates/fonts/tests/palatino_look_alike.rs`).
   Missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed
   while retaining its measured advances (`crates/fonts/tests/corsiva_italic_stand_in.rs`).
   Unmeasured Calisto MT, Bell MT, Perpetua and Lucida Bright retain ordered serif stand-ins
@@ -495,6 +497,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged. |
 | 2026-11-15 | minor | D0506: shape reflections start at `stA` opacity (no extra 0.6 damping), fade to `endA` at `endPos` and stop there, and mirror the shape's outline, connector/line geometry and text as well as its fill; pictures unchanged. Tests `crates/engine/tests/shape_reflection_parity.rs`. Scores unchanged. |
 | 2026-11-15 | minor | D0505: ArialMT and TimesNewRomanPSMT and their listed bold/italic PostScript names resolve to Arial and Times New Roman, preserving run styles; other names remain unmapped. Scores unchanged. |
