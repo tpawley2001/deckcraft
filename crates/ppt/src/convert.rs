@@ -1676,10 +1676,16 @@ impl<'a> Ctx<'a> {
                     let focus = [to(prop::FILL_TO_LEFT), to(prop::FILL_TO_TOP), 1.0 - to(prop::FILL_TO_RIGHT), 1.0 - to(prop::FILL_TO_BOTTOM)];
                     GradientShape::Path { path: if t == 5 { "rect".into() } else { "shape".into() }, focus }
                 } else {
-                    // OfficeArt angles turn clockwise on screen from a top-to-bottom gradient, the same sense as
-                    // DrawingML angles: fillAngle -90 runs left to right (DrawingML 0).
-                    let a = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0);
-                    GradientShape::Linear { angle: (90.0 + a).rem_euclid(360.0), scaled: false }
+                    // PowerPoint PDF measurements: fillAngle 0 / focus 100 runs top to bottom
+                    // (DrawingML 90), -90 / 100 left to right (0), -135 / 100 top-left to
+                    // bottom-right (45), and -45 / 0 back at bottom-left to fill at top-right (315).
+                    // Preserve axis directions; mirror other angles to match the measured diagonals.
+                    // Other non-axis angles have not been verified against PowerPoint.
+                    let a = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0).rem_euclid(360.0);
+                    let axis_distance = a.rem_euclid(90.0);
+                    let angle =
+                        if axis_distance.min(90.0 - axis_distance) <= 1e-6 { (90.0 + a).rem_euclid(360.0) } else { (270.0 - a).rem_euclid(360.0) };
+                    GradientShape::Linear { angle, scaled: false }
                 };
                 Fill::Gradient(Gradient { stops, shape, rotate_with_shape: true, tile: [0.0; 4], flip: None })
             }
