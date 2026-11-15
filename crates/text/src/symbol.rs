@@ -21,6 +21,41 @@ pub(crate) enum SymbolCodes {
     Zapf,
     /// The Windows "Marlett" caption and menu glyph font ([`marlett_unicode`]).
     Marlett,
+    /// A Wingdings, Wingdings 2, Wingdings 3 or Webdings `a:sym` font: its private-use codes draw
+    /// the look-alike a bullet in that font draws ([`map_symbol_bullet`]).
+    Dingbats(DingbatFont),
+}
+
+/// The picture fonts whose `a:sym` codes draw their bullet look-alikes when absent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DingbatFont {
+    Wingdings,
+    Wingdings2,
+    Wingdings3,
+    Webdings,
+}
+
+impl DingbatFont {
+    /// The font `family` names, if it is one of these.
+    pub(crate) fn of(family: &str) -> Option<Self> {
+        Some(match family.trim().to_ascii_lowercase().as_str() {
+            "wingdings" => Self::Wingdings,
+            "wingdings 2" => Self::Wingdings2,
+            "wingdings 3" => Self::Wingdings3,
+            "webdings" => Self::Webdings,
+            _ => return None,
+        })
+    }
+
+    /// The family name, as [`map_symbol_bullet`] and [`wingdings_advance`] take it.
+    pub(crate) const fn family(self) -> &'static str {
+        match self {
+            Self::Wingdings => "Wingdings",
+            Self::Wingdings2 => "Wingdings 2",
+            Self::Wingdings3 => "Wingdings 3",
+            Self::Webdings => "Webdings",
+        }
+    }
 }
 
 /// Is `family` the Windows "Marlett" caption and menu glyph font?
@@ -112,6 +147,16 @@ pub(crate) fn symbol_code_char(ch: char, codes: SymbolCodes) -> char {
         0xF020..=0xF0FF => (code - 0xF000, true),
         _ => return ch,
     };
+    if let SymbolCodes::Dingbats(font) = codes {
+        // Only the private-use codes are the font's; its space stays a space.
+        if !pua {
+            return ch;
+        }
+        if code == 0x20 {
+            return ' ';
+        }
+        return map_symbol_bullet(&ch.to_string(), Some(font.family())).chars().next().unwrap_or(ch);
+    }
     if codes == SymbolCodes::Zapf {
         return zapf_unicode(code).and_then(char::from_u32).unwrap_or(ch);
     }

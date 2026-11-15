@@ -78,9 +78,11 @@ pub(crate) struct Style {
     /// characters U+0020–U+00FF are that font's codes and draw as their Unicode equivalents ("a" as
     /// α in Symbol, "u" as ◆ in Zapf Dingbats).
     pub(crate) symbol_codes: Option<crate::symbol::SymbolCodes>,
-    /// The `a:sym` font has a legacy code table ("Symbol", "Zapf Dingbats", "Marlett") and is not
+    /// The `a:sym` font has a legacy code table ("Symbol", "Zapf Dingbats", "Marlett", or the
+    /// look-alikes of "Wingdings", "Wingdings 2", "Wingdings 3" and "Webdings") and is not
     /// installed: the run's private-use codes U+F020–U+F0FF draw as the Unicode characters they
-    /// stand for in it (U+F06C as λ for "Symbol"); its other characters are not remapped.
+    /// stand for in it (U+F06C as λ for "Symbol", U+F0E0 as → for "Wingdings"); its other
+    /// characters are not remapped.
     pub(crate) sym_codes: Option<crate::symbol::SymbolCodes>,
     /// The run's font is "Symbol" (installed or not): its Latin letters are Greek letters.
     pub(crate) symbol_font: bool,
@@ -217,6 +219,16 @@ fn symbol_codes(family: &str) -> Option<crate::symbol::SymbolCodes> {
     (!FontDb::global().has_family(family)).then_some(codes)
 }
 
+/// The code table of an `a:sym` font that is not installed: [`symbol_codes`], or the bullet
+/// look-alikes of Wingdings, Wingdings 2, Wingdings 3 and Webdings.
+fn sym_codes(family: &str) -> Option<crate::symbol::SymbolCodes> {
+    use crate::symbol::{DingbatFont, SymbolCodes};
+    symbol_codes(family).or_else(|| {
+        let font = DingbatFont::of(family)?;
+        (!FontDb::global().has_family(family)).then_some(SymbolCodes::Dingbats(font))
+    })
+}
+
 /// A run's drawn size under shrink on overflow: its size times `fontScale`, rounded to the
 /// nearest whole point (halves up, never below 1 pt) when the scale is below 100 %, as PowerPoint
 /// draws it. At 100 % the size is kept as it is (10.5 pt stays 10.5 pt).
@@ -293,7 +305,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         lang: r.lang.clone().filter(|l| !l.is_empty()),
         ea,
         cs,
-        sym_codes: sym.as_deref().and_then(symbol_codes),
+        sym_codes: sym.as_deref().and_then(sym_codes),
         sym,
         symbol_codes: symbol_codes(&family),
         symbol_font: family.trim().eq_ignore_ascii_case("symbol"),

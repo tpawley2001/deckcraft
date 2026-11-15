@@ -424,12 +424,19 @@ fn mapped_marlett(st: &Style, ch: char) -> bool {
     st.codes_for(ch) == Some(SymbolCodes::Marlett) && symbol_code_char(ch, SymbolCodes::Marlett) != ch
 }
 
-/// Keep Marlett's one-em cells independent of the substitute symbol face's widths.
+/// Keep Marlett's one-em cells, and Wingdings' measured advances, independent of the substitute
+/// symbol face's widths.
 fn set_marlett_widths(cells: &[Cell], styles: &[Style], heads: &[usize], width: &mut HashMap<usize, f64>, em: impl Fn(&Cell) -> f64) {
     for &h in heads {
         let Some(cell) = cells.get(h) else { continue };
-        if styles.get(cell.style).is_some_and(|st| mapped_marlett(st, cell.ch)) {
+        let Some(st) = styles.get(cell.style) else { continue };
+        if mapped_marlett(st, cell.ch) {
             width.insert(h, em(cell));
+        } else if let Some(SymbolCodes::Dingbats(font)) = st.codes_for(cell.ch)
+            && let Some(adv) = wingdings_advance(Some(font.family()), &cell.ch.to_string())
+        {
+            // The look-alike of an absent Wingdings code advances by Wingdings' own glyph, as bullets do.
+            width.insert(h, em(cell) * adv);
         }
     }
 }
