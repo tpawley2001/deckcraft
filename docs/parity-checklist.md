@@ -273,6 +273,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | trivial | D0506: shape reflections draw at `stA` strength and mirror the shape's outline, lines/connectors and text; row stays P (blurred and picture reflections not re-measured) |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 | 2026-11-14 | minor | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0488: `.ppt` title slides take literal footer text from their own master, leaving an absent FooterAtom empty. Legacy import remains partial; scores unchanged. |

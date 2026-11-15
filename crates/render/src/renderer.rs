@@ -914,7 +914,7 @@ impl Renderer {
                 let outside = if border_outside(is_pic, effects.as_ref()) { outside_line(line, lw) } else { None };
                 Caster { line: outside.map_or(std::borrow::Cow::Borrowed(line), std::borrow::Cow::Owned), ph: line_ph, alpha: a, base, rel }
             });
-            self.effects_below(px, rctx, e, fx_ph, FxSource { geo, fill, fill_alpha, outline, content: content.as_ref(), m, w, h });
+            self.effects_below(px, rctx, e, fx_ph, FxSource { geo, fill, fill_alpha, outline, content: content.as_ref(), m, w, h }, d);
         }
     }
 
@@ -1393,7 +1393,7 @@ impl Renderer {
         }
     }
 
-    fn effects_below(&mut self, ctx: &mut RenderContext, rctx: &Ctx, e: &Effects, ph: Option<Rgba>, src: FxSource) {
+    fn effects_below(&mut self, ctx: &mut RenderContext, rctx: &Ctx, e: &Effects, ph: Option<Rgba>, src: FxSource, d: &ShapeDraw) {
         let FxSource { geo, fill, fill_alpha, outline, content, m, w, h } = src;
         let silhouette = {
             let mut p = BezPath::new();
@@ -1495,7 +1495,7 @@ impl Renderer {
             // Mirror below the shape, fading out.
             let mm = m * Affine::translate((0.0, 2.0 * h + rf.dist)) * Affine::scale_non_uniform(1.0, -1.0);
             ctx.set_transform(Affine::IDENTITY);
-            ctx.push_layer(None, None, Some(rf.start_alpha.clamp(0.0, 1.0) as f32 * 0.6), None, Some(blur(rf.blur * 0.5 * k)));
+            ctx.push_layer(None, None, None, None, Some(blur(rf.blur * 0.5 * k)));
             ctx.set_transform(mm);
             match content {
                 // A picture reflects its pixels (it has no fill of its own).
@@ -1521,15 +1521,31 @@ impl Renderer {
                         }
                         ctx.set_fill_rule(peniko::Fill::NonZero);
                     }
+                    // The whole drawn shape is mirrored, as PowerPoint draws it: its outline (and
+                    // a line's or connector's arrowheads) and its text too. A shape with no fill
+                    // and no line passes its effects to its text instead (each run reflects
+                    // itself), so its text is not drawn again here.
+                    let mirrored = ShapeDraw { m: mm, empty_ph: false, ..d.clone() };
+                    self.draw_outline(ctx, &mirrored);
+                    let has_text = d.s.text.as_ref().is_some_and(|b| deckcraft_text::body_draws_text(b, &d.f.fields));
+                    if glows && has_text && d.f.opts.skip_text != Some(d.s.id) {
+                        self.geometry_text(ctx, &mirrored);
+                    }
                 }
             }
             ctx.set_transform(mm);
-            // Fade mask.
+            // Fade mask: `start_alpha` on the mirror axis down to `end_alpha` at `end_pos` of the
+            // shape's height, nothing past it.
             ctx.push_layer(None, Some(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestIn)), None, None, None);
-            let grad = peniko::Gradient::new_linear(Point::new(0.0, h), Point::new(0.0, h * (1.0 - rf.end_pos.clamp(0.01, 1.0))))
-                .with_stops([(0.0, peniko::Color::from_rgba8(0, 0, 0, 255)), (1.0, peniko::Color::from_rgba8(0, 0, 0, 0))].as_slice());
+            let a = |v: f64| peniko::Color::from_rgba8(0, 0, 0, (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+            let pad = 4.0;
+            let end = h * rf.end_pos.clamp(0.01, 1.0);
+            let t = if h + pad > 0.0 { (end / (h + pad)).clamp(0.0, 1.0) } else { 1.0 };
+            let cut = (t + 1e-4).min(1.0);
+            let grad = peniko::Gradient::new_linear(Point::new(0.0, h), Point::new(0.0, -pad))
+                .with_stops([(0.0, a(rf.start_alpha)), (t as f32, a(rf.end_alpha)), (cut as f32, a(0.0)), (1.0, a(0.0))].as_slice());
             ctx.set_paint(grad);
-            ctx.fill_rect(&Rect::new(0.0, 0.0, w, h).inflate(4.0, 4.0));
+            ctx.fill_rect(&Rect::new(0.0, 0.0, w, h).inflate(pad, pad));
             ctx.pop_layer();
             ctx.pop_layer();
         }
