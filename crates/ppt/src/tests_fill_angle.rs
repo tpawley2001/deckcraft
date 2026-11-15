@@ -1,7 +1,7 @@
 //! Direction of `.ppt` linear gradient fills ([MS-ODRAW] 2.3.7: fillType 7, fillAngle 0x018B as
-//! signed 16.16 degrees). Measured from PowerPoint's PDF export of a real deck: fillAngle -90 with
-//! fillFocus 100 draws the fill colour at the left and the back colour at the right, so OfficeArt
-//! angles turn the same way as DrawingML `a:lin` angles: DrawingML = (90 + fillAngle) mod 360.
+//! signed 16.16 degrees). Measured from PowerPoint's PDF export of real decks: fillAngle 0 runs top to
+//! bottom and -90 left to right (DrawingML 90 and 0), while the diagonals -135 and -45 run along the
+//! other diagonal from `90 + fillAngle` (DrawingML 45 and 315).
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::style::{Fill, GradientShape};
@@ -51,9 +51,16 @@ fn minus_ninety_runs_left_to_right() {
     check(Some(-90), 0.0);
 }
 
+/// Measured from PowerPoint's PDF export: diagonal angles run along the other diagonal from
+/// `90 + fillAngle` (-135 with focus 100 puts the fill colour at the top left; -45 with focus 0
+/// puts it at the top right).
 #[test]
-fn other_angles_turn_the_same_way() {
+fn diagonal_angles_run_along_the_other_diagonal() {
+    check(Some(-135), 45.0);
+    check(Some(-45), 315.0);
+}
+
+#[test]
+fn ninety_runs_right_to_left() {
     check(Some(90), 180.0);
-    check(Some(-45), 45.0);
-    check(Some(180), 270.0);
 }
