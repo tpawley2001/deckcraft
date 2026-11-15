@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges; node words are fitted inside the outline, so text stays at 16 pt. Scores unchanged; earlier: D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged; earlier: D0494: 3-D column/bar axis labels at PowerPoint's measured distances; a right legend beside a depth axis ends at the 2-D margin. Scores unchanged. Earlier: D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0501: missing Comic Sans MS and Garamond draw in Comic Relief and EB Garamond when installed; measured widths unchanged. Scores unchanged; earlier: D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged; earlier: D0494: 3-D column/bar axis labels at PowerPoint's measured distances; a right legend beside a depth axis ends at the 2-D margin. Scores unchanged. Earlier: D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged)
 
 
 
@@ -234,7 +234,9 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   Lucida Fax, Rockwell, Elephant, Footlight MT Light, Felix Titling, Batang) choose only between Merriweather
   and Liberation Serif, so they stay serif (`crates/fonts/tests/serif_measured_stand_in.rs`); so do
   Georgia, Garamond, Book Antiqua and Palatino Linotype, which list those among their substitutes
-  (`crates/fonts/tests/serif_substitutes_stay_serif.rs`).
+  (`crates/fonts/tests/serif_substitutes_stay_serif.rs`). Where installed, Comic Relief (built to
+  Comic Sans MS's widths) and EB Garamond (a Garamond revival) draw those two families instead
+  (`crates/fonts/tests/comic_garamond_stand_ins.rs`).
   Unmeasured Calisto MT, Bell MT, Perpetua and Lucida Bright retain ordered serif stand-ins
   (`crates/fonts/tests/office_serif_substitutes.rs`); their original advance widths remain unmeasured.
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
@@ -499,6 +501,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-14 | minor | D0491: `.ppt` PICT QuickTime JPEGs too draw an opaque white box with a black hairline, like PowerPoint. Legacy import scores unchanged. |
 | 2026-11-14 | minor | D0489: `.ppt` PICTs with non-JPEG QuickTime images draw an opaque white box with a black cosmetic hairline instead of fallback text. QuickTime JPEGs remain JPEGs; legacy import scores unchanged. |
 | 2026-11-14 | minor | D0488: `.ppt` slides use their own main or title master’s literal footer and fixed-date text; a title master with only a footer field leaves the FooterAtom text, empty when absent. Scores unchanged. |
+| 2026-11-14 | minor | D0501: missing Comic Sans MS and Garamond draw in their open look-alikes Comic Relief and EB Garamond when installed; otherwise unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0486: Marlett size-grip codes 0x70/U+F070 use U+25E2; mapped fallback runs and bullets retain a one-em advance. Scores unchanged. |
 | 2026-11-14 | minor | D0483: missing Tahoma draws as DejaVu Sans condensed to Tahoma's widths (0.88 regular, 0.89 bold), the narrow sibling of its Verdana stand-in; Liberation Sans remains the stand-in without DejaVu Sans. Scores unchanged. |
 | 2026-11-14 | minor | D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged. |

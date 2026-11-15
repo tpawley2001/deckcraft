@@ -53,7 +53,11 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         // Tahoma is the narrow sibling of Verdana's design: condensed DejaVu Sans (see `CONDENSED_TWINS`).
         "tahoma" => &["DejaVu Sans", "Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
         "ms sans serif" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
-        "georgia" | "garamond" | "book antiqua" | "palatino" | "palatino linotype" | "constantia" => &["Merriweather", "Liberation Serif", "Georgia"],
+        // Comic Relief (OFL) is built to Comic Sans MS's advance widths and draws the same casual hand.
+        "comic sans ms" | "comic sans" => &["Comic Relief", "Liberation Sans", "Inter"],
+        // EB Garamond (OFL) is a Garamond revival, far closer in shape and colour than Merriweather.
+        "garamond" => &["EB Garamond", "Merriweather", "Liberation Serif", "Georgia"],
+        "georgia" | "book antiqua" | "palatino" | "palatino linotype" | "constantia" => &["Merriweather", "Liberation Serif", "Georgia"],
         "century gothic" | "futura bk bt" | "futura lt bt" | "futura md bt" | "futura mdit bt" | "avenir" | "avenir next" | "futura"
         | "gill sans" | "gill sans mt" | "trebuchet ms" | "corbel" | "candara" => &["Montserrat", "Poppins", "Avenir Next", "Inter"],
         "franklin gothic" | "franklin gothic book" | "franklin gothic medium" | "univers" => &["Open Sans", "Inter"],
@@ -212,6 +216,16 @@ fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
         .iter()
         .find(|(name, _, _, _)| f.eq_ignore_ascii_case(name))
         .map(|(_, twin, regular, bold_scale)| (*twin, if bold { *bold_scale } else { *regular }))
+}
+
+/// The open family drawn in place of a missing `family` because it shares the design, not only
+/// the widths: Comic Relief for Comic Sans MS, EB Garamond for Garamond. Trimmed, case-insensitive.
+fn look_alike(family: &str) -> Option<&'static str> {
+    match family.trim().to_ascii_lowercase().as_str() {
+        "comic sans ms" | "comic sans" => Some("Comic Relief"),
+        "garamond" => Some("EB Garamond"),
+        _ => None,
+    }
 }
 
 /// Tahoma is a Windows core font that PowerPoint always has. When it is missing it is drawn as
@@ -1419,6 +1433,11 @@ impl FontDb {
         }
         // A family named for a heavy weight is drawn bold in every style.
         let style = &stand_in_style(family, style);
+        // A design look-alike, when installed, wins over the closest-width choice below; the
+        // measured widths still decide the advances.
+        if let Some(face) = look_alike(family).and_then(|name| self.try_family(name, style)) {
+            return face;
+        }
         if crate::has_measured_widths(family)
             && let Some(face) = self.closest_width_stand_in(family, style)
         {
