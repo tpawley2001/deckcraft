@@ -104,6 +104,10 @@ pub mod prop {
     /// vertical axes, 16.16 degrees.
     pub const C3D_X_ROTATION: u16 = 0x02C0;
     pub const C3D_Y_ROTATION: u16 = 0x02C1;
+    /// c3DXViewpoint / c3DYViewpoint ([MS-ODRAW] 2.3.17): the eye's offset from the 3-D origin,
+    /// signed EMU, x right and y down.
+    pub const C3D_X_VIEWPOINT: u16 = 0x02CB;
+    pub const C3D_Y_VIEWPOINT: u16 = 0x02CC;
     /// 3D Style properties ([MS-ODRAW] 2.3.17): skew angle (16.16 degrees) and amount (percent).
     pub const C3D_SKEW_ANGLE: u16 = 0x02D0;
     pub const C3D_SKEW_AMOUNT: u16 = 0x02D1;

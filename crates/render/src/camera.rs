@@ -118,6 +118,25 @@ pub fn legacy_perspective(raw: &str) -> Option<Camera> {
     (!is_flat(&cam)).then_some(cam)
 }
 
+/// The viewpoint direction of a legacy perspective camera as signs (x right, y down, each -1, 0
+/// or 1): `legacyPerspectiveBottomLeft` is (-1, 1). `None` for `legacyPerspectiveFront` (eye in
+/// front of the shape's centre) and for other cameras.
+pub fn legacy_perspective_dir(raw: &str) -> Option<(f64, f64)> {
+    let (prst, _) = camera_of(raw)?;
+    let d = match prst.strip_prefix("legacyPerspective")? {
+        "TopLeft" => (-1.0, -1.0),
+        "Top" => (0.0, -1.0),
+        "TopRight" => (1.0, -1.0),
+        "Left" => (-1.0, 0.0),
+        "Right" => (1.0, 0.0),
+        "BottomLeft" => (-1.0, 1.0),
+        "Bottom" => (0.0, 1.0),
+        "BottomRight" => (1.0, 1.0),
+        _ => return None,
+    };
+    Some(d)
+}
+
 /// The camera of 3-D XML kept from the file, when it turns the shape.
 pub fn from_raw(raw: &str) -> Option<Camera> {
     let (prst, own_rot) = camera_of(raw)?;
