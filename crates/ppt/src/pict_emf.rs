@@ -101,6 +101,21 @@ pub(crate) fn to_emf(pict: &[u8], frame: Rect, start: usize) -> Option<Picture> 
     Some(Picture { ext: "emf", content_type: "image/x-emf", data })
 }
 
+/// Unsupported QuickTime picture: an opaque white frame with a black cosmetic hairline.
+/// Use the same coordinate space and header as vector PICTs, without their fallback drawing.
+pub(crate) fn blank_box(space: Rect) -> Option<Picture> {
+    let mut qd = Qd::new(space);
+    let (w, h) = qd.size();
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    qd.begin()?;
+    qd.select(Obj::Brush(Some(WHITE)))?;
+    qd.select(Obj::Pen(Some((BLACK, 0))))?;
+    qd.out.ints(EMR_RECTANGLE, &[0, 0, w, h])?;
+    Some(Picture { ext: "emf", content_type: "image/x-emf", data: qd.finish() })
+}
+
 /// An EMF being written: a header placeholder, then the records.
 struct Emf {
     buf: Vec<u8>,

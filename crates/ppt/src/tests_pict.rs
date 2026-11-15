@@ -317,3 +317,6 @@ fn pict_blips_decode_through_the_blip_store() {
 #[path = "tests_pict_vector.rs"]
 #[allow(clippy::manual_is_multiple_of)]
 mod vector;
+
+#[path = "tests_pict_quicktime.rs"]
+mod quicktime;
