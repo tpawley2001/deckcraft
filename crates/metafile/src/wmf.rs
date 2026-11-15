@@ -80,6 +80,10 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     // mapping applies and the nested origin shifts the drawing (measured on PowerPoint, Office
     // 97-2003 logos whose nested window is exactly the drawing's bounds).
     let mut saved_after_scale = false;
+    // Whether the file asked for an intersect clip. META_INTERSECTCLIPRECT draws nothing and clips
+    // nothing, but a file that sends one before its viewport scale still places its picture the way
+    // a clipped file does.
+    let mut clip_requested = false;
     let mut parsed = 0usize;
     while !cv.full() {
         let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) else { break };
@@ -106,7 +110,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             // A file that clipped before the scale has already fixed where its picture sits on the
             // player viewport, and its later window plays through the normal mapping: the origin
             // shifts the drawing (measured on PowerPoint, a .ppt master blend).
-            if func == 0x0412 && !cv.has_clip() {
+            if func == 0x0412 && !cv.has_clip() && !clip_requested {
                 nested_from = Some(cv.map.window_org());
             }
         }
@@ -120,6 +124,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         if drawing && let Some(from) = nested_from.take() {
             cv.keep_window_origin(from);
         }
+        clip_requested |= func == 0x0416;
         record(&mut cv, func, Bytes(rec));
         if drawing {
             draw_map = Some((cv.map, cv.viewport_set));
