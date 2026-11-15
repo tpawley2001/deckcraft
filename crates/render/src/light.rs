@@ -123,20 +123,29 @@ impl Lighting {
         lighting
     }
 
-    /// The lighting of a legacy oblique extrusion's sides under the `legacyFlat3` rig (PowerPoint
-    /// 97-2003 3-D shapes), or `None` for other rigs. One light from the right, 45° towards the
-    /// viewer, with no constant lift (black sides stay black), fitted to PowerPoint's exports of
-    /// `legacyObliqueTopRight`: the top side draws 0.58 × the side colour, the right side 0.87 ×.
-    /// The rig direction turns the light like the other rigs'.
+    /// The lighting of a legacy 3-D shape under the `legacyFlat3` rig (PowerPoint 97-2003 3-D
+    /// shapes), or `None` for other rigs. One light from the right, a little up and towards the
+    /// viewer, with no specular term and no constant lift (black stays black), fitted to
+    /// PowerPoint's exports: the front face draws 0.75 × its fill colour, and under
+    /// `legacyObliqueTopRight` the top side (drawn with [`Lighting::shade_side`]) 0.58 × the side
+    /// colour, the right side 0.87 ×. The rig direction turns the light like the other rigs'.
     pub fn legacy_oblique(raw: &str) -> Option<Lighting> {
         if value_after(raw, "rig=\"")? != "legacyFlat3" {
             return None;
         }
-        let turn = dir_turn(value_after(raw, " dir=\"").unwrap_or("t"));
+        // With a = ambient, D = diffuse · L and k = 1/√2: face a + Dz = 0.75; right side
+        // k·a + k·(Dx + Dz) = 0.87; top side k·a + k·(Dz − Dy) = 0.58.
+        const AMBIENT: f64 = 0.41;
+        let k = std::f64::consts::FRAC_1_SQRT_2;
+        let dz = 0.75 - AMBIENT;
+        let d = [0.87 / k - AMBIENT - dz, dz + AMBIENT - 0.58 / k, dz];
+        let diffuse = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let (sin, cos) = dir_turn(value_after(raw, " dir=\"").unwrap_or("t")).to_radians().sin_cos();
+        let l = [d[0] / diffuse, d[1] / diffuse, d[2] / diffuse];
         Some(Lighting {
-            lights: vec![(dir(turn, 45.0), 1.0)],
-            ambient: 0.41,
-            diffuse: 0.58,
+            lights: vec![([l[0] * cos - l[1] * sin, l[0] * sin + l[1] * cos, l[2]], 1.0)],
+            ambient: AMBIENT,
+            diffuse,
             lift: [0.0; 3],
             tint: [1.0; 3],
             specular: 0.0,
@@ -214,6 +223,8 @@ mod tests {
         assert!((f64::from(top.r) - 0.58 * 200.0).abs() <= 2.0, "{top:?}");
         assert!((f64::from(right.r) - 0.87 * 200.0).abs() <= 2.0, "{right:?}");
         assert_eq!((top.g, right.b), (0, 0), "black stays black");
+        let face = l.shade(Rgba::rgb(255, 255, 255), [0.0, 0.0, 1.0]);
+        assert!((f64::from(face.r) - 0.75 * 255.0).abs() <= 2.0, "{face:?}");
         assert!(Lighting::legacy_oblique(r#"<a:lightRig rig="threePt" dir="t"/>"#).is_none());
     }
 
