@@ -123,6 +123,28 @@ impl Lighting {
         lighting
     }
 
+    /// The lighting of a legacy oblique extrusion's sides under the `legacyFlat3` rig (PowerPoint
+    /// 97-2003 3-D shapes), or `None` for other rigs. One light from the right, 45° towards the
+    /// viewer, with no constant lift (black sides stay black), fitted to PowerPoint's exports of
+    /// `legacyObliqueTopRight`: the top side draws 0.58 × the side colour, the right side 0.87 ×.
+    /// The rig direction turns the light like the other rigs'.
+    pub fn legacy_oblique(raw: &str) -> Option<Lighting> {
+        if value_after(raw, "rig=\"")? != "legacyFlat3" {
+            return None;
+        }
+        let turn = dir_turn(value_after(raw, " dir=\"").unwrap_or("t"));
+        Some(Lighting {
+            lights: vec![(dir(turn, 45.0), 1.0)],
+            ambient: 0.41,
+            diffuse: 0.58,
+            lift: [0.0; 3],
+            tint: [1.0; 3],
+            specular: 0.0,
+            shininess: 1.0,
+            flat: false,
+        })
+    }
+
     /// The diffuse brightness factor for unit normal `n` (the three-point matte rig: 0.453 +
     /// 0.731 · max(0, n · L)).
     pub fn factor(&self, n: [f64; 3]) -> f64 {
@@ -182,6 +204,18 @@ impl Lighting {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_flat3_oblique_sides_match_the_measured_factors() {
+        let l = Lighting::legacy_oblique(r#"<a:lightRig rig="legacyFlat3" dir="t"/>"#).unwrap();
+        let k = std::f64::consts::FRAC_1_SQRT_2;
+        let top = l.shade_side(Rgba::rgb(200, 0, 0), [0.0, -k, k]);
+        let right = l.shade_side(Rgba::rgb(200, 0, 0), [k, 0.0, k]);
+        assert!((f64::from(top.r) - 0.58 * 200.0).abs() <= 2.0, "{top:?}");
+        assert!((f64::from(right.r) - 0.87 * 200.0).abs() <= 2.0, "{right:?}");
+        assert_eq!((top.g, right.b), (0, 0), "black stays black");
+        assert!(Lighting::legacy_oblique(r#"<a:lightRig rig="threePt" dir="t"/>"#).is_none());
+    }
 
     #[test]
     fn three_point_matte_is_the_measured_formula() {

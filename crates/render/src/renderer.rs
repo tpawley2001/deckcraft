@@ -966,8 +966,15 @@ impl Renderer {
                     Some(Fill::Solid { color: c }) => Some(rctx.color(c, fill_ph)),
                     _ => None,
                 };
-                let lit = light::Lighting::from_raw(raw);
-                extrude::draw_oblique(ctx, outline, m, offset, extrude::side_color(rctx, &ex, face), &lit);
+                let unfilled = matches!(fill, None | Some(Fill::None));
+                let line = match &d.line.fill {
+                    Some(Fill::Solid { color: c }) => Some(rctx.color(c, d.line_ph)),
+                    _ => None,
+                };
+                let lit = light::Lighting::legacy_oblique(raw).unwrap_or_else(|| light::Lighting::from_raw(raw));
+                if let Some(side) = extrude::oblique_side_color(rctx, &ex, face, unfilled, line) {
+                    extrude::draw_oblique(ctx, outline, m, offset, side, &lit);
+                }
             }
         }
     }

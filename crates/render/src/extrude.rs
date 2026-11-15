@@ -108,6 +108,21 @@ pub fn side_color(rctx: &Ctx, e: &Extrusion, face: Option<Rgba>) -> Rgba {
     e.color.as_ref().map(|c| rctx.color(c, face)).or(face).unwrap_or(Rgba::rgb(0x80, 0x80, 0x80))
 }
 
+/// The side colour of a legacy oblique extrusion before lighting: the extrusion colour, else the
+/// solid fill's, else (an unfilled shape) the solid outline's. An unfilled shape without a solid
+/// outline has nothing to colour its sides with and draws none (`None`); a non-solid fill keeps
+/// the grey of [`side_color`].
+pub fn oblique_side_color(rctx: &Ctx, e: &Extrusion, face: Option<Rgba>, unfilled: bool, line: Option<Rgba>) -> Option<Rgba> {
+    if let Some(c) = e.color.as_ref() {
+        return Some(rctx.color(c, face));
+    }
+    match (face, unfilled) {
+        (Some(c), _) => Some(c),
+        (None, true) => line,
+        (None, false) => Some(side_color(rctx, e, None)),
+    }
+}
+
 /// Draw the sides of `outline` (shape space, `w` × `h`): one quad per edge between the front face
 /// and the back face, each lit by `lit` for its own normal as camera `cam` sees it, farthest first.
 /// `pre` maps the turned shape's space to the output and `turn` is the camera's turn.
