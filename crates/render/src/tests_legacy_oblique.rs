@@ -34,9 +34,9 @@ fn px(p: &Presentation, x: u32, y: u32) -> [u8; 4] {
     img.pixel(x, y)
 }
 
-/// The front face's red, give or take the light rig's shading of it.
+/// The front face's red, give or take the light rig's shading of it (PowerPoint lights a legacy face to about 0.75 x).
 fn is_red(c: [u8; 4]) -> bool {
-    c[0] > 200 && c[1] < 60 && c[2] < 60
+    c[0] > 170 && c[1] < 60 && c[2] < 60
 }
 
 #[test]

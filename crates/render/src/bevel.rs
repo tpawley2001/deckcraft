@@ -35,9 +35,11 @@ pub fn from_raw(raw: &str) -> Option<Bevel> {
     if !raw.contains("scene3d") || !raw.contains("sp3d") {
         return None;
     }
-    // A 3-D shape without a bevel still has its face lit: a bevel of no width.
+    // A 3-D shape without a bevel still has its face lit: a bevel of no width. A legacy 3-D shape
+    // (`legacyFlat3`) lights it like its oblique sides.
     let Some(i) = raw.find("bevelT") else {
-        return Some(Bevel { w: 0.0, h: 0.0, preset: "circle".into(), lighting: Lighting::from_raw(raw) });
+        let lighting = Lighting::legacy_oblique(raw).unwrap_or_else(|| Lighting::from_raw(raw));
+        return Some(Bevel { w: 0.0, h: 0.0, preset: "circle".into(), lighting });
     };
     let tag = raw.get(i..)?;
     let tag = tag.get(..tag.find('>')?)?;
