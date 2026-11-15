@@ -574,6 +574,8 @@ mod tests_bool_props;
 #[rustfmt::skip]
 #[path = "tests_footer_position.rs"]
 mod tests_footer_position;
+#[path = "tests_footer_z_order.rs"]
+mod tests_footer_z_order;
 /// .ppt text shadow (TextCFException fontStyle bit 4, [MS-PPT] 2.9.13).
 #[rustfmt::skip]
 #[path = "tests_text_shadow.rs"]
