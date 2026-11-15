@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged.)
 
 
 
@@ -188,7 +188,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Impact:** decks that embed a MicroType subset reflow until that face is installed.
 - **Estimate:** 3–5 h.
 
-### Windows core fonts we can't ship lay out by measured widths, forty-five families so far
+### Windows core fonts we can't ship lay out by measured widths, forty-six families so far
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -231,7 +231,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   weight (Arial Rounded MT Bold, Britannic Bold, Rockwell Extra Bold…) takes its stand-in's bold
   face in every style (`crates/fonts/tests/family_name_weight_stand_in.rs`).
   Measured serif families without other substitutes (Century Schoolbook, Century, Bookman Old Style,
-  Lucida Fax, Rockwell, Elephant, Footlight MT Light, Felix Titling) choose only between Merriweather
+  Lucida Fax, Rockwell, Elephant, Footlight MT Light, Felix Titling, Batang) choose only between Merriweather
   and Liberation Serif, so they stay serif (`crates/fonts/tests/serif_measured_stand_in.rs`); so do
   Georgia, Garamond, Book Antiqua and Palatino Linotype, which list those among their substitutes
   (`crates/fonts/tests/serif_substitutes_stay_serif.rs`).
@@ -489,6 +489,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged. |
 | 2026-11-14 | minor | D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0491: `.ppt` PICT QuickTime JPEGs too draw an opaque white box with a black hairline, like PowerPoint. Legacy import scores unchanged. |

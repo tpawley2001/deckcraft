@@ -16,7 +16,7 @@
 //! Franklin Gothic Medium, Calibri Light, Cambria, Consolas, Gill Sans MT, Lucida Console, Tw Cen MT,
 //! Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling,
 //! Century Schoolbook, Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic
-//! Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century.
+//! Bold, Broadway, Mistral, Stencil, Haettenschweiler, Century and Batang.
 
 use crate::FontFace;
 
@@ -36,6 +36,7 @@ struct Family {
 }
 
 const FAMILIES: &[Family] = &[
+    Family { name: "Batang", regular: BATANG_REGULAR, bold: BATANG_REGULAR, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Comic Sans MS", regular: COMIC_SANS_REGULAR, bold: COMIC_SANS_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Verdana", regular: VERDANA_REGULAR, bold: VERDANA_BOLD, italic: None, bold_italic: None, kern: VERDANA_KERN, kern_bold: &[] },
     Family {
@@ -289,6 +290,83 @@ const FAMILIES: &[Family] = &[
     Family { name: "Century", regular: CENTURY, bold: CENTURY, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Lucida Fax", regular: LUCIDA_FAX_REGULAR, bold: LUCIDA_FAX_DEMI, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Rockwell", regular: ROCKWELL, bold: ROCKWELL, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+];
+
+/// Batang, from PowerPoint's PDF export. Bold shares the observed regular advances.
+#[rustfmt::skip]
+const BATANG_REGULAR: &[(char, u16)] = &[
+    (' ', 333),
+    ('$', 561),
+    ('&', 833),
+    ('(', 377),
+    (')', 377),
+    ('+', 833),
+    (',', 292),
+    ('-', 625),
+    ('.', 292),
+    ('/', 375),
+    ('0', 596),
+    ('1', 596),
+    ('2', 596),
+    ('3', 596),
+    ('4', 596),
+    ('5', 596),
+    ('6', 596),
+    ('7', 596),
+    ('8', 596),
+    ('9', 596),
+    (':', 333),
+    ('>', 625),
+    ('A', 736),
+    ('B', 708),
+    ('C', 708),
+    ('D', 734),
+    ('E', 672),
+    ('F', 645),
+    ('G', 740),
+    ('H', 766),
+    ('I', 326),
+    ('J', 426),
+    ('K', 746),
+    ('L', 639),
+    ('M', 895),
+    ('N', 775),
+    ('O', 736),
+    ('P', 654),
+    ('R', 672),
+    ('S', 625),
+    ('T', 750),
+    ('U', 775),
+    ('V', 750),
+    ('W', 945),
+    ('Y', 686),
+    ('Z', 625),
+    ('a', 542),
+    ('b', 576),
+    ('c', 542),
+    ('d', 576),
+    ('e', 576),
+    ('f', 365),
+    ('g', 583),
+    ('h', 574),
+    ('i', 289),
+    ('j', 292),
+    ('k', 572),
+    ('l', 292),
+    ('m', 846),
+    ('n', 570),
+    ('o', 583),
+    ('p', 574),
+    ('q', 574),
+    ('r', 439),
+    ('s', 520),
+    ('t', 359),
+    ('u', 566),
+    ('v', 572),
+    ('w', 809),
+    ('x', 605),
+    ('y', 588),
+    ('z', 500),
 ];
 
 /// Comic Sans MS (also italic), from PowerPoint's PDF export.
