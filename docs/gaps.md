@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** trivial (D0519: a light rig's `a:rot rev` revolves its lights about the view axis. Scores unchanged.)
 
 
 
@@ -386,7 +386,9 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   as approximations and `scene3d`/`sp3d` round-trip as raw XML; extrusions draw their sides under
   turned cameras, each lit for its own normal; the preset light rigs, rig directions and materials
   shade bevels and sides approximately (three-point/matte and chilly translucentPowder/dkEdge
-  front faces fitted to PowerPoint); contours draw as a band round the face outline (not round the extruded silhouette); Format Shape ▸
+  front faces fitted to PowerPoint; a rig's `a:rot rev` revolves its lights, `lat`/`lon` are
+  ignored, and the one-light three-point model cannot light both side bevels of a revolved rig as
+  PowerPoint does); contours draw as a band round the face outline (not round the extruded silhouette); Format Shape ▸
   Effects has 3-D Format and 3-D Rotation).
 - **Estimate:** 1–2 h (fitting the other rigs and materials to PowerPoint renders).
 
@@ -502,6 +504,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` revolves its lights about the view axis (clockwise, like `dir`). Scores unchanged. |
 | 2026-11-15 | minor | D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged. |
 | 2026-11-15 | minor | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged. Tests `crates/fonts/tests/impact_look_alike.rs`; text formatting remains P. |
