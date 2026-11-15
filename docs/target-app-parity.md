@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last reviewed:** 2026-10-14 · **Last updated:** 2026-11-13 · **Change:** trivial (D0427: Wingdings 0xD8 (3-D arrowhead, U+00D8 or U+F0D8) bullets, when the font is not installed, draw as PowerPoint's dart 0.621 x 0.720 em of the bullet size, 0.084 em right of its origin on the baseline, lower half filled and upper half outlined 0.025 em thick, not the ~27% wider look-alike glyph (measured from PowerPoint's PDF export); exported text stays U+27A2. Tests `crates/text/src/tests_wingdings_arrowhead_bullet.rs`, `crates/text/src/tests_arrowhead_shape.rs`. Scores unchanged; earlier: D0420: SmartArt: organization charts and hierarchies drawn from their outline (no saved drawing) give every node box one text size, the largest at which every box's text fits (their layouts constrain the nodes' primary font size equal), as PowerPoint does; it was fitted box by box (10-20 pt). Tests `crates/engine/tests/smartart_org_chart_equal_text.rs`, `smartart_org_chart_shared_fit.rs`. Scores unchanged; earlier: D0415: Text: a line whose glyph advances, each rounded to 1/8 pt, exactly fill its width counts as full, so the word that fills it wraps at the previous break (20 pt bold "…in the U.S." rounds to exactly 597.125 pt and wraps "U.S.", as in PowerPoint); a word with nowhere to break still keeps the 1/16 pt slack. Tests `crates/text/src/tests_fit_rounded_overflow.rs`. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged.)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -228,6 +228,8 @@ Carried from the 2026-10-07 ROADMAP status and updated with what has landed sinc
   paragraph control; bullets and numbering (Wingdings 0xA8 and Wingdings 2 0xA4 drawn as PowerPoint-sized squares, Wingdings 0x6C as discs, Wingdings 0x77 as a small diamond, Wingdings 0xD8 as PowerPoint's 3-D arrowhead); levels; autofit; columns; vertical text; date fields in
   their own format (Insert › Date and Time picks the format and language, or inserts the sample as
   fixed text); hyperlinks drawn in the theme's hyperlink colour and followed in the show.
+  Missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed;
+  its measured advances are unchanged.
   A missing Arial Narrow draws as Arial's metric twin condensed to 82%, as PowerPoint draws it.
   UAX #9 bidi and Arabic shaping with HarfRust, script font slots with per-cluster fallback,
   `justLow` kashida, bidi caret and selection.
@@ -290,6 +292,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-13 | trivial | D0427: Wingdings 0xD8 (3-D arrowhead, U+00D8 or U+F0D8) bullets, when the font is not installed, draw as PowerPoint's dart 0.621 x 0.720 em of the bullet size, 0.084 em right of its origin on the baseline, lower half filled and upper half outlined 0.025 em thick, not the ~27% wider look-alike glyph (measured from PowerPoint's PDF export); exported text stays U+27A2. Tests `crates/text/src/tests_wingdings_arrowhead_bullet.rs`, `crates/text/src/tests_arrowhead_shape.rs`. Scores unchanged |
 | 2026-11-13 | trivial | D0420: SmartArt: organization charts and hierarchies drawn from their outline (no saved drawing) give every node box one text size, the largest at which every box's text fits (their layouts constrain the nodes' primary font size equal), as PowerPoint does; it was fitted box by box (10-20 pt). Tests `crates/engine/tests/smartart_org_chart_equal_text.rs`, `smartart_org_chart_shared_fit.rs`. Scores unchanged |
 | 2026-11-13 | trivial | D0415: Text: a line whose glyph advances, each rounded to 1/8 pt, exactly fill its width counts as full, so the word that fills it wraps at the previous break (20 pt bold "…in the U.S." rounds to exactly 597.125 pt and wraps "U.S.", as in PowerPoint); a word with nowhere to break still keeps the 1/16 pt slack. Tests `crates/text/src/tests_fit_rounded_overflow.rs`. Scores unchanged |

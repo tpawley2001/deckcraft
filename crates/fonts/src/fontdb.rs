@@ -223,7 +223,7 @@ fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
 fn look_alike(family: &str) -> Option<&'static str> {
     match family.trim().to_ascii_lowercase().as_str() {
         "comic sans ms" | "comic sans" => Some("Comic Relief"),
-        "garamond" => Some("EB Garamond"),
+        "garamond" | "monotype corsiva" => Some("EB Garamond"),
         _ => None,
     }
 }
@@ -1090,10 +1090,18 @@ pub(crate) fn family_name_weight(family: &str) -> Option<f32> {
 /// bold in every style; `style` otherwise. Black families keep `style` and go through
 /// [`FontDb::heavy_stand_in`].
 fn stand_in_style(family: &str, style: &str) -> String {
+    if is_always_italic_family(family) {
+        return if style_weight(style) >= 700.0 { "Bold Italic".to_string() } else { "Italic".to_string() };
+    }
     if is_heavy_family(family) || family_name_weight(family).is_none_or(|w| w < 600.0) {
         return style.to_string();
     }
     if style_italic(style) { "Bold Italic".to_string() } else { "Bold".to_string() }
+}
+
+/// Monotype Corsiva is a chancery design, italic in every style.
+fn is_always_italic_family(family: &str) -> bool {
+    family.trim().eq_ignore_ascii_case("Monotype Corsiva")
 }
 
 /// Weight implied by a style name.
@@ -1431,7 +1439,8 @@ impl FontDb {
         if is_monospace_family(family) {
             return self.face(family, style);
         }
-        // A family named for a heavy weight is drawn bold in every style.
+        let requested_style = style;
+        // Preserve the weight or slant inherent in the missing family's design.
         let style = &stand_in_style(family, style);
         // A design look-alike, when installed, wins over the closest-width choice below; the
         // measured widths still decide the advances.
@@ -1439,8 +1448,12 @@ impl FontDb {
             return face;
         }
         if crate::has_measured_widths(family)
-            && let Some(face) = self.closest_width_stand_in(family, style)
+            && let Some(face) = self.closest_width_stand_in(family, if is_always_italic_family(family) { requested_style } else { style })
         {
+            if is_always_italic_family(family) {
+                // Keep the existing width-based family choice, then select its italic face.
+                return self.face(&face.family, style);
+            }
             if is_heavy_family(family) {
                 return self.heavy_stand_in(face, style);
             }
