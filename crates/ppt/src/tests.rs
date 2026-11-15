@@ -765,6 +765,8 @@ mod tests_footer_slide_number_field;
 /// .ppt slides draw the master's date box text; an empty one draws no date.
 #[path = "tests_master_empty_date.rs"]
 mod tests_master_empty_date;
+#[path = "tests_master_literal_date.rs"]
+mod tests_master_literal_date;
 /// .ppt master slide number text around the field ("VI - *") is kept on every slide.
 #[path = "tests_slide_number_text.rs"]
 mod tests_slide_number_text;
