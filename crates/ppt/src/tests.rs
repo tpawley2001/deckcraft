@@ -839,3 +839,7 @@ mod tests_footer_slide_rules;
 /// .ppt date fields in text boxes that are not placeholders follow the Header & Footer date setting.
 #[path = "tests_textbox_date_field_hf.rs"]
 mod tests_textbox_date_field_hf;
+
+/// .ppt picture fills with fillDztype 8 (fixed aspect, enlarge). Protected acceptance test.
+#[path = "tests_picture_fill_dztype.rs"]
+mod tests_picture_fill_dztype;
