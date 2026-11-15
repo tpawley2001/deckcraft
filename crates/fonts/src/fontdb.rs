@@ -218,9 +218,6 @@ fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
         .map(|(_, twin, regular, bold_scale)| (*twin, if bold { *bold_scale } else { *regular }))
 }
 
-/// Tahoma is a Windows core font that PowerPoint always has. When it is missing it is drawn as
-/// condensed DejaVu Sans ([`CONDENSED_TWINS`]); without DejaVu Sans, Liberation Sans is the closest
-/// bundled width stand-in; the narrower Calibri fallback wraps text too late.
 /// The open family drawn in place of a missing `family` because it shares the design, not only
 /// the widths: Comic Relief for Comic Sans MS, EB Garamond for Garamond. Trimmed, case-insensitive.
 fn look_alike(family: &str) -> Option<&'static str> {
@@ -231,6 +228,9 @@ fn look_alike(family: &str) -> Option<&'static str> {
     }
 }
 
+/// Tahoma is a Windows core font that PowerPoint always has. When it is missing it is drawn as
+/// condensed DejaVu Sans ([`CONDENSED_TWINS`]); without DejaVu Sans, Liberation Sans is the closest
+/// bundled width stand-in; the narrower Calibri fallback wraps text too late.
 fn document_stand_in(family: &str) -> Option<&'static str> {
     family.eq_ignore_ascii_case("tahoma").then_some("Liberation Sans")
 }
