@@ -1,6 +1,8 @@
 # File-format parity with PowerPoint
 
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0490: `.ppt` linear gradients map fillAngle -135 to DrawingML 45 and -45 to 315, matching PowerPoint PDF measurements; axis directions and stops stay unchanged. Scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0488: `.ppt` slides use their own main or title master’s literal footer and fixed-date text; a title master with only a footer field leaves the FooterAtom text, empty when absent. Scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0486: Marlett size-grip codes 0x70/U+F070 use U+25E2; mapped fallback runs and bullets retain a one-em advance. Scores unchanged; earlier: D0485: `.ppt` WMF pictures keep their natural size (a placeable header from the blip's bounds and size), and in vector export a placeable WMF's cosmetic pens scale with the picture from max(0.14 pt, one MM_TEXT logical unit) at that size; plain WMF and EMF keep the 0.24 pt page hairline. Scores unchanged)
@@ -187,6 +189,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0490: `.ppt` linear gradients map fillAngle -135 to DrawingML 45 and -45 to 315, matching PowerPoint PDF measurements; axis directions and stops stay unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0488: `.ppt` slides use their own main or title master’s literal footer and fixed-date text; a title master with only a footer field leaves the FooterAtom text, empty when absent. Scores unchanged. |
 | 2026-11-14 | minor | D0486: Marlett size-grip codes 0x70/U+F070 use U+25E2; mapped fallback runs and bullets retain a one-em advance. Scores unchanged. |
 | 2026-11-14 | minor | D0485: `.ppt` WMF pictures keep their natural size (a placeable header from the blip's bounds and size), and in vector export a placeable WMF's cosmetic pens scale with the picture from max(0.14 pt, one MM_TEXT logical unit) at that size; plain WMF and EMF keep the 0.24 pt page hairline. Scores unchanged. |
