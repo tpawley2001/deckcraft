@@ -238,4 +238,23 @@ mod tests {
         // The centre stays where it was.
         assert!((fr.map((100.0, 50.0).into()) - Point::new(100.0, 50.0)).hypot() < 1e-9);
     }
+
+    /// A directional camera's back face shrinks to the vanishing point: the eye's foot (98.425 pt
+    /// beyond the origin corner or edge) moved by Zv × tan of the turn, latitude to the right and
+    /// longitude up, as measured on PowerPoint's PDF export.
+    #[test]
+    fn directional_camera_converges_to_the_measured_vanishing_point() {
+        let far = |raw: &str| {
+            let p = from_raw(raw).unwrap();
+            let fr = p.frame(Rect::new(0.0, 0.0, 126.0, 84.0), 1.0).unwrap();
+            fr.map3(Point::new(63.0, 42.0), -1e9)
+        };
+        let shift = EYE_DISTANCE * 5f64.to_radians().tan();
+        let a = far(r#"<a:scene3d><a:camera prst="legacyPerspectiveBottomLeft"><a:rot lat="300000" lon="300000" rev="0"/></a:camera></a:scene3d>"#);
+        let want = Point::new(-VIEWPOINT + shift, 84.0 + VIEWPOINT - shift);
+        assert!((a - want).hypot() < 0.5, "{a:?} vs {want:?}");
+        let b = far(r#"<a:scene3d><a:camera prst="legacyPerspectiveBottom"><a:rot lat="0" lon="300000" rev="0"/></a:camera></a:scene3d>"#);
+        let want = Point::new(63.0, 84.0 + VIEWPOINT - shift);
+        assert!((b - want).hypot() < 0.5, "{b:?} vs {want:?}");
+    }
 }
