@@ -178,11 +178,21 @@ fn has_metric_twin(family: &str) -> bool {
 /// ships, draws in Arial, and the Mac system fonts Geneva and New York draw in Arial and Times New
 /// Roman (both observed in PowerPoint's PDF export). The Times clone CG Times draws in Times New
 /// Roman and Helvetica-Narrow in full-width (not condensed) Arial, as PowerPoint for Windows does.
+/// PostScript names of Arial and Times New Roman draw as their respective family.
 fn office_twin(family: &str) -> Option<&'static str> {
     let f = family.to_ascii_lowercase();
     Some(match f.as_str() {
-        "liberation sans" | "helvetica" | "helv" | "arial unicode ms" | "geneva" | "helvetica-narrow" => "Arial",
-        "liberation serif" | "times" | "tms rmn" | "new york" | "cg times" => "Times New Roman",
+        "liberation sans" | "helvetica" | "helv" | "arial unicode ms" | "geneva" | "helvetica-narrow" | "arialmt" | "arial-boldmt"
+        | "arial-italicmt" | "arial-bolditalicmt" => "Arial",
+        "liberation serif"
+        | "times"
+        | "tms rmn"
+        | "new york"
+        | "cg times"
+        | "timesnewromanpsmt"
+        | "timesnewromanps-boldmt"
+        | "timesnewromanps-italicmt"
+        | "timesnewromanps-bolditalicmt" => "Times New Roman",
         _ => {
             let base = f
                 .strip_suffix(" baltic")
