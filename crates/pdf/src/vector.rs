@@ -29,6 +29,8 @@ pub(crate) struct Cache {
     /// Keyed by face and, for a stand-in, the measured widths it carries.
     fonts: HashMap<(u32, Option<usize>), (Font, Option<std::sync::Arc<crate::measured::Metrics>>)>,
     images: HashMap<usize, Option<Image>>,
+    /// Cropped pictures cut to their pixels, keyed by picture and cut.
+    cut_images: HashMap<(usize, [u32; 4]), Option<Image>>,
     /// The pixmaps `images` is keyed by, kept alive so a freed one's address is never reused as a key.
     held: Vec<Box<dyn std::any::Any>>,
 }
@@ -111,6 +113,54 @@ impl Cache {
             })
             .clone()
     }
+}
+
+impl Cache {
+    /// `img`'s pixels `cut` alone, embedded losslessly (alpha kept). `None` for a JPEG (embedded
+    /// whole, as it is) and for a picture that can't be cut.
+    fn cut_image(&mut self, img: &CanvasImage, cut: [u32; 4]) -> Option<Image> {
+        let key = img.key();
+        if key == 0 || img.encoded.is_some_and(|d| d.starts_with(&[0xFF, 0xD8])) {
+            return None;
+        }
+        if let Some(found) = self.cut_images.get(&(key, cut)) {
+            return found.clone();
+        }
+        let found = cut_rgba(img, cut).map(|(px, w, h)| Image::from_rgba8(px, w, h));
+        if let Some(pm) = &img.pixmap {
+            self.held.push(Box::new(pm.clone()));
+        }
+        self.cut_images.insert((key, cut), found.clone());
+        found
+    }
+}
+
+/// The straight RGBA pixels `[x0, y0, x1, y1]` of `img`, with their size; `None` when the
+/// rectangle isn't inside the picture's pixel grid.
+pub(crate) fn cut_rgba(img: &CanvasImage, cut: [u32; 4]) -> Option<(Vec<u8>, u32, u32)> {
+    let (px, w, h) = match img.encoded {
+        Some(data) => {
+            let px = deckcraft_render::decode_image(data)?;
+            let (w, h) = px.dimensions();
+            (px.into_raw(), w, h)
+        }
+        None => img.rgba()?,
+    };
+    // The cut is in the grid the picture is drawn on: the decoded pixels must be that grid.
+    if f64::from(w) != img.width || f64::from(h) != img.height {
+        return None;
+    }
+    let [x0, y0, x1, y1] = cut;
+    if !(x0 < x1 && y0 < y1 && x1 <= w && y1 <= h) {
+        return None;
+    }
+    let (row, cw) = ((w as usize).checked_mul(4)?, (x1 - x0) as usize * 4);
+    let mut out = Vec::with_capacity(cw.checked_mul((y1 - y0) as usize)?);
+    for y in y0..y1 {
+        let at = (y as usize).checked_mul(row)?.checked_add(x0 as usize * 4)?;
+        out.extend_from_slice(px.get(at..at.checked_add(cw)?)?);
+    }
+    Some((out, x1 - x0, y1 - y0))
 }
 
 fn norm(v: f64) -> NormalizedF32 {
@@ -405,6 +455,27 @@ impl Canvas for PdfCanvas<'_, '_> {
             self.s.pop();
         }
         self.s.pop();
+    }
+    fn draw_image_cut(&mut self, img: &CanvasImage, cut: [u32; 4], alpha: f64) -> bool {
+        let [x0, y0, x1, y1] = cut;
+        let Some(size) = Size::from_wh(x1.saturating_sub(x0) as f32, y1.saturating_sub(y0) as f32) else { return false };
+        if !finite(self.t) {
+            return false;
+        }
+        let Some(image) = self.cache.cut_image(img, cut) else { return false };
+        self.tag();
+        // The cut pixels sit where they are on the whole picture's grid.
+        self.s.push_transform(&tf(self.t * Affine::translate((f64::from(x0), f64::from(y0)))));
+        let faded = alpha < 0.999;
+        if faded {
+            self.s.push_opacity(norm(alpha));
+        }
+        self.s.draw_image(image, size);
+        if faded {
+            self.s.pop();
+        }
+        self.s.pop();
+        true
     }
     fn fill_picture_tiles(&mut self, area: &Rect, img: &CanvasImage, tile: Rect, mirror: (bool, bool), alpha: f64) -> bool {
         let (w, h) = (tile.width(), tile.height());

@@ -121,6 +121,25 @@ pub fn crop_dest(bounds: Rect, crop: [f64; 4]) -> Rect {
     Rect::new(bounds.x0 - l * fw, bounds.y0 - t * fh, bounds.x0 - l * fw + fw, bounds.y0 - t * fh + fh)
 }
 
+/// The pixels a crop keeps of a `w` x `h` image: `[x0, y0, x1, y1]` with each edge rounded half
+/// away from zero. Padding (a negative edge) and anything that isn't a number cut nothing; `None`
+/// when nothing is cut, or when the crop leaves no pixels or makes no sense (an edge past 1).
+pub fn crop_pixels(crop: [f64; 4], w: f64, h: f64) -> Option<[u32; 4]> {
+    if !(w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0 && w <= u32::MAX as f64 && h <= u32::MAX as f64) {
+        return None;
+    }
+    let [l, t, r, b] = crop.map(|v| if v.is_finite() && v > 0.0 { v } else { 0.0 });
+    if l + t + r + b <= 0.0 || [l, t, r, b].iter().any(|v| *v > 1.0) {
+        return None;
+    }
+    let (w, h) = (w.floor(), h.floor());
+    let (x0, y0, x1, y1) = ((l * w).round(), (t * h).round(), w - (r * w).round(), h - (b * h).round());
+    if !(x0 >= 0.0 && y0 >= 0.0 && x0 < x1 && y0 < y1 && x1 <= w && y1 <= h) {
+        return None;
+    }
+    Some([x0 as u32, y0 as u32, x1 as u32, y1 as u32])
+}
+
 /// Whether a shape's border is drawn outside its outline: a picture's is, unless the picture is
 /// drawn in 3-D (a bevel seen through a 3-D scene), where PowerPoint centres it on the edge as on
 /// any shape (observed: an 18 pt border covers 9 pt of the picture then).

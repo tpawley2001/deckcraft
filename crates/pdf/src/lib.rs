@@ -1059,6 +1059,8 @@ mod tests;
 #[cfg(test)]
 mod tests_cropped_picture;
 #[cfg(test)]
+mod tests_cropped_picture_pixels;
+#[cfg(test)]
 mod tests_pattern_image_tile;
 #[cfg(test)]
 mod tests_pattern_tile16;

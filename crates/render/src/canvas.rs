@@ -131,6 +131,13 @@ pub trait Canvas {
     fn pop_layer(&mut self);
     /// Draw a picture on its pixel grid under the current transform, faded by `alpha`.
     fn draw_image(&mut self, img: &CanvasImage, alpha: f64);
+    /// Draw only the pixels `cut` (`[x0, y0, x1, y1]`, within `img`'s pixel grid) of a cropped
+    /// picture, where they fall on the whole picture's grid under the current transform. Vector
+    /// canvases embed just those pixels, as PowerPoint's PDF export does. `false`: not supported,
+    /// draw the whole picture (under the caller's clip) instead.
+    fn draw_image_cut(&mut self, _img: &CanvasImage, _cut: [u32; 4], _alpha: f64) -> bool {
+        false
+    }
     /// Fill `area` (current transform) with `img` repeated as tiles of `tile.size()` from
     /// `tile.origin()`, every other tile mirrored across the axes of `mirror`, faded by `alpha`.
     /// Vector canvases write this as one repeating pattern over a single picture. `false`: not
