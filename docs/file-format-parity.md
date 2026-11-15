@@ -1,5 +1,7 @@
 # File-format parity with PowerPoint
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0489: `.ppt` PICTs with non-JPEG QuickTime images draw an opaque white box with a black cosmetic hairline instead of fallback text. QuickTime JPEGs remain JPEGs; legacy import scores unchanged.)
+
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged.)
 
@@ -185,6 +187,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0489: `.ppt` PICTs with non-JPEG QuickTime images draw an opaque white box with a black cosmetic hairline instead of fallback text. QuickTime JPEGs remain JPEGs; legacy import scores unchanged. |
 | 2026-11-14 | minor | D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged. |
 | 2026-11-14 | minor | D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0480: missing Calisto MT, Bell MT, Perpetua and Lucida Bright use Merriweather or Liberation Serif; no measured widths added. Scores unchanged. |

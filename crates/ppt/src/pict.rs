@@ -32,6 +32,30 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
     }
     let start = r.pos;
     let space = ext_src_rect(&r).unwrap_or(frame);
+    // QuickTime writers put fallback drawing before the image. Inspect the opcode list first
+    // so that drawing cannot hide a JPEG or replace an unsupported image's blank box.
+    let mut scan = Reader { b: pict, pos: start };
+    let mut non_jpeg_quicktime = false;
+    while let Some(op) = next_op(&mut scan) {
+        match op {
+            0x00FF => break,
+            0x8200 | 0x8201 => {
+                let Some(data) = scan.u32().and_then(|n| scan.take(n as usize)) else { break };
+                if let Some(jpeg) = find_jpeg(data) {
+                    return Some(Picture { ext: "jpg", content_type: "image/jpeg", data: jpeg.to_vec() });
+                }
+                non_jpeg_quicktime = true;
+            }
+            _ => {
+                if skip(&mut scan, op).is_none() {
+                    break;
+                }
+            }
+        }
+    }
+    if non_jpeg_quicktime {
+        return crate::pict_emf::blank_box(space);
+    }
     let mut canvas = Canvas::new(space)?;
     let mut tried_vector = false;
     while let Some(op) = next_op(&mut r) {
