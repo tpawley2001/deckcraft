@@ -708,7 +708,11 @@ mod tests_textbox_default_insets;
 #[rustfmt::skip]
 #[path = "tests_title_footers.rs"]
 mod tests_title_footers;
+#[rustfmt::skip]
+#[path = "tests_title_master_footer_text.rs"]
+mod tests_title_master_footer_text;
 /// .ppt title slides: the footer field shows FooterAtom text only, not the main master literal.
+#[rustfmt::skip]
 #[rustfmt::skip]
 #[path = "tests_title_master_footer_text.rs"]
 mod tests_title_master_footer_text;
