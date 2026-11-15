@@ -243,8 +243,10 @@ fn fake_jpeg() -> Vec<u8> {
     j
 }
 
+/// PowerPoint draws its blank picture box (an EMF), not the JPEG, for a QuickTime JPEG
+/// (measured on a corpus deck's PDF; replaces an earlier unmeasured "JPEG as is" expectation).
 #[test]
-fn quicktime_jpeg_is_returned_as_is() {
+fn quicktime_jpeg_draws_the_blank_box() {
     let jpeg = fake_jpeg();
     let mut v = header(64, 48);
     be16(&mut v, 0x8200);
@@ -253,9 +255,9 @@ fn quicktime_jpeg_is_returned_as_is() {
     data.extend_from_slice(&[0; 6]);
     be32(&mut v, u32::try_from(data.len()).unwrap());
     v.extend_from_slice(&data);
-    let p = to_picture(&end(v)).expect("the JPEG");
-    assert_eq!((p.ext, p.content_type), ("jpg", "image/jpeg"));
-    assert_eq!(p.data, jpeg);
+    let p = to_picture(&end(v)).expect("the blank box");
+    assert_eq!((p.ext, p.content_type), ("emf", "image/x-emf"));
+    assert_ne!(p.data, jpeg);
 }
 
 #[test]

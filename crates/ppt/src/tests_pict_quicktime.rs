@@ -2,7 +2,7 @@
 //! blank picture box (white fill, black hairline outline over the frame), never the fallback text.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::{be16, be32, end, header, to_picture};
+use super::{be16, be32, end, fake_jpeg, header, to_picture};
 
 const EMR_CREATEPEN: u32 = 38;
 const EMR_CREATEBRUSHINDIRECT: u32 = 39;
@@ -114,4 +114,31 @@ fn text_only_pict_still_draws_its_text() {
     let p = to_picture(&end(v)).expect("a picture");
     assert_eq!(p.ext, "emf");
     assert!(records(&p.data).iter().any(|(k, _)| TEXT_RECORDS.contains(k)), "a PICT without QuickTime keeps its text");
+}
+
+/// A QuickTime opcode whose data is a 'jpeg' image description followed by a JPEG.
+fn quicktime_jpeg(v: &mut Vec<u8>) {
+    be16(v, 0x8200);
+    let mut data = vec![0u8; 68];
+    data.extend_from_slice(&86u32.to_be_bytes());
+    data.extend_from_slice(b"jpeg");
+    data.extend_from_slice(&[0; 82]);
+    data.extend_from_slice(&fake_jpeg());
+    be32(v, u32::try_from(data.len()).unwrap());
+    v.extend_from_slice(&data);
+}
+
+#[test]
+fn jpeg_quicktime_draws_the_blank_box_not_the_jpeg() {
+    let mut v = header(120, 90);
+    quicktime_jpeg(&mut v);
+    assert_blank_box(&end(v), 120, 90);
+}
+
+#[test]
+fn jpeg_quicktime_with_fallback_text_draws_the_blank_box() {
+    let mut v = header(200, 100);
+    fallback_text(&mut v);
+    quicktime_jpeg(&mut v);
+    assert_blank_box(&end(v), 200, 100);
 }
