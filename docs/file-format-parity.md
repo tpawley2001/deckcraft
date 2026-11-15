@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0502: vector PDF export embeds a cropped non-JPEG picture cut to its crop's pixels and drawn without a crop clip, as PowerPoint's Export to PDF does; JPEGs stay whole. Scores unchanged; earlier: D0498: `.ppt` character runs read the fontStyle word when any CF mask bit 0-15 is set (PowerPoint writes reserved bits 14/15 alone) and skip the pp10ext, newEATypeface, csTypeface and pp11ext fields, so later runs keep their formatting. Scores unchanged; earlier: D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged.)
 
 
 
@@ -179,6 +179,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged. |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 | 2026-11-14 | minor | D0497: dual EMF+ metafiles draw their EMF+ records and skip the plain EMF fallback, as GDI+ does (plain records play only after EmfPlusGetDC, until the next EMF+ record); port of upstream #1464. Scores unchanged. |
 | 2026-11-14 | minor | D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged. |
