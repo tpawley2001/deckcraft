@@ -112,6 +112,8 @@ mod tests_hairline_floor;
 #[cfg(test)]
 mod tests_legacy_oblique;
 #[cfg(test)]
+mod tests_legacy_oblique_sides;
+#[cfg(test)]
 mod tests_metafile_hairline;
 #[cfg(test)]
 mod tests_text_camera_pivot;
