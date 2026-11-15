@@ -80,12 +80,54 @@ fn focus_hundred_runs_from_fill_to_back() {
 #[test]
 fn positive_focus_puts_the_back_colour_in_the_middle() {
     let (s, _) = stops(Some(50), OLIVE, DARK_OLIVE);
-    assert_eq!(s, st(&[(0.0, "666633"), (0.5, "2f2f18"), (1.0, "666633")]));
+    assert_eq!(
+        s,
+        st(&[
+            (0.0, "666633"),
+            (0.063, "646432"),
+            (0.125, "606030"),
+            (0.188, "59592d"),
+            (0.25, "505028"),
+            (0.313, "464623"),
+            (0.375, "3c3c1e"),
+            (0.438, "33331a"),
+            (0.5, "2f2f18"),
+            (0.563, "33331a"),
+            (0.625, "3c3c1e"),
+            (0.688, "464623"),
+            (0.75, "505028"),
+            (0.813, "59592d"),
+            (0.875, "606030"),
+            (0.938, "646432"),
+            (1.0, "666633"),
+        ])
+    );
 }
 
-/// Focus -50: the back colour at both ends, the fill colour mid-way (unchanged behaviour).
+/// Focus -50: the back colour at both ends, the fill colour mid-way; absent fillShadeType uses gamma-2.2 easing.
 #[test]
 fn negative_focus_puts_the_fill_colour_in_the_middle() {
     let (s, _) = stops(Some(-50), OLIVE, DARK_OLIVE);
-    assert_eq!(s, st(&[(0.0, "2f2f18"), (0.5, "666633"), (1.0, "2f2f18")]));
+    assert_eq!(
+        s,
+        st(&[
+            (0.0, "2f2f18"),
+            (0.063, "33331a"),
+            (0.125, "3c3c1e"),
+            (0.188, "464623"),
+            (0.25, "505028"),
+            (0.313, "59592d"),
+            (0.375, "606030"),
+            (0.438, "646432"),
+            (0.5, "666633"),
+            (0.563, "646432"),
+            (0.625, "606030"),
+            (0.688, "59592d"),
+            (0.75, "505028"),
+            (0.813, "464623"),
+            (0.875, "3c3c1e"),
+            (0.938, "33331a"),
+            (1.0, "2f2f18"),
+        ])
+    );
 }

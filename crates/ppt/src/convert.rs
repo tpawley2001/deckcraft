@@ -1646,13 +1646,11 @@ impl<'a> Ctx<'a> {
                 // back); a negative one the other way round.
                 let stop = |pos: f64, c: &ColorRef| GradientStop { pos, color: c.clone() };
                 let shades = if focus == 100 { self.shade_stops(props, scope) } else { None };
-                // fShadeSigma (bit 1 of fillShadeType, when stored or inherited) eases each half of a
-                // mirrored gradient. Measured from PowerPoint, the colour follows sin(pi*s/2) from the
-                // edge to the focus colour when bit 3 (0x8) is also set, and the S-curve 3s^2 - 2s^3
-                // when it is clear. Without the property or the sigma bit the blend stays linear.
+                // Mirrored sigma ramps use smoothstep, blended in gamma-2.2 light when bit 3
+                // is set or fillShadeType is absent. An explicit sigma without bit 3 blends sRGB.
                 let shade_type = props.get(prop::FILL_SHADE_TYPE);
-                let sigma = matches!(t, 4 | 7 | 8) && shade_type.is_some_and(|v| v & 0x2 != 0);
-                let curve: fn(f64) -> f64 = if shade_type.is_some_and(|v| v & 0x8 != 0) { sine_ease } else { smoothstep };
+                let sigma = matches!(t, 4 | 7 | 8) && shade_type.is_none_or(|v| v & 0x2 != 0);
+                let gamma = shade_type.is_none_or(|v| v & 0x8 != 0);
                 let stops = shades.unwrap_or_else(|| match focus {
                     0 => vec![stop(0.0, &bg), stop(1.0, &fg)],
                     100 => vec![stop(0.0, &fg), stop(1.0, &bg)],
@@ -1661,8 +1659,8 @@ impl<'a> Ctx<'a> {
                         let mid = f64::from(f.abs()) / 100.0;
                         let (edge, centre) = if f > 0 { (&fg, &bg) } else { (&bg, &fg) };
                         if sigma {
-                            let mut v = eased_stops(edge, centre, 0.0, mid, curve);
-                            v.extend(eased_stops(edge, centre, 1.0, mid, curve).into_iter().rev().skip(1));
+                            let mut v = eased_stops(edge, centre, 0.0, mid, gamma);
+                            v.extend(eased_stops(edge, centre, 1.0, mid, gamma).into_iter().rev().skip(1));
                             v
                         } else {
                             vec![stop(0.0, edge), stop(mid, centre), stop(1.0, edge)]
@@ -2382,20 +2380,14 @@ fn drop_dangling_jumps(shapes: &mut [Shape], kept: &std::collections::HashSet<Sl
     }
 }
 
-/// The sigma ramp when fillShadeType has bit 3 (0x8) set: quick near the edge, flat near the centre.
-fn sine_ease(s: f64) -> f64 {
-    (std::f64::consts::FRAC_PI_2 * s).sin()
-}
-
-/// The sigma ramp when fillShadeType has bit 3 clear: an S-curve, flat at both ends.
+/// The sigma ramp: an S-curve, flat at both ends.
 fn smoothstep(s: f64) -> f64 {
     s * s * (3.0 - 2.0 * s)
 }
 
-/// Nine stops from `edge` at `p0` to `centre` at `p1`, the colour easing as `curve(s)` (s = 0 at the
-/// edge, 1 at the centre): `sine_ease` or `smoothstep` (fShadeSigma, [MS-ODRAW] fillShadeType). Both
-/// colours are the plain RGB (plus optional alpha) values the .ppt importer builds.
-fn eased_stops(edge: &ColorRef, centre: &ColorRef, p0: f64, p1: f64, curve: fn(f64) -> f64) -> Vec<deckcraft_model::style::GradientStop> {
+/// Nine stops from `edge` at `p0` to `centre` at `p1`, eased by smoothstep.
+/// RGB blends in gamma-2.2 light when requested; alpha always blends directly by the easing weight.
+fn eased_stops(edge: &ColorRef, centre: &ColorRef, p0: f64, p1: f64, gamma: bool) -> Vec<deckcraft_model::style::GradientStop> {
     const STEPS: u8 = 8;
     let rgb = |c: &ColorRef| match &c.base {
         deckcraft_model::style::ColorBase::Rgb { rgb } => *rgb,
@@ -2407,8 +2399,17 @@ fn eased_stops(edge: &ColorRef, centre: &ColorRef, p0: f64, p1: f64, curve: fn(f
     (0..=STEPS)
         .map(|k| {
             let s = f64::from(k) / f64::from(STEPS);
-            let w = curve(s).clamp(0.0, 1.0);
-            let mix = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * w).round().clamp(0.0, 255.0) as u8;
+            let w = smoothstep(s).clamp(0.0, 1.0);
+            let mix = |a: u8, b: u8| {
+                let (a, b) = (f64::from(a), f64::from(b));
+                let value = if gamma {
+                    let (a, b) = ((a / 255.0).powf(2.2), (b / 255.0).powf(2.2));
+                    255.0 * (a + (b - a) * w).clamp(0.0, 1.0).powf(1.0 / 2.2)
+                } else {
+                    a + (b - a) * w
+                };
+                value.round().clamp(0.0, 255.0) as u8
+            };
             let mut color = ColorRef::rgb(Rgba::rgb(mix(e.r, c.r), mix(e.g, c.g), mix(e.b, c.b)));
             if has_alpha {
                 let a = (ea + (ca - ea) * w).clamp(0.0, 1.0);

@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0488: `.ppt` title slides take literal footer text from their own master, leaving an absent FooterAtom empty. Legacy import remains partial; scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged.)
 
@@ -89,7 +89,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Open PowerPoint .pptx | P0 | D |
 | Files | Save as PowerPoint .pptx | P0 | D |
 | Files | Open/save .potx/.ppsx/.pptm variants (.potx/.ppsx open and save; .pptm/.ppsm/.potm engine saves retain VBA and write their content types; Save As, Change File Type and Export list all six) | P2 | P |
-| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion-path animations, text-box inset defaults and title-master footer text; import remains partial) | P2 | P |
+| Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion-path animations, text-box inset defaults, title-master footer text and gamma-2.2 mirrored gradients; import remains partial) | P2 | P |
 | Files | Legacy .ppt (binary) import (`crates/ppt`; includes motion-path animations and placeholder bullet positioning; import remains partial) | P2 | P |
 | Files | Save as template | P1 | D |
 | Files | Autosave and crash recovery | P0 | D |
@@ -273,6 +273,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0488: `.ppt` title slides take literal footer text from their own master, leaving an absent FooterAtom empty. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged. |
 | 2026-11-14 | minor | D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged. |
