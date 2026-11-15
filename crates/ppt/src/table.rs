@@ -175,7 +175,8 @@ impl<'a> Ctx<'a> {
         let mut cell = Cell::new("");
         cell.grid_span = u32::try_from(p.cs).unwrap_or(1);
         cell.row_span = u32::try_from(p.rs).unwrap_or(1);
-        cell.fill = self.fill(&props, scope, false);
+        let size = shape.anchor.map(|a| (a.right - a.left, a.bottom - a.top));
+        cell.fill = self.fill(&props, scope, false, size);
         if let Some(block) = self.text_block(shape, scope) {
             let mut body = self.text_body(&block, scope, &props, true, TextContext::TableCell);
             cell.anchor = body.body.anchor;

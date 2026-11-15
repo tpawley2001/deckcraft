@@ -24,6 +24,7 @@ mod ole;
 mod pattern;
 mod pict;
 mod pict_emf;
+mod picture_size;
 mod pp10;
 mod pp9;
 mod props;
