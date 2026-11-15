@@ -164,6 +164,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-14 | D0486: Marlett size-grip codes 0x70/U+F070 use U+25E2; mapped fallback runs and bullets retain a one-em advance. Scores unchanged. |
 | 2026-11-14 | D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged. |
 | 2026-11-14 | D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged. |
 | 2026-11-14 | D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged. |

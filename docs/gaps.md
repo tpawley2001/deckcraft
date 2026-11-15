@@ -1,7 +1,7 @@
 # Where DeckCraft falls short of PowerPoint
 
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0483: missing Tahoma draws as DejaVu Sans condensed to Tahoma's widths (0.88 regular, 0.89 bold), the narrow sibling of its Verdana stand-in; Liberation Sans remains the stand-in without DejaVu Sans. Scores unchanged; earlier: D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged; earlier: D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0486: Marlett size-grip codes 0x70/U+F070 use U+25E2; mapped fallback runs and bullets retain a one-em advance. Scores unchanged; earlier: D0483: missing Tahoma draws as DejaVu Sans condensed to Tahoma's widths (0.88 regular, 0.89 bold), the narrow sibling of its Verdana stand-in; Liberation Sans remains the stand-in without DejaVu Sans. Scores unchanged; earlier: D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged; earlier: D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged)
 
@@ -492,6 +492,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0486: Marlett size-grip codes 0x70/U+F070 use U+25E2; mapped fallback runs and bullets retain a one-em advance. Scores unchanged. |
 | 2026-11-14 | minor | D0483: missing Tahoma draws as DejaVu Sans condensed to Tahoma's widths (0.88 regular, 0.89 bold), the narrow sibling of its Verdana stand-in; Liberation Sans remains the stand-in without DejaVu Sans. Scores unchanged. |
 | 2026-11-14 | minor | D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged. |

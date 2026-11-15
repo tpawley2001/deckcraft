@@ -2,8 +2,8 @@ use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, PictureBulletShaped, Style, face_chain, make_style, scaled_size};
 use super::symbol::{
-    VectorBullet, covers_symbol, is_symbol_font, map_symbol_bullet, symbol_bullet_text, symbol_code_char, symbol_font_char, symbol_map_char,
-    vector_bullet, webdings_advance, wingdings_advance,
+    SymbolCodes, VectorBullet, covers_symbol, is_symbol_font, map_symbol_bullet, symbol_bullet_text, symbol_code_char, symbol_font_char,
+    symbol_map_char, vector_bullet, webdings_advance, wingdings_advance,
 };
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
@@ -97,6 +97,9 @@ pub(crate) fn shape_para(
             rp.highlight = None;
             let mut st = make_style(ctx, &rp, scale, opts.prompt_color);
             st.baseline = 0.0;
+            if char.chars().next().is_some_and(|c| mapped_marlett(&st, c)) {
+                bullet_advance = Some(1.0);
+            }
             // Symbol fonts (Wingdings) aren't available: map common private-use bullets.
             let ch = map_symbol_bullet(char, props.bullet_font.as_deref());
             bullet_face(db, &mut st, &ch);
@@ -416,6 +419,21 @@ fn shape_cells(
     cells
 }
 
+/// Whether a missing Marlett face maps this code to a Unicode substitute.
+fn mapped_marlett(st: &Style, ch: char) -> bool {
+    st.codes_for(ch) == Some(SymbolCodes::Marlett) && symbol_code_char(ch, SymbolCodes::Marlett) != ch
+}
+
+/// Keep Marlett's one-em cells independent of the substitute symbol face's widths.
+fn set_marlett_widths(cells: &[Cell], styles: &[Style], heads: &[usize], width: &mut HashMap<usize, f64>, em: impl Fn(&Cell) -> f64) {
+    for &h in heads {
+        let Some(cell) = cells.get(h) else { continue };
+        if styles.get(cell.style).is_some_and(|st| mapped_marlett(st, cell.ch)) {
+            width.insert(h, em(cell));
+        }
+    }
+}
+
 /// A character in capitals (`cap="all"`/`"small"`): its uppercase when that is one character.
 /// PowerPoint leaves characters whose capital is a sequence as they are: "ß" stays "ß" (not "SS"),
 /// "ﬁ" and "ŉ" stay.
@@ -682,6 +700,7 @@ fn shape_item(
         }
         width.insert(h, new);
     }
+    set_marlett_widths(cells, styles, &heads, &mut width, |cell| full_scale_of(cell) * upem);
     for (hi, &h) in heads.iter().enumerate() {
         let end = heads.get(hi + 1).copied().unwrap_or(range.end).min(range.end);
         let w = width.get(&h).copied().unwrap_or(0.0);
