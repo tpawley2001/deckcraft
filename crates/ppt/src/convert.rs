@@ -863,6 +863,8 @@ impl<'a> Ctx<'a> {
         let drawing = draw::drawing(&s.rec);
         // Literal footer text belongs to the followed master's box, including title masters.
         let master_hf = self.master_hf.get(&atom.master_id);
+        // A followed master's literal date (no date field) stays literal even with an automatic date.
+        let literal_master_date = master_hf.filter(|t| !t.date_has_field).and_then(|t| t.date.clone());
         let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)).map(|hf| match master_hf {
             Some(text) => text.fill(hf),
             None => hf,
@@ -920,13 +922,13 @@ impl<'a> Ctx<'a> {
             } else {
                 [true; 3]
             };
-            self.footer_shapes(&mut shapes, hf, number, Some(index), allowed);
+            self.footer_shapes(&mut shapes, hf, number, Some(index), allowed, literal_master_date.as_deref());
         }
         let mut notes_shapes = Vec::new();
         if notes_page.is_some()
             && let Some(hf) = doc::headers_footers(d, 4)
         {
-            self.footer_shapes(&mut notes_shapes, &hf, number, None, [true; 3]);
+            self.footer_shapes(&mut notes_shapes, &hf, number, None, [true; 3], None);
         }
         Some(Slide {
             id,
@@ -974,7 +976,15 @@ impl<'a> Ctx<'a> {
 
     /// Slides inherit geometry from their model master; notes use the page's default positions.
     /// `allowed` says whether the date, footer and slide number may appear at all.
-    fn footer_shapes(&mut self, shapes: &mut Vec<Shape>, hf: &doc::HeadersFooters, number: u32, master: Option<usize>, allowed: [bool; 3]) {
+    fn footer_shapes(
+        &mut self,
+        shapes: &mut Vec<Shape>,
+        hf: &doc::HeadersFooters,
+        number: u32,
+        master: Option<usize>,
+        allowed: [bool; 3],
+        literal_master_date: Option<&str>,
+    ) {
         let [date, footer, slide_number] = allowed;
         for (idx, kind, enabled) in [
             (0, PhType::Date, date && hf.atom.has_date()),
@@ -999,9 +1009,7 @@ impl<'a> Ctx<'a> {
                 PhType::SlideNum if numbered.is_some() => numbered.unwrap_or_default(),
                 PhType::Date if hf.atom.has_user_date() => TextBody::from_text(&hf.user_date),
                 // An automatic setting cannot turn a master's literal date into a live field.
-                PhType::Date if master.is_some() && !self.master_hf.date_has_field && self.master_hf.date.is_some() => {
-                    TextBody::from_text(self.master_hf.date.as_deref().unwrap_or_default())
-                }
+                PhType::Date if master.is_some() && literal_master_date.is_some() => TextBody::from_text(literal_master_date.unwrap_or_default()),
                 // Master footer text around a slide number field keeps the field, numbered.
                 PhType::Footer => numbered.filter(has_slide_number_field).unwrap_or_else(|| TextBody::from_text(&hf.footer)),
                 PhType::Header => TextBody::from_text(&hf.header),
