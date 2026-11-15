@@ -986,6 +986,9 @@ impl<'a> Ctx<'a> {
         literal_master_date: Option<&str>,
     ) {
         let [date, footer, slide_number] = allowed;
+        // These come from the master, which draws beneath the slide: they go in front of every
+        // shape the slide stores, so the slide's own content covers them.
+        let mut added = Vec::new();
         for (idx, kind, enabled) in [
             (0, PhType::Date, date && hf.atom.has_date()),
             (1, PhType::Footer, footer && hf.atom.has_footer()),
@@ -1028,8 +1031,9 @@ impl<'a> Ctx<'a> {
                 },
             };
             let Some(id) = self.alloc() else { break };
-            shapes.push(Shape { id: ShapeId(id), ph, name, text: Some(text), ..Default::default() });
+            added.push(Shape { id: ShapeId(id), ph, name, text: Some(text), ..Default::default() });
         }
+        shapes.splice(0..0, added);
     }
 
     /// The text of a notes page's notes placeholder.
