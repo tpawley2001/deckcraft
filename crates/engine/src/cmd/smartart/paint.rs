@@ -51,11 +51,37 @@ pub fn is_3d(style: &str) -> bool {
 /// Fill, outline, text colour and effects for the SmartArt style. `light` shapes (the bullet
 /// boxes of the bullet lists) are a pale tint of the accent with dark text.
 pub(super) fn paint(d: &Diagram, sh: &mut Shape, i: usize, light: bool) {
+    paint_as(d, sh, i, light, node_label(&d.kind));
+}
+
+/// The style label the layout gives its node boxes (`dgm:styleLbl`): `node1` in the organization
+/// charts, `node0` elsewhere.
+fn node_label(kind: &str) -> &'static str {
+    if matches!(kind, "orgChart" | "halfCircleOrgChart" | "nameTitleOrgChart") { "node1" } else { "node0" }
+}
+
+/// [`paint`] for a shape the layout names with the style label `label` (`asst0` for assistants).
+/// With a stored 3-D quick style, a node box (not `light`) takes the label's shape style and 3-D.
+pub(super) fn paint_as(d: &Diagram, sh: &mut Shape, i: usize, light: bool, label: &str) {
     let a = accent(d, i);
     let base = match shade(d, i) {
         Some(t) => ColorRef::scheme(a).with(t),
         None => ColorRef::scheme(a),
     };
+    if !light && let Some(l) = stored_3d_label(d, label, &base) {
+        sh.style = Some(l.style);
+        sh.fill = None;
+        sh.line = if l.line_idx == 0 { Some(Line { fill: Some(Fill::None), ..Default::default() }) } else { None };
+        sh.effects = Some(Effects { bevel: Some(l.bevel), raw3d: Some(l.raw3d), ..Default::default() });
+        if let Some(body) = &mut sh.text {
+            for p in &mut body.paragraphs {
+                for r in &mut p.runs {
+                    r.props.fill = Some(Fill::solid(l.text.clone()));
+                }
+            }
+        }
+        return;
+    }
     let tint = |pct: i32| ColorRef::scheme(a).with(ColorTransform::LumMod(100_000 - pct * 1000)).with(ColorTransform::LumOff(pct * 1000));
     let dark_text = light || matches!(d.style.as_str(), "outline" | "powder");
     sh.style = Some(ShapeStyle::accent(a));
@@ -117,6 +143,82 @@ pub(super) fn paint(d: &Diagram, sh: &mut Shape, i: usize, light: bool) {
             }
         }
     }
+}
+
+/// A node's look from a stored 3-D quick style label.
+struct Stored3d {
+    style: ShapeStyle,
+    line_idx: u32,
+    bevel: String,
+    raw3d: String,
+    text: ColorRef,
+}
+
+/// The style label `label` (or `node0` when the part has no such label) of the stored quick style
+/// (`dgm:styleDef`, ECMA-376 §21.4.4), when it is a 3-D one: its `dgm:sp3d` has a top bevel. The
+/// label's `dgm:style` references the theme's line, fill, effect and font styles (§20.1.4.2) with
+/// `ph` as the placeholder colour; its `dgm:scene3d` / `dgm:sp3d` become DrawingML 3-D.
+fn stored_3d_label(d: &Diagram, label: &str, ph: &ColorRef) -> Option<Stored3d> {
+    let xml = d.style_xml.as_deref()?;
+    let read = |l: &deckcraft_pptx::XmlEl| -> Option<Stored3d> {
+        let sp3d = l.child("sp3d")?;
+        let bevel = sp3d.child("bevelT")?.attr("prst").unwrap_or("circle").to_string();
+        let mut raw3d = String::new();
+        for el in [l.child("scene3d"), Some(sp3d)].into_iter().flatten() {
+            let mut el = el.clone();
+            el.name = format!("a:{}", el.local());
+            raw3d.push_str(&el.to_xml());
+        }
+        let st = l.child("style");
+        let idx = |name: &str, default: u32| st.and_then(|s| s.child(name)).and_then(|r| r.u32("idx")).unwrap_or(default);
+        let font = st.and_then(|s| s.child("fontRef"));
+        let text = font.and_then(|f| f.elements().find_map(deckcraft_pptx::xml_color)).unwrap_or_else(|| ColorRef::scheme(SchemeSlot::Lt1));
+        let font_idx = font.and_then(|f| f.attr("idx")).unwrap_or("minor").to_string();
+        let line_idx = idx("lnRef", 0);
+        Some(Stored3d {
+            style: ShapeStyle {
+                line_ref: (line_idx, ph.clone()),
+                fill_ref: (idx("fillRef", 1), ph.clone()),
+                effect_ref: (idx("effectRef", 0), ph.clone()),
+                font_ref: (font_idx, Some(text.clone())),
+            },
+            line_idx,
+            bevel,
+            raw3d,
+            text,
+        })
+    };
+    style_label(Some(xml), label, |l| Some(read(l))).or_else(|| style_label(Some(xml), "node0", |l| Some(read(l)))).flatten()
+}
+
+/// A node painted from a stored 3-D quick style label carries only the label's 3-D as its own
+/// effects; the effect style its `effectRef` names supplies the effect list (ECMA-376 §20.1.4.2.8:
+/// own 3-D replaces only the style's 3-D). Bake the theme's effect list into the node, its
+/// placeholder colour replaced by the node's, so the shadow draws with the bevel.
+fn merge_style_effects(ctx: &deckcraft_model::resolve::Ctx, sh: &mut Shape) {
+    let Some(st) = &sh.style else { return };
+    let (idx, ph) = &st.effect_ref;
+    let Some(own) = &sh.effects else { return };
+    let only_3d = Effects { bevel: None, raw3d: None, ..own.clone() } == Effects::default();
+    if *idx == 0 || !only_3d || own.raw3d.is_none() {
+        return;
+    }
+    let Some(theme) = idx.checked_sub(1).and_then(|k| ctx.master.theme.format.effects.get(k as usize)) else { return };
+    let ph_of = |c: &mut ColorRef| {
+        if matches!(c.base, deckcraft_model::style::ColorBase::Scheme { slot: SchemeSlot::PhClr }) {
+            let mods = std::mem::take(&mut c.mods);
+            *c = ColorRef { base: ph.base.clone(), mods: ph.mods.iter().cloned().chain(mods).collect() };
+        }
+    };
+    let mut merged = Effects { bevel: own.bevel.clone(), raw3d: own.raw3d.clone(), ..theme.clone() };
+    for s in [merged.outer_shadow.as_mut(), merged.inner_shadow.as_mut(), merged.preset_shadow.as_mut().map(|p| &mut p.shadow)].into_iter().flatten()
+    {
+        ph_of(&mut s.color);
+    }
+    if let Some(g) = merged.glow.as_mut() {
+        ph_of(&mut g.color);
+    }
+    sh.effects = Some(merged);
 }
 
 fn shadow(blur: f64, dist: f64) -> Shadow {
@@ -235,6 +337,11 @@ fn layout_items_in(d: &Diagram, area: Xfrm, ctx: Option<&deckcraft_model::resolv
 /// are drawn at one size that fits the tightest box.
 pub fn layout_fitted(d: &Diagram, area: Xfrm, ctx: &deckcraft_model::resolve::Ctx) -> Vec<Shape> {
     let mut v = layout_items_in(d, area, Some(ctx));
+    if d.style_xml.is_some() {
+        for (sh, _) in v.iter_mut() {
+            merge_style_effects(ctx, sh);
+        }
+    }
     if equal_node_text(&d.kind) {
         let mut fit: Option<(f64, f64)> = None;
         for (sh, _) in v.iter().filter(|(_, m)| !m.is_empty()) {

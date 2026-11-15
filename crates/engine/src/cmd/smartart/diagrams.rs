@@ -1,5 +1,5 @@
 use super::nodes::Item;
-use super::paint::{accent, deco, line_shape, paint, text_shape};
+use super::paint::{accent, deco, line_shape, paint, paint_as, text_shape};
 use super::{ColorRef, ColorTransform, Diagram, DiagramNode, Fill, Geom, Line, MAX_SHAPES, SchemeSlot, Xfrm};
 
 /// Organization Chart: a tree with elbow connectors; assistants beside their parent (first left of
@@ -86,7 +86,7 @@ pub(super) fn org_chart(d: &Diagram, area: Xfrm) -> Vec<Item> {
                 x.h *= 0.85;
             }
             let mut sh = text_shape("rect", x, &[n], true);
-            paint(d, &mut sh, depth, false);
+            paint_as(d, &mut sh, depth, false, if asst(i) { "asst0" } else { "node1" });
             out.push((sh, vec![i]));
             if name_title {
                 let tb = Xfrm::new(x.x + x.w * 0.12, x.y + x.h * 0.72, x.w * 0.8, x.h * 0.42);

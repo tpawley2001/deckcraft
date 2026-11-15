@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged; earlier: D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged.)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged. |
 | 2026-11-15 | D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged. |
 | 2026-11-15 | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-14 | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
@@ -487,6 +488,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged. |
 | 2026-11-15 | minor | D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged. |
 | 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |

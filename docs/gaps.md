@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0506: shape reflections draw at `stA` strength and mirror the outline, lines and text. Scores unchanged; earlier: D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged; earlier: D0503: Organization Chart `std` branches lay children in a row. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0511: SmartArt without a drawing part draws stored 3-D quick style nodes from their style label (theme fill, line and effect styles, the label's bevel). Scores unchanged; earlier: D0506: shape reflections draw at `stA` strength and mirror the outline, lines and text. Scores unchanged; earlier: D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged; earlier: D0503: Organization Chart `std` branches lay children in a row. Scores unchanged)
 
 
 
@@ -495,6 +495,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0511: SmartArt laid out from the outline with a stored 3-D quick style (a style label whose `dgm:sp3d` has a top bevel) draws each node from the label the layout names (`node1`/`asst0` in organization charts, else `node0`): the theme fill, line and effect styles it references in the node colour, the label's own scene and bevel as DrawingML 3-D, and the theme effect style's shadow with them. No stored part and flat quick styles unchanged. Tests `crates/engine/tests/smartart_stored_3d_quick_style.rs`, `smartart_stored_3d_effect_style.rs`. Scores unchanged. |
 | 2026-11-15 | minor | D0506: shape reflections start at `stA` opacity (no extra 0.6 damping), fade to `endA` at `endPos` and stop there, and mirror the shape's outline, connector/line geometry and text as well as its fill; pictures unchanged. Tests `crates/engine/tests/shape_reflection_parity.rs`. Scores unchanged. |
 | 2026-11-15 | minor | D0505: ArialMT and TimesNewRomanPSMT and their listed bold/italic PostScript names resolve to Arial and Times New Roman, preserving run styles; other names remain unmapped. Scores unchanged. |
 | 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
