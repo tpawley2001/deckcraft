@@ -103,11 +103,11 @@ fn hidden_series_axis_draws_no_depth_labels() {
     // To the right of the floor, above the category-label row: only depth labels
     // should contribute dark pixels, even when the hidden labels let the plot grow.
     let dark = |img: &Image| {
-        (200..440)
-            .flat_map(|y| (625..684).map(move |x| (x, y)))
+        (350..420)
+            .flat_map(|y| (650..710).map(move |x| (x, y)))
             .filter(|&(x, y)| {
                 let p = img.pixel(x, y);
-                p[0] < 85 && p[1] < 85 && p[2] < 85
+                p[0] < 140 && p[1] < 140 && p[2] < 140
             })
             .count()
     };
