@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged; earlier: D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged; earlier: D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged.)
 
 
 
@@ -181,6 +181,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged. |
 | 2026-11-15 | minor | D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged. |

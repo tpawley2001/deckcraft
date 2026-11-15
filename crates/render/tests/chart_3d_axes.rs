@@ -91,3 +91,26 @@ fn a_hidden_value_axis_draws_no_line() {
     c.val_axis_line = Some(deckcraft_model::Line::none());
     assert_eq!(greys_near(&render(c), 80, 286), 0, "no line");
 }
+
+#[test]
+fn hidden_series_axis_draws_no_depth_labels() {
+    let mut c = chart();
+    c.legend = None;
+    c.series.truncate(2);
+    let shown = render(c.clone());
+    c.series_axis_hidden = true;
+    let hidden = render(c);
+    // To the right of the floor, above the category-label row: only depth labels
+    // should contribute dark pixels, even when the hidden labels let the plot grow.
+    let dark = |img: &Image| {
+        (200..440)
+            .flat_map(|y| (625..684).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                let p = img.pixel(x, y);
+                p[0] < 85 && p[1] < 85 && p[2] < 85
+            })
+            .count()
+    };
+    assert!(dark(&shown) > 20, "visible series labels must draw text: {}", dark(&shown));
+    assert_eq!(dark(&hidden), 0, "hidden series labels");
+}

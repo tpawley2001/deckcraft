@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged; earlier: D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged.)
 
 
 
@@ -259,6 +259,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Estimate:** 2–4 h. **Beta blocker.**
 
 ### Charts: data grid, elements and the newer chart types
+
+- D0513: hidden 3-D series-axis labels (`tickLblPos="none"` or `delete="1"`) now import, save and render without depth labels or their width reservation.
 - 3-D column and bar primary value axes omit 5% headroom, rounding the data maximum to the
   major unit while keeping its existing automatic choice; 2-D charts and secondary axes
   retain their existing scaling (D0148).
@@ -497,6 +499,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged. |
 | 2026-11-15 | minor | D0506: shape reflections start at `stA` opacity (no extra 0.6 damping), fade to `endA` at `endPos` and stop there, and mirror the shape's outline, connector/line geometry and text as well as its fill; pictures unchanged. Tests `crates/engine/tests/shape_reflection_parity.rs`. Scores unchanged. |

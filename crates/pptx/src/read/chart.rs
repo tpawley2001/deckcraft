@@ -774,6 +774,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
             }
         });
     }
+    c.series_axis_hidden = pa.child("serAx").is_some_and(deleted);
     let cat_ax = pa.child("catAx").or_else(|| pa.child("dateAx")).or_else(|| pa.children_named("valAx").find(|a| !vertical(a)));
     if let Some(v) = val_ax {
         c.gridlines = grid(v, "majorGridlines");
@@ -1604,6 +1605,24 @@ mod tests {
         assert!(hidden("catAx", r#"<c:delete val="1"/>"#));
         assert!(hidden("dateAx", r#"<c:delete val="1"/>"#));
         assert!(!hidden("dateAx", r#"<c:delete val="0"/>"#));
+    }
+
+    #[test]
+    fn hidden_series_axis_labels_are_read() {
+        for (axis, expected) in [
+            (r#"<c:tickLblPos val="none"/>"#, true),
+            (r#"<c:delete val="1"/>"#, true),
+            (r#"<c:tickLblPos val="nextTo"/>"#, false),
+            (r#"<c:delete val="0"/>"#, false),
+            ("", false),
+        ] {
+            let xml = format!(
+                r#"<c:chartSpace xmlns:c="{NS_C}"><c:chart><c:plotArea><c:bar3DChart><c:barDir val="col"/><c:grouping val="standard"/></c:bar3DChart><c:serAx>{axis}</c:serAx></c:plotArea></c:chart></c:chartSpace>"#
+            );
+            let c = read_chart_xml(xml.as_bytes()).unwrap();
+            assert_eq!(c.series_axis_hidden, expected, "{axis}");
+            assert!(!c.x_hidden && !c.y_hidden);
+        }
     }
 
     #[test]
