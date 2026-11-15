@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges; validation confirms an unresolved 16.5 pt versus 16 pt text-fitting regression. Scores unchanged.)
 
 
 
@@ -323,7 +323,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   imported diagram's outline redraws it with DeckCraft's layout; a diagram with no cached drawing
   isn't drawn (a drawing part named by `dsp:dataModelExt` that holds no shapes falls back to the
   slide's other `diagramDrawing` part).
-- Organization Chart boxes without a drawing part include the centred 2 pt outline; connectors meet shape edges (`smartart_org_chart_outline_box.rs`). The larger geometry raises the shared fitted text to 16.5 pt; the existing 16 pt regression remains unresolved (`smartart_org_chart_equal_text.rs`).
+- Organization Chart boxes without a drawing part include the centred 2 pt outline; connectors meet shape edges (`smartart_org_chart_outline_box.rs`). The larger geometry raises the shared fitted text to 16.5 pt; the existing 16 pt regression remains unresolved (`smartart_org_chart_equal_text.rs`). The word fitter measures the shape width and rounds down to half-point sizes; preserving the measured text size requires a separate fitting change, outside D0496's constants-only scope.
 - Imported layout font-relative text margins are respected per side; older organization charts without them use body defaults (`smartart_layout_margins.rs`).
 - **Impact:** a PowerPoint diagram edited in DeckCraft changes look.
 - **Estimate:** 6–10 h.
@@ -491,6 +491,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0496 validation: the 16 pt text-size regression fails at 16.5 pt after the outline-inclusive geometry correction; resolving it needs a text-fitting change outside the constants-only scope. |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 | 2026-11-14 | minor | D0494: 3-D column/bar axis labels at PowerPoint's measured distances; a right legend beside a depth axis ends at the 2-D margin. Scores unchanged. |
 | 2026-11-14 | minor | D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged. |
