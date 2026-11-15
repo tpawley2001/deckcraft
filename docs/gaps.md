@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0501: missing Comic Sans MS and Garamond draw in Comic Relief and EB Garamond when installed; measured widths unchanged. Scores unchanged; earlier: D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged; earlier: D0494: 3-D column/bar axis labels at PowerPoint's measured distances; a right legend beside a depth axis ends at the 2-D margin. Scores unchanged. Earlier: D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged.)
 
 
 
@@ -237,6 +237,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   (`crates/fonts/tests/serif_substitutes_stay_serif.rs`). Where installed, Comic Relief (built to
   Comic Sans MS's widths) and EB Garamond (a Garamond revival) draw those two families instead
   (`crates/fonts/tests/comic_garamond_stand_ins.rs`).
+  Missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed
+  while retaining its measured advances (`crates/fonts/tests/corsiva_italic_stand_in.rs`).
   Unmeasured Calisto MT, Bell MT, Perpetua and Lucida Bright retain ordered serif stand-ins
   (`crates/fonts/tests/office_serif_substitutes.rs`); their original advance widths remain unmeasured.
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
@@ -493,6 +495,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches, connectors end at shape edges, and node words are fitted inside the outline. Scores unchanged. |
 | 2026-11-14 | minor | D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged. |
 | 2026-11-14 | minor | D0494: 3-D column/bar axis labels at PowerPoint's measured distances; a right legend beside a depth axis ends at the 2-D margin. Scores unchanged. |
