@@ -139,8 +139,11 @@ pub fn decode(b: &Rec, limit: usize) -> Option<Picture> {
             let (ext, content_type) = if kind == 0xF01A { ("emf", "image/x-emf") } else { ("wmf", "image/x-wmf") };
             Some(Picture { ext, content_type, data })
         }
-        // PICT (Macintosh): the same metafile header; the bitmap or JPEG inside is what shows.
-        0xF01C => crate::pict::to_picture(&metafile_bytes(b.data, uids, limit)?),
+        // PICT (Macintosh): Windows draws a blank picture box for the one-UID instance.
+        0xF01C => {
+            let pict = metafile_bytes(b.data, uids, limit)?;
+            if b.instance == 0x542 { crate::pict::blank_picture(&pict) } else { crate::pict::to_picture(&pict) }
+        }
         // Bitmaps: a one-byte tag then the file.
         0xF01D | 0xF02A => Some(Picture { ext: "jpg", content_type: "image/jpeg", data: bitmap()? }),
         0xF01E => Some(Picture { ext: "png", content_type: "image/png", data: bitmap()? }),
