@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged; earlier: D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged.)
 
@@ -273,6 +273,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged. Tests `crates/fonts/tests/impact_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | trivial | D0506: shape reflections draw at `stA` strength and mirror the shape's outline, lines/connectors and text; row stays P (blurred and picture reflections not re-measured) |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |

@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0511: SmartArt without a drawing part draws stored 3-D quick style nodes from their style label (theme fill, line and effect styles, the label's bevel). Scores unchanged; earlier: D0506: shape reflections draw at `stA` strength and mirror the outline, lines and text. Scores unchanged; earlier: D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged; earlier: D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged; earlier: D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged)
 
 
 
@@ -239,6 +239,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   (`crates/fonts/tests/comic_garamond_stand_ins.rs`).
   Missing Palatino Linotype, Palatino and Book Antiqua prefer Domitian when installed,
   retaining measured advances and existing fallbacks (`crates/fonts/tests/palatino_look_alike.rs`).
+  Missing Impact prefers Anton when installed, likewise keeping its measured advances and
+  substitutes (`crates/fonts/tests/impact_look_alike.rs`).
   Missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed
   while retaining its measured advances (`crates/fonts/tests/corsiva_italic_stand_in.rs`).
   Unmeasured Calisto MT, Bell MT, Perpetua and Lucida Bright retain ordered serif stand-ins
@@ -497,6 +499,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged. Tests `crates/fonts/tests/impact_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0511: SmartArt laid out from the outline with a stored 3-D quick style (a style label whose `dgm:sp3d` has a top bevel) draws each node from the label the layout names (`node1`/`asst0` in organization charts, else `node0`): the theme fill, line and effect styles it references in the node colour, the label's own scene and bevel as DrawingML 3-D, and the theme effect style's shadow with them. No stored part and flat quick styles unchanged. Tests `crates/engine/tests/smartart_stored_3d_quick_style.rs`, `smartart_stored_3d_effect_style.rs`. Scores unchanged. |
 | 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged. |

@@ -235,6 +235,8 @@ pub fn design_look_alike(family: &str) -> Option<&'static str> {
         "palatino linotype" | "palatino" | "book antiqua" => Some("Domitian"),
         "comic sans ms" | "comic sans" => Some("Comic Relief"),
         "garamond" | "monotype corsiva" => Some("EB Garamond"),
+        // Anton (OFL) is a heavy condensed grotesque in Impact's style.
+        "impact" => Some("Anton"),
         _ => None,
     }
 }
