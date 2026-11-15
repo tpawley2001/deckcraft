@@ -50,7 +50,9 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         }
         // DejaVu Sans (the Bitstream Vera design) is within ~1.1 % of Verdana's advance widths.
         "verdana" => &["DejaVu Sans", "Inter", "Helvetica Neue", "Arial", "Liberation Sans"],
-        "tahoma" | "ms sans serif" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
+        // Tahoma is the narrow sibling of Verdana's design: condensed DejaVu Sans (see `CONDENSED_TWINS`).
+        "tahoma" => &["DejaVu Sans", "Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
+        "ms sans serif" => &["Liberation Sans", "Inter", "Helvetica Neue", "Arial"],
         "georgia" | "garamond" | "book antiqua" | "palatino" | "palatino linotype" | "constantia" => &["Merriweather", "Liberation Serif", "Georgia"],
         "century gothic" | "futura bk bt" | "futura lt bt" | "futura md bt" | "futura mdit bt" | "avenir" | "avenir next" | "futura"
         | "gill sans" | "gill sans mt" | "trebuchet ms" | "corbel" | "candara" => &["Montserrat", "Poppins", "Avenir Next", "Inter"],
@@ -194,19 +196,27 @@ fn office_twin(family: &str) -> Option<&'static str> {
     })
 }
 
-/// Missing families drawn as a condensed metric twin: (family, twin, horizontal scale). Arial
-/// Narrow's measured advances (`core_widths.rs`) are Arial's times 0.82 in every style, so its
-/// glyphs are Arial's (Liberation Sans) narrowed to 82%, outlines and advances alike.
-const CONDENSED_TWINS: &[(&str, &str, f64)] = &[("Arial Narrow", "Liberation Sans", 0.82)];
+/// Missing families drawn as a condensed twin: (family, twin, regular scale, bold scale); italic
+/// styles take the scale of their weight. Arial Narrow's measured advances (`core_widths.rs`) are
+/// Arial's times 0.82 in every style, so its glyphs are Arial's (Liberation Sans) narrowed to 82%,
+/// outlines and advances alike. Tahoma is the narrow sibling of Verdana's design; DejaVu Sans
+/// (Bitstream Vera, the Verdana stand-in) narrowed to 0.88 (bold 0.89) matches Tahoma's measured
+/// sentence widths within 1.5 %.
+const CONDENSED_TWINS: &[(&str, &str, f64, f64)] = &[("Arial Narrow", "Liberation Sans", 0.82, 0.82), ("Tahoma", "DejaVu Sans", 0.88, 0.89)];
 
-/// The condensed twin and scale a missing `family` is drawn with ([`CONDENSED_TWINS`]).
-fn condensed_twin(family: &str) -> Option<(&'static str, f64)> {
+/// The condensed twin and scale a missing `family` in `style` is drawn with ([`CONDENSED_TWINS`]).
+fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
     let f = family.trim();
-    CONDENSED_TWINS.iter().find(|(name, _, _)| f.eq_ignore_ascii_case(name)).map(|(_, twin, scale)| (*twin, *scale))
+    let bold = style.contains("Bold");
+    CONDENSED_TWINS
+        .iter()
+        .find(|(name, _, _, _)| f.eq_ignore_ascii_case(name))
+        .map(|(_, twin, regular, bold_scale)| (*twin, if bold { *bold_scale } else { *regular }))
 }
 
-/// Tahoma is a Windows core font that PowerPoint always has. When it is missing, Liberation Sans
-/// is the closest bundled width stand-in; the narrower Calibri fallback wraps text too late.
+/// Tahoma is a Windows core font that PowerPoint always has. When it is missing it is drawn as
+/// condensed DejaVu Sans ([`CONDENSED_TWINS`]); without DejaVu Sans, Liberation Sans is the closest
+/// bundled width stand-in; the narrower Calibri fallback wraps text too late.
 fn document_stand_in(family: &str) -> Option<&'static str> {
     family.eq_ignore_ascii_case("tahoma").then_some("Liberation Sans")
 }
@@ -1367,7 +1377,9 @@ impl FontDb {
     /// The face a document's text in `family` is drawn with, as PowerPoint draws it: the family
     /// when it is installed or bundled, or a metric-compatible stand-in (Carlito for Calibri,
     /// Liberation Sans for Arial…), or the family PowerPoint maps it to (Liberation Sans as Arial,
-    /// see `office_twin`), or a measured stand-in (Liberation Sans for Tahoma). A missing family
+    /// see `office_twin`), or a condensed twin (DejaVu Sans narrowed to Tahoma's widths, Liberation
+    /// Sans narrowed for Arial Narrow), or a measured stand-in (Liberation Sans for Tahoma when
+    /// DejaVu Sans is missing). A missing family
     /// with measured PowerPoint widths is drawn in the available stand-in whose widths are closest
     /// to the measured ones, so its glyphs fill their cells; any other missing family is drawn in
     /// Calibri (or Carlito).
@@ -1378,7 +1390,7 @@ impl FontDb {
         if family.eq_ignore_ascii_case(FALLBACK_FAMILY) || has_metric_twin(family) || is_office_cloud_font(family) || self.has_family(family) {
             return self.face(family, style);
         }
-        if let Some((twin, scale)) = condensed_twin(family) {
+        if let Some((twin, scale)) = condensed_twin(family, style) {
             let face = self.face(twin, style);
             if face.family.eq_ignore_ascii_case(twin) {
                 return self.condensed(&face, scale);

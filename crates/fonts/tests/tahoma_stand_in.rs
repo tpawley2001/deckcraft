@@ -1,14 +1,16 @@
 //! Tahoma is a Windows core font, so PowerPoint always draws it as itself. Without it DeckCraft
-//! draws Tahoma text with Liberation Sans, whose advance widths are within ~1.5 % of Tahoma's,
-//! instead of the ~7 % narrower Calibri fallback. Widths measured from PowerPoint's PDF export of
+//! draws Tahoma text with DejaVu Sans condensed to Tahoma's widths (see
+//! `tahoma_dejavu_condensed.rs`), or, without DejaVu Sans, with Liberation Sans, whose advance
+//! widths are within ~1.5 % of Tahoma's, instead of the ~7 % narrower Calibri fallback. Widths measured from PowerPoint's PDF export of
 //! 32 pt Tahoma Regular body text.
 
 use deckcraft_fonts::FontDb;
 
-/// Sum of the advance widths of `text` in points (no kerning, as PowerPoint draws by default).
+/// Sum of the drawn advance widths of `text` in points (times the face's x_scale; no kerning, as
+/// PowerPoint draws by default).
 fn width_pt(family: &str, style: &str, size: f64, text: &str) -> f64 {
     let f = FontDb::global().document_face(family, style);
-    text.chars().map(|c| f.advance(f.glyph_for(c))).sum::<f64>() * size / f.units_per_em()
+    text.chars().map(|c| f.advance(f.glyph_for(c))).sum::<f64>() * f.x_scale() * size / f.units_per_em()
 }
 
 #[test]
@@ -25,15 +27,19 @@ fn tahoma_text_has_powerpoints_width() {
 #[test]
 fn missing_tahoma_is_drawn_with_liberation_sans() {
     let db = FontDb::global();
-    if db.has_family("Tahoma") {
-        return;
+    if db.has_family("Tahoma") || db.has_family("DejaVu Sans") {
+        return; // drawn as itself, or as condensed DejaVu Sans
     }
     for style in ["Regular", "Bold", "Italic", "Bold Italic"] {
         for name in ["Tahoma", "tahoma", "TAHOMA"] {
             assert_eq!(db.document_face(name, style).family, db.face("Liberation Sans", style).family, "{name} {style}");
         }
     }
-    assert_eq!(deckcraft_fonts::substitutes("Tahoma").first(), Some(&"Liberation Sans"));
+}
+
+#[test]
+fn tahoma_substitutes_start_with_dejavu_sans() {
+    assert_eq!(deckcraft_fonts::substitutes("Tahoma").first(), Some(&"DejaVu Sans"));
 }
 
 #[test]
