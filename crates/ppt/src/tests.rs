@@ -800,6 +800,10 @@ mod tests_three_d;
 #[path = "tests_three_d_rotation.rs"]
 mod tests_three_d_rotation;
 
+/// Turned perspective .ppt 3-D: the viewpoint picks the legacyPerspective preset. Protected acceptance test.
+#[path = "tests_legacy_viewpoint.rs"]
+mod tests_legacy_viewpoint;
+
 /// .ppt linear gradient direction (fillAngle).
 #[path = "tests_fill_angle.rs"]
 mod tests_fill_angle;

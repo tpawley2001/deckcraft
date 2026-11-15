@@ -140,6 +140,9 @@ mod tests_vector;
 mod tests_legacy_perspective;
 
 #[cfg(test)]
+mod tests_legacy_viewpoint;
+
+#[cfg(test)]
 mod mt_tests {
     use super::*;
 
