@@ -13,7 +13,7 @@ const FRAME: (f64, f64, f64, f64) = (36.0, 126.0, 648.0, 356.375);
 const TOL: f64 = 4.0;
 
 fn node(text: &str, level: u8, assistant: bool) -> DiagramNode {
-    DiagramNode { text: text.into(), level, picture: None, assistant, title: String::new() }
+    DiagramNode { text: text.into(), level, picture: None, assistant, title: String::new(), hier_branch: None }
 }
 
 fn text_of(s: &Shape) -> Option<String> {

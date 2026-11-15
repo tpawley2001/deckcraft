@@ -23,11 +23,18 @@ pub(super) fn org_chart(d: &Diagram, area: Xfrm) -> Vec<Item> {
     let asst = |i: usize| nodes[i].assistant && parent[i].is_some();
     let rows = row.iter().max().copied().unwrap_or(0) + 1;
     let height = rows as f64 * BH + (rows - 1) as f64 * VGAP;
-    let scale = (area.w / width.max(1.0)).min(area.h / height).max(0.0);
+    let (sx, sy) = (area.w / width.max(1.0), area.h / height);
+    let scale = sx.min(sy).max(0.0);
+    // A chart the frame's width limits spreads its rows apart (boxes keep their size), by up to
+    // ROW_STRETCH and no further than the frame's height allows.
+    let pitch = (BH + VGAP)
+        * if sx < sy { (sx * ROW_STRETCH).min((area.h - BH * scale) / ((rows - 1).max(1) as f64 * (BH + VGAP))).max(scale) } else { scale };
+    let span = (rows - 1) as f64 * pitch + BH * scale;
     let ox = area.x + (area.w - width * scale) / 2.0;
-    let oy = area.y + (area.h - height * scale) / 2.0;
-    let (bw, bh, vgap) = (BW * scale, BH * scale, VGAP * scale);
-    let boxes: Vec<Xfrm> = (0..n).map(|i| Xfrm::new(ox + (trunk[i] - BW / 2.0) * scale, oy + row[i] as f64 * (BH + VGAP) * scale, bw, bh)).collect();
+    let oy = area.y + (area.h - span) / 2.0;
+    let (bw, bh) = (BW * scale, BH * scale);
+    let vgap = pitch - bh;
+    let boxes: Vec<Xfrm> = (0..n).map(|i| Xfrm::new(ox + (trunk[i] - BW / 2.0) * scale, oy + row[i] as f64 * pitch, bw, bh)).collect();
     let mut out: Vec<Item> = vec![];
     for i in 0..n {
         let Some(p) = parent[i] else { continue };
@@ -207,6 +214,10 @@ const VGAP: f64 = 24.25 - 2.0;
 const HANG: f64 = 16.75 - 1.0;
 const HANG_IN: f64 = 26.5;
 const HANG_TRUNK: f64 = 10.25 + 1.0;
+// How far apart rows may spread when the frame's width limits the chart: PowerPoint's orgChart1
+// row pitch over the width-fitted one (measured: a three-row, five-column chart in a 648 x 356 pt
+// frame has a 91.8 pt pitch where the width fit gives 78.9 pt).
+const ROW_STRETCH: f64 = 1.164;
 
 /// A subtree's horizontal extent (lo, hi) on each row, from its own row down, about its trunk.
 type Contour = Vec<(f64, f64)>;
@@ -291,9 +302,16 @@ fn org_tree(nodes: &[DiagramNode]) -> OrgTree {
             }
         }
     }
-    // Below the top level, children that are all leaves hang in a column instead of a row.
-    let hang: Vec<bool> =
-        (0..n).map(|i| depth[i] >= 1 && !staff[i].is_empty() && staff[i].iter().all(|&c| staff[c].is_empty() && aides[c].is_empty())).collect();
+    // Below the top level, children that are all leaves hang in a column instead of a row, unless
+    // the parent's branch style is `std` (a plain row).
+    let hang: Vec<bool> = (0..n)
+        .map(|i| {
+            nodes[i].hier_branch.as_deref() != Some("std")
+                && depth[i] >= 1
+                && !staff[i].is_empty()
+                && staff[i].iter().all(|&c| staff[c].is_empty() && aides[c].is_empty())
+        })
+        .collect();
     let aided = (0..n).any(asst);
     let (rel, cont) = org_extents(&staff, &aides, &hang, aided);
     // Top-level trees pack side by side like siblings.

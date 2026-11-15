@@ -9,7 +9,7 @@ use deckcraft_model::style::{ColorRef, Fill};
 use deckcraft_model::{Diagram, DiagramNode, Shape, ShapeKind};
 
 fn node(text: &str, level: u8) -> DiagramNode {
-    DiagramNode { text: text.into(), level, picture: None, assistant: false, title: String::new() }
+    DiagramNode { text: text.into(), level, picture: None, assistant: false, title: String::new(), hier_branch: None }
 }
 
 fn collect<'a>(s: &'a Shape, out: &mut Vec<&'a Shape>) {

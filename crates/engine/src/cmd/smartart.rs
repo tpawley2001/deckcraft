@@ -290,7 +290,7 @@ mod tests {
         levels
             .iter()
             .enumerate()
-            .map(|(i, l)| DiagramNode { text: format!("n{i}"), level: *l, picture: None, assistant: false, title: String::new() })
+            .map(|(i, l)| DiagramNode { text: format!("n{i}"), level: *l, picture: None, assistant: false, title: String::new(), hier_branch: None })
             .collect()
     }
 

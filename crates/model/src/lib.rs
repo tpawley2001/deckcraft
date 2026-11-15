@@ -627,6 +627,10 @@ pub struct DiagramNode {
     /// The job title under the name (Name and Title Organization Chart).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub title: String,
+    /// The branch style of the node's `dgm:hierBranch` (`"std"`, `"init"`, `"hang"`, `"l"`, `"r"`),
+    /// `None` when the file has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hier_branch: Option<String>,
 }
 
 impl Default for Shape {

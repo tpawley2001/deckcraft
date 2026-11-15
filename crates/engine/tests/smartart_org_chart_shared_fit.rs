@@ -9,7 +9,7 @@ use deckcraft_model::{Diagram, DiagramNode, Shape, defaults};
 const BASE: f64 = 20.0;
 
 fn node(text: &str, level: u8) -> DiagramNode {
-    DiagramNode { text: text.into(), level, picture: None, assistant: false, title: String::new() }
+    DiagramNode { text: text.into(), level, picture: None, assistant: false, title: String::new(), hier_branch: None }
 }
 
 /// The node text shapes (those showing one of `labels`) of `kind` laid out from `nodes`, fitted.
