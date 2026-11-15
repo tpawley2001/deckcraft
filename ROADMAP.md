@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged.)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged. |
 | 2026-11-15 | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-14 | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 | 2026-11-14 | D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged. |
@@ -486,6 +487,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged. |
 | 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 | 2026-11-14 | minor | D0495: Batang uses PowerPoint-measured advance widths for regular and bold text and a closest-width serif stand-in when missing. Unmeasured characters retain ratio fallback; scores unchanged. |
