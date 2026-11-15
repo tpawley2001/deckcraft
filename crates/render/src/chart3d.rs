@@ -22,6 +22,22 @@ use crate::color;
 
 type V3 = [f64; 3];
 
+/// How much further than the 2-D tick-and-gap distance (`IMPLICIT_TICK` + 0.3 em) the 3-D plot's
+/// axis labels stand from their axis line, in ems of the label text. Measured on PowerPoint's PDF
+/// export of its default 3-D clustered column chart (18 pt text, 648 x 356.37 pt frame, rotX 15,
+/// rotY 20, perspective 30): the value labels end 4 pt further left of the side wall's front edge,
+/// the category labels start ~6 pt further below the floor's front edge and the depth (series)
+/// labels start 3 pt further right of the series axis than they did at the 2-D distance.
+const EDGE_LABEL_EXTRA_EM: f64 = 4.0 / 18.0;
+const FLOOR_LABEL_EXTRA_EM: f64 = 0.3;
+const SERIES_LABEL_EXTRA_EM: f64 = 3.0 / 18.0;
+
+/// The room kept under the floor's front edge for its label row, in ems (from the tick-and-gap
+/// distance on): the row's extra gap ([`FLOOR_LABEL_EXTRA_EM`]) and its 1.3 em label box. Fitted
+/// on the same PowerPoint chart, where the floor's front edge sits ~1 pt lower than with the
+/// older 1.7 em room; the box (front row within ~1.5 pt) stays where PowerPoint draws it.
+const UNDER_FLOOR_ROOM_EM: f64 = 1.633;
+
 fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -220,8 +236,8 @@ fn layout(c: &Chart, area: Rect, base: f64) -> Option<Scene<'_>> {
     let margins = Margins {
         pad: base * 0.5,
         left,
-        // One line of labels under the floor's front edge, and half a line's pad.
-        below: off + base * 1.7,
+        // One row of labels under the floor's front edge.
+        below: off + base * UNDER_FLOOR_ROOM_EM,
         // The series names start right of the series axis; they may run on into the pad.
         series: if rows > 1 { off + base } else { 0.0 },
     };
@@ -664,8 +680,11 @@ fn draw_axis_labels(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine,
     let style = |align, anchor| LabelStyle { size: base, align, anchor, col: text_col, bold: false };
     // A label right-aligned left of `p`, or centred below it.
     let off = IMPLICIT_TICK + base * 0.3;
-    let left_of = |p: Point| Rect::new(p.x - sc.left, p.y - base, p.x - off, p.y + base);
-    let below = |p: Point, half: f64| Rect::new(p.x - half, p.y + off, p.x + half, p.y + off + base * 1.3);
+    // Labels left of the front edge, below the floor and right of the series axis stand further
+    // off than 2-D labels (see the `*_LABEL_EXTRA_EM` constants).
+    let (edge_off, floor_off, series_off) = (off + base * EDGE_LABEL_EXTRA_EM, off + base * FLOOR_LABEL_EXTRA_EM, off + base * SERIES_LABEL_EXTRA_EM);
+    let left_of = |p: Point| Rect::new(p.x - sc.left - (edge_off - off), p.y - base, p.x - edge_off, p.y + base);
+    let below = |p: Point, half: f64| Rect::new(p.x - half, p.y + floor_off, p.x + half, p.y + floor_off + base * 1.3);
     if !sc.c.y_hidden {
         for &t in &sc.ticks {
             let p = sc.page(sc.wp(0.0, sc.val_at(t), 0.0));
@@ -690,7 +709,7 @@ fn draw_axis_labels(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine,
     if sc.rows > 1 {
         for (si, sr) in sc.c.series.iter().enumerate() {
             let p = sc.page([size[0], 0.0, si as f64 * sc.pitch + sc.pitch / 2.0]);
-            let r = Rect::new(p.x + off, p.y - base, p.x + sc.right + base, p.y + base);
+            let r = Rect::new(p.x + series_off, p.y - base, p.x + sc.right + base + (series_off - off), p.y + base);
             label(ctx, rctx, m, &sr.name, r, style(Align::Left, Anchor::Middle));
         }
     }

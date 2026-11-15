@@ -55,9 +55,10 @@ fn legend(all: &[(String, f64, f64, f64)]) -> (f64, f64) {
     (start, entries.iter().map(|e| e.2).fold(0.0, f64::max))
 }
 
-/// The plot's category and value labels of the 3-D column chart with a right legend, before the change.
+/// The plot's category and value labels of the 3-D column chart with a right legend, before the change
+/// (recorded from this crate; D0494 moved them by PowerPoint's measured 3-D label distances).
 const PLOT_3D_R: [(&str, f64, f64); 4] =
-    [("Q1", 84.396_305, 370.327_272), ("Q4", 390.513_221, 413.366_112), ("0", 26.084_602, 342.121_439), ("6", 12.857_891, 47.148_809)];
+    [("Q1", 84.429_612, 376.908_166), ("Q4", 390.476_744, 419.969_199), ("0", 22.121_761, 343.298_043), ("6", 8.857_891, 47.118_932)];
 
 #[test]
 fn right_legend_of_a_3d_column_chart_ends_at_powerpoints_margin() {

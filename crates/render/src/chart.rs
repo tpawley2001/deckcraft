@@ -1872,7 +1872,12 @@ struct LegendDraw<'a, 'ctx> {
 
 /// Where PowerPoint ends the text of an automatically placed right legend on a 3-D chart: this
 /// many points plus [`RIGHT_LEGEND_TEXT_END_EM`] times the text size inside the frame's right edge
-/// (measured: 19.1 pt at 18 pt text, in a 648 pt frame).
+/// (measured: 19.1 pt at 18 pt text, on a clustered 3-D column chart in a 648 x 452.7 pt frame).
+/// A chart with a depth (series) axis, whose labels already stand right of the plot box, ends it
+/// at the 2-D margin instead, [`AUTO_PAD_RIGHT`] alone (measured: the legend text ends ~11 pt inside
+/// the edge, as a 2-D chart's, on a standard-grouping 3-D column chart in a 648 x 356.37 pt frame).
+/// Two measurements only: they tell the two cases apart by the depth axis, which is the plot's
+/// difference, not by the frame's height.
 const RIGHT_LEGEND_TEXT_END: f64 = AUTO_PAD_RIGHT;
 const RIGHT_LEGEND_TEXT_END_EM: f64 = 0.48;
 
@@ -1969,9 +1974,16 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
                 axis_label_extent(rctx, &item.name, sz, &text).0 + key_width(item) + key_gap(item)
             })
             .fold(0.0, f64::max);
-        let end = width - RIGHT_LEGEND_TEXT_END - base * RIGHT_LEGEND_TEXT_END_EM;
+        // Depth rows (`c:grouping val="standard"`, one row per series) carry the series axis.
+        let series_axis = c.view3d.as_ref().is_some_and(|v| v.series_rows) && !c.kind.stacked() && c.series.len() > 1;
+        let end = width - RIGHT_LEGEND_TEXT_END - if series_axis { 0.0 } else { base * RIGHT_LEGEND_TEXT_END_EM };
         if end.is_finite() && widest.is_finite() {
             origin.x = origin.x.max(end - widest);
+        }
+        // PowerPoint centres the rows without the spacing after the last one (measured on the
+        // 648 x 356.37 pt chart: the entries sit 2 pt lower than a block of whole row pitches).
+        if origin.y > area.y0 {
+            origin.y += LEGEND_ROW_PITCH_PT / 2.0;
         }
     }
     area = plot_area;

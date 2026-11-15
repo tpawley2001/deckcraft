@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0494: 3-D column charts put axis labels at PowerPoint's measured distances (value labels 0.22 em further left, category labels 0.3 em lower, depth labels 0.17 em further right); a right legend on a chart with a depth axis ends at the 2-D margin and is centred without the last row's spacing. Scores unchanged; earlier: D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-14 | D0494: 3-D column charts put axis labels at PowerPoint's measured distances (value labels 0.22 em further left, category labels 0.3 em lower, depth labels 0.17 em further right); a right legend on a chart with a depth axis ends at the 2-D margin and is centred without the last row's spacing. Scores unchanged. |
 | 2026-11-14 | D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | D0490: `.ppt` linear gradients map fillAngle -135 to DrawingML 45 and -45 to 315, matching PowerPoint PDF measurements; axis directions and stops stay unchanged. Scores unchanged. |
@@ -482,6 +483,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0494: 3-D column charts put axis labels at PowerPoint's measured distances (value labels 0.22 em further left, category labels 0.3 em lower, depth labels 0.17 em further right); a right legend on a chart with a depth axis ends at the 2-D margin and is centred without the last row's spacing. Scores unchanged. |
 | 2026-11-14 | minor | D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0491: `.ppt` PICT QuickTime JPEGs too draw an opaque white box with a black hairline, like PowerPoint. Legacy import scores unchanged. |
