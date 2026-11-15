@@ -75,12 +75,36 @@ fn dir_turn(d: &str) -> f64 {
     }
 }
 
+/// The light rig's revolution about the view axis in degrees: `rev` of the `a:rot` child of
+/// `a:lightRig` (ECMA-376 Part 1, 20.1.5.9 / 20.1.5.11; 60000ths of a degree), 0 when absent. Only the
+/// rig's own `a:rot` counts, not the camera's. A positive `rev` turns the lights the same way as the
+/// rig direction does (`dir="t"` → `"tr"` → `"r"`, clockwise on the slide): in PowerPoint's exports,
+/// `rev` 125° under `threePt dir="t"` darkens the top bevel and lights the right bevel brightest.
+/// `lat` and `lon` (tilting the rig out of the view plane) are not modelled.
+fn rig_revolution(raw: &str) -> f64 {
+    let Some(start) = raw.find("<a:lightRig") else { return 0.0 };
+    let Some(rest) = raw.get(start..) else { return 0.0 };
+    let Some(open_end) = rest.find('>') else { return 0.0 };
+    if rest.get(..open_end).is_some_and(|t| t.ends_with('/')) {
+        return 0.0;
+    }
+    let Some(body) = rest.get(open_end..) else { return 0.0 };
+    let body = body.get(..body.find("</a:lightRig>").unwrap_or(body.len())).unwrap_or("");
+    let Some(rot) = body.find("<a:rot").and_then(|i| body.get(i..)) else { return 0.0 };
+    let rot = rot.get(..rot.find('>').unwrap_or(rot.len())).unwrap_or("");
+    value_after(rot, " rev=\"")
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .map(|v| (v.rem_euclid(21_600_000)) as f64 / 60_000.0)
+        .filter(|d| d.is_finite())
+        .unwrap_or(0.0)
+}
+
 impl Lighting {
     /// The lighting of 3-D XML kept from the file; the three-point rig and warm matte material
     /// when unset.
     pub fn from_raw(raw: &str) -> Lighting {
         let rig_name = value_after(raw, "rig=\"").unwrap_or("threePt");
-        let turn = dir_turn(value_after(raw, " dir=\"").unwrap_or("t"));
+        let turn = dir_turn(value_after(raw, " dir=\"").unwrap_or("t")) + rig_revolution(raw);
         let material = value_after(raw, "prstMaterial=\"").unwrap_or("warmMatte");
         let (lights, ambient, tint) = rig(rig_name);
         let (dk, ak, specular, shininess) = match material {
@@ -215,6 +239,26 @@ mod tests {
         assert!((f64::from(right.r) - 0.87 * 200.0).abs() <= 2.0, "{right:?}");
         assert_eq!((top.g, right.b), (0, 0), "black stays black");
         assert!(Lighting::legacy_oblique(r#"<a:lightRig rig="threePt" dir="t"/>"#).is_none());
+    }
+
+    #[test]
+    fn rig_rotation_reads_only_the_light_rigs_rev() {
+        let rig = |inner: &str| {
+            format!(
+                r#"<a:scene3d><a:camera prst="orthographicFront"><a:rot lat="0" lon="0" rev="5400000"/></a:camera><a:lightRig rig="threePt" dir="t">{inner}</a:lightRig></a:scene3d>"#
+            )
+        };
+        assert_eq!(rig_revolution(&rig("")), 0.0, "the camera's rot is not the rig's");
+        assert_eq!(rig_revolution(r#"<a:camera><a:rot rev="60000"/></a:camera><a:lightRig rig="threePt" dir="t"/>"#), 0.0);
+        assert_eq!(rig_revolution(&rig(r#"<a:rot lat="0" lon="0" rev="7500000"/>"#)), 125.0);
+        assert_eq!(rig_revolution(&rig(r#"<a:rot rev="-5400000"/>"#)), 270.0);
+        assert_eq!(rig_revolution(&rig(r#"<a:rot rev="junk"/>"#)), 0.0);
+        // rev 90 degrees turns the rig like dir="r".
+        let turned = Lighting::from_raw(&rig(r#"<a:rot lat="0" lon="0" rev="5400000"/>"#));
+        let right = Lighting::from_raw(r#"<a:lightRig rig="threePt" dir="r"/>"#);
+        for ((a, _), (b, _)) in turned.lights.iter().zip(&right.lights) {
+            assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9), "{a:?} vs {b:?}");
+        }
     }
 
     #[test]
