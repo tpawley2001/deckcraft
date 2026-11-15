@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged; earlier: D0503: Organization Chart `std` branches lay children in a row. Scores unchanged; earlier: D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges; node words are fitted inside the outline, so text stays at 16 pt. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0505: exact PostScript names of Arial and Times New Roman resolve to their families; run styles remain unchanged. Scores unchanged; earlier: D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged; earlier: D0503: Organization Chart `std` branches lay children in a row. Scores unchanged)
 
 
 
@@ -495,6 +495,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0505: ArialMT and TimesNewRomanPSMT and their listed bold/italic PostScript names resolve to Arial and Times New Roman, preserving run styles; other names remain unmapped. Scores unchanged. |
 | 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0503: Organization Chart nodes whose `dgm:hierBranch` is `std` (an empty element) lay their children in a row, parent centred over them, and a width-limited chart spreads its rows like PowerPoint; `init` or no branch style keeps the hanging column. Scores unchanged. |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches, connectors end at shape edges, and node words are fitted inside the outline. Scores unchanged. |
