@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0519: a light rig's `a:rot rev` (60000ths of a degree) revolves its lights about the view axis, clockwise like `dir`; the camera's `a:rot` is not read for it, `lat`/`lon` are not modelled. Absent or zero `rev` renders as before. Scores unchanged. Earlier: D0517: legacy oblique 3-D sides take the line colour of unfilled shapes; earlier: D0518: under the `legacyFlat3` rig the front face of a legacy 3-D shape is lit too, at 0.75 × its fill colour per channel with no highlight (FFFFFF draws C1C1C1), as measured on PowerPoint's PDF export; the one light of the rig is refitted so the oblique sides keep 0.58 × (top) and 0.87 × (right). Other rigs, bevelled faces, outlines and text unchanged. Tests `crates/render/src/tests_legacy_oblique_face.rs`. Scores unchanged. Earlier: D0517: legacy oblique 3-D sides (`legacyOblique…` cameras) of an unfilled shape take its solid line colour, and an unfilled shape without a solid line draws no sides; under the `legacyFlat3` rig the sides are lit by one light from the right, 45° towards the viewer, with no constant lift, fitted to PowerPoint's PDF export (TopRight: top side 0.58 ×, right side 0.87 × the side colour). Front faces, other rigs and perspective / turned 3-D unchanged. Tests `crates/render/src/tests_legacy_oblique_sides.rs`. Scores unchanged. Earlier: D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged.)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged. |
 | 2026-11-15 | D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged. |
 | 2026-11-15 | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. |
@@ -495,6 +496,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` (60000ths of a degree) revolves its lights about the view axis, clockwise like `dir`; the camera's `a:rot` is not read for it, `lat`/`lon` are not modelled. Absent or zero `rev` renders as before. Scores unchanged. |
 | 2026-11-15 | minor | D0518: under the `legacyFlat3` rig the front face of a legacy 3-D shape is lit too, at 0.75 × its fill colour per channel with no highlight (FFFFFF draws C1C1C1), as measured on PowerPoint's PDF export; the one light of the rig is refitted so the oblique sides keep 0.58 × (top) and 0.87 × (right). Other rigs, bevelled faces, outlines and text unchanged. Tests `crates/render/src/tests_legacy_oblique_face.rs`. Scores unchanged. |
 | 2026-11-15 | minor | D0517: legacy oblique 3-D sides (`legacyOblique…` cameras) of an unfilled shape take its solid line colour, and an unfilled shape without a solid line draws no sides; under the `legacyFlat3` rig the sides are lit by one light from the right, 45° towards the viewer, with no constant lift, fitted to PowerPoint's PDF export (TopRight: top side 0.58 ×, right side 0.87 × the side colour). Front faces, other rigs and perspective / turned 3-D unchanged. Tests `crates/render/src/tests_legacy_oblique_sides.rs`. Scores unchanged. |

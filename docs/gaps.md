@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** trivial (D0519: a light rig's `a:rot rev` revolves its lights about the view axis. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged.)
 
 
 
@@ -135,7 +135,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 ### SVG pictures don't render
 - **Evidence:** `crates/render/src/images.rs` decodes through `image` 0.25 (PNG, JPEG, WebP, GIF,
   TIFF, BMP), and EMF/WMF through `deckcraft-metafile` (ported from WordCraft: paths, fills, pens,
-  pattern and hatch brushes, bitmaps and text; rectangle clip regions are applied, EMF+ only
+  pattern and hatch brushes, bitmaps and text; rectangle clip regions are applied except WMF META_INTERSECTCLIPRECT, EMF+ only
   pictures play their EMF+ records; substituted Webdings filled-circle markers use one-em discs).
   Nothing reads SVG; PowerPoint's Insert Icons stores SVG with a PNG fallback.
 - **Impact:** SVG icons show only their raster fallback, and SVG files can't be inserted.
@@ -504,6 +504,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` revolves its lights about the view axis (clockwise, like `dir`). Scores unchanged. |
 | 2026-11-15 | minor | D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged. |
 | 2026-11-15 | minor | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |

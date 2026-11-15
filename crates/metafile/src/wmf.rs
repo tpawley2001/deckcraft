@@ -232,7 +232,8 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
             })
         }
         0x0415 => rect16(r, 6).map(|rect| cv.exclude_clip_rect(rect)),
-        0x0416 => rect16(r, 6).map(|rect| cv.intersect_clip_rect(rect)),
+        // PowerPoint does not apply META_INTERSECTCLIPRECT; measured on real decks
+        0x0416 => rect16(r, 6).map(|_| ()),
         0x0418 => rect16(r, 6).map(|[l, t, rr, b]| cv.shape(&geom::ellipse(l, t, rr, b), true, true)),
         0x0817 | 0x081A | 0x0830 => arc16(r).map(|(bounds, s, e)| {
             let kind = match func {

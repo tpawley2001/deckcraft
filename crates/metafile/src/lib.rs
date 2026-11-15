@@ -10,8 +10,9 @@
 //! never a panic.
 //!
 //! Records follow MS-WMF and MS-EMF. Rectangle clip regions (`INTERSECTCLIPRECT`,
-//! `EXCLUDECLIPRECT`, `EXTSELECTCLIPRGN`) limit what later records draw. Records outside the
-//! supported set are skipped silently.
+//! `EXCLUDECLIPRECT`, `EXTSELECTCLIPRGN`) limit what later records draw, except WMF
+//! META_INTERSECTCLIPRECT, which is parsed but not applied, matching PowerPoint. Records outside
+//! the supported set are skipped silently.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
