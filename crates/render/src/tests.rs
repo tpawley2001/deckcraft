@@ -608,6 +608,24 @@ fn a_retina_export_records_144_dpi_and_still_decodes() {
 }
 
 #[test]
+fn crop_pixels_math() {
+    use crate::crop_pixels;
+    assert_eq!(crop_pixels([0.25, 0.0, 0.0, 0.125], 64.0, 48.0), Some([16, 0, 64, 42]));
+    assert_eq!(crop_pixels([0.0, 0.5, 0.25, 0.0], 64.0, 48.0), Some([0, 24, 48, 48]));
+    // Half a pixel rounds away from zero.
+    assert_eq!(crop_pixels([0.5 / 64.0, 0.0, 0.0, 0.0], 64.0, 48.0), Some([1, 0, 64, 48]));
+    // Padding only, nothing, empty, past 1, not a number, no pixels: no cut.
+    assert_eq!(crop_pixels([-0.1, 0.0, 0.0, 0.0], 64.0, 48.0), None);
+    assert_eq!(crop_pixels([0.0; 4], 64.0, 48.0), None);
+    assert_eq!(crop_pixels([0.6, 0.0, 0.6, 0.0], 64.0, 48.0), None);
+    assert_eq!(crop_pixels([2.0, 0.0, 0.0, 0.0], 64.0, 48.0), None);
+    assert_eq!(crop_pixels([f64::NAN, f64::INFINITY, 0.0, 0.0], 64.0, 48.0), None);
+    assert_eq!(crop_pixels([0.1, 0.0, 0.0, 0.0], f64::NAN, 48.0), None);
+    // Padding on one edge, a cut on another: only the cut counts.
+    assert_eq!(crop_pixels([-0.5, 0.25, 0.0, 0.0], 64.0, 48.0), Some([0, 12, 64, 48]));
+}
+
+#[test]
 fn crop_dest_math() {
     let r = crop_dest(Rect::new(0.0, 0.0, 100.0, 100.0), [0.5, 0.0, 0.0, 0.0]);
     assert!((r.x0 + 100.0).abs() < 1e-9 && (r.width() - 200.0).abs() < 1e-9);

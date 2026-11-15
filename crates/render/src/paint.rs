@@ -354,6 +354,15 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         }
         return;
     }
+    // Vector canvases embed a cropped picture already cut to its crop.
+    if fallback.is_some()
+        && let Some(cut) = crate::crop_pixels(pf.crop, iw, ih)
+    {
+        ctx.set_transform(m * Affine::translate(dest.origin().to_vec2()) * Affine::scale_non_uniform(dest.width() / iw, dest.height() / ih));
+        if ctx.draw_image_cut(&image, cut, alpha) {
+            return;
+        }
+    }
     draw_image(ctx, &image, iw, ih, dest, m, alpha);
 }
 
