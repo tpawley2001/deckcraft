@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged.)
 
@@ -272,6 +272,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 ## Revision history
 
 | Date | Change | Summary |
+| 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 |---|---|---|
 | 2026-11-14 | minor | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0488: `.ppt` title slides take literal footer text from their own master, leaving an absent FooterAtom empty. Legacy import remains partial; scores unchanged. |

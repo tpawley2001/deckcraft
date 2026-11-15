@@ -60,17 +60,18 @@ fn boxes() -> Vec<(String, Xfrm)> {
 
 #[test]
 fn leaf_columns_hang_a_quarter_box_in_and_subtrees_pack_row_by_row() {
-    // (text, x, y) of each box's top-left corner in PowerPoint; every box is 104.5 x 51.5 pt.
+    // PowerPoint visible fill + half the 2 pt outline: x/y - 1, width/height + 2.
+    // (text, x, y) of each shape corner; every shape is 106.5 x 53.5 pt.
     let expected: [(&str, f64, f64); 9] = [
-        ("Top", 275.5, 127.0),
-        ("Mid-Left", 165.5, 203.0),
-        ("Mid-Right", 385.5, 203.0),
-        ("Bottom-Left", 192.0, 278.5),
-        ("Bottom-Right", 321.0, 278.5),
-        ("Bottom-Right", 450.0, 278.5),
-        ("Bottom-Left", 192.0, 354.0),
-        ("Temp", 321.0, 354.0),
-        ("Assistant", 347.5, 430.0),
+        ("Top", 274.5, 126.0),
+        ("Mid-Left", 164.5, 202.0),
+        ("Mid-Right", 384.5, 202.0),
+        ("Bottom-Left", 191.0, 277.5),
+        ("Bottom-Right", 320.0, 277.5),
+        ("Bottom-Right", 449.0, 277.5),
+        ("Bottom-Left", 191.0, 353.0),
+        ("Temp", 320.0, 353.0),
+        ("Assistant", 346.5, 429.0),
     ];
     let got = boxes();
     assert_eq!(got.len(), expected.len(), "one text box per node: {got:?}");
@@ -79,7 +80,7 @@ fn leaf_columns_hang_a_quarter_box_in_and_subtrees_pack_row_by_row() {
         assert!(hit.is_some(), "{t} at ({x}, {y}) as PowerPoint draws it; got {got:?}");
     }
     for (t, g) in &got {
-        assert!((g.w - 104.5).abs() <= TOL && (g.h - 51.5).abs() <= TOL, "{t} box is 104.5 x 51.5 pt, got {g:?}");
+        assert!((g.w - 106.5).abs() <= TOL && (g.h - 53.5).abs() <= TOL, "{t} box is 106.5 x 53.5 pt, got {g:?}");
     }
 }
 

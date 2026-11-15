@@ -61,17 +61,18 @@ fn assistants_outline() -> Vec<DiagramNode> {
 
 #[test]
 fn assistants_keep_their_subtrees_and_leaf_children_hang() {
-    // (text, x, y) of each box's top-left corner in PowerPoint; every box is 104.5 x 51.5 pt.
+    // PowerPoint visible fill + half the 2 pt outline: x/y - 1, width/height + 2.
+    // (text, x, y) of each shape corner; every shape is 106.5 x 53.5 pt.
     let expected: [(&str, f64, f64); 9] = [
-        ("Top", 245.5, 127.0),
-        ("Mid-Left", 112.0, 203.0),
-        ("Mid-Right", 439.0, 203.0),
-        ("Bottom-Left", 181.0, 278.5),
-        ("Bottom-Right", 374.5, 278.5),
-        ("Bottom-Right", 503.5, 278.5),
-        ("Bottom-Left", 181.0, 354.0),
-        ("Temp", 374.5, 354.0),
-        ("Assistant", 310.0, 430.0),
+        ("Top", 244.5, 126.0),
+        ("Mid-Left", 111.0, 202.0),
+        ("Mid-Right", 438.0, 202.0),
+        ("Bottom-Left", 180.0, 277.5),
+        ("Bottom-Right", 373.5, 277.5),
+        ("Bottom-Right", 502.5, 277.5),
+        ("Bottom-Left", 180.0, 353.0),
+        ("Temp", 373.5, 353.0),
+        ("Assistant", 309.0, 429.0),
     ];
     let got = boxes(assistants_outline());
     assert_eq!(got.len(), expected.len(), "one text box per node: {got:?}");
@@ -80,7 +81,7 @@ fn assistants_keep_their_subtrees_and_leaf_children_hang() {
         assert!(hit.is_some(), "{t} at ({x}, {y}) as PowerPoint draws it; got {got:?}");
     }
     for (t, g) in &got {
-        assert!((g.w - 104.5).abs() <= TOL && (g.h - 51.5).abs() <= TOL, "{t} box is 104.5 x 51.5 pt, got {g:?}");
+        assert!((g.w - 106.5).abs() <= TOL && (g.h - 53.5).abs() <= TOL, "{t} box is 106.5 x 53.5 pt, got {g:?}");
     }
 }
 
