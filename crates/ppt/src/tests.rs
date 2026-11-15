@@ -752,6 +752,8 @@ mod tests_master_footer_text;
 /// .ppt WordArt letter spacing (gtextSpacing).
 #[path = "tests_wordart_spacing.rs"]
 mod tests_wordart_spacing;
+#[path = "tests_textbox_default_line_colour.rs"]
+mod textbox_default_line_colour;
 
 #[path = "tests_blip_win_copy.rs"]
 mod blip_win_copy;
