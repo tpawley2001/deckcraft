@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged; earlier: D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged; earlier: D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged.)
 
 
 
@@ -270,6 +270,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   pie3D and of-pie series retain explosion but still use the flat pie renderer; separate 3-D pie
   geometry and of-pie layouts remain open. Existing chart scores are unchanged.
 - Line-series legend keys use the series stroke, 23 pt long at 18 pt text, with the series marker centred and capped at size 7 (D0077).
+- Perspective 3-D vertical value-axis automatic units use the projected label span and 1.6 label-size pitch (D0514); explicit bounds and units still win.
 - 3-D column/bar axis labels stand at PowerPoint's measured distances from their axes and a right legend beside a depth axis ends at the 2-D margin (D0494); the 3-D box's depth still runs ~3 pt long on PowerPoint's default 3-D clustered column.
 - Filled-series legend keys (bar, column, area, pie) are squares 0.5493 x the legend text size with the text 0.25 x the size after them, as PowerPoint's PDF export draws them (D0467).
 
@@ -501,6 +502,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged. |
 | 2026-11-15 | minor | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged. Tests `crates/fonts/tests/impact_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0511: SmartArt laid out from the outline with a stored 3-D quick style (a style label whose `dgm:sp3d` has a top bevel) draws each node from the label the layout names (`node1`/`asst0` in organization charts, else `node0`): the theme fill, line and effect styles it references in the node colour, the label's own scene and bevel as DrawingML 3-D, and the theme effect style's shadow with them. No stored part and flat quick styles unchanged. Tests `crates/engine/tests/smartart_stored_3d_quick_style.rs`, `smartart_stored_3d_effect_style.rs`. Scores unchanged. |

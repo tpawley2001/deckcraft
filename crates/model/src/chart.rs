@@ -1572,6 +1572,19 @@ pub fn value_axis_max_intervals(axis_len: f64, label_pt: f64, horizontal: bool) 
     }
 }
 
+/// How many automatic major intervals a vertical value axis gets in a 3-D chart drawn in perspective,
+/// from the projected distance between its first and last tick labels. Each of the `n + 1`
+/// labels needs 1.6 times its point size. In measured PowerPoint PDF exports with 18 pt labels,
+/// a 132.5 pt span allows three intervals (0..60 by 20 for stacked data reaching 44), while
+/// a roughly 185 pt column axis keeps five (0..5 by 1). Degenerate inputs give 2.
+pub fn value_axis_max_intervals_3d(label_span: f64, label_pt: f64) -> usize {
+    let slots = label_span / (1.6 * label_pt);
+    if !(label_span.is_finite() && label_pt.is_finite() && label_span > 0.0 && label_pt > 0.0 && slots.is_finite()) {
+        return 2;
+    }
+    (slots.floor() - 1.0).clamp(1.0, 10.0) as usize
+}
+
 /// "Nice" axis scale: (min, max, major step) covering [lo, hi].
 pub fn nice_scale(lo: f64, hi: f64) -> (f64, f64, f64) {
     let (lo, hi) = if lo.is_finite() && hi.is_finite() { (lo.min(hi), lo.max(hi)) } else { (0.0, 1.0) };
