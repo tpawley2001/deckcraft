@@ -580,3 +580,7 @@ pub(crate) mod tests {
 #[cfg(test)]
 #[path = "tests_master_level_cascade.rs"]
 mod tests_master_level_cascade;
+
+#[cfg(test)]
+#[path = "tests_cf_mask_alignment.rs"]
+mod tests_cf_mask_alignment;
