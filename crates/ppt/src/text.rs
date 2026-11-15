@@ -189,9 +189,11 @@ fn read_tabs(c: &mut Cursor) -> Option<Vec<(i16, u16)>> {
 pub fn read_cf(c: &mut Cursor) -> Option<Cf> {
     let m = c.u32()?;
     let mut cf = Cf::default();
-    // fontStyle is present when any of bold, italic, underline, shadow, fehint, kumi, emboss or
-    // fHasStyle is in the mask.
-    if m & 0x3EB7 != 0 {
+    // fontStyle is present when any of mask bits 0-15 is set: the documented bold, italic,
+    // underline, shadow, fehint, kumi, emboss and fHasStyle bits, and also the reserved bits 3, 6,
+    // 8, 14 and 15, which PowerPoint writes alone with the word still stored. Reserved bits set no
+    // style; they only mean the word is present.
+    if m & 0xFFFF != 0 {
         let s = c.u16()?;
         for (b, slot) in [(0, &mut cf.bold), (1, &mut cf.italic), (2, &mut cf.underline), (4, &mut cf.shadow), (9, &mut cf.emboss)] {
             if bit(m, b) {
@@ -223,6 +225,19 @@ pub fn read_cf(c: &mut Cursor) -> Option<Cf> {
     }
     if bit(m, 19) {
         cf.position = Some(c.i16()?);
+    }
+    // Trailing fields that are not used but must be consumed so the next run stays aligned.
+    if bit(m, 20) {
+        c.u32()?; // pp10runid + unused
+    }
+    if bit(m, 24) {
+        c.u16()?; // newEATypeface
+    }
+    if bit(m, 25) {
+        c.u16()?; // csTypeface
+    }
+    if bit(m, 26) {
+        c.u32()?; // pp11ext
     }
     Some(cf)
 }
@@ -580,3 +595,7 @@ pub(crate) mod tests {
 #[cfg(test)]
 #[path = "tests_master_level_cascade.rs"]
 mod tests_master_level_cascade;
+
+#[cfg(test)]
+#[path = "tests_cf_mask_alignment.rs"]
+mod tests_cf_mask_alignment;
