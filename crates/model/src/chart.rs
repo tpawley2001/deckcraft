@@ -626,6 +626,9 @@ pub struct Chart {
     /// The category axis' labels are hidden (`c:tickLblPos val="none"` or `c:delete`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub x_hidden: bool,
+    /// A 3-D chart's series axis labels are hidden (`c:serAx` with `c:tickLblPos val="none"` or `c:delete`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub series_axis_hidden: bool,
     /// The category axis runs backwards (`c:orientation val="maxMin"`): right to left, or on a
     /// horizontal bar chart top to bottom (the default puts the first category at the bottom).
     pub cat_reversed: bool,
@@ -1002,6 +1005,7 @@ impl Default for Chart {
             y_format: None,
             y_hidden: false,
             x_hidden: false,
+            series_axis_hidden: false,
             cat_reversed: false,
             cat_date_axis: None,
             cat_label_offset: None,

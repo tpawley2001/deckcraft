@@ -760,7 +760,7 @@ fn series_axis(w: &mut W, c: &Chart) {
     w.val("c:axPos", "b");
     w.val("c:majorTickMark", "none");
     w.val("c:minorTickMark", "none");
-    w.val("c:tickLblPos", "nextTo");
+    w.val("c:tickLblPos", if c.series_axis_hidden { "none" } else { "nextTo" });
     tx_pr(w, c);
     w.val("c:crossAx", AX_VAL);
     w.val("c:crosses", "autoZero");

@@ -1,6 +1,8 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged; earlier: D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0513: hidden 3-D series-axis labels import, round-trip and render without text or reserved width; chart elements remain P.)
+
+> **Last updated:** 2026-11-15 · **Change:** minor (D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged; earlier: D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged.)
 
@@ -207,7 +209,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Charts | Insert chart (column, bar, line, area, pie, doughnut, scatter; 100% stacked line and area read/save/draw) | P0 | D |
 | Charts | Other chart types (radar incl. lines-with-markers automatic symbols, stock, combo, waterfall, funnel, treemap, sunburst, histogram, box with automatic negative bounds at major units) | P2 | P |
 | Charts | Edit chart data | P0 | P |
-| Charts | Chart elements (title, legend with series-stroke line keys and capped markers, labels, axes without 3-D column/bar headroom, gridlines on the value and category/X axes) | P1 | P |
+| Charts | Chart elements (title, legend with series-stroke line keys and capped markers, labels, axes without 3-D column/bar headroom and with hidden depth labels, gridlines on the value and category/X axes) | P1 | P |
 | Charts | Chart styles and colours (chart theme override colours read, drawn and kept) | P2 | P |
 | Charts | Chart elements (title, legend, labels, axes, gridlines) | P1 | P |
 | Charts | Chart styles and colours (chart theme override colours read, drawn and kept; marker symbols, sizes, fills, outlines and per-point overrides read/save/draw) | P2 | P |
@@ -273,6 +275,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0513: hidden 3-D series-axis labels are preserved and omitted from rendering; chart elements remain P. |
 | 2026-11-15 | minor | D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged. Tests `crates/fonts/tests/impact_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | trivial | D0506: shape reflections draw at `stA` strength and mirror the shape's outline, lines/connectors and text; row stays P (blurred and picture reflections not re-measured) |

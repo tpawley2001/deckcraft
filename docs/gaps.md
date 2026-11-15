@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged; earlier: D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged; earlier: D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged; earlier: D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged; earlier: D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged)
 
 
 
@@ -261,6 +261,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Estimate:** 2–4 h. **Beta blocker.**
 
 ### Charts: data grid, elements and the newer chart types
+
+- D0513: hidden 3-D series-axis labels (`tickLblPos="none"` or `delete="1"`) now import, save and render without depth labels or their width reservation.
 - 3-D column and bar primary value axes omit 5% headroom, rounding the data maximum to the
   major unit while keeping its existing automatic choice; 2-D charts and secondary axes
   retain their existing scaling (D0148).
@@ -499,6 +501,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged. Tests `crates/fonts/tests/impact_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0511: SmartArt laid out from the outline with a stored 3-D quick style (a style label whose `dgm:sp3d` has a top bevel) draws each node from the label the layout names (`node1`/`asst0` in organization charts, else `node0`): the theme fill, line and effect styles it references in the node colour, the label's own scene and bevel as DrawingML 3-D, and the theme effect style's shadow with them. No stored part and flat quick styles unchanged. Tests `crates/engine/tests/smartart_stored_3d_quick_style.rs`, `smartart_stored_3d_effect_style.rs`. Scores unchanged. |
 | 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |

@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged; earlier: D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged; earlier: D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged; earlier: D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged; earlier: D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged)
 
 
 
@@ -176,6 +176,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-12 | D0377: old `.ppt` 3-D shapes and WordArt turned in perspective draw tilted, their near end larger, with their extrusion behind, as PowerPoint; the turn and depth are kept in the saved `.pptx`. Scores unchanged. |
 | 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
+| 2026-11-15 | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |
 | 2026-11-14 | D0491: `.ppt` PICT QuickTime JPEGs too draw an opaque white box with a black hairline, like PowerPoint. Legacy import scores unchanged. |
 | 2026-11-14 | D0488: `.ppt` slides use their own main or title master’s literal footer and fixed-date text; a title master with only a footer field leaves the FooterAtom text, empty when absent. Scores unchanged. |
 | 2026-11-14 | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
@@ -490,6 +491,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0513: 3-D charts preserve hidden series-axis labels through PPTX saves and omit their text and reserved width when rendering. Axis lines and ticks stay unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged. |
 | 2026-11-15 | minor | D0509: missing Palatino Linotype, Palatino and Book Antiqua prefer installed Domitian for their design; measured advances and fallback substitutes stay unchanged. Scores unchanged. Tests `crates/fonts/tests/palatino_look_alike.rs`; text formatting remains P. |
 | 2026-11-15 | minor | D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged. |
