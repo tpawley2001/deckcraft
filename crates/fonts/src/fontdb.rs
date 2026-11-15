@@ -61,9 +61,8 @@ pub fn substitutes(family: &str) -> &'static [&'static str] {
         "playfair display" | "merriweather" | "source serif 4" | "source serif pro" => &["Merriweather", "Liberation Serif", "Georgia"],
         "source sans 3" | "source sans pro" => &["Open Sans", "Inter"],
         "impact" | "arial black" => &["Montserrat", "Inter"],
-        "century schoolbook" | "century" | "bookman old style" | "lucida fax" | "rockwell" | "elephant" | "footlight mt light" | "felix titling" => {
-            &["Merriweather", "Liberation Serif"]
-        }
+        "batang" | "century schoolbook" | "century" | "bookman old style" | "lucida fax" | "rockwell" | "elephant" | "footlight mt light"
+        | "felix titling" => &["Merriweather", "Liberation Serif"],
         _ => &[],
     }
 }
@@ -77,7 +76,8 @@ pub fn is_serif_measured_family(family: &str) -> bool {
     let f = family.trim().to_ascii_lowercase();
     matches!(
         f.as_str(),
-        "century schoolbook"
+        "batang"
+            | "century schoolbook"
             | "century"
             | "bookman old style"
             | "lucida fax"
