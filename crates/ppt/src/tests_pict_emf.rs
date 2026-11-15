@@ -479,14 +479,14 @@ fn hostile_vector_input_never_panics() {
     }
 }
 
-/// A vector PICT stored in a 0xF01C blip decodes to the EMF.
+/// A vector PICT stored in a 0xF01C blip (instance 0x543, two UIDs) decodes to the EMF.
 #[test]
 fn vector_pict_blip_decodes_to_emf() {
     let pict = pict(40, 20, |v| {
         op(v, 0x0031, &[]);
         rect(v, 0, 0, 10, 10);
     });
-    let mut data = vec![0u8; 16];
+    let mut data = vec![0u8; 32];
     let mut mh = vec![0u8; 34];
     mh[0..4].copy_from_slice(&u32::try_from(pict.len()).unwrap().to_le_bytes());
     mh[28..32].copy_from_slice(&u32::try_from(pict.len()).unwrap().to_le_bytes());
@@ -494,7 +494,7 @@ fn vector_pict_blip_decodes_to_emf() {
     mh[33] = 0xFE;
     data.extend_from_slice(&mh);
     data.extend_from_slice(&pict);
-    let rec = Rec { ver: 0, instance: 0x542, kind: 0xF01C, data: &data, offset: 0 };
+    let rec = Rec { ver: 0, instance: 0x543, kind: 0xF01C, data: &data, offset: 0 };
     let p = crate::blip::decode(&rec, usize::MAX).expect("PICT blip decodes");
     assert_eq!((p.ext, p.content_type), ("emf", "image/x-emf"));
     assert!(deckcraft_metafile::parse(&p.data).is_ok());
