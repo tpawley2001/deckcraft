@@ -1,6 +1,8 @@
 # DeckCraft roadmap
 
 
+> **Last updated:** 2026-11-14 · **Change:** minor (D0488: `.ppt` slides use their own main or title master’s literal footer and fixed-date text; a title master with only a footer field leaves the FooterAtom text, empty when absent. Scores unchanged.)
+
 > **Last updated:** 2026-11-14 · **Change:** minor (D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged; earlier: D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged)
@@ -184,6 +186,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-12 | D0377: old `.ppt` 3-D shapes and WordArt turned in perspective draw tilted, their near end larger, with their extrusion behind, as PowerPoint; the turn and depth are kept in the saved `.pptx`. Scores unchanged. |
 | 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
+| 2026-11-14 | D0488: `.ppt` slides use their own main or title master’s literal footer and fixed-date text; a title master with only a footer field leaves the FooterAtom text, empty when absent. Scores unchanged. |
 | 2026-11-14 | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-12 | D0378: Organization Charts drawn from their data (no saved drawing) keep each assistant's own boxes, put the first assistant left of the trunk and the second right, hang leaf children in a column below the top level, and fill the frame's height, centred, as PowerPoint. Scores unchanged. |
@@ -496,6 +499,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0488: `.ppt` slides use their own main or title master’s literal footer and fixed-date text; a title master with only a footer field leaves the FooterAtom text, empty when absent. Scores unchanged. |
 | 2026-11-14 | minor | D0484: a `.ppt` saved by PowerPoint 2007 or later takes its master text kerning from the `RoundTripOArtTextStyles12Atom` text styles, so title and body levels without `kern` draw unkerned as in PowerPoint; decks without the record keep the 12 pt default. Tests `crates/ppt/src/tests_kerning_roundtrip12.rs`. Scores unchanged. |
 | 2026-11-14 | minor | D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged. |
 | 2026-11-14 | minor | D0481: `.ppt` placeholders skip the automatic bullet hang and keep resolved margins and indents; plain text boxes retain their automatic hang. Legacy import remains partial; scores unchanged. |

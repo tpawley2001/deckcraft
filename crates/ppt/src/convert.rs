@@ -130,9 +130,9 @@ struct Ctx<'a> {
     pp9: crate::pp9::DocPp9<'a>,
     /// Picture bullets added as media, by index in the document's collection.
     bullet_media: HashMap<usize, Option<MediaId>>,
-    /// The main master's footer and date placeholder text, for header/footer settings that turn
+    /// Each master's footer and date placeholder text, for header/footer settings that turn
     /// them on without a `FooterAtom` / `UserDateAtom`.
-    master_hf: MasterHfText,
+    master_hf: HashMap<u32, MasterHfText>,
     /// What a footer metacharacter on a master draws: the document's slide header/footer
     /// `FooterAtom` text, when they turn the footer on.
     doc_footer: Option<String>,
@@ -178,7 +178,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         spids: HashMap::new(),
         pp9: crate::pp9::doc_ppt9(&d.document),
         bullet_media: HashMap::new(),
-        master_hf: master_hf_text(d),
+        master_hf: d.masters.iter().map(|m| (m.slide_id, master_hf_text(m))).collect(),
         doc_footer: doc::headers_footers(d, 3).as_ref().and_then(footer_field_text),
         master_date_text: None,
         env_styles: StyleSheet::default(),
@@ -199,7 +199,11 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
     }
     let environment = d.document.child(rt::ENVIRONMENT);
     cx.env_styles = StyleSheet::new(environment, None);
-    let header_footer = doc::headers_footers(d, 3).map(|hf| cx.master_hf.fill(hf));
+    let main_hf = d.masters.iter().find(|m| m.rec.kind == rt::MAIN_MASTER).and_then(|m| cx.master_hf.get(&m.slide_id));
+    let header_footer = doc::headers_footers(d, 3).map(|hf| match main_hf {
+        Some(text) => text.fill(hf),
+        None => hf,
+    });
     // A master's text box draws the document's slide settings: the model keeps one master for
     // every slide, so a slide's own settings cannot reach the master's shape.
     cx.master_date_text = header_footer.as_ref().and_then(hf_date_text);
@@ -298,7 +302,7 @@ fn hf_date_text(hf: &doc::HeadersFooters) -> Option<String> {
     }
 }
 
-/// The plain text of the main master's footer (0x09) and date (0x07) placeholders, when they hold any.
+/// The plain text of a master's footer (0x09) and date (0x07) placeholders, when they hold any.
 #[derive(Default)]
 struct MasterHfText {
     footer: Option<String>,
@@ -323,11 +327,10 @@ impl MasterHfText {
     }
 }
 
-/// Reads the first main master's footer and date placeholder text. Field characters (date, time,
+/// Reads a master's footer and date placeholder text. Field characters (date, time,
 /// slide number) and footer/header metacharacters add no text.
-fn master_hf_text(d: &Doc) -> MasterHfText {
+fn master_hf_text(m: &Listed<'_>) -> MasterHfText {
     let mut out = MasterHfText::default();
-    let Some(m) = d.masters.iter().find(|m| m.rec.kind == rt::MAIN_MASTER) else { return out };
     for raw in &draw::drawing(&m.rec).shapes {
         let slot = match raw.placeholder.map(|p| p.kind) {
             Some(0x09) => &mut out.footer,
@@ -858,7 +861,14 @@ impl<'a> Ctx<'a> {
             m.layouts.iter().find(|l| l.kind == kind).or_else(|| m.layouts.first()).map(|l| l.id)
         })?;
         let drawing = draw::drawing(&s.rec);
-        let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)).map(|hf| self.master_hf.fill(hf));
+        // Literal footer text belongs to the followed master's box, including title masters.
+        let master_hf = self.master_hf.get(&atom.master_id);
+        // A followed master's literal date (no date field) stays literal even with an automatic date.
+        let literal_master_date = master_hf.filter(|t| !t.date_has_field).and_then(|t| t.date.clone());
+        let header_footer = doc::headers_footers_in(&s.rec, 0).or_else(|| doc::headers_footers(d, 3)).map(|hf| match master_hf {
+            Some(text) => text.fill(hf),
+            None => hf,
+        });
         let mut scope = Scope {
             scheme,
             solid_white_background: false,
@@ -912,13 +922,13 @@ impl<'a> Ctx<'a> {
             } else {
                 [true; 3]
             };
-            self.footer_shapes(&mut shapes, hf, number, Some(index), allowed);
+            self.footer_shapes(&mut shapes, hf, number, Some(index), allowed, literal_master_date.as_deref());
         }
         let mut notes_shapes = Vec::new();
         if notes_page.is_some()
             && let Some(hf) = doc::headers_footers(d, 4)
         {
-            self.footer_shapes(&mut notes_shapes, &hf, number, None, [true; 3]);
+            self.footer_shapes(&mut notes_shapes, &hf, number, None, [true; 3], None);
         }
         Some(Slide {
             id,
@@ -966,7 +976,15 @@ impl<'a> Ctx<'a> {
 
     /// Slides inherit geometry from their model master; notes use the page's default positions.
     /// `allowed` says whether the date, footer and slide number may appear at all.
-    fn footer_shapes(&mut self, shapes: &mut Vec<Shape>, hf: &doc::HeadersFooters, number: u32, master: Option<usize>, allowed: [bool; 3]) {
+    fn footer_shapes(
+        &mut self,
+        shapes: &mut Vec<Shape>,
+        hf: &doc::HeadersFooters,
+        number: u32,
+        master: Option<usize>,
+        allowed: [bool; 3],
+        literal_master_date: Option<&str>,
+    ) {
         let [date, footer, slide_number] = allowed;
         for (idx, kind, enabled) in [
             (0, PhType::Date, date && hf.atom.has_date()),
@@ -991,9 +1009,7 @@ impl<'a> Ctx<'a> {
                 PhType::SlideNum if numbered.is_some() => numbered.unwrap_or_default(),
                 PhType::Date if hf.atom.has_user_date() => TextBody::from_text(&hf.user_date),
                 // An automatic setting cannot turn a master's literal date into a live field.
-                PhType::Date if master.is_some() && !self.master_hf.date_has_field && self.master_hf.date.is_some() => {
-                    TextBody::from_text(self.master_hf.date.as_deref().unwrap_or_default())
-                }
+                PhType::Date if master.is_some() && literal_master_date.is_some() => TextBody::from_text(literal_master_date.unwrap_or_default()),
                 // Master footer text around a slide number field keeps the field, numbered.
                 PhType::Footer => numbered.filter(has_slide_number_field).unwrap_or_else(|| TextBody::from_text(&hf.footer)),
                 PhType::Header => TextBody::from_text(&hf.header),
