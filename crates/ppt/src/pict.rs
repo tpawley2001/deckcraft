@@ -1,10 +1,11 @@
-//! Macintosh PICT pictures (`OfficeArtBlipPICT`): the bitmaps and QuickTime JPEGs inside them,
+//! Macintosh PICT pictures (`OfficeArtBlipPICT`): bitmap and vector drawing, and QuickTime blank boxes,
 //! from the opcode list in "Inside Macintosh: Imaging With QuickDraw", Appendix A.
 //!
 //! A picture holding only raster content is drawn here: the six bitmap opcodes into a white canvas
 //! the size of the picture frame (or of the extended header's `srcRect`, the space the opcodes of
-//! a high-resolution picture use), or the first QuickTime-compressed JPEG as is. A picture that
-//! also draws lines, shapes or text becomes an EMF (`pict_emf`).
+//! a high-resolution picture use). A picture that also draws lines, shapes or text becomes an EMF
+//! (`pict_emf`). Any QuickTime image instead draws an opaque white box with a black hairline,
+//! including JPEGs, as PowerPoint does.
 
 use crate::blip::Picture;
 
@@ -15,7 +16,7 @@ const MAX_PIXELS: i64 = 64 << 20;
 /// Bytes in front of the pixels of the BMP written: file header + `BITMAPINFOHEADER`.
 const BMP_HEADER: usize = 54;
 
-/// The picture a version 2 PICT (without its 512-byte file header) holds: a QuickTime JPEG as is,
+/// The picture a version 2 PICT (without its 512-byte file header) holds: a blank box for QuickTime,
 /// an EMF when it draws lines, shapes or text, or else its bitmaps drawn into a BMP the size of the
 /// picture's coordinate space (the frame, or an extended header's `srcRect`). `None` when it draws
 /// nothing.
@@ -33,18 +34,14 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
     let start = r.pos;
     let space = ext_src_rect(&r).unwrap_or(frame);
     // QuickTime writers put fallback drawing before the image. Inspect the opcode list first
-    // so that drawing cannot hide a JPEG or replace an unsupported image's blank box.
+    // so that drawing cannot replace the blank box PowerPoint draws for every QuickTime codec.
     let mut scan = Reader { b: pict, pos: start };
-    let mut non_jpeg_quicktime = false;
     while let Some(op) = next_op(&mut scan) {
         match op {
             0x00FF => break,
             0x8200 | 0x8201 => {
-                let Some(data) = scan.u32().and_then(|n| scan.take(n as usize)) else { break };
-                if let Some(jpeg) = find_jpeg(data) {
-                    return Some(Picture { ext: "jpg", content_type: "image/jpeg", data: jpeg.to_vec() });
-                }
-                non_jpeg_quicktime = true;
+                let Some(_) = scan.u32().and_then(|n| scan.take(n as usize)) else { break };
+                return crate::pict_emf::blank_box(space);
             }
             _ => {
                 if skip(&mut scan, op).is_none() {
@@ -52,9 +49,6 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
                 }
             }
         }
-    }
-    if non_jpeg_quicktime {
-        return crate::pict_emf::blank_box(space);
     }
     let mut canvas = Canvas::new(space)?;
     let mut tried_vector = false;
@@ -66,12 +60,7 @@ pub(crate) fn to_picture(pict: &[u8]) -> Option<Picture> {
                     break;
                 }
             }
-            0x8200 | 0x8201 => {
-                let Some(data) = r.u32().and_then(|n| r.take(n as usize)) else { break };
-                if let Some(jpeg) = find_jpeg(data) {
-                    return Some(Picture { ext: "jpg", content_type: "image/jpeg", data: jpeg.to_vec() });
-                }
-            }
+            0x8200 | 0x8201 => break,
             _ => {
                 if !tried_vector && crate::pict_emf::draws(op) {
                     tried_vector = true;
@@ -119,14 +108,6 @@ pub(crate) fn next_op(r: &mut Reader) -> Option<u16> {
         r.pos += 1;
     }
     r.u16()
-}
-
-/// The JPEG inside a QuickTime opcode's data: from the first `FF D8 FF` through the last `FF D9`.
-fn find_jpeg(data: &[u8]) -> Option<&[u8]> {
-    let start = data.windows(3).position(|w| w == [0xFF, 0xD8, 0xFF])?;
-    let rest = data.get(start..)?;
-    let end = rest.windows(2).rposition(|w| w == [0xFF, 0xD9]).map_or(rest.len(), |i| i + 2);
-    rest.get(..end)
 }
 
 /// Skip the data of a non-bitmap opcode. `None` for an opcode whose length isn't known (or data
