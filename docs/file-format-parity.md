@@ -178,8 +178,8 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 ## Revision history
 
 | Date | Change | Summary |
-| 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 |---|---|---|
+| 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 | 2026-11-14 | minor | D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0491: `.ppt` PICT QuickTime JPEGs too draw an opaque white box with a black hairline, like PowerPoint. Legacy import scores unchanged. |
