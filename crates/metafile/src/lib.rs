@@ -173,6 +173,16 @@ pub fn parse(bytes: &[u8]) -> Result<Picture, Error> {
     Ok(build(cv.items, frame))
 }
 
+/// For a placeable WMF: its natural size in points (bounding box / Inch) and the width in points, at
+/// that size, of a cosmetic (zero-width) pen. `None` for a plain WMF or an EMF.
+pub fn wmf_cosmetic_pen(bytes: &[u8]) -> Option<((f64, f64), f64)> {
+    let b = Bytes(bytes);
+    if emf::is_emf(b) {
+        return None;
+    }
+    wmf::cosmetic_pen(b)
+}
+
 /// True when the bytes start like a WMF (placeable or plain header) or an EMF.
 pub fn is_metafile(bytes: &[u8]) -> bool {
     let b = Bytes(bytes);

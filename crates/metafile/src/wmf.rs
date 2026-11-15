@@ -16,6 +16,10 @@ const DEFAULT_INCH: f64 = 1440.0;
 const PT_PER_PX: f64 = 72.0 / 96.0;
 /// [MS-WMF] 2.1.1.16 MapMode: the mode a player selects before it plays a plain WMF.
 const MM_ANISOTROPIC: u32 = 8;
+/// [MS-WMF] 2.1.1.16 MapMode: MM_TEXT, one logical unit per device unit.
+const MM_TEXT: u16 = 1;
+/// Narrowest cosmetic pen at a placeable WMF's natural size, in points (PowerPoint's PDF export).
+const COSMETIC_PEN_MIN_PT: f64 = 0.14;
 
 pub(crate) fn is_wmf(b: Bytes) -> bool {
     if b.u32(0) == Some(PLACEABLE_KEY) {
@@ -490,4 +494,40 @@ fn dib_blit(cv: &mut Canvas, r: Bytes, at: usize, rop: u32, dst: [f64; 4], src: 
     let (img, dst) = dib::clip_blit(&img, src.map(|v| v as i64), dst)?;
     cv.bitmap(dst, img);
     Some(())
+}
+
+/// A placeable WMF's natural size in points and the width, in points at that size, that a cosmetic
+/// (zero-width) pen strokes: one logical unit (the placeable header's 1/Inch) in MM_TEXT, at least
+/// 0.14 pt; 0.14 pt when the file selects any other mapping mode (measured on PowerPoint's PDF export).
+/// `None` for a plain WMF (no natural size) or an EMF.
+pub(crate) fn cosmetic_pen(input: Bytes) -> Option<((f64, f64), f64)> {
+    if input.u32(0) != Some(PLACEABLE_KEY) {
+        return None;
+    }
+    let [l, t, r, b] = [6, 8, 10, 12].map(|o| input.i16(o).map(f64::from));
+    let (l, t, r, b) = (l?, t?, r?, b?);
+    let inch = input.u16(14).filter(|v| *v > 0).map_or(DEFAULT_INCH, f64::from);
+    let (w, h) = ((r - l) * 72.0 / inch, (b - t) * 72.0 / inch);
+    if !(w > 0.0 && h > 0.0) {
+        return None;
+    }
+    // Look for META_SETMAPMODE with a mode other than MM_TEXT, walking the records after the
+    // 22-byte placeable header and the standard header.
+    let hsize = usize::from(input.u16(24)?);
+    let mut pos = 22usize.checked_add(hsize.checked_mul(2)?)?;
+    let mut mm_text = true;
+    while let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) {
+        if func == 0 {
+            break;
+        }
+        if func == 0x0103 && pos.checked_add(6).and_then(|o| input.u16(o)).is_some_and(|m| m != MM_TEXT) {
+            mm_text = false;
+            break;
+        }
+        let Some(len) = (words as usize).checked_mul(2).filter(|l| *l >= 6) else { break };
+        let Some(next) = pos.checked_add(len) else { break };
+        pos = next;
+    }
+    let unit = if mm_text { 72.0 / inch } else { 0.0 };
+    Some(((w, h), unit.max(COSMETIC_PEN_MIN_PT)))
 }
