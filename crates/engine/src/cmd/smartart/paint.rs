@@ -205,11 +205,12 @@ fn layout_items_in(d: &Diagram, area: Xfrm, ctx: Option<&deckcraft_model::resolv
     let mut v = layout_raw(d, area);
     let conn = connector_style(d);
     let margins = layout_font_margins(d);
+    let outline = node_outline(&d.kind);
     for (sh, m) in &mut v {
         if !m.is_empty() {
             set_font_margins(sh, margins);
         }
-        fit_words(sh, ctx);
+        fit_words(sh, ctx, outline);
         restyle_connectors(sh, &conn, 0);
     }
     if equal_node_text(&d.kind) {
@@ -258,6 +259,14 @@ pub fn layout_fitted(d: &Diagram, area: Xfrm, ctx: &deckcraft_model::resolve::Ct
 /// the organization charts and hierarchies.
 fn equal_node_text(kind: &str) -> bool {
     matches!(kind, "orgChart" | "halfCircleOrgChart" | "nameTitleOrgChart" | "hierarchy" | "horizontalHierarchy")
+}
+
+/// Width (pt) of the outline drawn around each node box of the organization charts: their node
+/// style references the theme's 2nd line style (`lnRef idx="2"`, 2 pt). A DrawingML outline is
+/// centred on the geometry edge (ECMA-376 Part 1, 20.1.2.2.24), so it covers half its width inside
+/// the box on each side, and words are fitted to the visible fill inside it.
+fn node_outline(kind: &str) -> f64 {
+    if matches!(kind, "orgChart" | "halfCircleOrgChart" | "nameTitleOrgChart") { 2.0 } else { 0.0 }
 }
 
 /// Node text margins as a fraction of the node's font size, for the layouts whose definition sets
@@ -387,7 +396,8 @@ pub(super) const MIN_SCALE: f64 = 0.25;
 /// no word is wider than its line and would break mid-word. Overflow in height is left to the
 /// body's shrink-on-overflow autofit. With `ctx` each word is measured in the run's resolved font
 /// (theme fonts included) by the text layout; without it, or when that fails, the width is estimated.
-fn fit_words(sh: &mut Shape, ctx: Option<&deckcraft_model::resolve::Ctx>) {
+/// `outline` is the width of the box's centred outline, half of which covers each side of the fill.
+fn fit_words(sh: &mut Shape, ctx: Option<&deckcraft_model::resolve::Ctx>, outline: f64) {
     let Some(w) = sh.xfrm.map(|x| x.w) else { return };
     // Round shapes keep their text in the inscribed rectangle (about 71% of the width).
     let text_w = match sh.geom.preset_name() {
@@ -396,7 +406,7 @@ fn fit_words(sh: &mut Shape, ctx: Option<&deckcraft_model::resolve::Ctx>) {
     };
     let measured = ctx.map(|c| measured_words(c, sh));
     let Some(body) = &mut sh.text else { return };
-    let avail = text_w - body.body.inset_l.unwrap_or(7.2) - body.body.inset_r.unwrap_or(7.2);
+    let avail = text_w - outline - body.body.inset_l.unwrap_or(7.2) - body.body.inset_r.unwrap_or(7.2);
     let mut scale: f64 = 1.0;
     for (pi, p) in body.paragraphs.iter().enumerate() {
         let line = avail - p.props.margin_left.unwrap_or(0.0).max(0.0);
