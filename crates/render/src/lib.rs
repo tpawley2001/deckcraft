@@ -116,6 +116,8 @@ mod tests_legacy_oblique_face;
 #[cfg(test)]
 mod tests_legacy_oblique_sides;
 #[cfg(test)]
+mod tests_lightrig_rev;
+#[cfg(test)]
 mod tests_metafile_hairline;
 #[cfg(test)]
 mod tests_text_camera_pivot;
