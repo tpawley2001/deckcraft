@@ -951,7 +951,7 @@ name = "craft-xml"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=ea24422ae9859dc5da398d0462bc87f8e02e0d10#ea24422ae9859dc5da398d0462bc87f8e02e0d10"
 dependencies = [
- "quick-xml",
+ "quick-xml 0.41.0",
  "thiserror 2.0.21",
 ]
 
