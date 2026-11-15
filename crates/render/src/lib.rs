@@ -163,6 +163,8 @@ mod tests_chart_3d_column_layout;
 #[cfg(test)]
 mod tests_chart_3d_legend;
 #[cfg(test)]
+mod tests_chart_3d_value_unit;
+#[cfg(test)]
 mod tests_chart_area;
 #[cfg(test)]
 mod tests_chart_auto_slant;

@@ -1572,6 +1572,12 @@ pub fn value_axis_max_intervals(axis_len: f64, label_pt: f64, horizontal: bool) 
     }
 }
 
+/// How many automatic major intervals a vertical value axis gets in a 3-D chart drawn in perspective,
+/// from the projected distance between its first and last tick labels. Stub: to be implemented.
+pub fn value_axis_max_intervals_3d(label_span: f64, label_pt: f64) -> usize {
+    value_axis_max_intervals(label_span, label_pt, false)
+}
+
 /// "Nice" axis scale: (min, max, major step) covering [lo, hi].
 pub fn nice_scale(lo: f64, hi: f64) -> (f64, f64, f64) {
     let (lo, hi) = if lo.is_finite() && hi.is_finite() { (lo.min(hi), lo.max(hi)) } else { (0.0, 1.0) };
