@@ -293,7 +293,8 @@ fn hostile_input_never_panics() {
     }
 }
 
-/// The 0xF01C blip: UID, 34-byte metafile header, then the PICT, stored or deflated.
+/// The 0xF01C blip (instance 0x543, two UIDs): UIDs, 34-byte metafile header, then the PICT,
+/// stored or deflated.
 #[test]
 fn pict_blips_decode_through_the_blip_store() {
     let mut v = header(2, 2);
@@ -301,7 +302,7 @@ fn pict_blips_decode_through_the_blip_store() {
     let pict = end(v);
     let deflated = miniz_oxide::deflate::compress_to_vec_zlib(&pict, 6);
     for (compression, body) in [(0xFEu8, pict.clone()), (0x00, deflated)] {
-        let mut data = vec![0u8; 16];
+        let mut data = vec![0u8; 32];
         let mut mh = vec![0u8; 34];
         mh[0..4].copy_from_slice(&u32::try_from(pict.len()).unwrap().to_le_bytes());
         mh[28..32].copy_from_slice(&u32::try_from(body.len()).unwrap().to_le_bytes());
@@ -309,7 +310,7 @@ fn pict_blips_decode_through_the_blip_store() {
         mh[33] = 0xFE;
         data.extend_from_slice(&mh);
         data.extend_from_slice(&body);
-        let rec = Rec { ver: 0, instance: 0x542, kind: 0xF01C, data: &data, offset: 0 };
+        let rec = Rec { ver: 0, instance: 0x543, kind: 0xF01C, data: &data, offset: 0 };
         let p = crate::blip::decode(&rec, usize::MAX).expect("PICT blip decodes");
         assert_eq!(p.ext, "bmp", "compression {compression:#x}");
         assert_eq!(read_bmp(&p.data).2, vec![RED, GREEN, BLUE, WHITE]);
@@ -322,3 +323,6 @@ mod vector;
 
 #[path = "tests_pict_quicktime.rs"]
 mod quicktime;
+
+#[path = "tests_pict_instance.rs"]
+mod instance;

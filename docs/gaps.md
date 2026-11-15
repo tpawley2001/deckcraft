@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-14 · **Change:** minor (D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged.)
+> **Last updated:** 2026-11-14 · **Change:** minor (D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged.)
 
 
 
@@ -142,6 +142,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 - **Estimate:** 4–8 h (an SVG renderer through `resvg`-style crates).
 
 ### Legacy `.ppt` import is partial
+One-UID PICT blips (`0x542`) show a white box with a black hairline; only two-UID blips (`0x543`) draw their contents (D0493).
 Mirrored sigma gradients blend in gamma-2.2 light by default; explicit sigma without bit 3 retains sRGB blending (D0492).
 Masters with round-trip DrawingML text styles take their kerning from them (D0484).
 - Text boxes without own or master insets now use the property defaults; other autoshapes retain drawing defaults.
@@ -488,6 +489,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-14 | minor | D0493: `.ppt` one-UID PICT blips (`0x542`) draw an opaque white box with a black hairline; two-UID blips (`0x543`) retain their contents. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0492: `.ppt` mirrored gradients use smoothstep in gamma-2.2 light when fillShadeType has sigma and bit 3 set, or is absent; explicit sigma without bit 3 retains sRGB blending. Legacy import remains partial; scores unchanged. |
 | 2026-11-14 | minor | D0491: `.ppt` PICT QuickTime JPEGs too draw an opaque white box with a black hairline, like PowerPoint. Legacy import scores unchanged. |
 | 2026-11-14 | minor | D0489: `.ppt` PICTs with non-JPEG QuickTime images draw an opaque white box with a black cosmetic hairline instead of fallback text. QuickTime JPEGs remain JPEGs; legacy import scores unchanged. |

@@ -16,6 +16,20 @@ const MAX_PIXELS: i64 = 64 << 20;
 /// Bytes in front of the pixels of the BMP written: file header + `BITMAPINFOHEADER`.
 const BMP_HEADER: usize = 54;
 
+/// One-UID PICT blips draw a blank picture box regardless of their drawing opcodes.
+/// Both PICT versions carry the frame; only version 2 can override its coordinate space.
+pub(crate) fn blank_picture(pict: &[u8]) -> Option<Picture> {
+    let mut r = Reader { b: pict, pos: 2 };
+    let frame = r.rect()?;
+    let width = i64::from(frame.right) - i64::from(frame.left);
+    let height = i64::from(frame.bottom) - i64::from(frame.top);
+    if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) || width * height > MAX_PIXELS {
+        return None;
+    }
+    let space = if r.u16() == Some(0x0011) && r.u16() == Some(0x02FF) { ext_src_rect(&r).unwrap_or(frame) } else { frame };
+    crate::pict_emf::blank_box(space)
+}
+
 /// The picture a version 2 PICT (without its 512-byte file header) holds: a blank box for QuickTime,
 /// an EMF when it draws lines, shapes or text, or else its bitmaps drawn into a BMP the size of the
 /// picture's coordinate space (the frame, or an extended header's `srcRect`). `None` when it draws
