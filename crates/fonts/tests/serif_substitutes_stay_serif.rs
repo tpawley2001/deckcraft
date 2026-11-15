@@ -1,7 +1,9 @@
 //! Georgia, Garamond, Book Antiqua and Palatino Linotype without the fonts draw in an open serif
 //! stand-in (Merriweather or Liberation Serif, the closer by measured width), never a sans face.
+//! A design look-alike, when installed (EB Garamond for Garamond, Domitian for Book Antiqua and
+//! Palatino Linotype), wins over both.
 
-use deckcraft_fonts::{FontDb, MeasuredWidths, is_serif_measured_family};
+use deckcraft_fonts::{FontDb, MeasuredWidths, design_look_alike, is_serif_measured_family};
 
 const SERIF: [&str; 4] = ["Georgia", "Garamond", "Book Antiqua", "Palatino Linotype"];
 const SERIF_STAND_INS: [&str; 2] = ["Merriweather", "Liberation Serif"];
@@ -51,6 +53,10 @@ fn serif_families_with_substitutes_draw_in_the_closest_serif_stand_in() {
         }
         for style in ["Regular", "Bold", "Italic"] {
             let got = db.document_face(family, style).family.clone();
+            if let Some(look_alike) = design_look_alike(family).filter(|n| db.has_family(n)) {
+                assert!(got.eq_ignore_ascii_case(look_alike), "{family} {style}: drawn in {got}, expected the look-alike {look_alike}");
+                continue;
+            }
             assert!(serif_faces.iter().any(|s| s.eq_ignore_ascii_case(&got)), "{family} {style}: drawn in {got}, expected one of {serif_faces:?}");
             if let Some(want) = closest(family, style, &SERIF_STAND_INS) {
                 assert_eq!(got, want, "{family} {style}: the closer serif by width");
