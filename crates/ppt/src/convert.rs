@@ -949,7 +949,7 @@ impl<'a> Ctx<'a> {
 
     /// The paragraphs a master's slide number or date placeholder stores, when they hold text other
     /// than the field and white space (a slide number "VI - *", the `*` marked by its
-    /// `SlideNumberMCAtom`). `None` keeps the default bare field, also when the text holds no field.
+    /// `SlideNumberMCAtom`; a date box may hold such a slide number caption too). `None` keeps the default bare field, also when the text holds no field.
     /// A footer counts its slide number field ("Module 3<TAB>Slide *").
     fn stored_field_text(&mut self, raw: &RawShape<'a>, scope: &Scope, kind: PhType) -> Option<Vec<Paragraph>> {
         if !matches!(kind, PhType::SlideNum | PhType::Date | PhType::Footer) {
@@ -959,7 +959,8 @@ impl<'a> Ctx<'a> {
         // Text without the placeholder's own field (no metacharacter atom) keeps the default field.
         let own_field = |k: &FieldKind| match kind {
             PhType::SlideNum | PhType::Footer => *k == FieldKind::SlideNumber,
-            _ => matches!(k, FieldKind::DateTime(_)),
+            // A date box can hold a slide number caption ("Slide *") instead of a date.
+            _ => matches!(k, FieldKind::DateTime(_) | FieldKind::SlideNumber),
         };
         if !block.fields.iter().any(|(_, k)| own_field(k)) {
             return None;
@@ -1010,6 +1011,9 @@ impl<'a> Ctx<'a> {
             };
             let text = match kind {
                 PhType::SlideNum if numbered.is_some() => numbered.unwrap_or_default(),
+                // A master date box holding a slide number caption ("Slide *") draws it numbered,
+                // whatever the date setting.
+                PhType::Date if numbered.as_ref().is_some_and(has_slide_number_field) => numbered.unwrap_or_default(),
                 PhType::Date if hf.atom.has_user_date() => TextBody::from_text(&hf.user_date),
                 // An automatic setting cannot turn a master's literal date into a live field.
                 PhType::Date if master.is_some() && literal_master_date.is_some() => TextBody::from_text(literal_master_date.unwrap_or_default()),

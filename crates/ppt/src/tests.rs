@@ -772,6 +772,8 @@ mod tests_footer_meta_char;
 /// .ppt master footer text with a slide number field ("Slide *") keeps the field on every slide.
 #[path = "tests_footer_slide_number_field.rs"]
 mod tests_footer_slide_number_field;
+#[path = "tests_master_date_slide_number.rs"]
+mod tests_master_date_slide_number;
 /// .ppt slides draw the master's date box text; an empty one draws no date.
 #[path = "tests_master_empty_date.rs"]
 mod tests_master_empty_date;
