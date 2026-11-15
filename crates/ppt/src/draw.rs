@@ -61,6 +61,11 @@ pub mod prop {
     pub const FILL_TO_TOP: u16 = 0x018E;
     pub const FILL_TO_RIGHT: u16 = 0x018F;
     pub const FILL_TO_BOTTOM: u16 = 0x0190;
+    pub const FILL_DZTYPE: u16 = 0x0195;
+    pub const FILL_ORIGIN_X: u16 = 0x0198;
+    pub const FILL_ORIGIN_Y: u16 = 0x0199;
+    pub const FILL_SHAPE_ORIGIN_X: u16 = 0x019A;
+    pub const FILL_SHAPE_ORIGIN_Y: u16 = 0x019B;
     /// IMsoArray of {colour, 16.16 position} gradient stops ([MS-ODRAW] fillShadeColors).
     pub const FILL_SHADE_COLORS: u16 = 0x0197;
     /// MSOSHADETYPE flags ([MS-ODRAW] fillShadeType): bit 0 fShadeGamma, bit 1 fShadeSigma,

@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0506: shape reflections draw at `stA` strength and mirror the outline, lines and text. Scores unchanged; earlier: D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged; earlier: D0503: Organization Chart `std` branches lay children in a row. Scores unchanged)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged.)
 
 
 
@@ -495,6 +495,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged. |
 | 2026-11-15 | minor | D0506: shape reflections start at `stA` opacity (no extra 0.6 damping), fade to `endA` at `endPos` and stop there, and mirror the shape's outline, connector/line geometry and text as well as its fill; pictures unchanged. Tests `crates/engine/tests/shape_reflection_parity.rs`. Scores unchanged. |
 | 2026-11-15 | minor | D0505: ArialMT and TimesNewRomanPSMT and their listed bold/italic PostScript names resolve to Arial and Times New Roman, preserving run styles; other names remain unmapped. Scores unchanged. |
 | 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |

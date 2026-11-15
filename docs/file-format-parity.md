@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged.)
+> **Last updated:** 2026-11-15 · **Change:** minor (D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged; earlier: D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged)
 
 
 
@@ -38,6 +38,8 @@ PowerPoint opens and saves; Viewer = opens only).
 | Animated GIF of the deck | export | n/a | yes (`file.export` format `gif`, Export…, `deckcraft-cli`, MCP `export`) | One frame per slide from the slide renderer; size small/medium/large/extra large or 16–3840 px wide, 0.1–600 s per slide, loop forever or play once, slide range, hidden slides skipped; a 256-colour palette per frame (exact, or NeuQuant above 256 colours). Transitions and build animations are not animated | `crates/engine/src/gif_export.rs` tests (decoded frames, size, delay, loop, hidden slides, hostile params), MCP, CLI and export dialog tests |
 | MP4 / MOV video of the deck | export | n/a | no | Needs timeline render + H.264 encode | none |
 | Print | yes | n/a | no | PR #66 (browser) open | none |
+
+Legacy `.ppt` picture fills support fixed-aspect enlarge (`fillDztype = 8`) with fill origins; default stretch and texture tiling are unchanged.
 
 ## Pictures and media inside decks
 
@@ -179,6 +181,7 @@ render checks and a PowerPoint reference render for each (owner runs PowerPoint)
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-15 | minor | D0508: `.ppt` picture fill size type 8 preserves aspect ratio while covering the shape, placed by inherited fill origins; other size types retain stretch. Scores unchanged. |
 | 2026-11-15 | minor | D0507: `.ppt` non-placeholder text boxes with a line but no own or master `lineColor` outline in black instead of the drawing defaults' colour; line visibility and other properties still inherit. Scores unchanged. |
 | 2026-11-14 | minor | D0496: Organization Chart boxes include half the 2 pt outline on each side of the measured fill; gaps preserve centre pitches and connectors end at shape edges. Scores unchanged. |
 | 2026-11-14 | minor | D0497: dual EMF+ metafiles draw their EMF+ records and skip the plain EMF fallback, as GDI+ does (plain records play only after EmfPlusGetDC, until the next EMF+ record); port of upstream #1464. Scores unchanged. |

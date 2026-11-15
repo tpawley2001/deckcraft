@@ -1074,7 +1074,7 @@ impl<'a> Ctx<'a> {
 
     fn background(&mut self, raw: &RawShape<'a>, scope: &Scope) -> Option<Background> {
         let props = self.props_of(raw, false);
-        let fill = self.fill(&props, scope, true)?;
+        let fill = self.fill(&props, scope, true, None)?;
         Some(Background::fill(fill))
     }
 
@@ -1295,7 +1295,7 @@ impl<'a> Ctx<'a> {
             };
             s.kind = ShapeKind::Media(deckcraft_model::MediaClip { media, poster, ..clip });
         }
-        let mut fill = self.fill(&props, scope, false).unwrap_or(Fill::None);
+        let mut fill = self.fill(&props, scope, false, Some((w, h))).unwrap_or(Fill::None);
         unflip_linear_gradient(&mut fill, raw.flip_h, raw.flip_v);
         s.fill = Some(fill);
         s.line = Some(self.line(&props, scope));
@@ -1608,7 +1608,27 @@ impl<'a> Ctx<'a> {
         (stops.len() >= 2).then_some(stops)
     }
 
-    fn fill(&mut self, props: &Props<'a>, scope: &Scope, background: bool) -> Option<Fill> {
+    fn picture_fill_mode(&self, props: &Props<'a>, media: MediaId, size: Option<(f64, f64)>) -> Option<PictureMode> {
+        if props.get(prop::FILL_DZTYPE) != Some(8) {
+            return None;
+        }
+        let (w, h) = size?;
+        if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        let item = self.p.media.iter().find(|m| m.id == media)?;
+        let (pw, ph) = crate::picture_size::read(&item.data)?;
+        let k = (w / pw).max(h / ph);
+        let (fw, fh) = (pw * k / w, ph * k / h);
+        // Origins are signed 16.16 offsets from the centre. Left/top alignment (-0.5)
+        // is measured; the general point-to-point placement is unverified, most likely.
+        let x = props.fixed(prop::FILL_ORIGIN_X).unwrap_or(0.0) + 0.5 - (props.fixed(prop::FILL_SHAPE_ORIGIN_X).unwrap_or(0.0) + 0.5) * fw;
+        let y = props.fixed(prop::FILL_ORIGIN_Y).unwrap_or(0.0) + 0.5 - (props.fixed(prop::FILL_SHAPE_ORIGIN_Y).unwrap_or(0.0) + 0.5) * fh;
+        let fill_rect = [x, y, 1.0 - (x + fw), 1.0 - (y + fh)];
+        fill_rect.iter().all(|v| v.is_finite()).then_some(PictureMode::Stretch { fill_rect })
+    }
+
+    fn fill(&mut self, props: &Props<'a>, scope: &Scope, background: bool, size: Option<(f64, f64)>) -> Option<Fill> {
         if !background && !props.flag(prop::FILL_BOOLS, 4).unwrap_or(true) {
             return None;
         }
@@ -1621,7 +1641,7 @@ impl<'a> Ctx<'a> {
                     let mode = if t == 2 {
                         PictureMode::Tile { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, flip: String::new(), align: "tl".into() }
                     } else {
-                        PictureMode::default()
+                        self.picture_fill_mode(props, media, size).unwrap_or_default()
                     };
                     // fRecolorFillAsPicture draws the picture as a duotone from pictureRecolor to white.
                     let duotone = props
