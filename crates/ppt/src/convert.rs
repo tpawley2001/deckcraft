@@ -24,6 +24,7 @@ use crate::geom;
 use crate::record::{MAX_DEPTH, Rec};
 use crate::text::{self, Cf, FieldKind, Pf, StyleSheet, TextBlock, TextColor, ty};
 use crate::transition;
+use crate::txstyles12::KernStyles;
 use crate::wordart;
 
 #[path = "table.rs"]
@@ -88,6 +89,9 @@ struct Scope<'s, 'a> {
     pp9: &'s crate::pp9::MasterPp9,
     /// The `SlidePersistAtom` id of the slide, master or notes page whose slide list `outline` is.
     outline_id: Option<u32>,
+    /// The kerning of the master's round-trip text styles (`RoundTripOArtTextStyles12Atom`);
+    /// `None` keeps PowerPoint's legacy default.
+    kern: Option<&'s KernStyles>,
 }
 
 struct Ctx<'a> {
@@ -381,6 +385,8 @@ struct MasterInfo {
     builds: Arc<[(u8, crate::anim::Build)]>,
     /// Its `___PPT9` tag's level styles (a title master without one keeps its main master's).
     pp9: Arc<crate::pp9::MasterPp9>,
+    /// Its main master's round-trip text style kerning, if it has that record.
+    kern: Option<Arc<KernStyles>>,
 }
 
 /// A text inset stored in EMU ([MS-ODRAW] 2.3.21.2-5), in points; never negative.
@@ -455,6 +461,7 @@ impl<'a> Ctx<'a> {
         let scheme = scheme_of(&m.rec).unwrap_or(DEFAULT_SCHEME);
         let styles = Arc::new(StyleSheet::new(environment, Some(&m.rec)));
         let pp9 = Arc::new(crate::pp9::master_ppt9(&m.rec));
+        let kern = crate::txstyles12::master_kerning(&m.rec).map(Arc::new);
         let theme = self.theme(&scheme, &styles);
         let (mut master, next) = defaults::build_master(size, theme, self.p.next_id.max(1));
         self.p.next_id = next;
@@ -471,6 +478,7 @@ impl<'a> Ctx<'a> {
             date_text: self.master_date_text.clone(),
             pp9: &pp9,
             outline_id: Some(m.slide_id),
+            kern: kern.as_deref(),
         };
         master.background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         scope.solid_white_background = solid_white_background(master.background.as_ref());
@@ -569,15 +577,15 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
-        master.title_style = self.list_style(&styles, ty::TITLE, &scheme, scope.solid_white_background);
-        master.body_style = self.list_style(&styles, ty::BODY, &scheme, scope.solid_white_background);
-        master.other_style = self.list_style(&styles, ty::OTHER, &scheme, scope.solid_white_background);
+        master.title_style = self.list_style(&styles, ty::TITLE, &scheme, scope.solid_white_background, kern.as_deref());
+        master.body_style = self.list_style(&styles, ty::BODY, &scheme, scope.solid_white_background, kern.as_deref());
+        master.other_style = self.list_style(&styles, ty::OTHER, &scheme, scope.solid_white_background, kern.as_deref());
         let index = self.p.masters.len();
         if blank_date {
             self.blank_date_masters.insert(index);
         }
         self.p.masters.push(Arc::new(master));
-        Some(MasterInfo { index, scheme, styles, layout: None, builds: builds.into(), pp9 })
+        Some(MasterInfo { index, scheme, styles, layout: None, builds: builds.into(), pp9, kern })
     }
 
     /// A title master: a layout of its main master holding its background and shapes.
@@ -601,6 +609,7 @@ impl<'a> Ctx<'a> {
             date_text: self.master_date_text.clone(),
             pp9: &pp9,
             outline_id: Some(m.slide_id),
+            kern: parent.kern.as_deref(),
         };
         let inherited = self.p.masters.get(parent.index).and_then(|m| m.background.clone());
         let background = if atom.follow_master_background {
@@ -759,6 +768,7 @@ impl<'a> Ctx<'a> {
             date_text: None,
             pp9: &pp9,
             outline_id: None,
+            kern: None,
         };
         let background = drawing.background.as_ref().and_then(|b| self.background(b, &scope));
         scope.solid_white_background = solid_white_background(background.as_ref());
@@ -766,7 +776,7 @@ impl<'a> Ctx<'a> {
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
         self.builds.clear();
         self.glue_connectors(&mut shapes, &drawing.rules);
-        let body_style = self.list_style(&styles, ty::NOTES, &scheme, scope.solid_white_background);
+        let body_style = self.list_style(&styles, ty::NOTES, &scheme, scope.solid_white_background, None);
         Some(Master {
             id,
             name: crate::names::slide_name(rec).unwrap_or_else(|| name.into()),
@@ -814,11 +824,16 @@ impl<'a> Ctx<'a> {
         t
     }
 
-    fn list_style(&self, styles: &StyleSheet, text_type: u32, scheme: &Scheme, solid_white_background: bool) -> ListStyle {
+    /// The master text style of `text_type`. `kern` is the master's round-trip text style kerning,
+    /// which replaces the legacy default when present.
+    fn list_style(&self, styles: &StyleSheet, text_type: u32, scheme: &Scheme, solid_white_background: bool, kern: Option<&KernStyles>) -> ListStyle {
         let mut ls = ListStyle::default();
         for level in 0..5u8 {
             let (pf, cf) = styles.resolve(text_type, level);
-            let run = self.run_props(&cf, scheme, None, solid_white_background);
+            let mut run = self.run_props(&cf, scheme, None, solid_white_background);
+            if let Some(k) = kern {
+                run.kern = k.of(text_type, level);
+            }
             let para = self.para_props(&pf, &crate::pp9::Pf9::default(), scheme, run.size.unwrap_or(18.0));
             ls.set(level, LevelStyle { para, run });
         }
@@ -828,9 +843,9 @@ impl<'a> Ctx<'a> {
     fn slide(&mut self, d: &Doc<'a>, s: &Listed<'a>, id: SlideId, masters: &HashMap<u32, MasterInfo>) -> Option<Slide> {
         let atom = doc::slide_atom(&s.rec);
         let info = masters.get(&atom.master_id).or_else(|| masters.values().min_by_key(|m| m.index)).cloned();
-        let (index, master_scheme, styles, title_layout, pp9) = match &info {
-            Some(m) => (m.index, m.scheme, m.styles.clone(), m.layout, m.pp9.clone()),
-            None => (0, DEFAULT_SCHEME, Arc::new(StyleSheet::new(d.document.child(rt::ENVIRONMENT), None)), None, Arc::default()),
+        let (index, master_scheme, styles, title_layout, pp9, kern) = match &info {
+            Some(m) => (m.index, m.scheme, m.styles.clone(), m.layout, m.pp9.clone(), m.kern.clone()),
+            None => (0, DEFAULT_SCHEME, Arc::new(StyleSheet::new(d.document.child(rt::ENVIRONMENT), None)), None, Arc::default(), None),
         };
         let scheme = if atom.follow_master_scheme { master_scheme } else { scheme_of(&s.rec).unwrap_or(master_scheme) };
         let layout = title_layout.or_else(|| {
@@ -852,6 +867,7 @@ impl<'a> Ctx<'a> {
             date_text: header_footer.as_ref().and_then(hf_date_text),
             pp9: &pp9,
             outline_id: Some(s.slide_id),
+            kern: kern.as_deref(),
         };
         let inherited = self
             .p
@@ -1007,6 +1023,7 @@ impl<'a> Ctx<'a> {
             date_text: None,
             pp9: &pp9,
             outline_id: Some(n.slide_id),
+            kern: None,
         };
         let follows_master = n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u16(4)).is_none_or(|flags| flags & 0x4 != 0);
         let background = if follows_master {
@@ -1943,7 +1960,14 @@ impl<'a> Ctx<'a> {
                 }
                 cf
             };
-            let first = self.run_props(&cf_at(start), &scope.scheme, Some(emboss_body), scope.solid_white_background);
+            // With round-trip text styles the master's level kerning replaces the legacy default.
+            let kerned = |mut r: RunProps| {
+                if let Some(k) = scope.kern {
+                    r.kern = k.of(block.text_type, level);
+                }
+                r
+            };
+            let first = kerned(self.run_props(&cf_at(start), &scope.scheme, Some(emboss_body), scope.solid_white_background));
             // The StyleTextProp9 entry is the one `pp9rt` of the character run at the paragraph's
             // first character names; a run whose exception leaves pp9rt unset has the default 0
             // ([MS-PPT] 2.9.13). Files whose runs carry no pp9rt index it by paragraph run.
@@ -1975,7 +1999,7 @@ impl<'a> Ctx<'a> {
             let mut para = Paragraph { level, props: para_props, ..Default::default() };
             let mut i = start;
             while i < end {
-                let mut props = self.run_props(&cf_at(i), &scope.scheme, Some(emboss_body), scope.solid_white_background);
+                let mut props = kerned(self.run_props(&cf_at(i), &scope.scheme, Some(emboss_body), scope.solid_white_background));
                 props.link = link_at(i, false);
                 props.hover = link_at(i, true);
                 // A click-linked range always draws in the scheme's hyperlink colour, underlined, in
@@ -2053,9 +2077,9 @@ impl<'a> Ctx<'a> {
                     .is_some_and(|(s, r)| s.saturating_add(r.0 as usize) > i)
             };
             para.end_props = if covers(end) {
-                self.run_props(&cf_at(end), &scope.scheme, Some(emboss_body), scope.solid_white_background)
+                kerned(self.run_props(&cf_at(end), &scope.scheme, Some(emboss_body), scope.solid_white_background))
             } else if end > start && covers(end - 1) {
-                self.run_props(&cf_at(end - 1), &scope.scheme, Some(emboss_body), scope.solid_white_background)
+                kerned(self.run_props(&cf_at(end - 1), &scope.scheme, Some(emboss_body), scope.solid_white_background))
             } else {
                 first
             };
