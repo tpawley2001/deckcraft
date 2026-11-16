@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged. |
 | 2026-11-15 | D0524: `.ppt` linear gradients with a raw fillAngle below -180 map to DrawingML `90 + raw` (-210 runs top-left to bottom-right as 240), matching PowerPoint's PDF export of a real deck; angles from -180 up keep their mapping. Scores unchanged. |
 | 2026-11-15 | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | D0521: vector PDF export decodes three-component Adobe transform-0 JPEGs to RGB pixels instead of embedding them as CMYK; other JPEGs retain their original DCT data. Scores unchanged. |

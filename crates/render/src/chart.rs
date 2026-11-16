@@ -366,6 +366,12 @@ pub(crate) fn label_with_axis(
     };
     let opts = deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: angle != 0.0 };
     let layout = deckcraft_text::layout(rctx, &tmp, &body, &opts);
+    let lift = if TEXT_LIFT.with(std::cell::Cell::get) {
+        chart_text_lift(layout.lines.first(), axis_label_size(axis, style.size) * layout.font_scale)
+    } else {
+        0.0
+    };
+    let m = m * Affine::translate((0.0, -lift));
     let transform = crate::text_transform(m, r, layout.rotation);
     let unplaced = TEXT_SINK.with(|sink| match sink.try_borrow_mut().as_deref_mut() {
         Ok(Some(texts)) => {
@@ -376,6 +382,44 @@ pub(crate) fn label_with_axis(
     });
     if let Some(layout) = unplaced {
         crate::draw_layout(ctx, &layout, r, m);
+    }
+}
+
+/// How far chart text sits above where the text layout puts it. Shape text takes a line box of
+/// 1.2 x its size split at the font's ascent; PowerPoint places chart text (legend entries, axis
+/// labels, titles, data labels) from the ascent+descent box without the line gap, one size tall,
+/// split at the same point and centred where the full line box is centred. The baseline is then
+/// higher by half the difference of the two boxes' asymmetries: `(a - d) / 2 x (1 - em / h)` for a
+/// line of ascent `a`, descent `d` and height `h = a + d`. Measured on PowerPoint's PDF export of an
+/// 18 pt Calibri column chart: value labels, category labels and legend entries all sit ~1 pt higher
+/// than the full line box puts them.
+fn chart_text_lift(line: Option<&deckcraft_text::LineInfo>, em: f64) -> f64 {
+    let Some(l) = line else { return 0.0 };
+    let (a, d) = (l.baseline - l.top, l.bottom - l.baseline);
+    let h = a + d;
+    let lift = if h > 0.0 && em.is_finite() && em > 0.0 { (a - d) / 2.0 * (1.0 - (em / h).min(1.0)) } else { 0.0 };
+    if lift.is_finite() { lift.clamp(0.0, em) } else { 0.0 }
+}
+
+thread_local! {
+    /// Whether chart text is lifted onto its ascent+descent box ([`chart_text_lift`]) while the
+    /// chart being drawn is a flat one ([`TextLift`]).
+    static TEXT_LIFT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Sets [`TEXT_LIFT`] for the chart being drawn and restores the previous value when dropped
+/// (on every return path and when a panic unwinds, so a later chart starts clean).
+struct TextLift(bool);
+
+impl TextLift {
+    fn set(on: bool) -> Self {
+        Self(TEXT_LIFT.with(|t| t.replace(on)))
+    }
+}
+
+impl Drop for TextLift {
+    fn drop(&mut self) {
+        TEXT_LIFT.with(|t| t.set(self.0));
     }
 }
 
@@ -796,6 +840,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // PowerPoint's measured padding whatever its text size.
     let chart_ex = c.kind == ChartType::Waterfall || boxes.is_some();
     let (mut area, auto) = start_area(c, pie || chart3d || (!sized && axis_text && !chart_ex), chart_ex, w, h);
+    // Flat charts take the ascent+descent text box ([`chart_text_lift`]); 3-D charts and chartex
+    // charts (waterfall, box & whisker) keep the positions measured against PowerPoint for them.
+    let _lift = TextLift::set(!chart3d && !chart_ex && c.view3d.is_none());
     if let Some(t) = &c.title {
         label(
             ctx,
@@ -1984,6 +2031,16 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         // 648 x 356.37 pt chart: the entries sit 2 pt lower than a block of whole row pitches).
         if origin.y > area.y0 {
             origin.y += LEGEND_ROW_PITCH_PT / 2.0;
+        }
+    } else if vertical && !draw.hug_text && matches!(pos.as_str(), "l" | "r") && origin.y > area.y0 {
+        // PowerPoint centres the entries themselves, not the spacing after the last one: the
+        // middle entry's key sits on the centre (measured on its PDF export, 648 x 356.4 pt frame,
+        // 18 pt Calibri, three series: Series 2's key centre 0.2 pt from the frame's centre).
+        if let Some(&(sz, _, _)) = styles.last() {
+            let spare = legend_row_pitch(sz) - sz.max(base) * 1.3;
+            if spare.is_finite() && spare > 0.0 {
+                origin.y += spare / 2.0;
+            }
         }
     }
     area = plot_area;
