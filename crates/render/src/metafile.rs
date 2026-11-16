@@ -21,7 +21,7 @@ use kurbo::{Affine, BezPath, Circle, Rect, Shape as _};
 use skrifa::MetadataProvider as _;
 use vello_cpu::{Pixmap, RenderContext, Resources, peniko};
 
-use crate::canvas::{Canvas, CanvasImage};
+use crate::canvas::{Canvas, CanvasImage, Paint};
 
 /// Longest side of a metafile drawn without a target size (export, thumbnails of the picture).
 pub const DEFAULT_SIDE: u32 = 1024;
@@ -660,6 +660,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
     }
     let pixmaps: Vec<Option<Arc<Pixmap>>> = pic.items.iter_mut().map(|it| it.take_pixels().and_then(|(w, h, px)| premul(w, h, &px))).collect();
     let mut averages: HashMap<*const Tile, peniko::Color> = HashMap::new();
+    let mut two_colour: HashMap<*const Tile, Option<([u8; 8], Rgba, Rgba)>> = HashMap::new();
     // A cosmetic pen in a placeable WMF has a width at the picture's natural size and scales with
     // the picture into `dest`; without a natural size it is a hairline on the page, whatever the
     // picture's scale. A pen with a width keeps it (no wider floor than the cosmetic width itself).
@@ -699,15 +700,26 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
                 ctx.draw_image(&CanvasImage { width: bw, height: bh, pixmap: Some(pm.clone()), encoded: None }, 1.0);
                 ctx.set_transform(m);
             }),
-            // Vector canvases have no tiled image paint: the tile's average colour, as the raster
-            // path draws patterns too fine to show.
-            PlacedItem::Pattern { index, path, even_odd, region, .. } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
+            // An 8 × 8 two-colour tile (a GDI pattern brush such as a dotted gridline) is a
+            // two-colour tile paint, which a vector canvas writes as a pattern of its own (a PDF
+            // tiling pattern), its cells one metafile pixel as `tile` places them. Any other tile
+            // is drawn as its average colour, as the raster path draws patterns too fine to show.
+            PlacedItem::Pattern { index, path, even_odd, tile, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
                 let Some(Item::Pattern { tile: t, .. }) = pic.items.get(index) else { return };
-                let avg = *averages.entry(Arc::as_ptr(t)).or_insert_with(|| average(&t.rgba));
-                ctx.set_paint(avg);
+                let two = *two_colour.entry(Arc::as_ptr(t)).or_insert_with(|| two_colour_tile(t));
+                let finite = tile.as_coeffs().iter().all(|v| v.is_finite());
+                match two {
+                    Some((_, fg, bg)) if fg == bg => ctx.set_paint(Paint::Solid(fg)),
+                    Some((bits, fg, bg)) if finite => ctx.set_paint(Paint::Tile { bits, fg, bg, transform: tile }),
+                    _ => {
+                        let avg = *averages.entry(Arc::as_ptr(t)).or_insert_with(|| average(&t.rgba));
+                        ctx.set_paint(avg);
+                    }
+                }
                 ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
                 ctx.fill_path(&path);
                 ctx.set_fill_rule(peniko::Fill::NonZero);
+                ctx.set_paint(Paint::Solid(Rgba::rgba(0, 0, 0, 255)));
             }),
             PlacedItem::Text { index, transform, clip, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
                 let Some(Item::Text(t)) = pic.items.get(index) else { return };
@@ -767,6 +779,38 @@ fn avg_char_width(face: &FontFace) -> f64 {
 
 fn rgba(c: [u8; 4]) -> peniko::Color {
     peniko::Color::from_rgba8(c[0], c[1], c[2], c[3])
+}
+
+/// A metafile brush tile as the bits and colours of a [`Paint::Tile`]: `Some` when it is 8 × 8 and
+/// its pixels take at most two colours (alpha included). The darker colour is the foreground (its
+/// cells set bits, as [`crate::pattern_is_fg`] reads them); a one-colour tile is all foreground,
+/// with the same colour as background.
+fn two_colour_tile(t: &Tile) -> Option<([u8; 8], Rgba, Rgba)> {
+    if t.width != 8 || t.height != 8 || t.rgba.len() != 8 * 8 * 4 {
+        return None;
+    }
+    let px = t.rgba.as_chunks::<4>().0;
+    let first = *px.first()?;
+    let second = px.iter().copied().find(|p| *p != first);
+    if second.is_some_and(|s| px.iter().any(|p| *p != first && *p != s)) {
+        return None;
+    }
+    let luma = |p: [u8; 4]| u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114;
+    let (fg, bg) = match second {
+        Some(s) if luma(s) < luma(first) => (s, first),
+        Some(s) => (first, s),
+        None => (first, first),
+    };
+    let mut bits = [0u8; 8];
+    for (row, line) in bits.iter_mut().zip(px.chunks(8)) {
+        for (x, p) in line.iter().enumerate() {
+            if *p == fg {
+                *row |= 0x80 >> x;
+            }
+        }
+    }
+    let col = |p: [u8; 4]| Rgba::rgba(p[0], p[1], p[2], p[3]);
+    Some((bits, col(fg), col(bg)))
 }
 
 /// The average colour of straight RGBA pixels (alpha-weighted).

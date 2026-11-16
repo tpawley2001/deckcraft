@@ -1,12 +1,39 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit,
-    Trendline, TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, ManualLayout, ManualLayoutTarget, PointMarker,
+    SecondaryXAxis, Series, TickMark, TimeUnit, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
 use crate::xml::El;
+
+/// The plot area's `c:manualLayout` (ECMA-376 Part 1, 21.2.2.95) when its position is given from
+/// the frame's edges (`xMode`/`yMode` `edge`; the default `factor` offsets the automatic position,
+/// which only the renderer knows, so such a layout stays automatic). `w`/`h` are sizes, or in
+/// `wMode`/`hMode` `edge` the right and bottom edges. An invalid rectangle gives `None`.
+fn manual_layout(layout: &El) -> Option<ManualLayout> {
+    let edge = |name: &str| match layout.child_val(name).unwrap_or("factor") {
+        "edge" => Some(true),
+        "factor" => Some(false),
+        _ => None,
+    };
+    let target = match layout.child_val("layoutTarget").unwrap_or("outer") {
+        "inner" => ManualLayoutTarget::Inner,
+        "outer" => ManualLayoutTarget::Outer,
+        _ => return None,
+    };
+    if !edge("xMode")? || !edge("yMode")? {
+        return None;
+    }
+    let (w_edge, h_edge) = (edge("wMode")?, edge("hMode")?);
+    let x = layout.child("x")?.f64("val")?;
+    let y = layout.child("y")?.f64("val")?;
+    let w = layout.child("w")?.f64("val")?;
+    let h = layout.child("h")?.f64("val")?;
+    let manual = ManualLayout { x, y, width: if w_edge { w - x } else { w }, height: if h_edge { h - y } else { h }, target };
+    manual.is_valid().then_some(manual)
+}
 
 /// Colour, gradient and pattern fills of chart parts. Picture fills need the chart part's
 /// relationships and are read by [`area_pictures`].
@@ -318,6 +345,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         .collect();
     c.chart_fill = simple_fill(root.child("spPr"));
     c.plot_fill = simple_fill(pa.child("spPr"));
+    c.manual_layout = pa.child("layout").and_then(|l| l.child("manualLayout")).and_then(manual_layout);
     c.chart_line = simple_line(root.child("spPr"));
 
     let mut kinds: Vec<ChartType> = vec![];
@@ -1060,6 +1088,7 @@ pub(crate) fn capture_kept(imp: &mut super::Imp, chart_part: &str) -> deckcraft_
         return ChartKept::default();
     }
     imp.kept_sidecar_bytes += rel_total;
+    imp.kept_chart_keys.push(key.clone());
     imp.kept_charts.insert(key, kept.clone());
     kept
 }
@@ -1796,5 +1825,33 @@ mod tests {
     fn explicit_vary_colors_is_respected() {
         assert!(read_chart_xml(vary_xml(r#"<c:varyColors val="0"/>"#).as_bytes()).is_some_and(|c| !c.vary_colors));
         assert!(read_chart_xml(vary_xml(r#"<c:varyColors val="1"/>"#).as_bytes()).is_some_and(|c| c.vary_colors));
+    }
+
+    #[test]
+    fn plot_area_manual_layout_is_read_only_when_valid() {
+        let xml = |manual: &str| {
+            format!(
+                r#"<c:chartSpace xmlns:c="{NS_CHART}"><c:chart><c:plotArea><c:layout>{manual}</c:layout><c:barChart><c:barDir val="col"/></c:barChart></c:plotArea></c:chart></c:chartSpace>"#
+            )
+        };
+        let read = |manual: &str| read_chart_xml(xml(manual).as_bytes()).and_then(|c| c.manual_layout);
+        let inner = r#"<c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:wMode val="edge"/><c:hMode val="edge"/><c:x val="0.1"/><c:y val="0.2"/><c:w val="0.7"/><c:h val="0.9"/></c:manualLayout>"#;
+        let got = read(inner).unwrap();
+        assert_eq!(got.target, ManualLayoutTarget::Inner);
+        assert!((got.x - 0.1).abs() < 1e-12 && (got.y - 0.2).abs() < 1e-12);
+        assert!((got.width - 0.6).abs() < 1e-12 && (got.height - 0.7).abs() < 1e-12);
+        let sizes = r#"<c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="0.1108"/><c:y val="0.3284"/><c:w val="0.8824"/><c:h val="0.5071"/></c:manualLayout>"#;
+        assert_eq!(read(sizes), Some(ManualLayout { x: 0.1108, y: 0.3284, width: 0.8824, height: 0.5071, target: ManualLayoutTarget::Outer }));
+        let factor = r#"<c:manualLayout><c:x val="0.1"/><c:y val="0.2"/><c:w val="0.6"/><c:h val="0.7"/></c:manualLayout>"#;
+        assert_eq!(read(factor), None);
+        for invalid in [
+            r#"<c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="-0.1"/><c:y val="0"/><c:w val="0.5"/><c:h val="0.5"/></c:manualLayout>"#,
+            r#"<c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="0.8"/><c:y val="0"/><c:w val="0.5"/><c:h val="0.5"/></c:manualLayout>"#,
+            r#"<c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="NaN"/><c:y val="0"/><c:w val="0.5"/><c:h val="0.5"/></c:manualLayout>"#,
+            r#"<c:manualLayout><c:xMode val="unknown"/><c:yMode val="edge"/><c:x val="0"/><c:y val="0"/><c:w val="0.5"/><c:h val="0.5"/></c:manualLayout>"#,
+            r#"<c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:wMode val="edge"/><c:hMode val="edge"/><c:x val="0.2"/><c:y val="0.1"/><c:w val="0.1"/><c:h val="0.05"/></c:manualLayout>"#,
+        ] {
+            assert_eq!(read(invalid), None, "{invalid}");
+        }
     }
 }

@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-16 · **Change:** minor (D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
+> **Last updated:** 2026-11-16 · **Change:** minor (D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
 
 
 
@@ -9,7 +9,7 @@
 
 **Stage: alpha** · next: beta, ~20 points and ~120–210 h away
 
-> **Last reviewed:** 2026-11-04 · **Last updated:** 2026-11-11 · **Change:** trivial (slide-list entries with missing relationships are reported as lost slides and open as repaired copies; the Opus decoder and the Ogg, MP4 and Matroska demuxers come from craft-libs; parity scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-04 · **Last updated:** 2026-11-14 · **Change:** trivial (a slide the show advances to again plays its animations again, #2090; slide-list entries with missing relationships are reported as lost slides and open as repaired copies; the Opus decoder and the Ogg, MP4 and Matroska demuxers come from craft-libs; parity scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 > **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-03 · **Change:** minor (community PR wave 10: PPTX and native saves keep table cell centred anchoring, text overflow, compatible line spacing, normalised character height, Thai distributed alignment, RTL table direction, alternate run language and reflection transforms; imported effects placed by parent time-node delays; Reuse Slides fits the destination size and brings custom table styles; deleted slides leave custom shows; merged shapes drop their animations; Compress Pictures measures grouped pictures at displayed size; parity scores unchanged; earlier: Microsoft 365; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged)
 
@@ -144,7 +144,9 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
-| 2026-11-16 | D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
+| 2026-11-16 | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
+| 2026-11-16 | D0542: in PDF export a WMF/EMF two-colour 8 × 8 pattern brush (the dotted gridlines of OLE table previews) is a PDF tiling pattern, one cell per metafile pixel, instead of a solid line in the tile's average colour. Scores unchanged. |
+| 2026-11-16 | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
 | 2026-11-16 | D0536: a chart axis with no text size of its own and no chart-space size reads PowerPoint's 10 pt default, not the other axis's, the legend's or the title's size (measured). Tests `crates/pptx/tests/chart_axis_unsized_default.rs`. Scores unchanged. |
 | 2026-11-16 | D0535: a 3-D pie's automatic right legend ends its text ~10 pt inside the frame, as a flat pie's, and the pie fills the box from the inner margins to ~15 pt before the legend keys (measured on PowerPoint's PDF export). Scores unchanged. |
 | 2026-11-15 | D0530: WMF/EMF PALETTEINDEX colours resolve through the selected logical palette, so MS Graph chart pictures draw white plot areas instead of near-black boxes. Scores unchanged. |
@@ -211,6 +213,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-12 | D0333: dark text in `.ppt` files casts a light grey shadow (black at 25%) like PowerPoint; light text keeps the hard black one. Scores unchanged. |
 | 2026-11-11 | D0307: equals, plus, brackets and minus signs in equation pictures (Symbol-font WMF/EMF text) can be searched and copied in exported PDFs, like PowerPoint's |
 | 2026-11-11 | D0306: PDF export keeps pattern fills of shapes and chart bars as real PDF patterns like PowerPoint, sharp at any zoom, instead of a picture of each filled area. Scores unchanged. |
+| 2026-11-14 | Slide show: a slide the show advances to again (click, →, Space, automatic advance or a loop) starts over, so its animations play again, as in PowerPoint. Back and links still show it as it was left (#2090) |
 | 2026-11-11 | Media: the Opus decoder and the Ogg, MP4/MOV and Matroska demuxers are craft-audio and craft-media from craft-libs; DeckCraft's own copies and re-export crates are removed |
 | 2026-11-11 | D0299: text in Arial Black, when the font is missing, draws heavy like PowerPoint (the stand-in's black weight), on slides and in exported PDFs, which embed the black instance by name |
 | 2026-11-11 | D0298: exported PDFs are tagged for accessibility like PowerPoint's (a section per slide, title headings, paragraphs, lists, tables, links and pictures with their alt text), so screen readers can read them; `tagged: false` turns it off. Scores unchanged. |
@@ -506,7 +509,8 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
+| 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
+| 2026-11-16 | minor | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
 | 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` (60000ths of a degree) revolves its lights about the view axis, clockwise like `dir`; the camera's `a:rot` is not read for it, `lat`/`lon` are not modelled. Absent or zero `rev` renders as before. Scores unchanged. |
 | 2026-11-15 | minor | D0518: under the `legacyFlat3` rig the front face of a legacy 3-D shape is lit too, at 0.75 × its fill colour per channel with no highlight (FFFFFF draws C1C1C1), as measured on PowerPoint's PDF export; the one light of the rig is refitted so the oblique sides keep 0.58 × (top) and 0.87 × (right). Other rigs, bevelled faces, outlines and text unchanged. Tests `crates/render/src/tests_legacy_oblique_face.rs`. Scores unchanged. |
@@ -533,6 +537,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-14 | minor | D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes; the four presets pin their adjustments as ECMA-376 does. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
+| 2026-11-14 | trivial | Progress log: a slide the show advances to again plays its animations again (#2090); parity scores unchanged |
 | 2026-11-11 | trivial | Opus and container code moved to craft-libs crates; parity scores unchanged |
 | 2026-11-08 | minor | D0196: legacy `.ppt` motion-path animations retain their path text and timing, including after saving to `.pptx`. Scores unchanged. |
 | 2026-11-06 | minor | D0152: an Office 2016 chart's title with no weight of its own is regular, as PowerPoint draws it, unless the style part sets `b`. Scores unchanged. |

@@ -13,6 +13,22 @@ pub enum FillMode {
     DarkenLess,
 }
 
+/// Adjust-value defaults of presets we draw but don't offer in the gallery: PowerPoint routes
+/// connectors with them, and a file may give some of the values and rely on these for the rest
+/// (ECMA-376 presetShapeDefinitions).
+static UNLISTED_DEFAULTS: &[(&str, &[f64])] = &[
+    ("bentConnector4", &[50000.0, 50000.0]),
+    ("bentConnector5", &[50000.0, 50000.0, 50000.0]),
+    ("curvedConnector4", &[50000.0, 50000.0]),
+    ("curvedConnector5", &[50000.0, 50000.0, 50000.0]),
+];
+
+/// The adjust values preset `name` takes when a file or the user gives none: its gallery entry's,
+/// or for a preset outside the gallery the spec's. Empty for a preset without adjust values.
+pub fn adjust_defaults(name: &str) -> &'static [f64] {
+    info(name).map(|i| i.defaults).or_else(|| UNLISTED_DEFAULTS.iter().find(|(n, _)| *n == name).map(|(_, d)| *d)).unwrap_or(&[])
+}
+
 #[derive(Clone, Debug)]
 pub struct SubPath {
     pub path: BezPath,

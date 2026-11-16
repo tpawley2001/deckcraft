@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-16 · **Change:** minor (D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
+> **Last updated:** 2026-11-16 · **Change:** minor (D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
 
 
 
@@ -188,8 +188,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Impact:** decks that embed a MicroType subset reflow until that face is installed.
 - **Estimate:** 3–5 h.
 
-### Windows core fonts we can't ship lay out by measured widths, forty-six families so far
-- D0538 fills 669 missing advances in 52 style tables for punctuation, digits and accented letters; unmeasured characters still use substitute advances.
+### Windows core fonts we can't ship lay out by measured widths, forty-nine families so far
+- D0538 fills 672 missing advances in 52 style tables for punctuation, digits and accented letters; unmeasured characters still use substitute advances.
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -219,8 +219,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   `crates/fonts/tests/rare_family_widths.rs`, and Lucida Sans Typewriter, Elephant, Franklin Gothic
   Book, Copperplate Gothic Bold, Broadway, Mistral, Stencil, Haettenschweiler and Century (one table
   for every style), pinned by `crates/fonts/tests/display_family_widths.rs`, and Lucida Fax (bold by its
-  Demibold face) and Rockwell (one table for every style), pinned by
-  `crates/fonts/tests/fax_rockwell_widths.rs`.
+  Demibold face) and Rockwell (regular and bold), pinned by
+  `crates/fonts/tests/fax_rockwell_widths.rs`; Agency FB (regular and bold), Brush Script MT and Script MT Bold (one table for every style) are pinned by `crates/fonts/tests/measured_rockwell_agency_script_cases.rs`.
   Some tables are sparse (only the characters PowerPoint's PDFs used); the rest scale the substitute.
   A measured family is drawn in the closest-width stand-in among its substitutes, Carlito, Liberation
   Sans and the default family (smallest |ln| of the width ratio), not in narrow Carlito, so Verdana
@@ -276,6 +276,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - 3-D column/bar axis labels stand at PowerPoint's measured distances from their axes and a right legend beside a depth axis ends at the 2-D margin (D0494); the 3-D box's depth still runs ~3 pt long on PowerPoint's default 3-D clustered column.
 - Filled-series legend keys (bar, column, area, pie) are squares 0.5493 x the legend text size with the text 0.25 x the size after them, as PowerPoint's PDF export draws them (D0467).
 - Flat-chart text is placed from its ascent+descent box and a side legend centres its entries without the trailing spacing (D0525): keys, value and category labels within 0.5 pt of PowerPoint at 18 pt. An automatic chart title is drawn 0.135 x its size below its band's top (D0534; 2.5 pt at 18 pt, matching PowerPoint's ink); other title sizes are not yet measured.
+- A bottom or top legend leaves PowerPoint's space after each entry: `size x (0.28 + 0.045 x min(n, 6)) + 0.163 x mean text width`, one value per row, fitted to 12 PowerPoint PDF exports within 0.26 pt; the row is centred with 0.6 x size after each entry, as PowerPoint keeps its first entry there (D0533).
 
 100% stacked line and area charts now import, normalize and save with percentStacked grouping (D0070).
 - Chart-local theme overrides now supply scheme colours and the default palette; original XML
@@ -300,6 +301,9 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   bubble, stock and surface charts, and charts that draw axis labels with no text size
   of their own, keep the older 4 % inset until measured. A legend key that is a marker without its
   line sits centred in the 23 pt line-key slot with its text right after the slot (D0424).
+- A manual plot-area layout (`c:manualLayout`, edge mode) places the plot: an inner target bounds the
+  plot inside its axes, an outer one includes the tick labels; a pie is fitted in it. Factor-mode
+  positions (offsets from the automatic layout) still fall back to the automatic layout (D0537).
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
@@ -507,9 +511,12 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
+| 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
+| 2026-11-16 | minor | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
+| 2026-11-16 | minor | D0537: charts honour an edge-mode manual plot-area layout (from storytold/deckcraft#1523); factor mode stays automatic |
 | 2026-11-16 | minor | D0535: a 3-D pie's automatic right legend and the pie's box measured against PowerPoint |
 | 2026-11-16 | minor | D0534: an automatically placed chart title is drawn 0.135 x its size lower in its band (2.5 pt at 18 pt), matching the ink of PowerPoint's PDF export on Calibri column and line charts; the plot, legend and bands below it do not move. Measured at 18 and 18.62 pt only. Scores unchanged. |
+| 2026-11-16 | trivial | D0533: a bottom or top legend's space between entries follows PowerPoint's measured gap (grows with mean text width and entry count, capped at six); was 0.6 x the text size, 3-4 pt short per entry; the first entry keeps its place (the row is centred with the old spacing). Side legends unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` revolves its lights about the view axis (clockwise, like `dir`). Scores unchanged. |
