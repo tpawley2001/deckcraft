@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use crate::canvas::Canvas;
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::Shape;
-use deckcraft_model::chart::{AxisCrossing, AxisTicks, Chart, ChartType, TickMark, TrendlineType, axis_scale, value_axis_max_intervals};
+use deckcraft_model::chart::{
+    AxisCrossing, AxisTicks, Chart, ChartType, ManualLayout, ManualLayoutTarget, TickMark, TrendlineType, axis_scale, value_axis_max_intervals,
+};
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::style::{ColorRef, Fill};
 use deckcraft_model::text::{Align, Anchor, Bullet, TextBody};
@@ -880,6 +882,21 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         area,
     );
     area = pie3d_box(pie3d_right, area, c.title.is_some().then_some(title_size), h);
+    // A manual plot rectangle: the area itself, or (the inner target of a chart with axes) the plot
+    // inside the axes, with the tick labels and axis titles outside it.
+    let axisless = pie
+        || matches!(
+            c.kind,
+            ChartType::Funnel
+                | ChartType::Treemap
+                | ChartType::Sunburst
+                | ChartType::RegionMap
+                | ChartType::Radar
+                | ChartType::RadarMarkers
+                | ChartType::FilledRadar
+        );
+    let (manual_area, manual_plot) = manual_plot_layout(c, w, h, axisless || chart3d);
+    area = manual_area.unwrap_or(area);
     if pie {
         draw_pie(ctx, rctx, c, m, area, base, text_col);
         return;
@@ -892,7 +909,13 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         draw_radar(ctx, rctx, c, m, (area, auto, !legend_items.is_empty()), base, text_col);
         return;
     }
-    area = draw_axis_titles(ctx, rctx, &AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz }, area);
+    let titles = AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz };
+    match manual_plot {
+        Some(plot) => {
+            draw_axis_titles(ctx, rctx, &titles, manual_axis_title_area(plot, base));
+        }
+        None => area = draw_axis_titles(ctx, rctx, &titles, area),
+    }
     if chart3d {
         crate::chart3d::draw(ctx, rctx, c, m, area, base, text_col);
         return;
@@ -904,7 +927,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let top_label = if auto && !c.y_hidden { val_pt * VALUE_LABEL_HALF_HEIGHT } else { 0.0 };
     // A horizontal value axis' labels are centred on the plot's left and right edges, so its
     // length is the plot's width, laid out as below (the category gutter doesn't depend on the scale).
-    let axis_len = if horiz {
+    let axis_len = if let Some(plot) = manual_plot {
+        if horiz { plot.width() } else { plot.height() }
+    } else if horiz {
         let gutters = value_gutters(rctx, c, &[], None, GutterLayout { area, base, horiz, auto });
         let plot = plot_rect(area, gutters, base, (horiz, false, auto), (c.x_hidden, c.y_hidden));
         cat_label_offset_plot(c, plot, base, horiz, false).width()
@@ -963,6 +988,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, bands) };
     let (plot, x2scale, top_x2) = secondary_x_layout(rctx, c, plot, area, base, horiz);
+    let plot = manual_plot.unwrap_or(plot);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
     }
@@ -1548,6 +1574,27 @@ fn pie3d_box(on: bool, area: Rect, title: Option<f64>, h: f64) -> Rect {
     let top = AUTO_PAD_TOP + title.map_or(0.0, |t| t * 1.3);
     let bottom = h - AUTO_PAD_BOTTOM;
     Rect::new(AUTO_PAD_LEFT.min(area.x1), top.min(bottom), area.x1, bottom.max(top))
+}
+
+/// The chart's valid manual plot layout (`c:plotArea/c:layout/c:manualLayout`) in a `w`×`h`
+/// frame: the area to lay the chart out in (the `outer` target, or any target of a chart without
+/// axes, `axisless`), or the plot itself (the `inner` target of a chart with axes).
+fn manual_plot_layout(c: &Chart, w: f64, h: f64, axisless: bool) -> (Option<Rect>, Option<Rect>) {
+    let Some(layout) = c.manual_layout.filter(|l| l.is_valid()) else { return (None, None) };
+    let rect = manual_layout_rect(layout, w, h);
+    if layout.target == ManualLayoutTarget::Inner && !axisless { (None, Some(rect)) } else { (Some(rect), None) }
+}
+
+/// A manual layout's rectangle in a `w`×`h` frame.
+fn manual_layout_rect(layout: ManualLayout, w: f64, h: f64) -> Rect {
+    Rect::new(layout.x * w, layout.y * h, (layout.x + layout.width) * w, (layout.y + layout.height) * h)
+}
+
+/// Where the axis titles of a manually placed inner plot go: a band beside and below the plot,
+/// outside its tick labels.
+fn manual_axis_title_area(plot: Rect, base: f64) -> Rect {
+    let pad = base * 1.9;
+    Rect::new(plot.x0 - pad, plot.y0 - pad, plot.x1, plot.y1 + pad)
 }
 
 /// A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
@@ -3738,6 +3785,26 @@ mod tests {
 
     const AREA: Rect = Rect::new(0.0, 0.0, 400.0, 300.0);
 
+    #[test]
+    fn manual_plot_rectangle_is_a_fraction_of_the_frame() {
+        let layout = ManualLayout { x: 0.2, y: 0.1, width: 0.6, height: 0.7, target: ManualLayoutTarget::Inner };
+        let rect = manual_layout_rect(layout, 400.0, 300.0);
+        assert!((rect.x0 - 80.0).abs() < 1e-9 && (rect.y0 - 30.0).abs() < 1e-9);
+        assert!((rect.x1 - 320.0).abs() < 1e-9 && (rect.y1 - 240.0).abs() < 1e-9);
+        let mut c = Chart::sample(ChartType::Column);
+        c.manual_layout = Some(layout);
+        assert_eq!(manual_plot_layout(&c, 400.0, 300.0, false), (None, Some(rect)));
+        assert_eq!(manual_plot_layout(&c, 400.0, 300.0, true), (Some(rect), None));
+        c.manual_layout = Some(ManualLayout { width: f64::NAN, ..layout });
+        assert_eq!(manual_plot_layout(&c, 400.0, 300.0, false), (None, None));
+    }
+
+    #[test]
+    fn manual_plot_axis_title_area_tracks_the_plot_edges() {
+        let plot = Rect::new(80.0, 30.0, 320.0, 240.0);
+        let area = manual_axis_title_area(plot, 10.0);
+        assert_eq!((area.x0, area.y0, area.x1, area.y1), (61.0, 11.0, 320.0, 259.0));
+    }
     #[test]
     fn category_by_series_cells_are_budgeted() {
         assert!(!over_cell_budget(&Chart::sample(ChartType::Column)));

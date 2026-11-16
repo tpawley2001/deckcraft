@@ -299,6 +299,9 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   bubble, stock and surface charts, and charts that draw axis labels with no text size
   of their own, keep the older 4 % inset until measured. A legend key that is a marker without its
   line sits centred in the 23 pt line-key slot with its text right after the slot (D0424).
+- A manual plot-area layout (`c:manualLayout`, edge mode) places the plot: an inner target bounds the
+  plot inside its axes, an outer one includes the tick labels; a pie is fitted in it. Factor-mode
+  positions (offsets from the automatic layout) still fall back to the automatic layout (D0537).
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.
@@ -506,6 +509,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-16 | minor | D0537: charts honour an edge-mode manual plot-area layout (from storytold/deckcraft#1523); factor mode stays automatic |
 | 2026-11-16 | minor | D0535: a 3-D pie's automatic right legend and the pie's box measured against PowerPoint |
 | 2026-11-15 | minor | D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |

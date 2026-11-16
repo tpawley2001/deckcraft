@@ -496,6 +496,40 @@ pub struct SecondaryXAxis {
     pub top: bool,
 }
 
+/// A manually placed plot area (ECMA-376 Part 1, 21.2.2.95 `c:manualLayout`): its left and top
+/// edges and its width and height, each a fraction of the chart frame.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManualLayout {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// What the rectangle bounds (21.2.2.97 `c:layoutTarget`).
+    pub target: ManualLayoutTarget,
+}
+
+/// `c:layoutTarget`: `inner` is the plot inside its axes (tick labels and axis titles sit outside
+/// it); `outer` (the default) includes the tick labels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ManualLayoutTarget {
+    #[default]
+    Outer,
+    Inner,
+}
+
+impl ManualLayout {
+    /// Every value finite, the size positive and the rectangle inside the frame.
+    pub fn is_valid(self) -> bool {
+        [self.x, self.y, self.width, self.height].into_iter().all(|v| v.is_finite() && (0.0..=1.0).contains(&v))
+            && self.x + self.width <= 1.0
+            && self.y + self.height <= 1.0
+            && self.width > 0.0
+            && self.height > 0.0
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chart {
@@ -511,6 +545,10 @@ pub struct Chart {
     pub legend: Option<String>,
     /// `c:legend/c:overlay`: the legend is drawn over the plot instead of shrinking it.
     pub legend_overlay: bool,
+    /// `c:plotArea/c:layout/c:manualLayout` in edge mode: the plot's rectangle as fractions of the
+    /// chart frame; `None`: the automatic layout.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manual_layout: Option<ManualLayout>,
     /// `c:legend/c:legendEntry`: entries whose text has its own size, weight or colour, over
     /// the legend's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -960,6 +998,7 @@ impl Default for Chart {
             frame_value_extent: None,
             legend: Some("b".into()),
             legend_overlay: false,
+            manual_layout: None,
             legend_entries: vec![],
             text_size: None,
             cat_label_text: AxisLabelText::default(),
