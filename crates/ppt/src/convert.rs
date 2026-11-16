@@ -1313,8 +1313,9 @@ impl<'a> Ctx<'a> {
         if raw.ole_shape && raw.ex_obj_ref.is_some() && !preview && !clip_shape {
             // An object shape without a usable preview picture (no `pib`, or a blip that does not
             // load; MS-OLEDS 2.3.4 has nothing to draw): PowerPoint draws the empty object frame,
-            // a black hairline on the anchor with no fill, whatever the shape's fill and line say.
-            s.fill = Some(Fill::None);
+            // a box filled solid white (it hides what lies under it) with a black hairline on the
+            // anchor, whatever the shape's fill and line say (measured in PowerPoint's PDFs).
+            s.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 255, 255))));
             s.line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 0)), OLE_FRAME_WIDTH));
         } else if raw.shape_type == PICTURE_FRAME && !preview && !clip_shape && props.get(prop::PIB).is_some_and(|i| i > 0) {
             // A picture frame whose `pib` names a blip that does not load (no entry, a deleted entry
