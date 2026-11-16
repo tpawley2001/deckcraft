@@ -110,3 +110,6 @@ fn emf_ext_create_pen_colour_is_recoloured() {
     let fills = RecolorInfo { colors: vec![], fills: info.colors.clone() };
     assert_eq!(recolor_emf(&file([0, 0, 0]), &fills), None);
 }
+
+#[path = "tests_recolor_scheme.rs"]
+mod tests_recolor_scheme;
