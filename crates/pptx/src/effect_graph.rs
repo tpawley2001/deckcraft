@@ -70,7 +70,7 @@ fn valid_source(xml: &str) -> bool {
                 depth = next;
             }
             Event::DocType(_) | Event::Decl(_) | Event::CData(_) | Event::GeneralRef(_) => return false,
-            Event::Text(t) if t.as_ref().iter().any(|b| !b.is_ascii_whitespace()) => return false,
+            Event::Text(t) if t.iter().any(|b| !b.is_ascii_whitespace()) => return false,
             Event::Eof => return root_seen && depth == 0,
             _ => {}
         }

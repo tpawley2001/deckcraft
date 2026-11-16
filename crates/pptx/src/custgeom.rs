@@ -78,7 +78,7 @@ fn valid_source(xml: &str) -> bool {
                 depth = next;
             }
             Event::DocType(_) | Event::Decl(_) => return false,
-            Event::Text(t) if depth == 0 && t.as_ref().iter().any(|b| !b.is_ascii_whitespace()) => return false,
+            Event::Text(t) if depth == 0 && t.iter().any(|b| !b.is_ascii_whitespace()) => return false,
             Event::Eof => return root_seen && depth == 0,
             _ => {}
         }
