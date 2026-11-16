@@ -1992,6 +1992,12 @@ const LEGEND_DOT_DIAMETER: f64 = 10.0;
 const LEGEND_SQUARE_KEY_EM: f64 = 0.5493;
 /// The space from that key's right edge to the text origin, as a fraction of the text size.
 const LEGEND_SQUARE_KEY_GAP_EM: f64 = 0.25;
+/// A measured row legend's space after each entry: `size x (EM + PER_ENTRY_EM x min(n, MAX_COUNT))
+/// + TEXT_SHARE x mean text width` (fitted to PowerPoint's PDF export, see `draw_legend`).
+const LEGEND_ROW_GAP_EM: f64 = 0.28;
+const LEGEND_ROW_GAP_PER_ENTRY_EM: f64 = 0.045;
+const LEGEND_ROW_GAP_MAX_COUNT: usize = 6;
+const LEGEND_ROW_GAP_TEXT_SHARE: f64 = 0.163;
 
 struct LegendItem {
     name: String,
@@ -2096,6 +2102,21 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         .collect();
     // Each entry's key and text, and the space after it in a row.
     let entry_w = |i: usize, item: &LegendItem| text_ws.get(i).copied().unwrap_or(0.0) + key_width(item) + key_gap(item);
+    // The space after an entry's text, before the next key. A measured row legend (`b`, `t`) takes
+    // PowerPoint's: one value for every entry of the row, growing with the entries' mean text width
+    // and (up to six) with their count. Least-squares fit to PowerPoint's PDF export of 12 bottom
+    // legends (9-12 pt Calibri and Aptos, 2-8 entries, 24-41 pt texts), within 0.26 pt of each.
+    let row_gap = if draw.measured && !vertical && !text_ws.is_empty() {
+        let mean_w = text_ws.iter().sum::<f64>() / text_ws.len() as f64;
+        let count = text_ws.len().min(LEGEND_ROW_GAP_MAX_COUNT) as f64;
+        let g = base * (LEGEND_ROW_GAP_EM + LEGEND_ROW_GAP_PER_ENTRY_EM * count) + LEGEND_ROW_GAP_TEXT_SHARE * mean_w;
+        if g.is_finite() && g >= 0.0 { Some(g) } else { None }
+    } else {
+        None
+    };
+    // The block is sized and centred with 0.6 x size after each entry: PowerPoint keeps the first
+    // entry there and the wider row gap only moves the later entries right (measured on its PDF
+    // export: the first text within 0.2 pt of that place, the later ones a whole gap further).
     let item_ws: Vec<f64> = legend_items.iter().enumerate().map(|(i, item)| entry_w(i, item) + base * 0.6).collect();
     // A measured legend ends at its last entry's text.
     let trail = if draw.measured { base * 0.6 } else { 0.0 };
@@ -2200,7 +2221,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         if vertical {
             y += legend_row_pitch(sz);
         } else {
-            x += tw + sz * 0.6;
+            x += tw + row_gap.unwrap_or(sz * 0.6);
         }
     }
     area
