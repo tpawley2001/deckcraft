@@ -830,6 +830,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let title_bold = c.title_bold.unwrap_or(true);
     let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
     let flat_pie = is_flat_pie(c);
+    // A 3-D pie whose legend PowerPoint places automatically on the right (not overlaid).
+    let pie3d_right = c.kind == ChartType::Pie && c.view3d.is_some() && c.legend.as_deref() == Some("r") && !c.legend_overlay;
     let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
     // The measured layout's bands are multiples of the text size PowerPoint used. A chart that gives
     // none but draws axis labels (sized by our own estimate from the frame) keeps the older inset; one
@@ -871,12 +873,21 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             // A flat pie whose text size comes from the file sizes its legend from the measured text
             // too: PowerPoint ends the widest entry's text at the chart's inner margin and leaves
             // the plot the gap beside it (measured with 18 pt Calibri entries, style 18 or 2).
-            measured: auto || (flat_pie && text_size_given),
-            hug_right: flat_pie,
+            measured: auto || ((flat_pie || pie3d_right) && text_size_given),
+            hug_right: flat_pie || pie3d_right,
             hug_text: chart3d,
+            plot_to_keys: pie3d_right,
         },
         area,
     );
+    if pie3d_right {
+        // PowerPoint's plot box for the 3-D pie runs from the chart's inner margins (below the
+        // title's line) to the legend keys; the pie is centred in it (measured on its PDF export,
+        // 480 x 320 pt frame, 18 pt text, 21.6 pt title: pie ink x 15.75..375.5, y 68.25..279.5).
+        let top = AUTO_PAD_TOP + if c.title.is_some() { title_size * 1.3 } else { 0.0 };
+        let (y0, y1) = (top.min(h - AUTO_PAD_BOTTOM), (h - AUTO_PAD_BOTTOM).max(top));
+        area = Rect::new(AUTO_PAD_LEFT.min(area.x1), y0, area.x1, y1);
+    }
     if pie {
         draw_pie(ctx, rctx, c, m, area, base, text_col);
         return;
@@ -1915,6 +1926,9 @@ struct LegendDraw<'a, 'ctx> {
     /// frame's right edge, as PowerPoint places a 3-D chart's automatic right legend. The plot keeps
     /// the room the legend block leaves.
     hug_text: bool,
+    /// With `hug_right`, the plot ends [`LEGEND_GAP`] times the text size left of the legend's keys
+    /// (a 3-D pie, measured: PowerPoint's pie box ends ~14 pt before 18 pt entries' keys).
+    plot_to_keys: bool,
 }
 
 /// Where PowerPoint ends the text of an automatically placed right legend on a 3-D chart: this
@@ -2003,13 +2017,17 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     if matches!(pos.as_str(), "l" | "r" | "tr") && legend_items.iter().any(filled_square) {
         gap += base * (1.0 - LEGEND_SQUARE_KEY_EM - LEGEND_SQUARE_KEY_GAP_EM);
     }
-    let (mut origin, plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
+    let (mut origin, mut plot_area) = legend_layout(pos, size, area, gap, c.legend_overlay);
     if draw.hug_right && pos.as_str() == "r" {
         // The block above ends with the space after its widest entry (an estimated legend keeps
         // it); PowerPoint puts the entries' end, not that space, at the chart's inner margin. The
         // plot area keeps the room the full block leaves, so the pie stays where PowerPoint centres it.
         let spare = if draw.measured { 0.0 } else { base * 0.6 };
         origin.x = origin.x.max(width - AUTO_PAD_RIGHT - (size.0 - spare));
+        let end = origin.x - base * LEGEND_GAP;
+        if draw.plot_to_keys && end.is_finite() {
+            plot_area.x1 = end.max(plot_area.x0);
+        }
     } else if draw.hug_text && pos.as_str() == "r" {
         // The entries' measured extent (key, gap, text): the widest one's text ends at PowerPoint's
         // margin. Never left of where the block already sits (a legend capped at 40 % keeps its place).
