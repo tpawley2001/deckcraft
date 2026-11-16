@@ -297,7 +297,7 @@ pub struct RawShape<'a> {
     /// The `exObjId` of the client data's `ExObjRefAtom`: the external object the shape shows.
     pub ex_obj_ref: Option<u32>,
     /// The client data's `RecolorInfoAtom`: the picture's Recolor Picture choice.
-    pub recolor: Option<crate::recolor_info::RecolorInfo>,
+    pub recolor: Option<crate::recolor_info::RecolorAtom>,
     /// The `StyleTextProp9` entries (numbering) of the client data or client text box.
     pub pp9: Vec<crate::pp9::Pf9>,
 }
@@ -446,7 +446,7 @@ fn shape<'a>(sp: &Rec<'a>) -> RawShape<'a> {
                 }
                 s.anim = crate::anim::build(&r);
                 s.ex_obj_ref = r.child(rt::EX_OBJ_REF_ATOM).and_then(|a| a.u32(0));
-                s.recolor = r.child(rt::RECOLOR_INFO_ATOM).and_then(|a| crate::recolor_info::RecolorInfo::parse(a.data));
+                s.recolor = r.child(rt::RECOLOR_INFO_ATOM).and_then(|a| crate::recolor_info::RecolorAtom::parse(a.data));
                 let pp9 = crate::pp9::style_text_prop9(&r);
                 if !pp9.is_empty() {
                     s.pp9 = pp9;
