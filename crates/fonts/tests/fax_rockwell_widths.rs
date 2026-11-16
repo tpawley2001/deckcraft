@@ -1,6 +1,6 @@
 //! Measured advance widths (1/1000 em) for Lucida Fax and Rockwell. Expected values were measured from the
-//! font `Widths` arrays of PDFs PowerPoint exported. Lucida Fax bold advances by its Demibold face; Rockwell
-//! was only seen in its regular face, so every style advances by the same table.
+//! font `Widths` arrays of PDFs PowerPoint exported. Lucida Fax bold advances by its Demibold face;
+//! Rockwell has distinct regular and bold tables, shared by the corresponding italic styles.
 
 use deckcraft_fonts::{has_measured_widths, measured_advance_styled};
 
@@ -33,7 +33,8 @@ fn styled_advances() {
         ("Rockwell", false, false, 'D', 729),
         ("Rockwell", false, false, 'i', 292),
         ("Rockwell", false, false, 's', 458),
-        ("Rockwell", true, false, 'H', 708),
+        ("Rockwell", false, false, 'H', 708),
+        ("Rockwell", true, false, 'B', 698),
         ("Rockwell", true, true, 'o', 573),
     ];
     for &(family, bold, italic, ch, want) in cases {
