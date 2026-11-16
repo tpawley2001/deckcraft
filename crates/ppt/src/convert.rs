@@ -1316,6 +1316,12 @@ impl<'a> Ctx<'a> {
             // a black hairline on the anchor with no fill, whatever the shape's fill and line say.
             s.fill = Some(Fill::None);
             s.line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 0)), OLE_FRAME_WIDTH));
+        } else if raw.shape_type == PICTURE_FRAME && !preview && !clip_shape && props.get(prop::PIB).is_some_and(|i| i > 0) {
+            // A picture frame whose `pib` names a blip that does not load (no entry, a deleted entry
+            // of size 0, or bytes that do not decode): PowerPoint draws an empty picture box, a white
+            // fill with a black hairline on the anchor, whatever the shape's fill and line say.
+            s.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 255, 255))));
+            s.line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 0)), OLE_FRAME_WIDTH));
         }
         if let Some(shadow) = self.shadow(&props, scope) {
             s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
