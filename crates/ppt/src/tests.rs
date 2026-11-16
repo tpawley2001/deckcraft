@@ -543,6 +543,9 @@ mod tests_placeholder_no_auto_hang;
 mod tests_table_cell_no_auto_hang;
 #[path = "tests_textbox_auto_hang.rs"]
 mod tests_textbox_auto_hang;
+/// Bulleted text-box paragraphs with a positive first-line indent hang at the left margin (PowerPoint PDF measured).
+#[path = "tests_textbox_positive_indent.rs"]
+mod tests_textbox_positive_indent;
 #[path = "tests_textbox_ruler_hang.rs"]
 mod tests_textbox_ruler_hang;
 /// StyleTextProp9 of slide-list placeholder text, from the document's "___PPT9" tag (OutlineTextProps9Container).
