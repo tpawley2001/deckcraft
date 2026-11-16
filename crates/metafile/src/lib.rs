@@ -232,6 +232,14 @@ fn build(raw: Vec<Raw>, frame: Option<Frame>) -> Picture {
             let stroke = stroke.and_then(|(c, w)| Some((c, f((w * stroke_scale).min(diag))?)));
             Some(Item::Path { segs, fill, stroke, even_odd, region: map_region(region, &tf)?, dotted: false })
         }
+        Raw::Dotted { ops, color, width, region } => {
+            let segs = ops.iter().map(|op| seg(op, tf)).collect::<Option<Vec<Seg>>>()?;
+            if segs.len() < 2 {
+                return None;
+            }
+            let stroke = Some((color, f((width * stroke_scale).min(diag))?));
+            Some(Item::Path { segs, fill: None, stroke, even_odd: false, region: map_region(region, &tf)?, dotted: true })
+        }
         Raw::Bitmap { rect: r, img, region } => {
             let (x, y) = tf((r[0], r[1]));
             let rect = [f(x)?, f(y)?, f(r[2] * sx)?, f(r[3] * sy)?];
@@ -333,7 +341,7 @@ fn bbox(raw: &[Raw]) -> Option<[f64; 4]> {
     };
     for r in raw {
         match r {
-            Raw::Path { ops, .. } | Raw::Pattern { ops, .. } => {
+            Raw::Path { ops, .. } | Raw::Dotted { ops, .. } | Raw::Pattern { ops, .. } => {
                 for op in ops {
                     match *op {
                         Op::M(p) | Op::L(p) => grow(p),

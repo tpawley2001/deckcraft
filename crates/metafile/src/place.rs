@@ -19,8 +19,9 @@ const MAX_PLACED_ELEMENTS: usize = 500_000;
 /// One item of a placed picture, in target units.
 pub enum PlacedItem {
     /// A filled and/or stroked path. The stroke width is in target units; 0 is a cosmetic hairline that
-    /// the renderer draws at its minimum width.
-    Path { path: BezPath, fill: Option<[u8; 4]>, stroke: Option<([u8; 4], f64)>, even_odd: bool, region: Option<Arc<BezPath>> },
+    /// the renderer draws at its minimum width. `dotted` is [`Item::Path`]'s: the stroke is dashed on/off
+    /// as long as its drawn width, with butt ends.
+    Path { path: BezPath, fill: Option<[u8; 4]>, stroke: Option<([u8; 4], f64)>, even_odd: bool, region: Option<Arc<BezPath>>, dotted: bool },
     /// `Picture::items[index]`, a bitmap, stretched into `rect`.
     Bitmap { index: usize, rect: Rect, region: Option<Arc<BezPath>> },
     /// `Picture::items[index]`, a pattern fill: `path` (target units) filled with the item's tile
@@ -84,7 +85,7 @@ impl Picture {
                 break;
             }
             match item {
-                Item::Path { segs, fill, stroke, even_odd, region, .. } => {
+                Item::Path { segs, fill, stroke, even_odd, region, dotted } => {
                     let path = tf * bez(segs);
                     let Some(region) = get_region(region) else { continue };
                     if in_range(path.bounding_box()) {
@@ -94,7 +95,7 @@ impl Picture {
                         }
                         total_elements = total_elements.saturating_add(path.elements().len());
                         let stroke = stroke.map(|(c, w)| (c, f64::from(w) * k));
-                        out.push(PlacedItem::Path { path, fill: *fill, stroke, even_odd: *even_odd, region });
+                        out.push(PlacedItem::Path { path, fill: *fill, stroke, even_odd: *even_odd, region, dotted: *dotted });
                     }
                 }
                 Item::Pattern { segs, even_odd, tile: t, region } => {

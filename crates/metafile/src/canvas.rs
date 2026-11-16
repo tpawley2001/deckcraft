@@ -17,6 +17,11 @@ const STOCK: u32 = 0x8000_0000;
 pub(crate) const PS_NULL: u32 = 5;
 /// Pen style bits; the rest of the style word holds end-cap, join and type flags.
 pub(crate) const PS_STYLE_MASK: u32 = 0x0F;
+/// LogPenEx pen type bits (PS_COSMETIC 0, PS_GEOMETRIC 0x0001_0000).
+pub(crate) const PS_TYPE_MASK: u32 = 0x000F_0000;
+/// Pen styles a cosmetic pen draws as a dotted line: PS_DOT and PS_ALTERNATE (every other pixel).
+const PS_DOT: u32 = 2;
+const PS_ALTERNATE: u32 = 8;
 pub(crate) const BS_SOLID: u32 = 0;
 /// Cells on the longer side of a computed (gradient or texture) fill tile.
 const SHADE_RES: usize = 128;
@@ -281,6 +286,14 @@ pub(crate) enum Raw {
         img: Rgba,
         region: Option<Vec<[f64; 4]>>,
     },
+    /// An outline drawn with a cosmetic dotted pen (PS_DOT / PS_ALTERNATE): on/off dashes as long
+    /// as the drawn line width, butt ends. `width` is as for [`Raw::Path`] strokes.
+    Dotted {
+        ops: Vec<Op>,
+        color: [u8; 4],
+        width: f64,
+        region: Option<Vec<[f64; 4]>>,
+    },
     /// Text whose transform and clip are in device units. `region` is the device clip.
     Text {
         text: Box<Text>,
@@ -292,6 +305,7 @@ impl Raw {
     fn set_region(&mut self, region: Option<Vec<[f64; 4]>>) {
         match self {
             Raw::Path { region: slot, .. }
+            | Raw::Dotted { region: slot, .. }
             | Raw::Pattern { region: slot, .. }
             | Raw::Bitmap { region: slot, .. }
             | Raw::Text { region: slot, .. } => {
@@ -434,7 +448,7 @@ impl Canvas {
         raw.set_region(self.clip.clone());
         let region_cost = self.clip.as_ref().map_or(0, |c| c.len() * std::mem::size_of::<[f64; 4]>());
         let cost = match &raw {
-            Raw::Path { ops, .. } => ops.len() * std::mem::size_of::<Op>(),
+            Raw::Path { ops, .. } | Raw::Dotted { ops, .. } => ops.len() * std::mem::size_of::<Op>(),
             // A tile shared with its brush is counted once (by the brush); one made for this fill
             // counts here.
             Raw::Pattern { ops, tile, .. } => {
@@ -916,6 +930,17 @@ impl Canvas {
     /// are two items.
     fn push_shape(&mut self, ops: Vec<Op>, fill: Option<Paint>, stroke: Option<([u8; 4], f64)>) {
         let even_odd = self.even_odd;
+        if let Some((color, width)) = stroke
+            && self.pen_dotted()
+        {
+            // The fill goes first and the dotted outline over it, as one shape would draw.
+            match fill {
+                Some(Paint::Tile(tile)) => self.push(Raw::Pattern { ops: ops.clone(), even_odd, tile, region: None }),
+                Some(Paint::Solid(c)) => self.push(Raw::Path { ops: ops.clone(), fill: Some(c), stroke: None, even_odd, region: None }),
+                None => {}
+            }
+            return self.push(Raw::Dotted { ops, color, width, region: None });
+        }
         match fill {
             Some(Paint::Tile(tile)) => {
                 if stroke.is_some() {
@@ -954,6 +979,13 @@ impl Canvas {
         // A cosmetic pen (width 0) stays 0: the renderers draw that as a hairline.
         let w = if self.pen.width == 0.0 { 0.0 } else { self.pen.width.abs() * self.map.scale() };
         Some((self.pen.color, w))
+    }
+
+    /// Whether the current pen strokes a cosmetic dotted line: style PS_DOT or PS_ALTERNATE on a
+    /// cosmetic pen (no PS_GEOMETRIC type bit, width 0 or 1, which GDI draws one device pixel wide).
+    fn pen_dotted(&self) -> bool {
+        let p = &self.pen;
+        matches!(p.style & PS_STYLE_MASK, PS_DOT | PS_ALTERNATE) && p.style & PS_TYPE_MASK == 0 && p.width.abs() <= 1.0
     }
 
     fn push_path_ops(&mut self, ops: impl IntoIterator<Item = Op>) {
