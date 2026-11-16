@@ -1280,6 +1280,7 @@ name = "deckcraft-pptx"
 version = "0.19.0"
 dependencies = [
  "craft-cfb",
+ "craft-drawingml",
  "craft-opc",
  "craft-xml",
  "deckcraft-color",
