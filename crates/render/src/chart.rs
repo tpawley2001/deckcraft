@@ -845,10 +845,11 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // charts (waterfall, box & whisker) keep the positions measured against PowerPoint for them.
     let _lift = TextLift::set(!chart3d && !chart_ex && c.view3d.is_none());
     if let Some(t) = &c.title {
-        // PowerPoint draws an automatically placed title lower in its band than the band's top:
-        // its ink sits 0.135 x the title size below (2.5 pt at 18 pt and 18.62 pt Calibri, measured
-        // on its PDF export). Only the text moves; the band below keeps its height.
-        let title_top = area.y0 + title_size * AUTO_TITLE_DROP;
+        // PowerPoint draws a flat chart's automatically placed title lower in its band than the
+        // band's top: its ink sits 0.135 x the title size below (2.5 pt at 18 pt and 18.62 pt
+        // Calibri, measured on its PDF export). Only the text moves; the band below keeps its height.
+        let drop = if c.view3d.is_none() && !chart_ex { AUTO_TITLE_DROP } else { 0.0 };
+        let title_top = area.y0 + title_size * drop;
         label(
             ctx,
             rctx,
@@ -1563,13 +1564,14 @@ fn is_flat_pie(c: &Chart) -> bool {
     }
 }
 
+/// How far below the top of its band an automatically placed flat chart's title is drawn, as a
+/// fraction of the title's size (measured on PowerPoint's PDF export). 3-D and chartex charts keep
+/// their own measured title positions.
+const AUTO_TITLE_DROP: f64 = 0.135;
+
 /// The band a title takes above the plot, in multiples of the title size: under a flat pie's
 /// title PowerPoint leaves 1.5 (measured: the pie's top at 46 pt under a 21.6 pt title in a 320 pt
 /// frame); other charts keep 1.7.
-/// How far below the top of its band an automatically placed chart title is drawn, as a
-/// fraction of the title's size (measured on PowerPoint's PDF export).
-const AUTO_TITLE_DROP: f64 = 0.135;
-
 fn title_band(flat_pie: bool) -> f64 {
     if flat_pie { PIE_TITLE_BAND } else { 1.7 }
 }
