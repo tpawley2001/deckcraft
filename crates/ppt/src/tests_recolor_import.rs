@@ -113,3 +113,6 @@ fn emf_ext_create_pen_colour_is_recoloured() {
 
 #[path = "tests_recolor_scheme.rs"]
 mod tests_recolor_scheme;
+
+#[path = "tests_recolor_scheme_slide.rs"]
+mod tests_recolor_scheme_slide;

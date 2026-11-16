@@ -1278,7 +1278,10 @@ impl<'a> Ctx<'a> {
         if let Some(pib) = props.get(prop::PIB).filter(|&i| i > 0)
             && let Some(media) = self.media(pib as usize)
         {
-            let media = raw.recolor.as_ref().and_then(|info| self.recolored(media, info)).unwrap_or(media);
+            // Scheme destinations (toIndex) come from the scheme of the sheet holding the shape; equal
+            // recoloured bytes share one media item, so each distinct resolved recolour gets its own.
+            let scheme = scope.scheme.map(|c| [c.r, c.g, c.b]);
+            let media = raw.recolor.as_ref().and_then(|atom| self.recolored(media, &atom.resolve(&scheme))).unwrap_or(media);
             let crop = |id| props.fixed(id).unwrap_or(0.0).clamp(-1.0, 1.0);
             s.kind = ShapeKind::Picture {
                 fill: PictureFill {

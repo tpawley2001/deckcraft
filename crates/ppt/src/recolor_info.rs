@@ -1,11 +1,13 @@
 //! RecolorInfoAtom (0x0FE7): a picture's or OLE preview's recolouring, from PowerPoint's Recolor Picture
 //! dialog, applied to metafile pictures on import.
 //!
-//! Layout (read from PowerPoint 97-2003 files): a 12-byte header (flags, colour entry count, fill entry
-//! count, 6 unused bytes), then 44-byte entries, colour entries first. Each entry: u16 flags (bit 0 = this
-//! entry recolours), the `to` colour as three u16 whose high bytes are r, g, b, 4 unknown bytes, the
-//! `from` colour in the same encoding, 26 unused bytes. Colour entries apply to every pen, brush and text
-//! colour of the metafile, fill entries to brush colours only.
+//! Layout ([MS-PPT] RecolorInfoAtom / RecolorEntry): a 12-byte header (flags, colour entry count, fill
+//! entry count, 6 unused bytes), then 44-byte entries, colour entries first. Each entry: u16 flags (bit 0
+//! = this entry recolours), `toColor` as three u16 whose high bytes are r, g, b, the u8 `toIndex` (below
+//! 8: the destination is that entry of the containing sheet's colour scheme and `toColor` is ignored), an
+//! unused byte (often junk), then the variant: u16 type and the `from` colour in the same encoding as
+//! `toColor`. Colour entries apply to every pen, brush, text and background colour of the metafile, fill
+//! entries to brush colours only.
 
 /// One recolour entry: when `apply`, every colour equal to `from` becomes `to` (RGB).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,13 +43,40 @@ fn wide_rgb(b: &[u8], at: usize) -> Option<[u8; 3]> {
     Some([c(0)?, c(1)?, c(2)?])
 }
 
-fn entry(b: &[u8]) -> Option<RecolorEntry> {
-    Some(RecolorEntry { apply: u16_at(b, 0)? & 1 != 0, to: wide_rgb(b, 2)?, from: wide_rgb(b, 12)? })
+/// One entry as stored: its `toColor` entry plus the `toIndex` colour-scheme destination, when below 8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StoredEntry {
+    pub entry: RecolorEntry,
+    pub to_index: Option<u8>,
 }
 
-impl RecolorInfo {
+impl StoredEntry {
+    /// The entry with its destination taken from `scheme` when `to_index` names a scheme colour.
+    fn resolve(&self, scheme: &[[u8; 3]; 8]) -> RecolorEntry {
+        let to = self.to_index.and_then(|i| scheme.get(usize::from(i)).copied()).unwrap_or(self.entry.to);
+        RecolorEntry { to, ..self.entry }
+    }
+}
+
+/// The atom as stored, before scheme destinations are resolved.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RecolorAtom {
+    pub colors: Vec<StoredEntry>,
+    pub fills: Vec<StoredEntry>,
+}
+
+fn entry(b: &[u8]) -> Option<StoredEntry> {
+    // toIndex is the single byte at 8; byte 9 is unused and real files leave junk there.
+    let index = *b.get(8)?;
+    Some(StoredEntry {
+        entry: RecolorEntry { apply: u16_at(b, 0)? & 1 != 0, to: wide_rgb(b, 2)?, from: wide_rgb(b, 12)? },
+        to_index: (index < 8).then_some(index),
+    })
+}
+
+impl RecolorAtom {
     /// Parse the atom body (without its record header); None when it is too short.
-    pub(crate) fn parse(body: &[u8]) -> Option<RecolorInfo> {
+    pub(crate) fn parse(body: &[u8]) -> Option<RecolorAtom> {
         let n_colors = usize::from(u16_at(body, 2)?);
         let n_fills = usize::from(u16_at(body, 4)?);
         let need = n_colors.checked_add(n_fills)?.checked_mul(ENTRY)?.checked_add(HEADER)?;
@@ -55,7 +84,25 @@ impl RecolorInfo {
         let mut all = entries.as_chunks::<ENTRY>().0.iter().map(|c| entry(c));
         let colors = all.by_ref().take(n_colors).collect::<Option<Vec<_>>>()?;
         let fills = all.collect::<Option<Vec<_>>>()?;
-        Some(RecolorInfo { colors, fills })
+        Some(RecolorAtom { colors, fills })
+    }
+
+    /// The recolouring with every scheme destination taken from `scheme` (the containing slide's,
+    /// master's, notes page's or handout's eight scheme colours, in RGB).
+    pub(crate) fn resolve(&self, scheme: &[[u8; 3]; 8]) -> RecolorInfo {
+        let r = |v: &[StoredEntry]| v.iter().map(|e| e.resolve(scheme)).collect();
+        RecolorInfo { colors: r(&self.colors), fills: r(&self.fills) }
+    }
+}
+
+impl RecolorInfo {
+    /// Parse the atom body (without its record header) taking every destination from `toColor`, as if
+    /// no entry named a scheme colour; None when it is too short.
+    #[cfg(test)]
+    pub(crate) fn parse(body: &[u8]) -> Option<RecolorInfo> {
+        let a = RecolorAtom::parse(body)?;
+        let plain = |v: &[StoredEntry]| v.iter().map(|e| e.entry).collect();
+        Some(RecolorInfo { colors: plain(&a.colors), fills: plain(&a.fills) })
     }
 
     /// The new colour for `rgb`; `brush` also consults the fill entries.
@@ -85,7 +132,7 @@ fn recolor_ref(out: &mut [u8], at: usize, info: &RecolorInfo, brush: bool) -> bo
     }
 }
 
-/// `wmf` with its pen, brush and text colours recoloured; None when nothing changed.
+/// `wmf` with its pen, brush, text and background colours recoloured; None when nothing changed.
 pub(crate) fn recolor_wmf(wmf: &[u8], info: &RecolorInfo) -> Option<Vec<u8>> {
     let mut at: usize = if u32_at(wmf, 0)? == 0x9AC6_CDD7 { 22 } else { 0 };
     // META_HEADER: HeaderSize (in 16-bit words) at offset 2.
@@ -100,7 +147,8 @@ pub(crate) fn recolor_wmf(wmf: &[u8], info: &RecolorInfo) -> Option<Vec<u8>> {
         }
         let params = at.checked_add(6)?;
         let target = match func {
-            0x0209 => Some((params, false)),
+            // META_SETBKCOLOR, META_SETTEXTCOLOR: the COLORREF is the first parameter.
+            0x0201 | 0x0209 => Some((params, false)),
             0x02FA => Some((params.checked_add(6)?, false)),
             0x02FC => Some((params.checked_add(2)?, true)),
             _ => None,
@@ -116,7 +164,7 @@ pub(crate) fn recolor_wmf(wmf: &[u8], info: &RecolorInfo) -> Option<Vec<u8>> {
     changed.then_some(out)
 }
 
-/// `emf` with its pen, brush and text colours recoloured; None when nothing changed.
+/// `emf` with its pen, brush, text and background colours recoloured; None when nothing changed.
 pub(crate) fn recolor_emf(emf: &[u8], info: &RecolorInfo) -> Option<Vec<u8>> {
     let mut at = 0usize;
     let mut out = emf.to_vec();
@@ -126,11 +174,11 @@ pub(crate) fn recolor_emf(emf: &[u8], info: &RecolorInfo) -> Option<Vec<u8>> {
         if len < 8 || len % 4 != 0 {
             break;
         }
-        // Offsets of the colour from the record start: EMR_SETTEXTCOLOR, EMR_CREATEPEN (ihPen, LogPen
+        // Offsets of the colour from the record start: EMR_SETTEXTCOLOR and EMR_SETBKCOLOR, EMR_CREATEPEN (ihPen, LogPen
         // style and width), EMR_CREATEBRUSHINDIRECT (ihBrush, LogBrush style), EMR_EXTCREATEPEN (ihPen,
         // bitmap offsets and sizes, LogPenEx style, width and brush style).
         let target = match kind {
-            24 => Some((8, false)),
+            24 | 25 => Some((8, false)),
             38 => Some((24, false)),
             39 => Some((16, true)),
             95 => Some((40, false)),
@@ -149,4 +197,65 @@ pub(crate) fn recolor_emf(emf: &[u8], info: &RecolorInfo) -> Option<Vec<u8>> {
         at = end;
     }
     changed.then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn body(index: u8, junk: u8) -> Vec<u8> {
+        let mut e = vec![1, 0, 0, 0xFF, 0, 0x33, 0, 0x00, index, junk, 0, 0];
+        e.extend([0u8; 6]);
+        e.resize(ENTRY, 0);
+        let mut b = vec![1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        b.extend(e);
+        b
+    }
+
+    #[test]
+    fn to_index_is_the_byte_at_8_and_byte_9_is_ignored() {
+        for junk in [0x00, 0x01, 0x50, 0x75] {
+            let a = RecolorAtom::parse(&body(3, junk)).unwrap();
+            assert_eq!(a.colors[0].to_index, Some(3), "junk {junk:#x}");
+            assert_eq!(a.colors[0].entry.to, [0xFF, 0x33, 0x00]);
+        }
+        assert_eq!(RecolorAtom::parse(&body(0, 0x50)).unwrap().colors[0].to_index, Some(0));
+        assert_eq!(RecolorAtom::parse(&body(8, 0x01)).unwrap().colors[0].to_index, None);
+        assert_eq!(RecolorAtom::parse(&body(0xFF, 0)).unwrap().colors[0].to_index, None);
+    }
+
+    #[test]
+    fn resolve_takes_scheme_entries_below_8_and_to_color_otherwise() {
+        let mut scheme = [[0u8; 3]; 8];
+        scheme[0] = [0xFF, 0xFF, 0xFF];
+        scheme[3] = [0x1F, 0x49, 0x7D];
+        let to = |i| RecolorAtom::parse(&body(i, 0x75)).unwrap().resolve(&scheme).colors[0].to;
+        assert_eq!(to(0), [0xFF, 0xFF, 0xFF]);
+        assert_eq!(to(3), [0x1F, 0x49, 0x7D]);
+        assert_eq!(to(8), [0xFF, 0x33, 0x00]);
+    }
+
+    #[test]
+    fn set_bk_color_is_recoloured_in_wmf_and_emf() {
+        let info = RecolorInfo { colors: vec![RecolorEntry { apply: true, from: [0, 0, 0], to: [255, 51, 0] }], fills: vec![] };
+        // META_HEADER (9 words), META_SETBKCOLOR black, META_EOF.
+        let mut wmf = vec![1, 0, 9, 0, 0, 3, 17, 0, 0, 0, 1, 0, 5, 0, 0, 0, 0, 0];
+        wmf.extend([5, 0, 0, 0, 0x01, 0x02, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0]);
+        let got = recolor_wmf(&wmf, &info).unwrap();
+        assert_eq!(got[24..28], [255, 51, 0, 0]);
+        // EMR_HEADER (minimal), EMR_SETBKCOLOR black (palette-relative), EMR_EOF.
+        let mut emf = vec![1, 0, 0, 0, 8, 0, 0, 0];
+        emf.extend([25, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 2]);
+        emf.extend([14, 0, 0, 0, 8, 0, 0, 0]);
+        let got = recolor_emf(&emf, &info).unwrap();
+        assert_eq!(got[16..20], [255, 51, 0, 2]);
+    }
+
+    #[test]
+    fn palette_index_colorref_is_left_alone() {
+        let info = RecolorInfo { colors: vec![RecolorEntry { apply: true, from: [0, 0, 0], to: [255, 51, 0] }], fills: vec![] };
+        let emf = [vec![25, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 1], vec![14, 0, 0, 0, 8, 0, 0, 0]].concat();
+        assert_eq!(recolor_emf(&emf, &info), None);
+    }
 }
