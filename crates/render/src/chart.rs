@@ -848,8 +848,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         // PowerPoint draws a flat chart's automatically placed title lower in its band than the
         // band's top: its ink sits 0.135 x the title size below (2.5 pt at 18 pt and 18.62 pt
         // Calibri, measured on its PDF export). Only the text moves; the band below keeps its height.
-        let drop = if c.view3d.is_none() && !chart_ex { AUTO_TITLE_DROP } else { 0.0 };
-        let title_top = area.y0 + title_size * drop;
+        let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
         label(
             ctx,
             rctx,
@@ -1568,6 +1567,11 @@ fn is_flat_pie(c: &Chart) -> bool {
 /// fraction of the title's size (measured on PowerPoint's PDF export). 3-D and chartex charts keep
 /// their own measured title positions.
 const AUTO_TITLE_DROP: f64 = 0.135;
+
+/// [`AUTO_TITLE_DROP`] for a flat chart; 0 for 3-D and chartex charts.
+fn auto_title_drop(c: &Chart, chart_ex: bool) -> f64 {
+    if c.view3d.is_none() && !chart_ex { AUTO_TITLE_DROP } else { 0.0 }
+}
 
 /// The band a title takes above the plot, in multiples of the title size: under a flat pie's
 /// title PowerPoint leaves 1.5 (measured: the pie's top at 46 pt under a 21.6 pt title in a 320 pt
