@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0526: EMF+ pens draw their dash patterns (line styles and custom arrays, in pen widths, with the dash offset), anchor line caps and custom line caps (default fill/line paths with base inset, adjustable arrows), and EMF+ placeable-WMF images with GDI+'s 2-byte pad after the placeable header draw instead of failing. Tests `crates/metafile/src/tests_emfplus_pen_caps.rs`. Scores unchanged. |
 | 2026-11-15 | D0524: `.ppt` linear gradients with a raw fillAngle below -180 map to DrawingML `90 + raw` (-210 runs top-left to bottom-right as 240), matching PowerPoint's PDF export of a real deck; angles from -180 up keep their mapping. Scores unchanged. |
 | 2026-11-15 | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | D0521: vector PDF export decodes three-component Adobe transform-0 JPEGs to RGB pixels instead of embedding them as CMYK; other JPEGs retain their original DCT data. Scores unchanged. |

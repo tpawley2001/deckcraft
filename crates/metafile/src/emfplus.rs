@@ -12,7 +12,9 @@
 //! - world and page transforms, save/restore and containers;
 //! - arcs and pies;
 //! - clipping to rectangles and convex clip paths and regions (others: their bounding rectangle);
-//! - nested metafile images, and glyph-index driver strings in the Windows core fonts;
+//! - pen dash patterns, anchor and custom line caps (arrowheads);
+//! - nested metafile images (placeable WMFs too, with GDI+'s padded header), and glyph-index
+//!   driver strings in the Windows core fonts;
 //! - cardinal splines (DrawCurve, DrawClosedCurve, FillClosedCurve), FillRegion, and Clear
 //!   (over the picture frame).
 //!
@@ -189,16 +191,52 @@ const MAX_NESTING: usize = 3;
 #[derive(Clone)]
 enum Obj {
     Brush(Fill),
-    Pen {
-        color: [u8; 4],
-        width: f64,
-    },
+    Pen(PenObj),
     Path(Vec<Op>),
     Image(Arc<ImageData>),
     Font(FontObj),
     Format(Format),
     /// A region's bounding rectangle `[l, t, r, b]` in world units; None is infinite.
     Region(Area),
+}
+
+/// A pen: its colour and width (world units), dash pattern and line caps.
+#[derive(Clone)]
+struct PenObj {
+    color: [u8; 4],
+    width: f64,
+    /// Alternating dash and gap lengths in pen widths; empty is solid.
+    dash: Vec<f64>,
+    /// Where the pattern starts, in pen widths.
+    dash_offset: f64,
+    start: Cap,
+    end: Cap,
+}
+
+impl PenObj {
+    fn solid(&self) -> bool {
+        self.dash.is_empty() && matches!(self.start, Cap::None) && matches!(self.end, Cap::None)
+    }
+}
+
+/// A line cap that adds geometry at an open subpath's end (MS-EMFPLUS 2.1.1.18, 2.2.1.2).
+#[derive(Clone)]
+enum Cap {
+    /// Flat, square, round and triangle caps: drawn as the plain stroke.
+    None,
+    /// SquareAnchor (0x11), RoundAnchor (0x12), DiamondAnchor (0x13) or ArrowAnchor (0x14).
+    Anchor(u32),
+    Custom(Arc<CustomCap>),
+}
+
+/// A custom line cap's paths in cap space: x across the line, +y outward past the end point, in
+/// pen widths times `scale`.
+struct CustomCap {
+    fill: Option<Vec<Op>>,
+    line: Option<Vec<Op>>,
+    /// How far (in cap units) the line stops short of its end point.
+    inset: f64,
+    scale: f64,
 }
 
 /// An object arriving in several records: its id, type, total size and the bytes so far.
@@ -343,7 +381,7 @@ impl Plus {
                     if cv.full() {
                         break;
                     }
-                    p.stroke(cv, &rect_ops(rc), pen);
+                    p.stroke(cv, &rect_ops(rc), &pen);
                 }
                 Some(())
             }
@@ -356,7 +394,7 @@ impl Plus {
             0x400D => {
                 let pen = self.pen(id)?;
                 let pts = points(r, 4, r.u32(0)? as usize, compressed)?;
-                self.painter().stroke(cv, &poly_ops(&pts, flags & 0x2000 != 0), pen);
+                self.painter().stroke(cv, &poly_ops(&pts, flags & 0x2000 != 0), &pen);
                 Some(())
             }
             0x400E => {
@@ -368,7 +406,7 @@ impl Plus {
             0x400F => {
                 let pen = self.pen(id)?;
                 let rect = *rects(r, 0, 1, compressed)?.first()?;
-                self.painter().stroke(cv, &ellipse_ops(rect), pen);
+                self.painter().stroke(cv, &ellipse_ops(rect), &pen);
                 Some(())
             }
             0x4014 => {
@@ -380,7 +418,7 @@ impl Plus {
             0x4015 => {
                 let ops = self.path(id)?;
                 let pen = self.pen(r.u32(0)? as usize)?;
-                self.painter().stroke(cv, &ops, pen);
+                self.painter().stroke(cv, &ops, &pen);
                 Some(())
             }
             _ => None,
@@ -398,7 +436,7 @@ impl Plus {
                 let (first, rest) = pts.split_first()?;
                 let mut ops = vec![Op::M(*first)];
                 ops.extend(rest.as_chunks::<3>().0.iter().map(|c| Op::C(c[0], c[1], c[2])));
-                self.painter().stroke(cv, &ops, pen);
+                self.painter().stroke(cv, &ops, &pen);
                 Some(())
             }
             // Cardinal splines: FillClosedCurve, DrawClosedCurve, DrawCurve.
@@ -413,7 +451,7 @@ impl Plus {
                 let pen = self.pen(id)?;
                 let tension = finite(r.f32(0)?)?;
                 let pts = points(r, 8, r.u32(4)? as usize, compressed)?;
-                self.painter().stroke(cv, &curve_ops(&pts, tension, true, 0, usize::MAX), pen);
+                self.painter().stroke(cv, &curve_ops(&pts, tension, true, 0, usize::MAX), &pen);
                 Some(())
             }
             0x4018 => {
@@ -421,7 +459,7 @@ impl Plus {
                 let tension = finite(r.f32(0)?)?;
                 let (offset, segments) = (r.u32(4)? as usize, r.u32(8)? as usize);
                 let pts = points(r, 16, r.u32(12)? as usize, compressed)?;
-                self.painter().stroke(cv, &curve_ops(&pts, tension, false, offset, segments), pen);
+                self.painter().stroke(cv, &curve_ops(&pts, tension, false, offset, segments), &pen);
                 Some(())
             }
             0x4010 => {
@@ -435,7 +473,7 @@ impl Plus {
                 let pen = self.pen(id)?;
                 let [start, sweep] = floats::<2>(r, 0)?;
                 let rect = *rects(r, 8, 1, compressed)?.first()?;
-                self.painter().stroke(cv, &arc_ops(rect, start, sweep, typ == 0x4011), pen);
+                self.painter().stroke(cv, &arc_ops(rect, start, sweep, typ == 0x4011), &pen);
                 Some(())
             }
             _ => None,
@@ -643,6 +681,16 @@ impl Plus {
             },
             Obj::Brush(Fill::Texture { img, .. }) => img.px.len(),
             Obj::Path(ops) => ops.len().saturating_mul(std::mem::size_of::<Op>()),
+            Obj::Pen(pen) => {
+                let cap = |c: &Cap| match c {
+                    Cap::Custom(c) => {
+                        let n = c.fill.as_ref().map_or(0, Vec::len).saturating_add(c.line.as_ref().map_or(0, Vec::len));
+                        n.saturating_mul(std::mem::size_of::<Op>())
+                    }
+                    _ => 0,
+                };
+                pen.dash.len().saturating_mul(8).saturating_add(cap(&pen.start)).saturating_add(cap(&pen.end))
+            }
             _ => 0,
         }
     }
@@ -654,9 +702,9 @@ impl Plus {
         }
     }
 
-    fn pen(&self, id: usize) -> Option<([u8; 4], f64)> {
+    fn pen(&self, id: usize) -> Option<PenObj> {
         match self.objects.get(id)? {
-            Some(Obj::Pen { color, width }) => Some((*color, *width)),
+            Some(Obj::Pen(pen)) => Some(pen.clone()),
             _ => None,
         }
     }
@@ -863,11 +911,31 @@ impl Painter {
         self.end(cv);
     }
 
-    fn stroke(&self, cv: &mut Canvas, ops: &[Op], (color, width): ([u8; 4], f64)) {
+    fn stroke(&self, cv: &mut Canvas, ops: &[Op], pen: &PenObj) {
+        let (color, width) = (pen.color, pen.width);
         self.begin(cv, IDENTITY);
         cv.set_pen(Pen { style: 0, width, color });
         cv.set_brush(Brush::new(BS_NULL, [0, 0, 0, 0]));
-        cv.shape(ops, false, true);
+        if pen.solid() {
+            cv.shape(ops, false, true);
+        } else {
+            let (body, caps) = pen_geometry(ops, pen);
+            cv.shape(&body, false, true);
+            for (cap, filled) in caps {
+                if cv.full() {
+                    break;
+                }
+                if filled {
+                    Self::no_pen(cv);
+                    cv.set_brush(Brush::new(BS_SOLID, color));
+                    cv.shape(&cap, true, false);
+                } else {
+                    cv.set_pen(Pen { style: 0, width, color });
+                    cv.set_brush(Brush::new(BS_NULL, [0, 0, 0, 0]));
+                    cv.shape(&cap, false, true);
+                }
+            }
+        }
         self.end(cv);
     }
 
@@ -949,6 +1017,182 @@ impl Painter {
         };
         cv.text(at, text, dx, opts, rect);
         self.end(cv);
+    }
+}
+
+/// The stroke of a dashed or capped pen: the line body (dashes as separate open subpaths, ends
+/// pulled back by cap insets) and each cap's ops with whether it is filled.
+fn pen_geometry(ops: &[Op], pen: &PenObj) -> (Vec<Op>, Vec<(Vec<Op>, bool)>) {
+    // GDI+ draws a pen thinner than one world unit with one-unit dashes and caps.
+    let unit = pen.width.max(1.0);
+    let pattern: Vec<f64> = pen.dash.iter().map(|d| d * unit).collect();
+    let mut body = Vec::new();
+    let mut caps = Vec::new();
+    for (mut pts, closed) in flatten(ops) {
+        if body.len() > MAX_POINTS {
+            break;
+        }
+        if closed {
+            if let Some(&first) = pts.first() {
+                pts.push(first);
+            }
+        } else {
+            for (cap, at_end) in [(&pen.start, false), (&pen.end, true)] {
+                let Some((tip, dir)) = cap_frame(&pts, at_end) else { continue };
+                let (shapes, inset) = cap_shapes(cap, unit);
+                if at_end {
+                    trim(&mut pts, inset);
+                } else {
+                    pts.reverse();
+                    trim(&mut pts, inset);
+                    pts.reverse();
+                }
+                caps.extend(shapes.into_iter().map(|(ops, filled)| (place_cap(&ops, tip, dir), filled)));
+            }
+        }
+        if pattern.is_empty() {
+            if let Some((first, rest)) = pts.split_first() {
+                body.push(Op::M(*first));
+                body.extend(rest.iter().map(|p| Op::L(*p)));
+            }
+        } else {
+            dash(&pts, &pattern, pen.dash_offset * unit, &mut body);
+        }
+    }
+    (body, caps)
+}
+
+/// A subpath end (`at_end`) or start: its point and the unit direction pointing out of the line.
+fn cap_frame(pts: &[P], at_end: bool) -> Option<(P, P)> {
+    let tip = if at_end { *pts.last()? } else { *pts.first()? };
+    let mut others: Box<dyn Iterator<Item = &P>> = if at_end { Box::new(pts.iter().rev()) } else { Box::new(pts.iter()) };
+    let from = others.find(|p| (tip.0 - p.0).hypot(tip.1 - p.1) > 1.0e-9)?;
+    let (dx, dy) = (tip.0 - from.0, tip.1 - from.1);
+    let len = dx.hypot(dy);
+    (len.is_finite() && len > 0.0).then(|| (tip, (dx / len, dy / len)))
+}
+
+/// A cap's shapes in world-sized cap space (x across, +y outward) and how far it pulls the line back.
+fn cap_shapes(cap: &Cap, unit: f64) -> (Vec<(Vec<Op>, bool)>, f64) {
+    let scaled = |ops: &[Op], k: f64| -> Vec<Op> {
+        let s = |p: P| (p.0 * k, p.1 * k);
+        ops.iter()
+            .map(|op| match *op {
+                Op::M(p) => Op::M(s(p)),
+                Op::L(p) => Op::L(s(p)),
+                Op::C(a, b, c) => Op::C(s(a), s(b), s(c)),
+                Op::Z => Op::Z,
+            })
+            .collect()
+    };
+    match cap {
+        Cap::None => (Vec::new(), 0.0),
+        Cap::Anchor(kind) => {
+            // Anchors are two pen widths across.
+            let (ops, inset) = match kind {
+                0x11 => (rect_ops([-1.0, -1.0, 1.0, 1.0]), 0.0),
+                0x12 => (ellipse_ops([-1.0, -1.0, 1.0, 1.0]), 0.0),
+                0x13 => (poly_ops(&[(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)], true), 0.0),
+                _ => (poly_ops(&[(0.0, 0.0), (1.0, -2.0), (-1.0, -2.0)], true), 1.0),
+            };
+            (vec![(scaled(&ops, unit), true)], inset * unit)
+        }
+        Cap::Custom(c) => {
+            let k = unit * c.scale;
+            let mut shapes = Vec::new();
+            if let Some(f) = &c.fill {
+                shapes.push((scaled(f, k), true));
+            }
+            if let Some(l) = &c.line {
+                shapes.push((scaled(l, k), false));
+            }
+            (shapes, c.inset * k)
+        }
+    }
+}
+
+/// Cap-space ops placed with their origin on `tip` and +y along `dir`.
+fn place_cap(ops: &[Op], tip: P, dir: P) -> Vec<Op> {
+    let n = (-dir.1, dir.0);
+    let m = |p: P| (tip.0 + p.0 * n.0 + p.1 * dir.0, tip.1 + p.0 * n.1 + p.1 * dir.1);
+    ops.iter()
+        .map(|op| match *op {
+            Op::M(p) => Op::M(m(p)),
+            Op::L(p) => Op::L(m(p)),
+            Op::C(a, b, c) => Op::C(m(a), m(b), m(c)),
+            Op::Z => Op::Z,
+        })
+        .collect()
+}
+
+/// Shortens a polyline by `d` from its last point (a line shorter than that keeps its first point).
+fn trim(pts: &mut Vec<P>, mut d: f64) {
+    while d > 0.0 && pts.len() > 1 {
+        let (Some(&b), Some(&a)) = (pts.last(), pts.get(pts.len() - 2)) else { return };
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        if len > d {
+            let k = (len - d) / len;
+            if let Some(last) = pts.last_mut() {
+                *last = (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
+            }
+            return;
+        }
+        d -= len;
+        pts.pop();
+    }
+}
+
+/// A polyline cut into dashes by `pattern` (on, off, … in world units), the pattern starting
+/// `offset` along it and running on across corners. Each dash is its own open subpath.
+fn dash(pts: &[P], pattern: &[f64], offset: f64, out: &mut Vec<Op>) {
+    let period: f64 = pattern.iter().sum();
+    if pattern.is_empty() || !(period.is_finite() && period > 0.0) {
+        return;
+    }
+    let (mut idx, mut left) = (0usize, pattern.first().copied().unwrap_or(0.0));
+    let mut skip = offset.rem_euclid(period);
+    while skip > 0.0 {
+        if skip >= left {
+            skip -= left;
+            idx = (idx + 1) % pattern.len();
+            left = pattern.get(idx).copied().unwrap_or(0.0);
+        } else {
+            left -= skip;
+            skip = 0.0;
+        }
+    }
+    let mut down = false;
+    for w in pts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        if !(len.is_finite() && len > 0.0) {
+            continue;
+        }
+        let at = |rem: f64| {
+            let t = (len - rem) / len;
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+        };
+        let mut rem = len;
+        while rem > 0.0 {
+            if out.len() > MAX_POINTS {
+                return;
+            }
+            let step = left.min(rem);
+            if idx % 2 == 0 {
+                if !down {
+                    out.push(Op::M(at(rem)));
+                    down = true;
+                }
+                out.push(Op::L(at(rem - step)));
+            }
+            rem -= step;
+            left -= step;
+            if left <= 0.0 {
+                idx = (idx + 1) % pattern.len();
+                left = pattern.get(idx).copied().unwrap_or(0.0);
+                down = false;
+            }
+        }
     }
 }
 
@@ -1069,28 +1313,142 @@ fn path_gradient(d: Bytes) -> Option<Fill> {
     Some(Fill::Radial { center: (cx, cy), radius, stops: vec![(0.0, center_c), (1.0, surround)], xf })
 }
 
-/// A pen object: version, type, then pen data (flags, unit, width, optional fields), then a brush.
+/// Dashes stored per pen.
+const MAX_DASHES: usize = 1024;
+
+/// A pen object: version, type, then pen data (flags, unit, width, optional fields in flag order,
+/// MS-EMFPLUS 2.2.2.32), then a brush.
 fn pen(r: Bytes) -> Option<Obj> {
     let pflags = r.u32(8)?;
     let width = f64::from(r.f32(16)?);
+    let has = |bit: u32| pflags & bit != 0;
     let mut off = 20usize;
-    for (bit, len) in [(0x1, 24), (0x2, 4), (0x4, 4), (0x8, 4), (0x10, 4), (0x20, 4), (0x40, 4), (0x80, 4)] {
-        if pflags & bit != 0 {
-            off += len;
+    let (mut start_cap, mut end_cap, mut style, mut dash_offset) = (0, 0, 0, 0.0);
+    let mut custom_dash = None;
+    if has(0x1) {
+        off += 24;
+    }
+    if has(0x2) {
+        start_cap = r.u32(off)?;
+        off += 4;
+    }
+    if has(0x4) {
+        end_cap = r.u32(off)?;
+        off += 4;
+    }
+    for bit in [0x8, 0x10] {
+        if has(bit) {
+            off += 4;
         }
     }
-    for bit in [0x100, 0x200, 0x400] {
-        if pflags & bit != 0 {
-            off += if bit == 0x200 { 4 } else { 4 + 4 * (r.u32(off)? as usize).min(MAX_POINTS) };
-        }
+    if has(0x20) {
+        style = r.u32(off)?;
+        off += 4;
     }
-    for bit in [0x800, 0x1000] {
-        if pflags & bit != 0 {
-            off += 4 + (r.u32(off)? as usize).min(1 << 20);
+    if has(0x40) {
+        off += 4;
+    }
+    if has(0x80) {
+        dash_offset = finite(r.f32(off)?).filter(|v| v.abs() <= 1.0e6).unwrap_or(0.0);
+        off += 4;
+    }
+    if has(0x100) {
+        let n = (r.u32(off)? as usize).min(MAX_POINTS);
+        let read = n.min(MAX_DASHES);
+        let mut v = Vec::with_capacity(read);
+        for i in 0..read {
+            v.push(f64::from(r.f32(off + 4 + 4 * i)?));
+        }
+        custom_dash = Some(v);
+        off += 4 + 4 * n;
+    }
+    if has(0x200) {
+        off += 4;
+    }
+    if has(0x400) {
+        off += 4 + 4 * (r.u32(off)? as usize).min(MAX_POINTS);
+    }
+    let mut custom = [None, None];
+    for (slot, bit) in custom.iter_mut().zip([0x800, 0x1000]) {
+        if has(bit) {
+            let size = (r.u32(off)? as usize).min(1 << 20);
+            *slot = r.slice(off + 4, size).and_then(|d| custom_cap(Bytes(d))).map(|c| Cap::Custom(Arc::new(c)));
+            off += 4 + size;
         }
     }
     let color = brush(r, off)?.color();
-    Some(Obj::Pen { color, width: if width.is_finite() { width.clamp(0.0, 1.0e5) } else { 0.0 } })
+    let [custom_start, custom_end] = custom;
+    let dash = match custom_dash {
+        Some(v) => v,
+        None => match style {
+            1 => vec![3.0, 1.0],
+            2 => vec![1.0, 1.0],
+            3 => vec![3.0, 1.0, 1.0, 1.0],
+            4 => vec![3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+            _ => Vec::new(),
+        },
+    };
+    Some(Obj::Pen(PenObj {
+        color,
+        width: if width.is_finite() { width.clamp(0.0, 1.0e5) } else { 0.0 },
+        dash: dash_pattern(dash),
+        dash_offset,
+        start: custom_start.unwrap_or(anchor(start_cap)),
+        end: custom_end.unwrap_or(anchor(end_cap)),
+    }))
+}
+
+/// A usable dash pattern (even length, finite non-negative entries, positive period); else empty
+/// (solid).
+fn dash_pattern(mut v: Vec<f64>) -> Vec<f64> {
+    if v.iter().any(|d| !(d.is_finite() && (0.0..=1.0e6).contains(d))) || v.iter().sum::<f64>() <= 1.0e-6 {
+        return Vec::new();
+    }
+    if v.len() % 2 == 1 {
+        v.extend_from_slice(&v.clone());
+    }
+    v
+}
+
+fn anchor(cap: u32) -> Cap {
+    if (0x11..=0x14).contains(&cap) { Cap::Anchor(cap) } else { Cap::None }
+}
+
+/// An EmfPlusCustomLineCap (MS-EMFPLUS 2.2.1.2): version, type, then default (2.2.2.12) or
+/// adjustable-arrow (2.2.2.11) data.
+fn custom_cap(r: Bytes) -> Option<CustomCap> {
+    let clamp = |v: f32, max: f64| finite(v).map(|v| v.clamp(0.0, max));
+    match r.u32(4)? {
+        0 => {
+            let flags = r.u32(8)?;
+            let inset = clamp(r.f32(16)?, 1.0e3)?;
+            let scale = clamp(r.f32(36)?, 1.0e3)?;
+            let mut off = 56usize;
+            let mut cap = CustomCap { fill: None, line: None, inset, scale };
+            for (bit, slot) in [(0x1, &mut cap.fill), (0x2, &mut cap.line)] {
+                if flags & bit != 0 {
+                    let size = r.u32(off)? as usize;
+                    *slot = path(r.tail(off + 4)?);
+                    off = off.checked_add(4)?.checked_add(size)?;
+                }
+            }
+            Some(cap)
+        }
+        1 => {
+            let w = clamp(r.f32(8)?, 1.0e3)? / 2.0;
+            let h = clamp(r.f32(12)?, 1.0e3)?;
+            let mid = clamp(r.f32(16)?, 1.0e3)?;
+            let filled = r.u32(20)? != 0;
+            let scale = clamp(r.f32(40)?, 1.0e3)?;
+            let ops = vec![Op::M((0.0, 0.0)), Op::L((w, -h)), Op::L((0.0, mid - h)), Op::L((-w, -h)), Op::Z];
+            Some(if filled {
+                CustomCap { fill: Some(ops), line: None, inset: 0.0, scale }
+            } else {
+                CustomCap { fill: None, line: Some(ops), inset: 0.0, scale }
+            })
+        }
+        _ => None,
+    }
 }
 
 /// A path object: points, then one type byte per point (start, line, Bézier; 0x80 closes).
@@ -1300,6 +1658,18 @@ fn metafile(r: Bytes) -> Option<Picture> {
     if depth >= MAX_NESTING {
         return None;
     }
+    // GDI+ pads the 22-byte placeable header to 24 bytes before the META header.
+    let unpadded;
+    let data = if data.get(..4) == Some(&0x9AC6_CDD7u32.to_le_bytes()[..])
+        && data.get(22..24) == Some(&[0, 0][..])
+        && matches!(Bytes(data).u16(24), Some(1 | 2))
+        && Bytes(data).u16(26) == Some(9)
+    {
+        unpadded = [data.get(..22).unwrap_or_default(), data.get(24..).unwrap_or_default()].concat();
+        &unpadded[..]
+    } else {
+        data
+    };
     NESTING.with(|n| n.set(depth + 1));
     let pic = crate::parse(data).ok();
     NESTING.with(|n| n.set(depth));
@@ -1648,5 +2018,77 @@ mod cost_tests {
         plus.clip = None;
         plus.record(&mut cv, 0x40FF, 0, Bytes(&[]));
         assert_eq!(cv.held(), 0);
+    }
+}
+
+#[cfg(test)]
+mod pen_tests {
+    use super::*;
+
+    fn pen(dash: Vec<f64>, start: Cap, end: Cap) -> PenObj {
+        PenObj { color: [0, 0, 0, 255], width: 2.0, dash: dash_pattern(dash), dash_offset: 0.0, start, end }
+    }
+
+    fn moves(ops: &[Op]) -> usize {
+        ops.iter().filter(|o| matches!(o, Op::M(_))).count()
+    }
+
+    #[test]
+    fn closed_figures_get_no_caps() {
+        let p = pen(Vec::new(), Cap::Anchor(0x14), Cap::Anchor(0x14));
+        let (body, caps) = pen_geometry(&rect_ops([0.0, 0.0, 10.0, 10.0]), &p);
+        assert!(caps.is_empty());
+        assert_eq!(moves(&body), 1);
+    }
+
+    #[test]
+    fn start_cap_points_back_along_the_first_segment() {
+        let p = pen(Vec::new(), Cap::Anchor(0x14), Cap::None);
+        let (body, caps) = pen_geometry(&poly_ops(&[(10.0, 0.0), (50.0, 0.0)], false), &p);
+        assert_eq!(caps.len(), 1);
+        let xs: Vec<f64> = flatten(&caps[0].0).iter().flat_map(|s| s.0.iter().map(|p| p.0)).collect();
+        assert!(xs.iter().all(|x| (10.0..=14.0 + 1e-9).contains(x)), "{xs:?}");
+        assert_eq!(body.first(), Some(&Op::M((12.0, 0.0))));
+    }
+
+    #[test]
+    fn dash_offset_shifts_the_pattern() {
+        let mut p = pen(vec![1.0, 1.0], Cap::None, Cap::None);
+        p.dash_offset = 1.0;
+        let (body, _) = pen_geometry(&poly_ops(&[(0.0, 0.0), (8.0, 0.0)], false), &p);
+        assert_eq!(body.first(), Some(&Op::M((2.0, 0.0))));
+    }
+
+    #[test]
+    fn tiny_dashes_on_a_long_line_stay_bounded() {
+        let mut p = pen(vec![1.0e-6, 1.0e-6], Cap::None, Cap::None);
+        p.width = 0.0;
+        let (body, _) = pen_geometry(&poly_ops(&[(0.0, 0.0), (1.0e9, 0.0)], false), &p);
+        assert!(body.len() <= MAX_POINTS + 2, "{}", body.len());
+    }
+
+    #[test]
+    fn bad_patterns_are_solid() {
+        assert!(dash_pattern(vec![0.0, 0.0]).is_empty());
+        assert!(dash_pattern(vec![f64::NAN, 1.0]).is_empty());
+        assert!(dash_pattern(vec![-1.0, 2.0]).is_empty());
+        assert_eq!(dash_pattern(vec![2.0]), vec![2.0, 2.0]);
+    }
+
+    #[test]
+    fn adjustable_arrow_cap_is_a_notched_triangle() {
+        let mut d = [1u32.to_le_bytes(), 1u32.to_le_bytes()].concat();
+        for v in [4.0f32, 6.0, 2.0] {
+            d.extend(v.to_le_bytes());
+        }
+        d.extend(1u32.to_le_bytes());
+        d.extend([0u8; 12]);
+        d.extend(10.0f32.to_le_bytes());
+        d.extend(1.0f32.to_le_bytes());
+        d.extend([0u8; 16]);
+        let cap = custom_cap(Bytes(&d));
+        let Some(CustomCap { fill: Some(ops), scale, .. }) = cap else { panic!("no filled arrow") };
+        assert_eq!(scale, 1.0);
+        assert_eq!(ops, vec![Op::M((0.0, 0.0)), Op::L((2.0, -6.0)), Op::L((0.0, -4.0)), Op::L((-2.0, -6.0)), Op::Z]);
     }
 }
