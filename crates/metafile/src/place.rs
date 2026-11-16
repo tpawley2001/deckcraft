@@ -84,7 +84,7 @@ impl Picture {
                 break;
             }
             match item {
-                Item::Path { segs, fill, stroke, even_odd, region } => {
+                Item::Path { segs, fill, stroke, even_odd, region, .. } => {
                     let path = tf * bez(segs);
                     let Some(region) = get_region(region) else { continue };
                     if in_range(path.bounding_box()) {

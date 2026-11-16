@@ -37,6 +37,8 @@ mod tests_dual_emfplus;
 #[cfg(test)]
 mod tests_emf_clip_region_device;
 #[cfg(test)]
+mod tests_emf_cosmetic_dot;
+#[cfg(test)]
 mod tests_emfplus_pen_caps;
 #[cfg(test)]
 mod tests_scale_viewport_nested;
@@ -109,6 +111,9 @@ pub enum Item {
         even_odd: bool,
         /// Clip region in picture units, each rectangle `[x0, y0, x1, y1]`. None is the default clip.
         region: Option<Vec<[f32; 4]>>,
+        /// The stroke is a cosmetic dotted line (GDI PS_DOT / PS_ALTERNATE): on/off dashes as long as
+        /// the drawn line width, butt ends.
+        dotted: bool,
     },
     /// A bitmap stretched into `rect` = `[x, y, w, h]` (picture units), RGBA8 rows top-down.
     Bitmap {
@@ -225,7 +230,7 @@ fn build(raw: Vec<Raw>, frame: Option<Frame>) -> Picture {
                 return None;
             }
             let stroke = stroke.and_then(|(c, w)| Some((c, f((w * stroke_scale).min(diag))?)));
-            Some(Item::Path { segs, fill, stroke, even_odd, region: map_region(region, &tf)? })
+            Some(Item::Path { segs, fill, stroke, even_odd, region: map_region(region, &tf)?, dotted: false })
         }
         Raw::Bitmap { rect: r, img, region } => {
             let (x, y) = tf((r[0], r[1]));

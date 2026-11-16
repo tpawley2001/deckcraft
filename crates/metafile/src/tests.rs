@@ -887,8 +887,16 @@ fn place_fits_the_frame_scales_strokes_and_drops_far_paths() {
                 stroke: Some(([0, 0, 0, 255], 4.0)),
                 even_odd: true,
                 region: None,
+                dotted: false,
             },
-            Item::Path { segs: vec![Seg::Move(0.0, 0.0), Seg::Line(2e6, 0.0)], fill: None, stroke: None, even_odd: true, region: None },
+            Item::Path {
+                segs: vec![Seg::Move(0.0, 0.0), Seg::Line(2e6, 0.0)],
+                fill: None,
+                stroke: None,
+                even_odd: true,
+                region: None,
+                dotted: false,
+            },
         ],
     };
     let placed = pic.place(kurbo::Rect::new(0.0, 0.0, 200.0, 100.0), [0.0; 4]);
@@ -903,13 +911,14 @@ fn place_counts_the_items_own_clip_region_before_keeping_it() {
     // region adds elements goes past it and is left out.
     let mut segs = vec![Seg::Move(0.0, 0.0)];
     segs.extend((0..499_997).map(|i| Seg::Line(1.0 + (i % 50) as f32, 1.0)));
-    let big = Item::Path { segs, fill: None, stroke: None, even_odd: false, region: None };
+    let big = Item::Path { segs, fill: None, stroke: None, even_odd: false, region: None, dotted: false };
     let small = Item::Path {
         segs: vec![Seg::Move(0.0, 0.0), Seg::Line(1.0, 1.0)],
         fill: None,
         stroke: None,
         even_odd: false,
         region: Some(vec![[0.0, 0.0, 50.0, 25.0], [10.0, 10.0, 20.0, 20.0]]),
+        dotted: false,
     };
     let pic = crate::Picture { width: 100.0, height: 50.0, items: vec![big, small] };
     assert_eq!(pic.place(kurbo::Rect::new(0.0, 0.0, 100.0, 50.0), [0.0; 4]).len(), 1);
@@ -945,7 +954,7 @@ fn take_pixels_returns_only_drawable_bitmaps() {
     let side = crate::MAX_BITMAP_SIDE + 1;
     let mut wide = Item::Bitmap { rect: [0.0; 4], width: side, height: 1, rgba: vec![0; side as usize * 4], region: None };
     assert_eq!(wide.take_pixels(), None);
-    let mut path = Item::Path { segs: Vec::new(), fill: None, stroke: None, even_odd: false, region: None };
+    let mut path = Item::Path { segs: Vec::new(), fill: None, stroke: None, even_odd: false, region: None, dotted: false };
     assert_eq!(path.take_pixels(), None);
     let pic = |width: f32, height: f32| crate::Picture { width, height, items: Vec::new() };
     assert!(pic(1.0, 2.0).has_size());
