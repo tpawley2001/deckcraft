@@ -640,7 +640,9 @@ impl PathBuilder {
 }
 
 /// A freeform's path in its geometry box: its vertices (which may refer to guides) followed along
-/// its segments ([MS-ODRAW] 2.2.58 MSOPATHINFO), arcs included.
+/// its segments ([MS-ODRAW] 2.2.58 MSOPATHINFO), arcs included. A path-end segment finishes
+/// one sub-path and the next segment starts another; each becomes its own `CustomPath` in the
+/// same geometry box. The noFill / noLine escapes switch off the fill / line of their sub-path.
 fn custom_path(props: &Props, shape_w: f64, shape_h: f64) -> Option<Vec<CustomPath>> {
     let (size, verts) = props.array(prop::VERTICES)?;
     let (left, top, right, bottom) = geo_box(props, shape_w, shape_h);
@@ -668,6 +670,18 @@ fn custom_path(props: &Props, shape_w: f64, shape_h: f64) -> Option<Vec<CustomPa
     let (w, h) = ((right - left).abs().max(1.0), (bottom - top).abs().max(1.0));
     let mut pts = points.iter().map(|(x, y)| (x - left, y - top));
     let mut path = PathBuilder { d: String::new(), cur: (0.0, 0.0), start: (0.0, 0.0) };
+    let mut out: Vec<CustomPath> = Vec::new();
+    let (mut fill, mut stroke) = (FillMode::Norm, true);
+    // Moves the sub-path built so far into `out` (dropped unless it starts with a move) and
+    // resets the per-sub-path flags.
+    let finish = |path: &mut PathBuilder, out: &mut Vec<CustomPath>, fill: &mut FillMode, stroke: &mut bool| {
+        let d = path.d.trim_end().to_string();
+        if d.starts_with('M') {
+            out.push(CustomPath { w, h, d, fill: *fill, stroke: *stroke });
+        }
+        path.d.clear();
+        (*fill, *stroke) = (FillMode::Norm, true);
+    };
     match props.array(prop::SEGMENT_INFO) {
         Some((2, segs)) => {
             for c in segs.as_chunks::<2>().0.iter().take(MAX_SEGMENTS) {
@@ -696,12 +710,24 @@ fn custom_path(props: &Props, shape_w: f64, shape_h: f64) -> Option<Vec<CustomPa
                         path.push("M", &[p]);
                     }
                     3 => path.push("Z", &[]),
-                    4 => break,
+                    // End: this sub-path is complete; the next segment starts another.
+                    4 => finish(&mut path, &mut out, &mut fill, &mut stroke),
                     // Escape: bits 8-12 the code, bits 0-7 the vertices it consumes.
                     5 => {
                         let code = (v >> 8) & 0x1F;
                         let used = usize::from(v & 0xFF);
                         match code {
+                            // noFill / noLine: this sub-path is not filled / not stroked.
+                            0xA | 0xB => {
+                                if code == 0xA {
+                                    fill = FillMode::None;
+                                } else {
+                                    stroke = false;
+                                }
+                                for _ in 0..used {
+                                    pts.next();
+                                }
+                            }
                             // arcTo, arc, clockwiseArcTo, clockwiseArc: four vertices per arc.
                             3..=6 => {
                                 for _ in 0..(used / 4).max(1) {
@@ -731,11 +757,8 @@ fn custom_path(props: &Props, shape_w: f64, shape_h: f64) -> Option<Vec<CustomPa
             }
         }
     }
-    let d = path.d.trim_end().to_string();
-    if !d.starts_with('M') {
-        return None;
-    }
-    Some(vec![CustomPath { w, h, d, ..Default::default() }])
+    finish(&mut path, &mut out, &mut fill, &mut stroke);
+    (!out.is_empty()).then_some(out)
 }
 
 #[cfg(test)]
@@ -810,3 +833,7 @@ mod tests_stored_geometry;
 #[cfg(test)]
 #[path = "tests_geo_box_guides.rs"]
 mod tests_geo_box_guides;
+
+#[cfg(test)]
+#[path = "tests_segment_end.rs"]
+mod tests_segment_end;
