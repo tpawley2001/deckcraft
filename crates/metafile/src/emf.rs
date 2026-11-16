@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::bytes::Bytes;
-use crate::canvas::{BS_HATCHED, BS_NULL, Brush, Canvas, LogFont, Obj, PS_NULL, PS_STYLE_MASK, Pen, Xform, colorref};
+use crate::canvas::{BS_HATCHED, BS_NULL, Brush, Canvas, LogFont, Obj, PS_NULL, PS_STYLE_MASK, Pen, Xform, palette_entries};
 use crate::dib::{self, Blend};
 use crate::geom::{self, ArcKind, P};
 use crate::text::{ETO_GLYPH_INDEX, ETO_PDY, Font, MAX_CHARS, decode_bytes, decode_utf16};
@@ -119,6 +119,12 @@ fn record(cv: &mut Canvas, typ: u32, r: Bytes) {
         38 => create_pen(cv, r),
         95 => create_ext_pen(cv, r),
         39 => create_brush(cv, r),
+        // EMR_CREATEPALETTE: handle, LogPalette (version, NumberOfEntries, entries).
+        49 => r.u32(8).map(|slot| {
+            let n = usize::from(r.u16(14).unwrap_or(0));
+            cv.add_object(Some(slot as usize), Obj::Palette(Arc::new(palette_entries(r, 16, n))));
+        }),
+        48 => r.u32(8).map(|i| cv.select_palette(i)),
         93 | 94 => create_dib_brush(cv, r, typ == 93),
         82 => create_font(cv, r),
         18 => r.u32(8).map(|m| cv.set_bk_mode(m)),
@@ -286,7 +292,7 @@ fn create_pen(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let style = r.u32(12)?;
     let width = r.i32(16)?;
     let color = r.u32(24)?;
-    cv.add_object(Some(slot), Obj::Pen(Pen { style, width: f64::from(width), color: colorref(color) }));
+    cv.add_object(Some(slot), Obj::Pen(Pen { style, width: f64::from(width), color: cv.color(color) }));
     Some(())
 }
 
@@ -298,7 +304,7 @@ fn create_ext_pen(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let (style, width, brush, color) = (r.u32(28)?, r.u32(32)?, r.u32(36)?, r.u32(40)?);
     let width = if style & PS_TYPE_MASK == PS_COSMETIC { 0.0 } else { f64::from(width) };
     let style = if brush == BS_NULL { PS_NULL } else { style & PS_STYLE_MASK };
-    cv.add_object(Some(slot), Obj::Pen(Pen { style, width, color: colorref(color) }));
+    cv.add_object(Some(slot), Obj::Pen(Pen { style, width, color: cv.color(color) }));
     Some(())
 }
 
@@ -307,7 +313,7 @@ fn create_brush(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let slot = r.u32(8)? as usize;
     let style = r.u32(12)?;
     let color = r.u32(16)?;
-    let mut b = Brush::new(style, colorref(color));
+    let mut b = Brush::new(style, cv.color(color));
     if style == BS_HATCHED {
         b.hatch = r.u32(20).unwrap_or(0);
     }

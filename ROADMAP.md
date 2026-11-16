@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0530: WMF/EMF PALETTEINDEX colours resolve through the selected logical palette, so MS Graph chart pictures draw white plot areas instead of near-black boxes. Scores unchanged. |
 | 2026-11-15 | D0528: Wingdings 2 bullets 0xAE, 0xBE and 0xBF (plain or U+F0xx) draw as ◈, ■ and ◆, the shapes PowerPoint's PDF export shows; they drew as • and ○. Other codes unchanged. Scores unchanged. |
 | 2026-11-15 | D0527: `.ppt` text boxes with their own ruler: a bulleted paragraph whose first-line indent lies right of its left margin draws the bullet at the left margin and the text at the indent, with no automatic hang gap (`marL` = indent, `indent` = leftMargin - indent), matching PowerPoint's PDF export of a real deck. Tests `crates/ppt/src/tests_textbox_positive_indent.rs`. Scores unchanged. |
 | 2026-11-15 | D0526: EMF+ pens draw their dash patterns (line styles and custom arrays, in pen widths, with the dash offset), anchor line caps and custom line caps (default fill/line paths with base inset, adjustable arrows), and EMF+ placeable-WMF images with GDI+'s 2-byte pad after the placeable header draw instead of failing. Tests `crates/metafile/src/tests_emfplus_pen_caps.rs`. Scores unchanged. |

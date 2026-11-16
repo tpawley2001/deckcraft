@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::bytes::Bytes;
-use crate::canvas::{BS_HATCHED, Brush, Canvas, LogFont, Obj, Pen, colorref};
+use crate::canvas::{BS_HATCHED, Brush, Canvas, LogFont, Obj, Pen, palette_entries};
 use crate::dib;
 use crate::geom::{self, ArcKind, P};
 use crate::text::{ETO_CLIPPED, ETO_OPAQUE, Font, MAX_CHARS, decode_bytes};
@@ -262,9 +262,16 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
             cv.add_object(None, b);
             Some(())
         }
-        // Palettes, old-style pattern brushes and regions take a handle slot too, so later
-        // SELECTOBJECT handles count them; selecting one draws nothing.
-        0x00F7 | 0x01F9 | 0x06FF => {
+        // CREATEPALETTE: Start, NumberOfEntries, then the entries ([MS-WMF] 2.3.4.3).
+        0x00F7 => {
+            let n = usize::from(r.u16(8).unwrap_or(0));
+            cv.add_object(None, Obj::Palette(Arc::new(palette_entries(r, 10, n))));
+            Some(())
+        }
+        0x0234 => r.u16(6).map(|h| cv.select_palette(u32::from(h))),
+        // Old-style pattern brushes and regions take a handle slot too, so later SELECTOBJECT
+        // handles count them; selecting one draws nothing.
+        0x01F9 | 0x06FF => {
             cv.add_object(None, Obj::Other);
             Some(())
         }
@@ -306,7 +313,7 @@ fn create_pen(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let style = r.u16(6)?;
     let width = r.i16(8)?;
     let color = r.u32(12)?;
-    cv.add_object(None, Obj::Pen(Pen { style: u32::from(style), width: f64::from(width), color: colorref(color) }));
+    cv.add_object(None, Obj::Pen(Pen { style: u32::from(style), width: f64::from(width), color: cv.color(color) }));
     Some(())
 }
 
@@ -314,7 +321,7 @@ fn create_pen(cv: &mut Canvas, r: Bytes) -> Option<()> {
 fn create_brush(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let style = u32::from(r.u16(6)?);
     let color = r.u32(8)?;
-    let mut b = Brush::new(style, colorref(color));
+    let mut b = Brush::new(style, cv.color(color));
     if style == BS_HATCHED {
         b.hatch = u32::from(r.u16(12).unwrap_or(0));
     }
