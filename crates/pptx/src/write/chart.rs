@@ -1123,6 +1123,31 @@ pub fn chartex_style_part(c: &Chart) -> Option<(String, Vec<u8>)> {
     Some((part.name.clone(), w.finish()))
 }
 
+/// The plot area's `c:layout`: empty (automatic), or the chart's manual rectangle written in edge
+/// mode with its width and height as sizes (ECMA-376 Part 1, 21.2.2.95).
+fn plot_layout_xml(w: &mut W, c: &Chart) {
+    let Some(layout) = c.manual_layout.filter(|l| l.is_valid()) else {
+        w.empty0("c:layout");
+        return;
+    };
+    w.open0("c:layout");
+    w.open0("c:manualLayout");
+    w.val(
+        "c:layoutTarget",
+        match layout.target {
+            deckcraft_model::chart::ManualLayoutTarget::Inner => "inner",
+            deckcraft_model::chart::ManualLayoutTarget::Outer => "outer",
+        },
+    );
+    w.val("c:xMode", "edge");
+    w.val("c:yMode", "edge");
+    for (tag, value) in [("c:x", layout.x), ("c:y", layout.y), ("c:w", layout.width), ("c:h", layout.height)] {
+        w.val(tag, fmt_num(value));
+    }
+    w.close("c:manualLayout");
+    w.close("c:layout");
+}
+
 /// The chart part XML, and whether it is the original part (so its relationships still apply).
 #[cfg(test)]
 pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
@@ -1199,7 +1224,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         view3d_xml(&mut w, v);
     }
     w.open0("c:plotArea");
-    w.empty0("c:layout");
+    plot_layout_xml(&mut w, c);
     let indexed: Vec<(usize, &Series)> = c.series.iter().enumerate().collect();
     let main = match c.kind {
         ChartType::Combo => c.series.first().and_then(|s| s.kind).unwrap_or(ChartType::Column),
@@ -1690,6 +1715,27 @@ mod tests {
     use deckcraft_model::ColorRef;
     use deckcraft_model::chart::{Chart, ChartType, Series};
 
+    #[test]
+    fn manual_plot_layout_round_trips() {
+        let mut chart = Chart::sample(ChartType::Column);
+        chart.manual_layout = Some(deckcraft_model::chart::ManualLayout {
+            x: 0.1108,
+            y: 0.3284,
+            width: 0.8824,
+            height: 0.5071,
+            target: deckcraft_model::chart::ManualLayoutTarget::Inner,
+        });
+        let xml = super::chart_xml(&chart).0;
+        let text = String::from_utf8(xml.clone()).unwrap();
+        assert!(text.contains("<c:layoutTarget val=\"inner\"/>"));
+        assert_eq!(crate::read::chart::read_chart_xml(&xml).unwrap().manual_layout, chart.manual_layout);
+
+        if let Some(layout) = chart.manual_layout.as_mut() {
+            layout.width = f64::NAN;
+        }
+        let text = String::from_utf8(super::chart_xml(&chart).0).unwrap();
+        assert!(!text.contains("manualLayout") && text.contains("<c:layout/>"));
+    }
     #[test]
     fn export_cost_counts_the_caches_each_group_writes() {
         let s = Series { values: vec![Some(1.0); 600], ..Default::default() };
