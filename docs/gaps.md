@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-16 · **Change:** minor (D0534: an automatically placed flat chart's title is drawn 0.135 x its size lower in its band (2.5 pt at 18 pt), matching the ink of PowerPoint's PDF export on Calibri column and line charts; the plot, legend and bands below it do not move. Earlier: D0535: a 3-D pie's automatic right legend ends its text at the frame's right margin, as a flat pie's, and the pie fills the box from the inner margins to the legend keys (measured). Scores unchanged.)
+> **Last updated:** 2026-11-16 · **Change:** minor (D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
 
 
 
@@ -189,6 +189,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Estimate:** 3–5 h.
 
 ### Windows core fonts we can't ship lay out by measured widths, forty-six families so far
+- D0538 fills 669 missing advances in 52 style tables for punctuation, digits and accented letters; unmeasured characters still use substitute advances.
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -506,6 +507,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
 | 2026-11-16 | minor | D0535: a 3-D pie's automatic right legend and the pie's box measured against PowerPoint |
 | 2026-11-16 | minor | D0534: an automatically placed chart title is drawn 0.135 x its size lower in its band (2.5 pt at 18 pt), matching the ink of PowerPoint's PDF export on Calibri column and line charts; the plot, legend and bands below it do not move. Measured at 18 and 18.62 pt only. Scores unchanged. |
 | 2026-11-15 | minor | D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged. |
