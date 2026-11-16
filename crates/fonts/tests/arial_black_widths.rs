@@ -19,9 +19,12 @@ fn arial_black_advances() {
 }
 
 #[test]
-fn unmeasured_characters_have_no_entry() {
-    assert_eq!(measured_advance("Arial Black", false, '&'), None);
-    assert_eq!(measured_advance("Arial Black", false, '\''), None);
+fn measured_punctuation_and_unmeasured_characters() {
+    assert_eq!(measured_advance("Arial Black", false, '&'), Some(889));
+    assert_eq!(measured_advance("Arial Black", false, '\''), Some(278));
+    // These accented letters still have no measured advances.
+    assert_eq!(measured_advance("Arial Black", false, 'ø'), None);
+    assert_eq!(measured_advance("Arial Black", false, 'å'), None);
 }
 
 #[test]
