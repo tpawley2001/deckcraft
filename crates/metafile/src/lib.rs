@@ -53,6 +53,8 @@ mod tests_wmf_latch_in_saved_block;
 #[cfg(test)]
 mod tests_wmf_nested_reset_origin;
 #[cfg(test)]
+mod tests_wmf_palette_index;
+#[cfg(test)]
 mod tests_wmf_player_mode;
 #[cfg(test)]
 mod tests_wmf_restore_dc;
