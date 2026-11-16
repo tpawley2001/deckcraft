@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0524: `.ppt` linear gradients with a raw fillAngle below -180 map to DrawingML `90 + raw` (-210 runs top-left to bottom-right as 240), matching PowerPoint's PDF export of a real deck; angles from -180 up keep their mapping. Scores unchanged. |
 | 2026-11-15 | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | D0521: vector PDF export decodes three-component Adobe transform-0 JPEGs to RGB pixels instead of embedding them as CMYK; other JPEGs retain their original DCT data. Scores unchanged. |
 | 2026-11-15 | D0511: SmartArt laid out from the outline with a stored 3-D quick style draws its nodes from the style label: theme fill, line and effect styles in the node colour, the label's bevel and scene, and the effect style's shadow. Scores unchanged. |
