@@ -37,6 +37,8 @@ mod tests_dual_emfplus;
 #[cfg(test)]
 mod tests_emf_clip_region_device;
 #[cfg(test)]
+mod tests_emfplus_pen_caps;
+#[cfg(test)]
 mod tests_scale_viewport_nested;
 #[cfg(test)]
 mod tests_wmf_clip_before_latch;
