@@ -41,13 +41,7 @@ fn erec(typ: u32, payload: &[u8]) -> Vec<u8> {
 /// An EMF (bounds 0..100, frame 0..2000 hundredths of a mm) whose EMR_CREATEPEN has `style`, width
 /// 0, black, and draws one horizontal line.
 fn line_emf(style: u32) -> Vec<u8> {
-    let body = [
-        erec(38, &u(&[1, style, 0, 0, 0])),
-        erec(37, &u(&[1])),
-        erec(27, &u(&[10, 50])),
-        erec(54, &u(&[90, 50])),
-    ]
-    .concat();
+    let body = [erec(38, &u(&[1, style, 0, 0, 0])), erec(37, &u(&[1])), erec(27, &u(&[10, 50])), erec(54, &u(&[90, 50]))].concat();
     let eof = erec(14, &[0; 12]);
     let mut h = vec![0u8; 88];
     h[0..4].copy_from_slice(&1u32.to_le_bytes());
