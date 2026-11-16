@@ -275,6 +275,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - 3-D column/bar axis labels stand at PowerPoint's measured distances from their axes and a right legend beside a depth axis ends at the 2-D margin (D0494); the 3-D box's depth still runs ~3 pt long on PowerPoint's default 3-D clustered column.
 - Filled-series legend keys (bar, column, area, pie) are squares 0.5493 x the legend text size with the text 0.25 x the size after them, as PowerPoint's PDF export draws them (D0467).
 - Flat-chart text is placed from its ascent+descent box and a side legend centres its entries without the trailing spacing (D0525): keys, value and category labels within 0.5 pt of PowerPoint at 18 pt. An automatic chart title is drawn 0.135 x its size below its band's top (D0534; 2.5 pt at 18 pt, matching PowerPoint's ink); other title sizes are not yet measured.
+- A bottom or top legend leaves PowerPoint's space after each entry: `size x (0.28 + 0.045 x min(n, 6)) + 0.163 x mean text width`, one value per row, fitted to 12 PowerPoint PDF exports within 0.26 pt (D0533).
 
 100% stacked line and area charts now import, normalize and save with percentStacked grouping (D0070).
 - Chart-local theme overrides now supply scheme colours and the default palette; original XML
@@ -512,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-16 | minor | D0537: charts honour an edge-mode manual plot-area layout (from storytold/deckcraft#1523); factor mode stays automatic |
 | 2026-11-16 | minor | D0535: a 3-D pie's automatic right legend and the pie's box measured against PowerPoint |
 | 2026-11-16 | minor | D0534: an automatically placed chart title is drawn 0.135 x its size lower in its band (2.5 pt at 18 pt), matching the ink of PowerPoint's PDF export on Calibri column and line charts; the plot, legend and bands below it do not move. Measured at 18 and 18.62 pt only. Scores unchanged. |
+| 2026-11-16 | trivial | D0533: a bottom or top legend's space between entries follows PowerPoint's measured gap (grows with mean text width and entry count, capped at six); was 0.6 x the text size, 3-4 pt short per entry. Side legends unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` revolves its lights about the view axis (clockwise, like `dir`). Scores unchanged. |
