@@ -2274,12 +2274,16 @@ fn missing_copperplate_lowercase_advances_as_small_capitals() {
     let l = lay(&p, &sh, 2000.0, 300.0);
     let x = &l.lines[0].caret_x;
     let adv = |i: usize| x[i + 1] - x[i];
-    // 'q' has no measured width: 0.80 of the stand-in's 'Q' (one font unit at 100 pt is 0.1 pt).
-    assert!((adv(0) - 0.8 * adv(2)).abs() <= 0.1, "q {} vs Q {}", adv(0), adv(2));
-    // 'l' keeps PowerPoint's measured width.
-    assert!((adv(1) - 57.4).abs() <= 0.1, "l {}", adv(1));
     // The lowercase letters draw the stand-in's capitals at 80 %, the capital at full size.
     let r = l.runs.iter().find(|r| r.cells.first().is_some_and(|c| c.1 == 'q')).unwrap();
+    // 'q' has no measured width: the stand-in's 'Q' at 80 %, times the table's mean width ratio
+    // (one font unit at 100 pt is 0.1 pt).
+    let ratio = deckcraft_fonts::MeasuredWidths::for_face_styled("Copperplate Gothic Bold", false, false, &r.face).unwrap().ratio();
+    let stand_in_q = r.face.advance(r.face.glyph_for('Q')) * r.face.x_scale() / r.face.units_per_em() * 80.0 * ratio;
+    assert!((adv(0) - stand_in_q).abs() <= 0.1, "q {} vs stand-in Q at 80 % {}", adv(0), stand_in_q);
+    // 'l' and 'Q' keep PowerPoint's measured widths.
+    assert!((adv(1) - 57.4).abs() <= 0.1, "l {}", adv(1));
+    assert!((adv(2) - 85.5).abs() <= 0.1, "Q {}", adv(2));
     assert_eq!(r.glyphs[0].0, r.face.glyph_for('Q'));
     assert_eq!(r.glyphs[1].0, r.face.glyph_for('L'));
     assert!((r.size - 80.0).abs() < 1e-9, "{}", r.size);

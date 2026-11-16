@@ -29,7 +29,8 @@ fn verdana_bold_advances() {
 #[test]
 fn unmeasured_characters_have_no_entry() {
     assert_eq!(measured_advance("Verdana", false, 'é'), None);
-    assert_eq!(measured_advance("Verdana", true, '!'), None);
+    assert_eq!(measured_advance("Verdana", true, '!'), Some(402));
+    assert_eq!(measured_advance("Verdana", true, 'é'), None);
 }
 
 #[test]

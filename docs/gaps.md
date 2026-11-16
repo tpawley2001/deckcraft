@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-16 · **Change:** minor (D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged.)
+> **Last updated:** 2026-11-16 · **Change:** minor (D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
 
 
 
@@ -189,6 +189,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Estimate:** 3–5 h.
 
 ### Windows core fonts we can't ship lay out by measured widths, forty-nine families so far
+- D0538 fills 672 missing advances in 52 style tables for punctuation, digits and accented letters; unmeasured characters still use substitute advances.
 - **Evidence:** PowerPoint always has the fonts Windows installs. When one is missing here and has no
   metric-compatible twin, its text is drawn in Calibri (Carlito), which can be 15 % narrower: centred
   titles shift and lines that wrap in PowerPoint don't. `crates/fonts/src/core_widths.rs` holds
@@ -510,6 +511,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
 | 2026-11-16 | minor | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
 | 2026-11-16 | minor | D0537: charts honour an edge-mode manual plot-area layout (from storytold/deckcraft#1523); factor mode stays automatic |
 | 2026-11-16 | minor | D0535: a 3-D pie's automatic right legend and the pie's box measured against PowerPoint |
