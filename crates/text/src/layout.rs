@@ -1,4 +1,4 @@
-use super::breaking::{BreakParams, RawLine, Tab, break_lines, line_metrics, measure_str, tab_advance, tab_segment, tabs_of};
+use super::breaking::{BreakParams, LINE_PITCH, RawLine, Tab, break_lines, line_metrics, measure_str, tab_advance, tab_segment, tabs_of};
 use super::run::{Deco, DecoLine, GlyphRun, RunEffects};
 use super::shape::{SUB_SUPER, SUB_SUPER_LINE, Upright, shape_para};
 use super::style::{Cell, Opts, ParaShaped, Style, para_draws_text, spacing_pts};
@@ -598,7 +598,11 @@ fn place_line(env: &ParaEnv, pi: usize, rl: &RawLine, li: usize, is_last: bool, 
     let (p, g) = (env.p, env.g);
     let props = &p.props;
     let (asc, desc, size) = line_extent(p, rl);
-    let natural = (asc + desc).max(size * 1.0);
+    // A single or percentage-spaced line is LINE_PITCH x its largest run size whatever faces its
+    // runs use (measured: 16 pt Arial + Courier New is 19.2 pt, not Arial's ascent + Courier
+    // New's descent). The baseline stays at the line's largest ascent; only the part below it
+    // shrinks. Exact spacing keeps `desc` for where its text ends.
+    let natural = if matches!(props.line_spacing, Some(Spacing::Pts(_))) { (asc + desc).max(size) } else { (size * LINE_PITCH).max(asc) };
     let lh = match props.line_spacing {
         // The reduction comes off the percentage (90 % less 20 % is 70 %), as PowerPoint
         // applies `lnSpcReduction`.
