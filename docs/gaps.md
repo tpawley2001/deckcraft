@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged.)
+> **Last updated:** 2026-11-16 · **Change:** minor (D0535: a 3-D pie's automatic right legend ends its text at the frame's right margin, as a flat pie's, and the pie fills the box from the inner margins to the legend keys (measured). Earlier: D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged.)
 
 
 
@@ -271,6 +271,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   geometry and of-pie layouts remain open. Existing chart scores are unchanged.
 - Line-series legend keys use the series stroke, 23 pt long at 18 pt text, with the series marker centred and capped at size 7 (D0077).
 - Perspective 3-D vertical value-axis automatic units use the projected label span and 1.6 label-size pitch (D0514); explicit bounds and units still win.
+- A 3-D pie's automatic right legend sits against the frame's right margin and the pie fills the box left of its keys, measured on one 480 x 320 pt chart (D0535); other legend positions and text sizes are not measured for 3-D pies.
 - 3-D column/bar axis labels stand at PowerPoint's measured distances from their axes and a right legend beside a depth axis ends at the 2-D margin (D0494); the 3-D box's depth still runs ~3 pt long on PowerPoint's default 3-D clustered column.
 - Filled-series legend keys (bar, column, area, pie) are squares 0.5493 x the legend text size with the text 0.25 x the size after them, as PowerPoint's PDF export draws them (D0467).
 - Flat-chart text is placed from its ascent+descent box and a side legend centres its entries without the trailing spacing (D0525): keys, value and category labels within 0.5 pt of PowerPoint at 18 pt. The chart title was ~1.4 pt high before and is now ~2.4 pt high; its band above the plot is not yet re-measured.
@@ -505,6 +506,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-16 | minor | D0535: a 3-D pie's automatic right legend and the pie's box measured against PowerPoint |
 | 2026-11-15 | minor | D0525: flat (2-D) charts place their text from the ascent+descent box (no line gap), so value labels, category labels, legend entries and titles sit ~1 pt higher at 18 pt; a left or right legend centres its entries without the spacing after the last one. Against PowerPoint's PDF export (648 x 356.4 pt column chart, 18 pt Calibri): legend key top 145.43 pt (PowerPoint 145.68, was 143.25), value label centre 0.38 pt below its gridline (0.61, was 1.38), category label top 14.88 pt below the axis (15.31, was 15.88). 3-D and chartex charts unchanged. Scores unchanged. |
 | 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` revolves its lights about the view axis (clockwise, like `dir`). Scores unchanged. |
