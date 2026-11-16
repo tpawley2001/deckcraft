@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-16 · **Change:** minor (D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
+> **Last updated:** 2026-11-16 · **Change:** minor (D0543: a single-spaced line that mixes fonts (Arial + Courier New) is 1.2 x its largest size tall, as PowerPoint spaces it, not the larger ascent plus the larger descent of different faces. Scores unchanged.)
 
 
 
@@ -511,6 +511,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-16 | minor | D0543: a single-spaced line that mixes fonts (Arial + Courier New) is 1.2 x its largest size tall, as PowerPoint spaces it, not the larger ascent plus the larger descent of different faces. Scores unchanged. |
 | 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
 | 2026-11-16 | minor | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
 | 2026-11-16 | minor | D0537: charts honour an edge-mode manual plot-area layout (from storytold/deckcraft#1523); factor mode stays automatic |
