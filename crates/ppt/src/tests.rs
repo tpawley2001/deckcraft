@@ -590,6 +590,9 @@ mod tests_emboss;
 mod tests_kerning;
 #[path = "tests_kerning_roundtrip12.rs"]
 mod tests_kerning_roundtrip12;
+/// .ppt picture frames whose picture is missing draw PowerPoint's empty picture box.
+#[path = "tests_missing_picture.rs"]
+mod tests_missing_picture;
 /// .ppt embedded objects without a preview picture draw their empty object frame.
 #[path = "tests_ole_no_preview.rs"]
 mod tests_ole_no_preview;
