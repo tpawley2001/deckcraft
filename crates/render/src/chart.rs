@@ -830,8 +830,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let title_bold = c.title_bold.unwrap_or(true);
     let pie = matches!(c.kind, ChartType::Pie | ChartType::Doughnut);
     let flat_pie = is_flat_pie(c);
-    // A 3-D pie whose legend PowerPoint places automatically on the right (not overlaid).
-    let pie3d_right = c.kind == ChartType::Pie && c.view3d.is_some() && c.legend.as_deref() == Some("r") && !c.legend_overlay;
+    let pie3d_right = is_pie3d_right(c);
     let ChartKinds { bar_kind, horiz, chart3d } = chart_kinds(c, boxes.is_some());
     // The measured layout's bands are multiples of the text size PowerPoint used. A chart that gives
     // none but draws axis labels (sized by our own estimate from the frame) keeps the older inset; one
@@ -880,14 +879,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         },
         area,
     );
-    if pie3d_right {
-        // PowerPoint's plot box for the 3-D pie runs from the chart's inner margins (below the
-        // title's line) to the legend keys; the pie is centred in it (measured on its PDF export,
-        // 480 x 320 pt frame, 18 pt text, 21.6 pt title: pie ink x 15.75..375.5, y 68.25..279.5).
-        let top = AUTO_PAD_TOP + if c.title.is_some() { title_size * 1.3 } else { 0.0 };
-        let (y0, y1) = (top.min(h - AUTO_PAD_BOTTOM), (h - AUTO_PAD_BOTTOM).max(top));
-        area = Rect::new(AUTO_PAD_LEFT.min(area.x1), y0, area.x1, y1);
-    }
+    area = pie3d_box(pie3d_right, area, c.title.is_some().then_some(title_size), h);
     if pie {
         draw_pie(ctx, rctx, c, m, area, base, text_col);
         return;
@@ -1539,6 +1531,25 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
     }
     plot
 }
+/// A 3-D pie whose legend PowerPoint places automatically on the right (not overlaid).
+fn is_pie3d_right(c: &Chart) -> bool {
+    c.kind == ChartType::Pie && c.view3d.is_some() && c.legend.as_deref() == Some("r") && !c.legend_overlay
+}
+
+/// The box a 3-D pie beside an automatic right legend (`on`; otherwise `area` itself) is centred
+/// in: PowerPoint's plot box runs
+/// from the chart's inner margins (below the title's line, `title` its size) to the legend keys,
+/// whose side `area.x1` already gives (measured on its PDF export, 480 x 320 pt frame, 18 pt text,
+/// 21.6 pt title: pie ink x 15.75..375.5, y 68.25..279.5).
+fn pie3d_box(on: bool, area: Rect, title: Option<f64>, h: f64) -> Rect {
+    if !on {
+        return area;
+    }
+    let top = AUTO_PAD_TOP + title.map_or(0.0, |t| t * 1.3);
+    let bottom = h - AUTO_PAD_BOTTOM;
+    Rect::new(AUTO_PAD_LEFT.min(area.x1), top.min(bottom), area.x1, bottom.max(top))
+}
+
 /// A flat pie or doughnut (a 3-D pie has its own layout in `pie3d`).
 fn is_flat_pie(c: &Chart) -> bool {
     match c.kind {
