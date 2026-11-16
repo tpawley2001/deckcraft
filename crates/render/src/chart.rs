@@ -2114,10 +2114,12 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     } else {
         None
     };
-    let after = row_gap.unwrap_or(base * 0.6);
-    let item_ws: Vec<f64> = legend_items.iter().enumerate().map(|(i, item)| entry_w(i, item) + after).collect();
+    // The block is sized and centred with 0.6 x size after each entry: PowerPoint keeps the first
+    // entry there and the wider row gap only moves the later entries right (measured on its PDF
+    // export: the first text within 0.2 pt of that place, the later ones a whole gap further).
+    let item_ws: Vec<f64> = legend_items.iter().enumerate().map(|(i, item)| entry_w(i, item) + base * 0.6).collect();
     // A measured legend ends at its last entry's text.
-    let trail = if draw.measured { after } else { 0.0 };
+    let trail = if draw.measured { base * 0.6 } else { 0.0 };
     let tallest = styles.iter().map(|s| s.0).fold(base, f64::max);
     let size = if vertical {
         ((item_ws.iter().copied().fold(0.0, f64::max) - trail).min(width * 0.4), styles.iter().map(|s| legend_row_pitch(s.0)).sum::<f64>())
