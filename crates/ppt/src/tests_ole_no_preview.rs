@@ -1,7 +1,8 @@
 //! Embedded objects without a preview picture ([MS-ODRAW] 2.2.40 `fOleShape`, [MS-PPT] 2.7.7
 //! ExObjRefAtom, MS-OLEDS 2.3.4 OLEPresentationStream): when the shape stores no `pib` (or one
 //! that does not load), PowerPoint draws the empty object frame, a black hairline on the anchor
-//! with no fill, whatever the shape's own fill and line say.
+//! around a solid white box, whatever the shape's own fill and line say (measured in PowerPoint's
+//! PDFs: the frame hides what lies under it even when the shape's fill is off).
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::{ColorRef, Fill, Line, Presentation, Rgba, Shape, ShapeKind};
@@ -82,11 +83,16 @@ fn frame() -> Line {
     Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 0)), 0.25)
 }
 
+/// The frame's solid white fill.
+fn white() -> Fill {
+    Fill::solid(ColorRef::rgb(Rgba::rgb(255, 255, 255)))
+}
+
 fn assert_frame(s: &Shape) {
     let x = s.xfrm.unwrap();
     assert!((x.x - 120.0).abs() < 1e-6 && (x.y - 110.0).abs() < 1e-6, "{x:?}");
     assert!((x.w - 480.0).abs() < 1e-6 && (x.h - 320.0).abs() < 1e-6, "{x:?}");
-    assert_eq!(s.fill, Some(Fill::None));
+    assert_eq!(s.fill, Some(white()));
     assert_eq!(s.line, Some(frame()));
     assert!(s.text.is_none());
 }
@@ -177,6 +183,6 @@ fn a_grouped_object_without_a_preview_draws_its_frame() {
     let s = one(group);
     let ShapeKind::Group { children, .. } = &s.kind else { panic!("not a group: {:?}", s.kind) };
     assert_eq!(children.len(), 1);
-    assert_eq!(children[0].fill, Some(Fill::None));
+    assert_eq!(children[0].fill, Some(white()));
     assert_eq!(children[0].line, Some(frame()));
 }
