@@ -1709,11 +1709,17 @@ impl<'a> Ctx<'a> {
                     // (DrawingML 90), -90 / 100 left to right (0), -135 / 100 top-left to
                     // bottom-right (45), and -45 / 0 back at bottom-left to fill at top-right (315).
                     // Preserve axis directions; mirror other angles to match the measured diagonals.
+                    // Raw angles below -180 use 90 + raw instead (measured on one real deck at
+                    // -210, which runs top-left to bottom-right, DrawingML 240).
                     // Other non-axis angles have not been verified against PowerPoint.
-                    let a = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0).rem_euclid(360.0);
+                    let raw = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0);
+                    let a = raw.rem_euclid(360.0);
                     let axis_distance = a.rem_euclid(90.0);
-                    let angle =
-                        if axis_distance.min(90.0 - axis_distance) <= 1e-6 { (90.0 + a).rem_euclid(360.0) } else { (270.0 - a).rem_euclid(360.0) };
+                    let angle = if raw < -180.0 || axis_distance.min(90.0 - axis_distance) <= 1e-6 {
+                        (90.0 + raw).rem_euclid(360.0)
+                    } else {
+                        (270.0 - a).rem_euclid(360.0)
+                    };
                     GradientShape::Linear { angle, scaled: false }
                 };
                 Fill::Gradient(Gradient { stops, shape, rotate_with_shape: true, tile: [0.0; 4], flip: None })
