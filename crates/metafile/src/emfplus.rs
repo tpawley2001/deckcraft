@@ -969,6 +969,10 @@ impl Painter {
                 break;
             }
             let raw = match item {
+                // A nested picture's dotted outline stays dotted (it never carries a fill).
+                Item::Path { segs, stroke: Some((c, w)), dotted: true, .. } => {
+                    Raw::Dotted { ops: ops(segs), color: *c, width: f64::from(*w) * scale, region: None }
+                }
                 Item::Path { segs, fill, stroke, even_odd, .. } => Raw::Path {
                     ops: ops(segs),
                     fill: *fill,

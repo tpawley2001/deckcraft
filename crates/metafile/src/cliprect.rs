@@ -185,6 +185,20 @@ pub(crate) fn clip_raw(raw: Raw, clip: &[P]) -> Vec<Raw> {
             }
             out
         }
+        Raw::Dotted { ops, color, width, region } => {
+            let Some(b) = ops_bbox(&ops) else { return Vec::new() };
+            if bbox_inside(b, clip) {
+                return vec![Raw::Dotted { ops, color, width, region }];
+            }
+            if disjoint(b, cb) {
+                return Vec::new();
+            }
+            let mut budget = MAX_CLIP_WORK;
+            match clip_stroke(&flatten(&ops), clip, &mut budget) {
+                Some(s) if !s.is_empty() => vec![Raw::Dotted { ops: s, color, width, region }],
+                _ => Vec::new(),
+            }
+        }
         Raw::Pattern { ops, even_odd, tile, region } => {
             let Some(b) = ops_bbox(&ops) else { return Vec::new() };
             if bbox_inside(b, clip) {

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::bytes::Bytes;
-use crate::canvas::{BS_HATCHED, BS_NULL, Brush, Canvas, LogFont, Obj, PS_NULL, PS_STYLE_MASK, Pen, Xform, palette_entries};
+use crate::canvas::{BS_HATCHED, BS_NULL, Brush, Canvas, LogFont, Obj, PS_NULL, PS_STYLE_MASK, PS_TYPE_MASK, Pen, Xform, palette_entries};
 use crate::dib::{self, Blend};
 use crate::geom::{self, ArcKind, P};
 use crate::text::{ETO_GLYPH_INDEX, ETO_PDY, Font, MAX_CHARS, decode_bytes, decode_utf16};
@@ -20,8 +20,7 @@ const EMF_SIGNATURE: u32 = 0x464D_4520;
 const HMM_TO_PT: f64 = 72.0 / 2540.0;
 /// SRCCOPY, the plain copy of a bitmap.
 const SRCCOPY: u32 = 0x00CC_0020;
-/// LogPenEx pen type bits; PS_COSMETIC pens are one device pixel wide.
-const PS_TYPE_MASK: u32 = 0x000F_0000;
+/// LogPenEx pen type: PS_COSMETIC pens are one device pixel wide.
 const PS_COSMETIC: u32 = 0;
 
 pub(crate) fn is_emf(b: Bytes) -> bool {
@@ -303,7 +302,8 @@ fn create_ext_pen(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let slot = r.u32(8)? as usize;
     let (style, width, brush, color) = (r.u32(28)?, r.u32(32)?, r.u32(36)?, r.u32(40)?);
     let width = if style & PS_TYPE_MASK == PS_COSMETIC { 0.0 } else { f64::from(width) };
-    let style = if brush == BS_NULL { PS_NULL } else { style & PS_STYLE_MASK };
+    // The type bits stay so a geometric pen is never taken for a cosmetic one.
+    let style = if brush == BS_NULL { PS_NULL } else { style & (PS_STYLE_MASK | PS_TYPE_MASK) };
     cv.add_object(Some(slot), Obj::Pen(Pen { style, width, color: cv.color(color) }));
     Some(())
 }

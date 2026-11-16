@@ -63,7 +63,7 @@ pub fn rasterize(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
     ctx.push_clip_layer(&r.to_path(0.1));
     for it in pic.place(r, [0.0; 4]) {
         match it {
-            PlacedItem::Path { path, fill, stroke, even_odd, region } => clipped(&mut ctx, region.as_deref(), |ctx| {
+            PlacedItem::Path { path, fill, stroke, even_odd, region, dotted } => clipped(&mut ctx, region.as_deref(), |ctx| {
                 if let Some(f) = fill {
                     ctx.set_paint(rgba(f));
                     ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
@@ -72,7 +72,7 @@ pub fn rasterize(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
                 // GDI pens: round caps and joins; a cosmetic (zero-width) pen is one pixel.
                 if let Some((s, sw)) = stroke {
                     ctx.set_paint(rgba(s));
-                    ctx.set_stroke(kurbo::Stroke::new(sw.max(1.0)).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round));
+                    ctx.set_stroke(pen_stroke(sw.max(1.0), dotted));
                     ctx.stroke_path(&path);
                 }
             }),
@@ -650,6 +650,16 @@ fn text_run(part: &[(Glyph, usize)], chars: &[char], em: f64, color: [u8; 4], bo
     })
 }
 
+/// A GDI pen's stroke `width` wide: round caps and joins, or for a cosmetic dotted pen (PS_DOT /
+/// PS_ALTERNATE) on/off dashes as long as the width with butt ends, so the dots stay apart.
+pub(crate) fn pen_stroke(width: f64, dotted: bool) -> kurbo::Stroke {
+    if dotted {
+        kurbo::Stroke::new(width).with_caps(kurbo::Cap::Butt).with_join(kurbo::Join::Round).with_dashes(0.0, [width, width])
+    } else {
+        kurbo::Stroke::new(width).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round)
+    }
+}
+
 /// Draw the metafile `bytes` on a vector canvas, stretched over `dest` (shape units, mapped to the
 /// canvas by `m`) and clipped to it: paths become paths, a bitmap in the file is drawn at its own
 /// pixel size, text is drawn as text. `false` (nothing drawn) when it doesn't parse or has no size.
@@ -680,7 +690,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
     ctx.push_clip_layer(&dest.to_path(0.1));
     for it in pic.place(dest, [0.0; 4]) {
         match it {
-            PlacedItem::Path { path, fill, stroke, even_odd, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
+            PlacedItem::Path { path, fill, stroke, even_odd, region, dotted } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
                 if let Some(f) = fill {
                     ctx.set_paint(rgba(f));
                     ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
@@ -689,7 +699,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
                 }
                 if let Some((s, sw)) = stroke {
                     ctx.set_paint(rgba(s));
-                    ctx.set_stroke(kurbo::Stroke::new(sw.max(hairline)).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round));
+                    ctx.set_stroke(pen_stroke(sw.max(hairline), dotted));
                     ctx.stroke_path(&path);
                 }
             }),
