@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged; earlier: D0521: vector PDF export decodes three-component Adobe transform-0 JPEGs to RGB pixels instead of embedding them as CMYK; other JPEGs retain their original DCT data. Scores unchanged. Earlier: D0518: under the `legacyFlat3` rig the front face of a legacy 3-D shape is lit too, at 0.75 × its fill colour per channel with no highlight (FFFFFF draws C1C1C1), as measured on PowerPoint's PDF export; the one light of the rig is refitted so the oblique sides keep 0.58 × (top) and 0.87 × (right). Other rigs, bevelled faces, outlines and text unchanged. Tests `crates/render/src/tests_legacy_oblique_face.rs`. Scores unchanged. Earlier: D0517: legacy oblique 3-D sides (`legacyOblique…` cameras) of an unfilled shape take its solid line colour, and an unfilled shape without a solid line draws no sides; under the `legacyFlat3` rig the sides are lit by one light from the right, 45° towards the viewer, with no constant lift, fitted to PowerPoint's PDF export (TopRight: top side 0.58 ×, right side 0.87 × the side colour). Front faces, other rigs and perspective / turned 3-D unchanged. Tests `crates/render/src/tests_legacy_oblique_sides.rs`. Scores unchanged. Earlier: D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged; earlier: D0519: a light rig's `a:rot rev` (60000ths of a degree) revolves its lights about the view axis, clockwise like `dir`; the camera's `a:rot` is not read for it, `lat`/`lon` are not modelled. Absent or zero `rev` renders as before. Scores unchanged. Earlier: D0517: legacy oblique 3-D sides take the line colour of unfilled shapes)
+> **Last updated:** 2026-11-16 · **Change:** minor (D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged.)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-16 | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
 | 2026-11-16 | D0536: a chart axis with no text size of its own and no chart-space size reads PowerPoint's 10 pt default, not the other axis's, the legend's or the title's size (measured). Tests `crates/pptx/tests/chart_axis_unsized_default.rs`. Scores unchanged. |
 | 2026-11-16 | D0535: a 3-D pie's automatic right legend ends its text ~10 pt inside the frame, as a flat pie's, and the pie fills the box from the inner margins to ~15 pt before the legend keys (measured on PowerPoint's PDF export). Scores unchanged. |
 | 2026-11-15 | D0530: WMF/EMF PALETTEINDEX colours resolve through the selected logical palette, so MS Graph chart pictures draw white plot areas instead of near-black boxes. Scores unchanged. |
@@ -506,6 +507,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-16 | minor | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
 | 2026-11-15 | minor | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | trivial | D0519: a light rig's `a:rot rev` (60000ths of a degree) revolves its lights about the view axis, clockwise like `dir`; the camera's `a:rot` is not read for it, `lat`/`lon` are not modelled. Absent or zero `rev` renders as before. Scores unchanged. |
 | 2026-11-15 | minor | D0518: under the `legacyFlat3` rig the front face of a legacy 3-D shape is lit too, at 0.75 × its fill colour per channel with no highlight (FFFFFF draws C1C1C1), as measured on PowerPoint's PDF export; the one light of the rig is refitted so the oblique sides keep 0.58 × (top) and 0.87 × (right). Other rigs, bevelled faces, outlines and text unchanged. Tests `crates/render/src/tests_legacy_oblique_face.rs`. Scores unchanged. |
