@@ -776,6 +776,10 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
                 0xa4 => '\u{25A3}',
                 0xa2..=0xa5 => '◆',
                 0xea..=0xf3 => '★',
+                // Measured from PowerPoint's PDF export.
+                0xae => '\u{25C8}',
+                0xbe => '\u{25A0}',
+                0xbf => '\u{25C6}',
                 0xb7..=0xbf => '○',
                 0x50 => '✓',
                 _ => '•',
