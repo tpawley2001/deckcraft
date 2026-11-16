@@ -884,18 +884,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     area = pie3d_box(pie3d_right, area, c.title.is_some().then_some(title_size), h);
     // A manual plot rectangle: the area itself, or (the inner target of a chart with axes) the plot
     // inside the axes, with the tick labels and axis titles outside it.
-    let axisless = pie
-        || matches!(
-            c.kind,
-            ChartType::Funnel
-                | ChartType::Treemap
-                | ChartType::Sunburst
-                | ChartType::RegionMap
-                | ChartType::Radar
-                | ChartType::RadarMarkers
-                | ChartType::FilledRadar
-        );
-    let (manual_area, manual_plot) = manual_plot_layout(c, w, h, axisless || chart3d);
+    let (manual_area, manual_plot) = manual_plot_layout(c, w, h, pie || chart3d || draws_without_axes(c.kind));
     area = manual_area.unwrap_or(area);
     if pie {
         draw_pie(ctx, rctx, c, m, area, base, text_col);
@@ -910,12 +899,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         return;
     }
     let titles = AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz };
-    match manual_plot {
-        Some(plot) => {
-            draw_axis_titles(ctx, rctx, &titles, manual_axis_title_area(plot, base));
-        }
-        None => area = draw_axis_titles(ctx, rctx, &titles, area),
-    }
+    area = draw_axis_titles_beside(ctx, rctx, &titles, area, manual_plot);
     if chart3d {
         crate::chart3d::draw(ctx, rctx, c, m, area, base, text_col);
         return;
@@ -927,14 +911,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let top_label = if auto && !c.y_hidden { val_pt * VALUE_LABEL_HALF_HEIGHT } else { 0.0 };
     // A horizontal value axis' labels are centred on the plot's left and right edges, so its
     // length is the plot's width, laid out as below (the category gutter doesn't depend on the scale).
-    let axis_len = if let Some(plot) = manual_plot {
-        if horiz { plot.width() } else { plot.height() }
-    } else if horiz {
-        let gutters = value_gutters(rctx, c, &[], None, GutterLayout { area, base, horiz, auto });
-        let plot = plot_rect(area, gutters, base, (horiz, false, auto), (c.x_hidden, c.y_hidden));
-        cat_label_offset_plot(c, plot, base, horiz, false).width()
-    } else {
-        area.height() - cat_pt * 1.8 - top_label
+    let axis_len = match manual_plot {
+        Some(plot) => plot_value_extent(plot, horiz),
+        None => auto_value_axis_len(rctx, c, GutterLayout { area, base, horiz, auto }, (cat_pt, top_label)),
     };
     let max_intervals = value_axis_max_intervals(axis_len, val_pt, horiz);
     // A logarithmic axis is scaled in exponents of its base.
@@ -1583,6 +1562,50 @@ fn manual_plot_layout(c: &Chart, w: f64, h: f64, axisless: bool) -> (Option<Rect
     let Some(layout) = c.manual_layout.filter(|l| l.is_valid()) else { return (None, None) };
     let rect = manual_layout_rect(layout, w, h);
     if layout.target == ManualLayoutTarget::Inner && !axisless { (None, Some(rect)) } else { (Some(rect), None) }
+}
+
+/// The automatic layout's value-axis length in `l.area`: the plot's width for a horizontal value
+/// axis, else the area's height less the category labels (`cat_pt`) and half the top value label.
+fn auto_value_axis_len(rctx: &Ctx, c: &Chart, l: GutterLayout, (cat_pt, top_label): (f64, f64)) -> f64 {
+    let GutterLayout { area, base, horiz, auto } = l;
+    if horiz {
+        let gutters = value_gutters(rctx, c, &[], None, l);
+        let plot = plot_rect(area, gutters, base, (horiz, false, auto), (c.x_hidden, c.y_hidden));
+        cat_label_offset_plot(c, plot, base, horiz, false).width()
+    } else {
+        area.height() - cat_pt * 1.8 - top_label
+    }
+}
+
+/// The plot's length along its value axis.
+fn plot_value_extent(plot: Rect, horiz: bool) -> f64 {
+    if horiz { plot.width() } else { plot.height() }
+}
+
+/// Charts that draw no axes (beside pies): chartex charts and radars.
+fn draws_without_axes(kind: ChartType) -> bool {
+    matches!(
+        kind,
+        ChartType::Funnel
+            | ChartType::Treemap
+            | ChartType::Sunburst
+            | ChartType::RegionMap
+            | ChartType::Radar
+            | ChartType::RadarMarkers
+            | ChartType::FilledRadar
+    )
+}
+
+/// Draws the axis titles: around a manually placed inner plot (the area is left as it was), or
+/// in `area`, returning what is left of it.
+fn draw_axis_titles_beside(ctx: &mut dyn Canvas, rctx: &Ctx, titles: &AxisTitleDrawing<'_>, area: Rect, manual_plot: Option<Rect>) -> Rect {
+    match manual_plot {
+        Some(plot) => {
+            draw_axis_titles(ctx, rctx, titles, manual_axis_title_area(plot, titles.base));
+            area
+        }
+        None => draw_axis_titles(ctx, rctx, titles, area),
+    }
 }
 
 /// A manual layout's rectangle in a `w`×`h` frame.
