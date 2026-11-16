@@ -2382,6 +2382,14 @@ impl<'a> Ctx<'a> {
 /// rows. The paragraph is given the explicit hang (`marL` moves right by it, `indent` is its
 /// negative), so the bullet keeps its place and a saved .pptx draws the same way.
 ///
+/// A level whose first line starts right of its left margin (`indent > leftMargin` in
+/// [MS-PPT] 2.9.18 / 2.9.39 terms; DrawingML `indent > 0`) is drawn with the bullet at the left
+/// margin and the text at the first-line position, with no automatic gap: the two lengths act
+/// as a hang of `indent - leftMargin`. Measured on PowerPoint's PDF export (left margins 288 and
+/// 576, indents 503 and 795 master units: bullets at 36.0 and 72.0 pt, text at 62.9 and
+/// 99.4 pt). The paragraph becomes `marL` = first-line position, `indent` = its negative
+/// distance from the left margin. Only `indent == 0` gets the automatic hang.
+///
 /// Only text boxes with their own `TextRulerAtom` ([MS-PPT] 2.9.39) are hung, such as
 /// PowerPoint's default one: a text box without a ruler draws its bullet at the paragraph's
 /// resolved position with the text right after it and wrapped lines under the bullet, so its
@@ -2402,7 +2410,13 @@ fn auto_hang(props: &mut ParaProps, text_size: f64) {
     if !visible || !indent.is_finite() || indent < 0.0 {
         return;
     }
-    let bullet_at = props.margin_left.unwrap_or(0.0) + indent;
+    let left = props.margin_left.unwrap_or(0.0);
+    if indent > 0.0 {
+        props.margin_left = Some(left + indent);
+        props.indent = Some(-indent);
+        return;
+    }
+    let bullet_at = left + indent;
     let hang = hang_for(text_size);
     props.margin_left = Some(bullet_at + hang);
     props.indent = Some(-hang);

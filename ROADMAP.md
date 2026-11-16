@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0527: `.ppt` text boxes with their own ruler: a bulleted paragraph whose first-line indent lies right of its left margin draws the bullet at the left margin and the text at the indent, with no automatic hang gap (`marL` = indent, `indent` = leftMargin - indent), matching PowerPoint's PDF export of a real deck. Tests `crates/ppt/src/tests_textbox_positive_indent.rs`. Scores unchanged. |
 | 2026-11-15 | D0524: `.ppt` linear gradients with a raw fillAngle below -180 map to DrawingML `90 + raw` (-210 runs top-left to bottom-right as 240), matching PowerPoint's PDF export of a real deck; angles from -180 up keep their mapping. Scores unchanged. |
 | 2026-11-15 | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | D0521: vector PDF export decodes three-component Adobe transform-0 JPEGs to RGB pixels instead of embedding them as CMYK; other JPEGs retain their original DCT data. Scores unchanged. |
