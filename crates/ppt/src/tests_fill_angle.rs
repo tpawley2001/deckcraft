@@ -64,3 +64,13 @@ fn diagonal_angles_run_along_the_other_diagonal() {
 fn ninety_runs_right_to_left() {
     check(Some(90), 180.0);
 }
+
+/// Measured from PowerPoint's PDF export of a real deck (fillAngle -210): angles below -180 run
+/// from `90 + fillAngle`, not along the mirrored diagonal used for -180..0.
+#[test]
+fn below_minus_180_uses_ninety_plus_raw() {
+    check(Some(-210), 240.0);
+    check(Some(-330), 120.0);
+    check(Some(-270), 180.0);
+    check(Some(-180), 270.0);
+}
