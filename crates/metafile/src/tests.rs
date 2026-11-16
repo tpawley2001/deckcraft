@@ -1614,11 +1614,12 @@ fn an_empty_clip_drops_later_drawing() {
 }
 
 #[test]
-fn wmf_intersect_clip_rect_limits_later_records() {
+fn wmf_intersect_clip_rect_does_not_limit_later_records() {
     let clip = cat(vec![h16(30), h16(40), h16(5), h16(10)]);
     let rect = cat(vec![h16(40), h16(80), h16(0), h16(0)]);
     let p = parse(&wmf(&[wrec(0x0416, &clip), wrec(0x041B, &rect)], None)).unwrap();
-    assert_eq!(item_region(&p.items[0]), Some(&[[10.0, 5.0, 40.0, 30.0]][..]));
+    // PowerPoint does not apply META_INTERSECTCLIPRECT; measured on real decks
+    assert_eq!(item_region(&p.items[0]), None);
 }
 
 // ---- EMF+ ----

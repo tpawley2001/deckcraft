@@ -80,6 +80,10 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     // mapping applies and the nested origin shifts the drawing (measured on PowerPoint, Office
     // 97-2003 logos whose nested window is exactly the drawing's bounds).
     let mut saved_after_scale = false;
+    // Whether the file asked for an intersect clip. META_INTERSECTCLIPRECT draws nothing and clips
+    // nothing, but a file that sends one before its viewport scale still places its picture the way
+    // a clipped file does.
+    let mut clip_requested = false;
     let mut parsed = 0usize;
     while !cv.full() {
         let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) else { break };
@@ -106,7 +110,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
             // A file that clipped before the scale has already fixed where its picture sits on the
             // player viewport, and its later window plays through the normal mapping: the origin
             // shifts the drawing (measured on PowerPoint, a .ppt master blend).
-            if func == 0x0412 && !cv.has_clip() {
+            if func == 0x0412 && !cv.has_clip() && !clip_requested {
                 nested_from = Some(cv.map.window_org());
             }
         }
@@ -120,6 +124,7 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
         if drawing && let Some(from) = nested_from.take() {
             cv.keep_window_origin(from);
         }
+        clip_requested |= func == 0x0416;
         record(&mut cv, func, Bytes(rec));
         if drawing {
             draw_map = Some((cv.map, cv.viewport_set));
@@ -232,7 +237,8 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
             })
         }
         0x0415 => rect16(r, 6).map(|rect| cv.exclude_clip_rect(rect)),
-        0x0416 => rect16(r, 6).map(|rect| cv.intersect_clip_rect(rect)),
+        // PowerPoint does not apply META_INTERSECTCLIPRECT; measured on real decks
+        0x0416 => rect16(r, 6).map(|_| ()),
         0x0418 => rect16(r, 6).map(|[l, t, rr, b]| cv.shape(&geom::ellipse(l, t, rr, b), true, true)),
         0x0817 | 0x081A | 0x0830 => arc16(r).map(|(bounds, s, e)| {
             let kind = match func {

@@ -55,8 +55,9 @@ fn red_brush() -> Vec<(u16, Vec<u8>)> {
 fn red_rectangle(clip: bool) -> Vec<u8> {
     let mut recs = red_brush();
     if clip {
-        // INTERSECTCLIPRECT (bottom, right, top, left): the left half.
-        recs.push((0x0416, i16s(&[1440, 1440, 0, 0])));
+        // EXCLUDECLIPRECT (bottom, right, top, left) of the right half leaves the left half.
+        // (INTERSECTCLIPRECT is not applied in WMF, matching PowerPoint.)
+        recs.push((0x0415, i16s(&[1440, 2880, 0, 1440])));
     }
     recs.push((0x041B, i16s(&[1440, 2880, 0, 0])));
     wmf(&recs)
