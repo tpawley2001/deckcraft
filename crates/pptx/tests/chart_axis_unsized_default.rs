@@ -94,3 +94,24 @@ fn chart_space_size_still_wins_over_the_default() {
     assert_eq!(c.cat_label_text.size, Some(14.0));
     assert_eq!(c.val_label_text.size, Some(20.0));
 }
+
+/// Axes with no `c:txPr` at all, in a part whose legend sets 16 pt: PowerPoint draws the axis
+/// labels at its 10 pt default (measured: label text 9.96 pt high on its PDF, three such charts).
+#[test]
+fn axes_without_text_properties_ignore_the_legend_size() {
+    let legend = r#"<c:legend><c:legendPos val="b"/><c:overlay val="0"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1600"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr></c:legend><c:plotVisOnly"#;
+    let p = with_chart_part(&xml("", "", "").replace("<c:plotVisOnly", legend));
+    let c = chart(&p);
+    assert_eq!(c.cat_label_text.size, Some(10.0));
+    assert_eq!(c.val_label_text.size, Some(10.0));
+}
+
+/// Same with only the title sized (`c:title` rich text at 14 pt).
+#[test]
+fn axes_without_text_properties_ignore_the_title_size() {
+    let title = r#"<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1400" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1400"/><a:t>Scores</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea>"#;
+    let p = with_chart_part(&xml("", "", "").replacen("<c:plotArea>", title, 1));
+    let c = chart(&p);
+    assert_eq!(c.cat_label_text.size, Some(10.0));
+    assert_eq!(c.val_label_text.size, Some(10.0));
+}
