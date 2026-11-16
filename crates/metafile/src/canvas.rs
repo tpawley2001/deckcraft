@@ -111,7 +111,9 @@ pub(crate) enum Obj {
     Pen(Pen),
     Brush(Brush),
     Font(Arc<LogFont>),
-    /// Palettes and regions: they take a table slot but draw nothing.
+    /// A logical palette's entries as RGB; PALETTESELECT makes it current for PALETTEINDEX colours.
+    Palette(Arc<Vec<[u8; 3]>>),
+    /// Regions and undecodable objects: they take a table slot but draw nothing.
     Other,
 }
 
@@ -141,6 +143,19 @@ enum Paint {
 /// Converts a COLORREF (0x00BBGGRR) to opaque RGBA.
 pub(crate) fn colorref(c: u32) -> [u8; 4] {
     [(c & 0xFF) as u8, ((c >> 8) & 0xFF) as u8, ((c >> 16) & 0xFF) as u8, 255]
+}
+
+/// Reads a logical palette's entries (Red, Green, Blue, Flags quads), at most `n` and as many as the
+/// record holds.
+pub(crate) fn palette_entries(r: crate::bytes::Bytes, off: usize, n: usize) -> Vec<[u8; 3]> {
+    let mut out = Vec::new();
+    for i in 0..n {
+        let Some(e) = i.checked_mul(4).and_then(|d| off.checked_add(d)).and_then(|o| r.slice(o, 4)) else { break };
+        if let [red, green, blue, _] = *e {
+            out.push([red, green, blue]);
+        }
+    }
+    out
 }
 
 /// Millimetres per logical unit of the metric map modes (LOMETRIC, HIMETRIC, LOENGLISH, HIENGLISH, TWIPS).
@@ -340,6 +355,8 @@ pub(crate) struct Canvas {
     surface: Option<[f64; 4]>,
     /// EMF+ convex device clip polygon: drawing is cut to it geometrically.
     plus_clip: Option<Vec<P>>,
+    /// The selected logical palette, which PALETTEINDEX colours index.
+    palette: Option<Arc<Vec<[u8; 3]>>>,
 }
 
 impl Canvas {
@@ -367,6 +384,7 @@ impl Canvas {
             clip: None,
             surface: None,
             plus_clip: None,
+            palette: None,
         }
     }
 
@@ -562,11 +580,30 @@ impl Canvas {
     }
 
     pub fn set_text_color(&mut self, c: u32) {
-        self.text.color = colorref(c);
+        self.text.color = self.color(c);
     }
 
     pub fn set_bk_color(&mut self, c: u32) {
-        self.text.bk_color = colorref(c);
+        self.text.bk_color = self.color(c);
+    }
+
+    /// A COLORREF as opaque RGBA. PALETTEINDEX(n) (high byte 0x01, [MS-WMF] 2.2.2.8) takes entry n
+    /// of the selected palette; without one, or past its end, the low three bytes are read as RGB.
+    pub fn color(&self, c: u32) -> [u8; 4] {
+        let entry = if c >> 24 == 1 { self.palette.as_ref().and_then(|p| p.get((c & 0xFFFF) as usize)) } else { None };
+        match entry {
+            Some([r, g, b]) => [*r, *g, *b, 255],
+            None => colorref(c),
+        }
+    }
+
+    /// SELECTPALETTE: makes the palette object at `i` current; a stock index (DEFAULT_PALETTE) or a
+    /// slot without a palette clears it.
+    pub fn select_palette(&mut self, i: u32) {
+        self.palette = match self.objects.get(i as usize) {
+            Some(Some(Obj::Palette(p))) if i & STOCK == 0 => Some(p.clone()),
+            _ => None,
+        };
     }
 
     pub fn set_bk_mode(&mut self, mode: u32) {
@@ -800,7 +837,7 @@ impl Canvas {
             Some(Obj::Pen(p)) => self.pen = p,
             Some(Obj::Brush(b)) => self.brush = b,
             Some(Obj::Font(f)) => self.text.font = Some(f),
-            Some(Obj::Other) | None => {}
+            Some(Obj::Palette(_) | Obj::Other) | None => {}
         }
     }
 

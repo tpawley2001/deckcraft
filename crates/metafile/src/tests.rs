@@ -2208,3 +2208,20 @@ fn wmf_stretchdib_with_rle8_dib_draws_a_bitmap() {
     assert_eq!((*width, *height), (2, 2));
     assert_eq!(rgba.as_slice(), [255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
 }
+
+#[test]
+fn emf_palette_index_brush_takes_the_selected_palette_entry() {
+    // EMR_CREATEPALETTE slot 1: version 0x300, 3 entries; entry 2 is (0x40, 0x80, 0xC0).
+    let mut pal = cat(vec![h32(1), 0x300u16.to_le_bytes().to_vec(), 3u16.to_le_bytes().to_vec()]);
+    pal.extend([0, 0, 0, 0, 0xFF, 0, 0, 0, 0x40, 0x80, 0xC0, 0]);
+    let recs = [
+        erec(49, &pal),
+        erec(48, &h32(1)),
+        erec(39, &cat(vec![h32(2), h32(0), h32(0x0100_0002), h32(0)])),
+        erec(37, &h32(2)),
+        erec(43, &cat(vec![e32(0), e32(0), e32(10), e32(10)])),
+    ];
+    let p = parse(&emf(&recs, [0; 4], [0; 4])).unwrap();
+    let (_, fill, _, _) = path_segs(&p.items[0]);
+    assert_eq!(fill, Some([0x40, 0x80, 0xC0, 255]));
+}
