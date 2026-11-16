@@ -234,15 +234,7 @@ fn brush_script_mt_observations() {
 
 #[test]
 fn script_mt_bold_observations() {
-    let cases = &[
-        (' ', 250),
-        (')', 479),
-        ('+', 667),
-        ('-', 327),
-        ('H', 885),
-        ('L', 635),
-        ('l', 323),
-    ];
+    let cases = &[(' ', 250), (')', 479), ('+', 667), ('-', 327), ('H', 885), ('L', 635), ('l', 323)];
     for bold in [false, true] {
         for &(ch, width) in cases {
             assert_eq!(measured_advance("Script MT Bold", bold, ch), Some(width), "bold={bold} {ch:?}");
