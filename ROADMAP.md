@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-16 | D0542: in PDF export a WMF/EMF two-colour 8 × 8 pattern brush (the dotted gridlines of OLE table previews) is a PDF tiling pattern, one cell per metafile pixel, instead of a solid line in the tile's average colour. Scores unchanged. |
 | 2026-11-16 | D0539: measured Rockwell bold, Agency FB, Brush Script MT and Script MT Bold advances from PowerPoint PDF exports. Scores unchanged. |
 | 2026-11-16 | D0536: a chart axis with no text size of its own and no chart-space size reads PowerPoint's 10 pt default, not the other axis's, the legend's or the title's size (measured). Tests `crates/pptx/tests/chart_axis_unsized_default.rs`. Scores unchanged. |
 | 2026-11-16 | D0535: a 3-D pie's automatic right legend ends its text ~10 pt inside the frame, as a flat pie's, and the pie fills the box from the inner margins to ~15 pt before the legend keys (measured on PowerPoint's PDF export). Scores unchanged. |
