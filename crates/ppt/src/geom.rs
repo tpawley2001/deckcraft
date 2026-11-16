@@ -810,3 +810,7 @@ mod tests_stored_geometry;
 #[cfg(test)]
 #[path = "tests_geo_box_guides.rs"]
 mod tests_geo_box_guides;
+
+#[cfg(test)]
+#[path = "tests_segment_end.rs"]
+mod tests_segment_end;
