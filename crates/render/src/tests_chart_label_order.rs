@@ -135,8 +135,8 @@ fn positive_category_label_pixels_and_bounds_stay_unchanged() {
     }
     assert!(count >= 100, "no category ink: {count}");
     // Measured from the synthetic chart with the automatic layout's padding (the labels 0.70 em
-    // under the plot).
-    assert_eq!(bounds, (349, 762, 1313, 787));
+    // under the plot; drawn from the ascent+descent text box, as PowerPoint places chart text).
+    assert_eq!(bounds, (349, 760, 1313, 785));
 }
 
 #[test]
