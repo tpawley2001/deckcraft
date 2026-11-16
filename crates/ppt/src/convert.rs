@@ -1825,10 +1825,11 @@ impl<'a> Ctx<'a> {
     /// carry no skew amount, so amounts other than 50% draw as 50%.
     ///
     /// A shape turned about its horizontal or vertical axis (`c3DXRotationAngle`,
-    /// `c3DYRotationAngle`) instead gets a front camera carrying the turn in `a:rot`:
-    /// `legacyPerspectiveFront` when drawn in perspective (`fc3DParallel` clear), else
-    /// `legacyObliqueFront`. The turn about the vertical axis is the other way round from `a:rot`'s
-    /// longitude: PowerPoint draws a shape turned 18° about both with its left end nearer.
+    /// `c3DYRotationAngle`) instead gets a camera carrying the turn in `a:rot`: a
+    /// `legacyPerspective…` preset in the direction of the viewpoint when drawn in perspective
+    /// (`fc3DParallel` clear; see [`Self::perspective_camera`]), else `legacyObliqueFront`. The
+    /// turn about the vertical axis is the other way round from `a:rot`'s longitude: PowerPoint
+    /// draws a shape turned 18° about both with its left end nearer.
     fn three_d(&self, props: &Props, scope: &Scope) -> Option<String> {
         if !props.flag(prop::THREE_D_OBJECT_BOOLS, 3).unwrap_or(false) {
             return None;
@@ -1843,7 +1844,7 @@ impl<'a> Ctx<'a> {
         let (lat, lon) = (rot(turn(prop::C3D_X_ROTATION)), rot(-turn(prop::C3D_Y_ROTATION)));
         let turned = lat != 0 || lon != 0;
         let camera = if turned {
-            if props.flag(prop::THREE_D_STYLE_BOOLS, 2).unwrap_or(true) { "legacyObliqueFront" } else { "legacyPerspectiveFront" }
+            if props.flag(prop::THREE_D_STYLE_BOOLS, 2).unwrap_or(true) { "legacyObliqueFront" } else { Self::perspective_camera(props) }
         } else if amount == 0 || !angle.is_finite() {
             "legacyObliqueFront"
         } else {
@@ -1876,6 +1877,28 @@ impl<'a> Ctx<'a> {
             format!(r#"<a:camera prst="{camera}"/>"#)
         };
         Some(format!(r#"<a:scene3d>{camera}<a:lightRig rig="legacyFlat3" dir="t"/></a:scene3d>{sp3d}"#))
+    }
+
+    /// The `legacyPerspective…` preset of a turned perspective shape: the direction of its eye
+    /// from `c3DXViewpoint` / `c3DYViewpoint` (signed EMU, y down) when the record stores either,
+    /// as ECMA-376 Part 1 20.1.10.47 names the nine directions; `legacyPerspectiveFront` without.
+    fn perspective_camera(props: &Props) -> &'static str {
+        let (x, y) = (props.get(prop::C3D_X_VIEWPOINT), props.get(prop::C3D_Y_VIEWPOINT));
+        if x.is_none() && y.is_none() {
+            return "legacyPerspectiveFront";
+        }
+        let sign = |v: Option<u32>| v.map_or(0, |v| (v as i32).signum());
+        match (sign(x), sign(y)) {
+            (-1, -1) => "legacyPerspectiveTopLeft",
+            (0, -1) => "legacyPerspectiveTop",
+            (1, -1) => "legacyPerspectiveTopRight",
+            (-1, 0) => "legacyPerspectiveLeft",
+            (1, 0) => "legacyPerspectiveRight",
+            (-1, 1) => "legacyPerspectiveBottomLeft",
+            (0, 1) => "legacyPerspectiveBottom",
+            (1, 1) => "legacyPerspectiveBottomRight",
+            _ => "legacyPerspectiveFront",
+        }
     }
 
     /// The text block of a shape: its own, or the slide list's outline block it points at.

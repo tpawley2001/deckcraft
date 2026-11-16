@@ -11,6 +11,14 @@
 //! The eye distance was fitted to PowerPoint's PDF export of a 1990s deck's WordArt title turned
 //! 18° about both axes in perspective: about 610 × 95 pt of text, its near end 1.6 times as tall
 //! as its far end.
+//!
+//! A directional preset (`legacyPerspectiveBottomLeft`…, as .ppt shapes whose record stores a
+//! viewpoint import) puts the eye elsewhere ([MS-ODRAW] 3D Style properties): [`VIEWPOINT`] points
+//! from the 3-D origin on that side (the box's corner or edge midpoint), [`EYE_DISTANCE`] points in
+//! front of the page, with the shape turned about its centre. A deep extrusion's sides then run to
+//! a vanishing point beside the box, as PowerPoint's PDF export of two such shapes shows (126 ×
+//! 84 pt, 4000 pt deep: the sides meet about 35 pt beyond the corner or edge). Fitted to those,
+//! `a:rot`'s latitude moves the vanishing point to the right and its longitude moves it up.
 
 use deckcraft_color::Rgba;
 use deckcraft_model::ColorRef;
@@ -23,6 +31,14 @@ use crate::light::Lighting;
 /// The eye's distance in front of the frame's centre, in points.
 pub const EYE: f64 = 350.0;
 
+/// A directional camera's eye offset from the 3-D origin on each turned axis, in points
+/// (c3DXViewpoint / c3DYViewpoint of 1250000 EMU).
+pub const VIEWPOINT: f64 = 98.425;
+
+/// A directional camera's eye distance in front of the page, in points (c3DZViewpoint of
+/// 9000000 EMU).
+pub const EYE_DISTANCE: f64 = 708.66;
+
 /// Outlines with more edges than this (after flattening) are not extruded.
 const MAX_EDGES: usize = 20_000;
 
@@ -30,6 +46,8 @@ const MAX_EDGES: usize = 20_000;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Perspective {
     cam: Camera,
+    /// The viewpoint's direction (x right, y down, each -1, 0 or 1); `None` for the front camera.
+    dir: Option<(f64, f64)>,
     /// Extrusion depth in points (0 when none).
     pub depth: f64,
     /// The extrusion's own colour, if set.
@@ -40,8 +58,11 @@ pub struct Perspective {
 /// The legacy perspective camera of 3-D XML kept from the file, if it has one that turns.
 pub fn from_raw(raw: &str) -> Option<Perspective> {
     let cam = camera::legacy_perspective(raw)?;
+    let dir = camera::legacy_perspective_dir(raw);
+    // Directional cameras: latitude turns about the vertical axis, longitude about the horizontal.
+    let cam = if dir.is_some() { Camera { lat: cam.lon, lon: cam.lat, ..cam } } else { cam };
     let ex = crate::extrude::from_raw(raw);
-    Some(Perspective { cam, depth: ex.as_ref().map_or(0.0, |e| e.depth), color: ex.and_then(|e| e.color), lit: Lighting::from_raw(raw) })
+    Some(Perspective { cam, dir, depth: ex.as_ref().map_or(0.0, |e| e.depth), color: ex.and_then(|e| e.color), lit: Lighting::from_raw(raw) })
 }
 
 /// The projection of one frame: points in the frame's space (`pt` units per point) to the same
@@ -53,6 +74,8 @@ pub struct Frame {
     size: f64,
     /// Frame units per point.
     pub pt: f64,
+    /// A directional camera's eye relative to the centre (frame units, z towards the viewer).
+    eye: Option<[f64; 3]>,
 }
 
 /// Text seen through a legacy perspective camera: its frame's projection, the extrusion depth in
@@ -80,15 +103,28 @@ impl Perspective {
         if !(size.is_finite() && size > 1e-9 && pt.is_finite() && pt > 1e-12) {
             return None;
         }
+        if let Some((sx, sy)) = self.dir {
+            let eye = [sx * (r.width() / 2.0 + VIEWPOINT * pt), sy * (r.height() / 2.0 + VIEWPOINT * pt), EYE_DISTANCE * pt];
+            let cam = Camera { dist: 0.0, ..self.cam };
+            return eye.iter().all(|v| v.is_finite()).then_some(Frame { cam, centre: r.center(), size, pt, eye: Some(eye) });
+        }
         let dist = EYE * pt / size;
-        dist.is_finite().then_some(Frame { cam: Camera { dist, ..self.cam }, centre: r.center(), size, pt })
+        dist.is_finite().then_some(Frame { cam: Camera { dist, ..self.cam }, centre: r.center(), size, pt, eye: None })
     }
 }
 
 impl Frame {
     /// Where point `p` of the frame, `z` units in front of its plane, is drawn.
     pub fn map3(&self, p: Point, z: f64) -> Point {
-        let q = camera::project3(&self.cam, p.x - self.centre.x, p.y - self.centre.y, z, self.size);
+        let (x, y) = (p.x - self.centre.x, p.y - self.centre.y);
+        let q = match self.eye {
+            Some(e) => {
+                let v = camera::rotate(&self.cam, [x, y, z]);
+                let s = e[2] / (e[2] - v[2]);
+                if s.is_finite() && s > 0.0 { Point::new(e[0] + (v[0] - e[0]) * s, e[1] + (v[1] - e[1]) * s) } else { Point::new(v[0], v[1]) }
+            }
+            None => camera::project3(&self.cam, x, y, z, self.size),
+        };
         let q = Point::new(q.x + self.centre.x, q.y + self.centre.y);
         if q.x.is_finite() && q.y.is_finite() { q } else { p }
     }
@@ -105,7 +141,7 @@ impl Frame {
 
     /// The eye, in the turned space relative to the centre.
     fn eye(&self) -> [f64; 3] {
-        [0.0, 0.0, self.cam.dist * self.size]
+        self.eye.unwrap_or([0.0, 0.0, self.cam.dist * self.size])
     }
 }
 
@@ -201,5 +237,24 @@ mod tests {
         assert!(left > right * 1.1, "{left} vs {right}");
         // The centre stays where it was.
         assert!((fr.map((100.0, 50.0).into()) - Point::new(100.0, 50.0)).hypot() < 1e-9);
+    }
+
+    /// A directional camera's back face shrinks to the vanishing point: the eye's foot (98.425 pt
+    /// beyond the origin corner or edge) moved by Zv × tan of the turn, latitude to the right and
+    /// longitude up, as measured on PowerPoint's PDF export.
+    #[test]
+    fn directional_camera_converges_to_the_measured_vanishing_point() {
+        let far = |raw: &str| {
+            let p = from_raw(raw).unwrap();
+            let fr = p.frame(Rect::new(0.0, 0.0, 126.0, 84.0), 1.0).unwrap();
+            fr.map3(Point::new(63.0, 42.0), -1e9)
+        };
+        let shift = EYE_DISTANCE * 5f64.to_radians().tan();
+        let a = far(r#"<a:scene3d><a:camera prst="legacyPerspectiveBottomLeft"><a:rot lat="300000" lon="300000" rev="0"/></a:camera></a:scene3d>"#);
+        let want = Point::new(-VIEWPOINT + shift, 84.0 + VIEWPOINT - shift);
+        assert!((a - want).hypot() < 0.5, "{a:?} vs {want:?}");
+        let b = far(r#"<a:scene3d><a:camera prst="legacyPerspectiveBottom"><a:rot lat="0" lon="300000" rev="0"/></a:camera></a:scene3d>"#);
+        let want = Point::new(63.0, 84.0 + VIEWPOINT - shift);
+        assert!((b - want).hypot() < 0.5, "{b:?} vs {want:?}");
     }
 }
