@@ -382,8 +382,9 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     c.lang = root.child_val("lang").map(str::to_string);
     c.date1904 = root.child("date1904").and_then(|d| d.bool("val")) == Some(true);
     let (val_ax, cat_ax) = read_axes(&mut c, pa, &primary_val);
-    read_text_styles(&mut c, root, ch, val_ax, cat_ax);
-    default_text_size(&mut c, has_any_size(root, 0));
+    let sized = has_any_size(root, 0);
+    read_text_styles(&mut c, root, ch, val_ax, cat_ax, sized);
+    default_text_size(&mut c, sized);
     Some(c)
 }
 
@@ -849,7 +850,7 @@ fn category_format(pa: &El, cat_ax: Option<&El>) -> Option<String> {
 }
 
 /// Text sizes and colours as the file sets them.
-fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_ax: Option<&El>) {
+fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_ax: Option<&El>, sized: bool) {
     // Text sizes as the file sets them (PowerPoint draws chart text at these sizes, not scaled to
     // the chart): the axes' and legend's, else the whole chart's; the title's own.
     let chart_size = text_size(root.child("txPr"));
@@ -860,6 +861,18 @@ fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_
     c.val_label_text = axis_label_text(val_ax.and_then(|a| a.child("txPr")));
     c.val_label_text.size = c.val_label_text.size.or(chart_size);
     c.text_size = [val_ax, cat_ax, ch.child("legend")].into_iter().flatten().find_map(|e| text_size(e.child("txPr"))).or(chart_size);
+    // An axis with neither its own size nor the chart space's is drawn at the chart style's label
+    // size, else at PowerPoint's 10 pt default: never at another axis's, the legend's or the
+    // title's size (measured). It stays unset when the chart's text size already gives that, and
+    // in a part with no size at all (`default_text_size` covers it).
+    if sized {
+        let fallback = c.style_text_sizes.labels().unwrap_or(DEFAULT_CHART_TEXT_SIZE);
+        if c.text_size != Some(fallback) {
+            for axis in [&mut c.cat_label_text, &mut c.val_label_text] {
+                axis.size = axis.size.or(Some(fallback));
+            }
+        }
+    }
     // Text colour likewise: the axes' and legend's, else the whole chart's.
     c.text_color = [val_ax, cat_ax, ch.child("legend"), Some(root)].into_iter().flatten().find_map(|e| text_color(e.child("txPr")));
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));

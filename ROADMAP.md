@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-16 | D0536: a chart axis with no text size of its own and no chart-space size reads PowerPoint's 10 pt default, not the other axis's, the legend's or the title's size (measured). Tests `crates/pptx/tests/chart_axis_unsized_default.rs`. Scores unchanged. |
 | 2026-11-16 | D0535: a 3-D pie's automatic right legend ends its text ~10 pt inside the frame, as a flat pie's, and the pie fills the box from the inner margins to ~15 pt before the legend keys (measured on PowerPoint's PDF export). Scores unchanged. |
 | 2026-11-15 | D0530: WMF/EMF PALETTEINDEX colours resolve through the selected logical palette, so MS Graph chart pictures draw white plot areas instead of near-black boxes. Scores unchanged. |
 | 2026-11-15 | D0528: Wingdings 2 bullets 0xAE, 0xBE and 0xBF (plain or U+F0xx) draw as ◈, ■ and ◆, the shapes PowerPoint's PDF export shows; they drew as • and ○. Other codes unchanged. Scores unchanged. |
