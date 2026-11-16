@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-15 | D0528: Wingdings 2 bullets 0xAE, 0xBE and 0xBF (plain or U+F0xx) draw as ◈, ■ and ◆, the shapes PowerPoint's PDF export shows; they drew as • and ○. Other codes unchanged. Scores unchanged. |
 | 2026-11-15 | D0524: `.ppt` linear gradients with a raw fillAngle below -180 map to DrawingML `90 + raw` (-210 runs top-left to bottom-right as 240), matching PowerPoint's PDF export of a real deck; angles from -180 up keep their mapping. Scores unchanged. |
 | 2026-11-15 | D0522: WMF META_INTERSECTCLIPRECT is parsed but not applied, matching PowerPoint measured on real decks. EMF clipping is unchanged. Scores unchanged. |
 | 2026-11-15 | D0521: vector PDF export decodes three-component Adobe transform-0 JPEGs to RGB pixels instead of embedding them as CMYK; other JPEGs retain their original DCT data. Scores unchanged. |
