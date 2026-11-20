@@ -215,6 +215,8 @@ mod tests_chart_style_fill_area;
 #[cfg(test)]
 mod tests_chart_style_legend;
 #[cfg(test)]
+mod tests_metafile_lfwidth_avg;
+#[cfg(test)]
 mod tests_metafile_mt_extra;
 #[cfg(test)]
 mod tests_metafile_text_aspect;
