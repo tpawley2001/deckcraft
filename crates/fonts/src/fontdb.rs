@@ -228,8 +228,6 @@ const STAND_IN_LINE_SPLITS: &[(&str, f64)] = &[
     ("Book Antiqua", 923.0 / 1205.0),
     ("Impact", 1009.0 / 1121.0),
     ("Arial Narrow", 936.0 / 1146.0),
-    ("Century Gothic", 1006.0 / 1214.0),
-    ("Trebuchet MS", 939.0 / 1144.0),
     ("Gill Sans MT", 929.0 / 1159.0),
     ("Franklin Gothic Book", 917.0 / 1107.0),
     ("Franklin Gothic Medium", 917.0 / 1107.0),

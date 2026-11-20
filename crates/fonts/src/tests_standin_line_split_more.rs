@@ -6,8 +6,6 @@ use super::*;
 
 /// (requested family, ascent, descent) in 1/1000 em.
 const MEASURED: &[(&str, f64, f64)] = &[
-    ("Century Gothic", 1006.0, 208.0),
-    ("Trebuchet MS", 939.0, 205.0),
     ("Gill Sans MT", 929.0, 230.0),
     ("Franklin Gothic Book", 917.0, 190.0),
     ("Franklin Gothic Medium", 917.0, 190.0),
@@ -41,16 +39,6 @@ fn more_stand_ins_take_the_requested_familys_line_split() {
             assert!((face.line_split - want).abs() < 1e-4, "{family} {style} drawn as {}: line_split {} want {want}", face.family, face.line_split);
         }
     }
-}
-
-#[test]
-fn century_gothic_baseline_moves_down_against_its_stand_in() {
-    let db = FontDb::global();
-    let face = db.document_face("Century Gothic", "Regular");
-    if face.family.eq_ignore_ascii_case("Century Gothic") {
-        return;
-    }
-    assert!(face.line_split > 0.82, "{} {}", face.family, face.line_split);
 }
 
 #[test]
