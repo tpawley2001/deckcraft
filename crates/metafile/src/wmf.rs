@@ -539,10 +539,11 @@ pub(crate) fn cosmetic_pen(input: Bytes) -> Option<((f64, f64), f64)> {
         if func == 0x020C {
             let ext_y = pos.checked_add(6).and_then(|o| input.i16(o)).map(i32::from);
             let ext_x = pos.checked_add(8).and_then(|o| input.i16(o)).map(i32::from);
-            if let (Some(ext_y), Some(ext_x)) = (ext_y, ext_x) {
-                if ext_x != 0 && ext_y != 0 {
-                    window_ext = Some((ext_x.unsigned_abs() as f64, ext_y.unsigned_abs() as f64));
-                }
+            if let (Some(ext_y), Some(ext_x)) = (ext_y, ext_x)
+                && ext_x != 0
+                && ext_y != 0
+            {
+                window_ext = Some((ext_x.unsigned_abs() as f64, ext_y.unsigned_abs() as f64));
             }
         }
         let Some(len) = (words as usize).checked_mul(2).filter(|l| *l >= 6) else { break };
