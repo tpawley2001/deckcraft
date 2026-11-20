@@ -922,6 +922,9 @@ pub struct Slide {
     /// inherits the notes master's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes_body_xfrm: Option<Xfrm>,
+    /// Whether the slide has an associated notes slide even if its text is empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_notes_slide: bool,
     pub comments: Vec<Comment>,
     /// `clrMapOvr`: a colour map replacing the layout's or master's (`bg1`→`dk1`…); None follows
     /// the layout.
@@ -981,6 +984,7 @@ impl Default for Slide {
             notes_shapes: vec![],
             notes_image_xfrm: None,
             notes_body_xfrm: None,
+            has_notes_slide: false,
             comments: vec![],
             color_map: None,
             tags: vec![],

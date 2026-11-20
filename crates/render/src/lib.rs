@@ -145,6 +145,9 @@ mod tests_legacy_perspective;
 mod tests_legacy_viewpoint;
 
 #[cfg(test)]
+mod tests_placed_group;
+
+#[cfg(test)]
 mod mt_tests {
     use super::*;
 

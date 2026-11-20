@@ -80,6 +80,8 @@ pub struct Exp<'a> {
     vml_parts: HashMap<MediaId, String>,
     pub slide_parts: HashMap<SlideId, String>,
     pub table_styles: Vec<String>,
+    /// A table past the cell cap was met; export fails rather than write a trimmed one.
+    pub table_over_cap: bool,
     /// The ids in `table_styles`, for checking membership without a scan.
     pub table_style_set: std::collections::HashSet<String>,
     placeholder: Option<String>,
@@ -717,6 +719,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         vml_parts: HashMap::new(),
         slide_parts: HashMap::new(),
         table_styles: vec![],
+        table_over_cap: false,
         table_style_set: Default::default(),
         placeholder: None,
     };
@@ -975,6 +978,12 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         root.add_new(&k.rel_type, &k.name, false);
     }
     x.pkg.rels("", &root);
+    if x.table_over_cap {
+        return Err(PptxError::Unsupported(format!(
+            "a table has more than {} cells; export refused rather than drop rows",
+            deckcraft_model::table::MAX_CELLS
+        )));
+    }
     x.pkg.finish()
 }
 
@@ -1069,7 +1078,7 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
 /// Whether the slide gets a notes part: notes text or own shapes besides a lone slide number
 /// (PowerPoint recreates such a notes page on demand).
 fn writes_notes(s: &Arc<Slide>) -> bool {
-    !s.notes.is_empty() || s.notes_shapes.iter().any(|sh| sh.ph_type() != Some(PhType::SlideNum))
+    !s.notes.is_empty() || s.has_notes_slide || s.notes_shapes.iter().any(|sh| sh.ph_type() != Some(PhType::SlideNum))
 }
 
 /// A notes slide: the slide image, the body, then the page's own shapes.
@@ -1678,7 +1687,7 @@ fn app_xml(p: &Presentation) -> Vec<u8> {
     );
     w.elt("Application", deckcraft_model::brand::APP_NAME);
     w.elt("Slides", &p.slides.len().to_string());
-    w.elt("Notes", &p.slides.iter().filter(|s| !s.notes.is_empty()).count().to_string());
+    w.elt("Notes", &p.slides.iter().filter(|s| !s.notes.is_empty() || s.has_notes_slide).count().to_string());
     w.elt("HiddenSlides", &p.slides.iter().filter(|s| s.hidden).count().to_string());
     if !p.props.company.is_empty() {
         w.elt("Company", &p.props.company);

@@ -930,8 +930,8 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         w.close("p:nextCondLst");
         w.close("p:seq");
     }
-    for (spid, clip) in media {
-        media_node(w, &mut ids, spid, clip);
+    for (spid, clip) in &media {
+        write_media_node(w, &mut ids, *spid, clip);
     }
     for (trig, effs) in triggered {
         // The first step starts with the button's click. Later On Click effects must remain
@@ -1002,23 +1002,36 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     w.close("p:timing");
 }
 
-/// A media shape's playback options (ECMA-376 Part 1 §19.5.93 `p:video`, §19.5.6 `p:audio`,
-/// §19.5.21 `p:cMediaNode`). Our model stores mute as zero volume.
-fn media_node(w: &mut W, ids: &mut Ids, spid: u32, clip: &deckcraft_model::MediaClip) {
+/// Writes a `p:video` or `p:audio` media timing node (`p:cMediaNode`) for a media shape.
+fn write_media_node(w: &mut W, ids: &mut Ids, spid: u32, clip: &deckcraft_model::MediaClip) {
     let tag = if clip.video { "p:video" } else { "p:audio" };
-    let volume = if clip.volume.is_finite() { clip.volume.clamp(0.0, 1.0) } else { 1.0 };
-    let vol = (volume * 100_000.0).round() as u32;
-    w.open(tag, A::new().o("fullScrn", (clip.video && clip.full_screen).then_some("1")));
+    w.open(tag, A::new().t("fullScrn", clip.video && clip.full_screen));
+    let mut cm = A::new().a("vol", (clip.volume.clamp(0.0, 1.0) * 100_000.0).round() as u32);
+    if clip.volume <= 1e-6 {
+        cm = cm.t("mute", true);
+    }
+    if clip.hide_while_not_playing {
+        cm = cm.a("showWhenStopped", 0);
+    }
+    if clip.play_across_slides {
+        cm = cm.a("numSld", 999);
+    }
+    w.open("p:cMediaNode", cm);
     w.open(
-        "p:cMediaNode",
-        A::new().a("vol", vol).o("mute", (vol == 0).then_some("1")).o("showWhenStopped", clip.hide_while_not_playing.then_some("0")),
+        "p:cTn",
+        A::new()
+            .a("id", ids.next())
+            .a("fill", if clip.rewind { "remove" } else { "hold" })
+            .a("display", 0)
+            .o("repeatCount", clip.loop_play.then_some("indefinite")),
     );
-    w.open("p:cTn", A::new().a("id", ids.next()).a("fill", "hold").a("display", 0).o("repeatCount", clip.loop_play.then_some("indefinite")));
     w.open0("p:stCondLst");
-    w.empty("p:cond", A::new().a("delay", "indefinite"));
+    w.empty("p:cond", A::new().a("delay", if clip.autoplay { "0" } else { "indefinite" }));
     w.close("p:stCondLst");
     w.close("p:cTn");
-    tgt(w, spid, None);
+    w.open0("p:tgtEl");
+    w.empty("p:spTgt", A::new().a("spid", spid));
+    w.close("p:tgtEl");
     w.close("p:cMediaNode");
     w.close(tag);
 }

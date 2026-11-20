@@ -43,15 +43,24 @@ pub fn needs_filters(pres: &Presentation, slide: &Slide) -> bool {
     any
 }
 
-/// Does the shape's text have a shadow or glow (on a run, in its list style, or in the master's
-/// text styles it inherits)? Such text is blurred, which needs filters.
+/// Does the shape's text have a shadow or glow (on a run, in its paragraph's `defRPr`, in its list
+/// style, or in the master's or presentation's text styles it inherits)? Such text is blurred,
+/// which needs filters.
 fn text_has_effects(rctx: &Ctx, s: &Shape) -> bool {
-    use deckcraft_model::text::RunProps;
+    use deckcraft_model::text::{ListStyle, RunProps};
     let fx = |r: &RunProps| r.shadow.as_ref().is_some_and(|s| !s.inner) || r.glow.as_ref().is_some_and(|g| g.radius > 0.0);
+    let styled = |l: &ListStyle| l.levels.iter().flatten().any(|lv| fx(&lv.run));
     let Some(t) = &s.text else { return false };
-    t.paragraphs
-        .iter()
-        .any(|p| p.runs.iter().any(|r| fx(&resolve::run(rctx, s, p, &r.props))) || (p.runs.is_empty() && fx(&resolve::run(rctx, s, p, &p.end_props))))
+    let resolved = t.paragraphs.iter().any(|p| {
+        p.runs.iter().any(|r| fx(&resolve::run(rctx, s, p, &r.props))) || (p.runs.is_empty() && fx(&resolve::run(rctx, s, p, &p.end_props)))
+    });
+    resolved
+        || t.paragraphs.iter().any(|p| p.runs.iter().any(|r| fx(&r.props)) || fx(&p.end_props) || fx(&p.def_props))
+        || styled(&t.list_style)
+        || styled(&rctx.master.title_style)
+        || styled(&rctx.master.body_style)
+        || styled(&rctx.master.other_style)
+        || styled(&rctx.pres.default_text_style)
 }
 
 /// Render slide `index` at `opts.scale` pixels per point. A panic inside the renderer becomes a

@@ -189,8 +189,9 @@ impl SlideApp {
         format!("{name}.{ext}")
     }
 
-    /// Exports the active presentation as `fmt` (`pdf`, `png`, `pngAll`, `jpeg`, `pptx`, `pptm`,
-    /// `potx`, `potm`, `ppsx`, `ppsm`, `deckcraft`, `outline`, `rtf`, `gif`) through `file.export`: the save picker on the desktop, a download
+    /// Exports the active presentation as `fmt` (`pdf`, `png`, `pngAll`, `jpeg`, `jpegAll`, `pptx`,
+    /// `pptm`, `potx`, `potm`, `ppsx`, `ppsm`, `deckcraft`, `outline`, `rtf`, `gif`) through
+    /// `file.export`: the save picker on the desktop, a download
     /// on the web. `extra` adds `file.export` params (the PDF's layout, slides…). The
     /// presentation keeps its own file. Returns whether a file was written or handed over.
     pub fn export_as(&mut self, fmt: &str, extra: Value) -> bool {
@@ -200,6 +201,7 @@ impl SlideApp {
             "png" => ("png", "png", false),
             "pngAll" => ("png", "png", true),
             "jpeg" | "jpg" => ("jpg", "jpeg", false),
+            "jpegAll" => ("jpg", "jpeg", true),
             "pptx" => ("pptx", "pptx", false),
             "pptm" => ("pptm", "pptm", false),
             "potx" => ("potx", "potx", false),

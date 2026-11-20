@@ -1122,8 +1122,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             to_axis: &to_axis,
             zero,
             base,
-            error_marks: &mut err_marks,
             text_color: text_col,
+            error_marks: &mut err_marks,
         },
     );
     // A category position (0-based, fractional) as a slot, the way `slot` places the bars.
@@ -2795,8 +2795,8 @@ struct LineDrawing<'a, 'ctx> {
     to_axis: &'a dyn Fn(bool, f64) -> f64,
     zero: f64,
     base: f64,
-    error_marks: &'a mut Vec<(f64, f64, f64, f64, bool)>,
     text_color: Rgba,
+    error_marks: &'a mut Vec<(f64, f64, f64, f64, bool)>,
 }
 
 /// The width, in points, of a series line that has no `a:ln w` of its own: PowerPoint draws row 2
@@ -2808,6 +2808,38 @@ fn default_line_width(c: &Chart) -> f64 {
 fn has_markers(kind: ChartType, s: &deckcraft_model::chart::Series) -> bool {
     matches!(kind, ChartType::LineMarkers | ChartType::RadarMarkers | ChartType::Scatter)
         || (matches!(kind, ChartType::Line | ChartType::StackedLine | ChartType::PercentLine) && s.marker.is_some())
+}
+
+/// Value labels above a line series' points (see the body).
+#[allow(clippy::too_many_arguments)]
+fn line_value_labels(
+    ctx: &mut dyn Canvas,
+    rctx: &Ctx,
+    m: Affine,
+    c: &Chart,
+    s: &deckcraft_model::chart::Series,
+    kind: ChartType,
+    pts: &[Point],
+    values: &[f64],
+    base: f64,
+    text_color: Rgba,
+) {
+    // A line series that asks for value labels (`c:dLbls/c:showVal`) shows each point's value
+    // just above it, as bars do theirs (#2066). Area series keep none (theirs sit inside the
+    // area), and scatter and bubble series, which also come here, are left as they were.
+    if matches!(kind, ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine) && c.series_data_labels(s) {
+        let gap = base * 0.3 + 3.5;
+        for (q, v) in pts.iter().zip(values) {
+            label(
+                ctx,
+                rctx,
+                m,
+                &c.data_label(s, *v),
+                Rect::new(q.x - 40.0, q.y - gap - base * 1.4, q.x + 40.0, q.y - gap),
+                LabelStyle { size: base * 0.9, align: Align::Center, anchor: Anchor::Bottom, col: text_color, bold: false },
+            );
+        }
+    }
 }
 
 fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
@@ -2841,10 +2873,13 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         let mut pts = vec![];
         let mut pt_index = vec![];
         let mut bottoms = Vec::new();
+        // Each point's own value (not the stacked total), for its data label.
+        let mut values = vec![];
         // Whether the series has any x value, found once rather than per point.
         let any_x = s.x_values.iter().flatten().next().is_some();
         for i in 0..ncat {
             let Some(v) = s.values.get(i).copied().flatten() else { continue };
+            let own = v;
             let v = if kind.percent() {
                 let total: f64 = c.series.iter().map(|series| series.values.get(i).copied().flatten().unwrap_or(0.0).abs()).sum();
                 if total > 0.0 { v / total } else { 0.0 }
@@ -2886,6 +2921,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
             {
                 labels.push((text, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y)));
             }
+            values.push(own);
         }
         if pts.is_empty() {
             continue;
@@ -2931,6 +2967,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
                 draw_marker(ctx, *q, symbol, size, &paint, m);
             }
         }
+        line_value_labels(ctx, rctx, m, c, s, kind, &pts, &values, base, draw.text_color);
     }
     draw_bubble_series(ctx, rctx, c, m, bubbles);
     for (text, rect) in labels {

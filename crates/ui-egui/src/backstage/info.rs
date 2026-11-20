@@ -2,7 +2,7 @@ use super::files::task;
 use super::{Backstage, Icon, Outcome, Page, RichText, Sense, SlideApp, Tokens, Ui, Value, dim, heading, json, theme, vec2};
 
 /// Save As and Change File Type: (id for [`SlideApp::export_as`], label, detail).
-pub const SAVE_TYPES: [(&str, &str, &str); 12] = [
+pub const SAVE_TYPES: [(&str, &str, &str); 14] = [
     ("pptx", "PowerPoint Presentation (*.pptx)", "Opens in PowerPoint and other presentation apps"),
     ("pptm", "PowerPoint Macro-Enabled Presentation (*.pptm)", "A presentation that can keep its macros"),
     ("potx", "PowerPoint Template (*.potx)", "A template new presentations can start from"),
@@ -15,6 +15,8 @@ pub const SAVE_TYPES: [(&str, &str, &str); 12] = [
     ("rtf", "Outline/RTF (*.rtf)", "The slide titles and bullet text for word processors"),
     ("png", "PNG Picture (*.png)", "The current slide as a picture"),
     ("jpeg", "JPEG Picture (*.jpg)", "The current slide as a compressed picture"),
+    ("pngAll", "PNG Pictures, all slides (*.png)", "Every slide as its own picture"),
+    ("jpegAll", "JPEG Pictures, all slides (*.jpg)", "Every slide as its own compressed picture"),
 ];
 
 /// Info page properties: (`file.properties` key, label, hint).
@@ -161,6 +163,8 @@ pub(super) fn save_as(app: &mut SlideApp, ui: &mut Ui, bs: &mut Backstage, out: 
     ui.horizontal(|ui| {
         craft_ui::ComboBox::from_id_salt("backstage_save_type")
             .width(340.0)
+            // Every type in view: at the default height the last ones were behind a scroll.
+            .height(f32::INFINITY)
             .selected_text(current)
             .show_ui(ui, |ui| {
                 for (id, label, _) in SAVE_TYPES {

@@ -13,7 +13,10 @@ use crate::{SlideFields, shape_geometry, table};
 /// One shape's text as drawn on the slide.
 pub struct PlacedText {
     pub layout: TextLayout,
-    /// Shape-local → slide points (text rotation included, flips not: see [`crate::text_transform`]).
+    /// Text-local → slide points (text rotation included, flips not: see [`crate::text_transform`]).
+    /// Text-local space is the shape's own space, except inside a group whose child coordinates
+    /// scale the shape: there the text is set at the shape's size on the slide, as the renderer
+    /// draws it, so font sizes and insets stay in points.
     pub transform: Affine,
     pub body: TextBody,
     /// The slide's own top-level shape this text is part of, as an index into the slide's
@@ -297,13 +300,15 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
         ShapeKind::Ink { .. } => {}
         _ => {
             let Some(body) = s.text.as_ref().filter(|b| deckcraft_text::body_draws_text(b, fields)) else { return };
-            let tr = shape_geometry(s, x.w, x.h).text_rect;
-            place_text(out, rctx, fields, s.id, s, body, tr, m);
+            // Placed space is slide points, so `m` is also the shape's transform relative to them.
+            let (tw, th, tm) = text_space(m, m, depth, x.w, x.h);
+            let tr = shape_geometry(s, tw, th).text_rect;
+            place_text(out, rctx, fields, s.id, s, body, tr, tm);
         }
     }
 }
 
-/// Lay out `body` in text rect `tr` of shape `s` (shape-local → slide `m`) and record it and its hyperlinks.
+/// Lay out `body` in text rect `tr` of shape `s` (text-local → slide `m`) and record it and its hyperlinks.
 #[allow(clippy::too_many_arguments)]
 fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, owner: ShapeId, s: &Shape, body: &TextBody, tr: Rect, m: Affine) {
     let layout = deckcraft_text::layout(rctx, s, body, &Opts { rect: tr, fields, prompt_color: None, no_shrink: false });
@@ -367,6 +372,25 @@ fn bullet_box(layout: &TextLayout, run: &deckcraft_text::GlyphRun) -> Option<Rec
     let line = layout.lines.iter().filter(|l| l.para == run.para).min_by(|a, b| (a.baseline - y).abs().total_cmp(&(b.baseline - y).abs()))?;
     let r = Rect::new(x0, line.top, x1, line.bottom);
     (r.x0.is_finite() && r.x1.is_finite() && r.width() > 0.0 && r.height() > 0.0).then_some(r)
+}
+
+/// The size and transform a shape's text is set in. `rel` is the shape's transform relative to
+/// slide points and `m` the one its text is drawn under; `depth` is its group nesting. Inside a
+/// group whose child coordinates scale the shape, the text is set at the shape's size in slide
+/// points under `m` with that scale taken out, so insets and font sizes stay in points; otherwise
+/// in `w` × `h` under `m` itself.
+pub(crate) fn text_space(rel: Affine, m: Affine, depth: usize, w: f64, h: f64) -> (f64, f64, Affine) {
+    let c = rel.as_coeffs();
+    let (sx, sy) = (c[0].hypot(c[1]), c[2].hypot(c[3]));
+    let ok = |k: f64| k.is_finite() && k > 1e-9;
+    if depth == 0 || !ok(sx) || !ok(sy) || ((sx - 1.0).abs() < 1e-9 && (sy - 1.0).abs() < 1e-9) {
+        return (w, h, m);
+    }
+    let (tw, th) = (w * sx, h * sy);
+    if !tw.is_finite() || !th.is_finite() {
+        return (w, h, m);
+    }
+    (tw, th, m * Affine::scale_non_uniform(1.0 / sx, 1.0 / sy))
 }
 
 /// The hyperlink of the model run containing character `at` of paragraph `para`.
