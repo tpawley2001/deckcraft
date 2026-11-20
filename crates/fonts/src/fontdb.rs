@@ -228,6 +228,16 @@ const STAND_IN_LINE_SPLITS: &[(&str, f64)] = &[
     ("Book Antiqua", 923.0 / 1205.0),
     ("Impact", 1009.0 / 1121.0),
     ("Arial Narrow", 936.0 / 1146.0),
+    ("Century Gothic", 1006.0 / 1214.0),
+    ("Trebuchet MS", 939.0 / 1144.0),
+    ("Gill Sans MT", 929.0 / 1159.0),
+    ("Franklin Gothic Book", 917.0 / 1107.0),
+    ("Franklin Gothic Medium", 917.0 / 1107.0),
+    ("Georgia", 917.0 / 1134.0),
+    ("Bookman Old Style", 942.0 / 1167.0),
+    ("Rockwell", 946.0 / 1169.0),
+    ("Century Schoolbook", 986.0 / 1181.0),
+    ("Century", 986.0 / 1181.0),
 ];
 
 fn requested_line_split(family: &str) -> Option<f64> {
@@ -1448,7 +1458,8 @@ impl FontDb {
             }
         }
         if let Some(twin) = office_twin(family) {
-            return self.face(twin, style);
+            let face = self.face(twin, style);
+            return self.condensed(&face, face.x_scale, requested_line_split(family));
         }
         if let Some(face) = self.cjk_stand_in(family, style) {
             return face;
