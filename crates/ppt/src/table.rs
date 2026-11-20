@@ -162,7 +162,12 @@ impl<'a> Ctx<'a> {
         }
 
         for (shape, r) in &lines {
-            let props = self.props_of(shape, false);
+            let mut props = self.props_of(shape, false);
+            if self.own_line_colour(shape).is_none() {
+                // Table border lines use lineColor's black property default, not the drawing
+                // defaults for newly drawn shapes.
+                props.set(prop::LINE_COLOR, 0);
+            }
             let line = self.line(&props, scope);
             border(&mut t, &owner, &placed, (&xs, &ys), r, &line);
         }

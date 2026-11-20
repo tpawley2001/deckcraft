@@ -1241,7 +1241,7 @@ impl<'a> Ctx<'a> {
 
     /// The shape's line colour (`lineColor`, [MS-ODRAW] 2.3.8.1) from its own properties, then its
     /// master shape's, ignoring the drawing defaults.
-    fn own_line_colour(&self, raw: &RawShape<'a>) -> Option<u32> {
+    pub(crate) fn own_line_colour(&self, raw: &RawShape<'a>) -> Option<u32> {
         raw.props.get(prop::LINE_COLOR).or_else(|| self.master_shape(raw).and_then(|m| m.get(prop::LINE_COLOR)))
     }
 
