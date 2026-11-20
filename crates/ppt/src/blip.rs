@@ -8,8 +8,11 @@ use std::collections::HashMap;
 
 /// Largest picture inflated from a compressed metafile.
 const MAX_INFLATED: usize = 64 << 20;
-/// Most bytes all of a file's pictures may decode to together (the native format's media budget).
-const MAX_TOTAL: usize = 4 << 30;
+/// Most bytes all of a file's pictures may decode to together: 2 GiB, the same total a `.pptx`
+/// package may inflate to. It also fits a 32-bit `usize` (wasm32).
+const MAX_TOTAL: usize = 2 << 30;
+// The budget holds at least one picture on every target; the wasm check fails the build otherwise.
+const _: () = assert!(MAX_TOTAL >= MAX_INFLATED);
 
 /// A decoded picture: file extension, content type and bytes as a file of that type.
 #[derive(Clone, Debug, PartialEq)]

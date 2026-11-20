@@ -349,6 +349,140 @@ fn parse_entry(b: &[u8], version: u16) -> Option<Entry> {
     })
 }
 
+/// A chain of whole `ss`-byte sectors holding `data`, appended to `sectors` and `fat`; returns its
+/// first sector.
+#[cfg(test)]
+fn push_chain(sectors: &mut Vec<Vec<u8>>, fat: &mut Vec<u32>, ss: usize, data: &[u8]) -> u32 {
+    let n = data.len().div_ceil(ss).max(1);
+    let first = sectors.len() as u32;
+    for k in 0..n {
+        let mut s = data.get(k * ss..((k + 1) * ss).min(data.len())).unwrap_or(&[]).to_vec();
+        s.resize(ss, 0);
+        sectors.push(s);
+        fat.push(if k + 1 == n { ENDOFCHAIN } else { first + k as u32 + 1 });
+    }
+    first
+}
+
+/// Builds a compound file with `1 << shift` byte sectors (9: version 3, 12: version 4). Streams
+/// shorter than `mini_cutoff` go in the mini stream. When the FAT outgrows the header's 109
+/// slots, the rest are listed in DIFAT sectors. Layout: streams, mini stream, mini FAT,
+/// directory, DIFAT, then the FAT last.
+#[cfg(test)]
+pub(crate) fn build_with(streams: &[(&str, &[u8])], shift: u16, mini_cutoff: u32) -> Vec<u8> {
+    let ss = 1usize << shift;
+    let per = ss / 4;
+    let mut sectors: Vec<Vec<u8>> = Vec::new();
+    let mut fat: Vec<u32> = Vec::new();
+    let mut mini = Vec::new();
+    let mut minifat: Vec<u32> = Vec::new();
+    let mut starts = Vec::new();
+    for (_, data) in streams {
+        if data.is_empty() {
+            starts.push(ENDOFCHAIN);
+        } else if (data.len() as u64) < u64::from(mini_cutoff) {
+            let n = data.len().div_ceil(MINI_SECTOR_SIZE);
+            let first = minifat.len() as u32;
+            for k in 0..n {
+                minifat.push(if k + 1 == n { ENDOFCHAIN } else { first + k as u32 + 1 });
+            }
+            mini.extend_from_slice(data);
+            mini.resize(minifat.len() * MINI_SECTOR_SIZE, 0);
+            starts.push(first);
+        } else {
+            starts.push(push_chain(&mut sectors, &mut fat, ss, data));
+        }
+    }
+    let (root_start, root_size) = if mini.is_empty() { (ENDOFCHAIN, 0) } else { (push_chain(&mut sectors, &mut fat, ss, &mini), mini.len() as u32) };
+    let minifat_first = if minifat.is_empty() {
+        ENDOFCHAIN
+    } else {
+        minifat.resize(minifat.len().div_ceil(per) * per, FREESECT);
+        let bytes: Vec<u8> = minifat.iter().flat_map(|v| v.to_le_bytes()).collect();
+        push_chain(&mut sectors, &mut fat, ss, &bytes)
+    };
+    let minifat_sectors = (minifat.len() / per) as u32;
+    // Directory: root + streams. Root's child is entry 1; siblings are chained as right children in
+    // name order (a valid, if unbalanced, tree).
+    let mut order: Vec<usize> = (0..streams.len()).collect();
+    order.sort_by(|&a, &b| compare_names(streams[a].0, streams[b].0));
+    let n_entries = streams.len() + 1;
+    let mut dir = vec![0u8; n_entries.div_ceil(ss / 128) * ss];
+    let mut put = |idx: usize, name: &str, kind: u8, left: u32, right: u32, child: u32, start: u32, size: u32| {
+        let e = idx * 128;
+        let units: Vec<u16> = name.encode_utf16().collect();
+        for (i, u) in units.iter().enumerate() {
+            dir[e + i * 2..e + i * 2 + 2].copy_from_slice(&u.to_le_bytes());
+        }
+        dir[e + 64..e + 66].copy_from_slice(&((units.len() as u16 + 1) * 2).to_le_bytes());
+        dir[e + 66] = kind;
+        dir[e + 68..e + 72].copy_from_slice(&left.to_le_bytes());
+        dir[e + 72..e + 76].copy_from_slice(&right.to_le_bytes());
+        dir[e + 76..e + 80].copy_from_slice(&child.to_le_bytes());
+        dir[e + 116..e + 120].copy_from_slice(&start.to_le_bytes());
+        dir[e + 120..e + 124].copy_from_slice(&size.to_le_bytes());
+    };
+    let first_child = order.first().map_or(NOSTREAM, |&i| i as u32 + 1);
+    put(0, "Root Entry", 5, NOSTREAM, NOSTREAM, first_child, root_start, root_size);
+    for (k, &i) in order.iter().enumerate() {
+        let right = order.get(k + 1).map_or(NOSTREAM, |&j| j as u32 + 1);
+        put(i + 1, streams[i].0, 2, NOSTREAM, right, NOSTREAM, starts[i], streams[i].1.len() as u32);
+    }
+    let dir_first = push_chain(&mut sectors, &mut fat, ss, &dir);
+    // FAT and DIFAT sectors: enough FAT entries for every sector, including their own.
+    let difat_for = |n_fat: usize| n_fat.saturating_sub(109).div_ceil(per - 1);
+    let mut n_fat = 1;
+    while sectors.len() + difat_for(n_fat) + n_fat > n_fat * per {
+        n_fat += 1;
+    }
+    let n_difat = difat_for(n_fat);
+    let difat_first = sectors.len() as u32;
+    let fat_first = difat_first + n_difat as u32;
+    fat.extend(std::iter::repeat_n(0xFFFF_FFFC, n_difat));
+    fat.extend(std::iter::repeat_n(0xFFFF_FFFD, n_fat));
+    fat.resize(n_fat * per, FREESECT);
+    let fat_ids: Vec<u32> = (0..n_fat as u32).map(|k| fat_first + k).collect();
+    for d in 0..n_difat {
+        let mut v: Vec<u32> = fat_ids.iter().skip(109 + d * (per - 1)).take(per - 1).copied().collect();
+        v.resize(per - 1, FREESECT);
+        v.push(if d + 1 == n_difat { ENDOFCHAIN } else { difat_first + d as u32 + 1 });
+        sectors.push(v.iter().flat_map(|x| x.to_le_bytes()).collect());
+    }
+    for k in 0..n_fat {
+        sectors.push(fat[k * per..(k + 1) * per].iter().flat_map(|v| v.to_le_bytes()).collect());
+    }
+    let mut out = vec![0u8; ss];
+    out[..8].copy_from_slice(&SIGNATURE);
+    out[24..26].copy_from_slice(&0x3Eu16.to_le_bytes());
+    out[26..28].copy_from_slice(&(if shift == 12 { 4u16 } else { 3 }).to_le_bytes());
+    out[28..30].copy_from_slice(&0xFFFEu16.to_le_bytes());
+    out[30..32].copy_from_slice(&shift.to_le_bytes());
+    out[32..34].copy_from_slice(&6u16.to_le_bytes());
+    out[44..48].copy_from_slice(&(n_fat as u32).to_le_bytes());
+    out[48..52].copy_from_slice(&dir_first.to_le_bytes());
+    out[56..60].copy_from_slice(&mini_cutoff.to_le_bytes());
+    out[60..64].copy_from_slice(&minifat_first.to_le_bytes());
+    out[64..68].copy_from_slice(&minifat_sectors.to_le_bytes());
+    out[68..72].copy_from_slice(&(if n_difat == 0 { ENDOFCHAIN } else { difat_first }).to_le_bytes());
+    out[72..76].copy_from_slice(&(n_difat as u32).to_le_bytes());
+    for i in 0..109 {
+        let v = fat_ids.get(i).copied().unwrap_or(FREESECT);
+        out[76 + i * 4..80 + i * 4].copy_from_slice(&v.to_le_bytes());
+    }
+    for s in sectors {
+        out.extend_from_slice(&s);
+    }
+    out
+}
+
+/// The sector size, mini FAT and mini stream a test reads back.
+#[cfg(test)]
+impl CompoundFile<'_> {
+    pub(crate) fn test_layout(&self) -> (usize, &[u32], &[u8]) {
+        (self.sector_size, &self.minifat, &self.mini_stream)
+    }
+}
+
 /// Builds small version-3 compound files for tests: every stream goes in regular sectors (the
 /// mini stream cutoff is set to 0), one flat directory under the root.
 #[cfg(test)]
