@@ -466,7 +466,7 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
         }
     } else if font.width > 0.0 {
         // A LOGFONT width narrows or widens the font against its average character width.
-        let avg = avg_char_width(&face) * k;
+        let avg = legacy_substitute_avg_char_width(family, &face).unwrap_or_else(|| avg_char_width(&face)) * k;
         if avg > 0.0 {
             x_scale = (f64::from(font.width) / avg * aspect).clamp(0.05, 20.0);
         }
@@ -801,6 +801,64 @@ fn win_metrics(face: &FontFace) -> (f64, f64) {
 fn avg_char_width(face: &FontFace) -> f64 {
     use skrifa::raw::TableProvider as _;
     face.skrifa().and_then(|f| f.os2().ok()).map(|o| f64::from(o.x_avg_char_width())).filter(|w| *w > 0.0).unwrap_or(face.upem * 0.5)
+}
+
+/// Legacy Windows average of lowercase Latin letters and space, used by LOGFONT widths for
+/// metric-compatible substitutes of the classic core fonts.
+fn legacy_avg_char_width(face: &FontFace) -> Option<f64> {
+    use skrifa::raw::TableProvider as _;
+    let f = face.skrifa()?;
+    let cmap = f.charmap();
+    let metrics = f.glyph_metrics(skrifa::instance::Size::unscaled(), face.location());
+    let weighted = [
+        ('a', 64.0),
+        ('b', 14.0),
+        ('c', 27.0),
+        ('d', 35.0),
+        ('e', 100.0),
+        ('f', 20.0),
+        ('g', 14.0),
+        ('h', 42.0),
+        ('i', 63.0),
+        ('j', 3.0),
+        ('k', 6.0),
+        ('l', 35.0),
+        ('m', 20.0),
+        ('n', 56.0),
+        ('o', 56.0),
+        ('p', 17.0),
+        ('q', 4.0),
+        ('r', 49.0),
+        ('s', 56.0),
+        ('t', 71.0),
+        ('u', 31.0),
+        ('v', 10.0),
+        ('w', 18.0),
+        ('x', 3.0),
+        ('y', 18.0),
+        ('z', 2.0),
+        (' ', 166.0),
+    ];
+    let mut sum = 0.0;
+    for (character, weight) in weighted {
+        let glyph = cmap.map(character)?;
+        if glyph.to_u32() == 0 {
+            return None;
+        }
+        sum += f64::from(metrics.advance_width(glyph)?) * weight;
+    }
+    let average = sum / 1000.0;
+    (average.is_finite() && average > 0.0).then_some(average)
+}
+
+/// Returns the legacy metric only when a classic LOGFONT face is drawn with a substitute.
+fn legacy_substitute_avg_char_width(requested: &str, face: &FontFace) -> Option<f64> {
+    let requested = requested.trim();
+    let canonical = ["Arial", "Times New Roman", "Courier New"].into_iter().find(|name| requested.eq_ignore_ascii_case(name))?;
+    if face.family.trim().eq_ignore_ascii_case(canonical) {
+        return None;
+    }
+    legacy_avg_char_width(face)
 }
 
 fn rgba(c: [u8; 4]) -> peniko::Color {
