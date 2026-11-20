@@ -1128,7 +1128,9 @@ pub(crate) fn family_name_weight(family: &str) -> Option<f32> {
 /// [`FontDb::heavy_stand_in`].
 fn stand_in_style(family: &str, style: &str) -> String {
     if is_always_italic_family(family) {
-        return if style_weight(style) >= 700.0 { "Bold Italic".to_string() } else { "Italic".to_string() };
+        // A name that implies a bold design ("Script MT Bold") keeps that weight in every style.
+        let bold = style_weight(style) >= 700.0 || family_name_weight(family).is_some_and(|w| w >= 600.0);
+        return if bold { "Bold Italic".to_string() } else { "Italic".to_string() };
     }
     if is_heavy_family(family) || family_name_weight(family).is_none_or(|w| w < 600.0) {
         return style.to_string();
@@ -1136,9 +1138,28 @@ fn stand_in_style(family: &str, style: &str) -> String {
     if style_italic(style) { "Bold Italic".to_string() } else { "Bold".to_string() }
 }
 
-/// Monotype Corsiva is a chancery design, italic in every style.
+/// The style a missing family's closest-width stand-in family is chosen in: `stand_in` (from
+/// [`stand_in_style`]) for most families. An always-italic family chooses in the requested style,
+/// so the width-based family stays the upright choice, made bold when its name implies a bold
+/// design ("Script MT Bold"); its italic face is selected afterwards.
+fn width_style(family: &str, requested: &str, stand_in: &str) -> String {
+    if !is_always_italic_family(family) {
+        return stand_in.to_string();
+    }
+    if style_weight(requested) < 700.0 && family_name_weight(family).is_some_and(|w| w >= 600.0) {
+        return if style_italic(requested) { "Bold Italic".to_string() } else { "Bold".to_string() };
+    }
+    requested.to_string()
+}
+
+/// Script, handwriting and chancery designs that are italic in every style (Monotype Corsiva,
+/// Lucida Handwriting, Lucida Calligraphy, Brush Script, Script MT Bold, Mistral): PowerPoint's PDF
+/// exports embed them as italic faces, so a missing one is drawn in an italic stand-in.
 fn is_always_italic_family(family: &str) -> bool {
-    family.trim().eq_ignore_ascii_case("Monotype Corsiva")
+    const FAMILIES: &[&str] =
+        &["monotype corsiva", "lucida handwriting", "lucida calligraphy", "brush script mt", "brush script std", "script mt bold", "mistral"];
+    let family = family.trim();
+    FAMILIES.iter().any(|f| family.eq_ignore_ascii_case(f))
 }
 
 /// Weight implied by a style name.
@@ -1487,7 +1508,7 @@ impl FontDb {
             return self.condensed(&face, face.x_scale, requested_line_split(family));
         }
         if crate::has_measured_widths(family)
-            && let Some(face) = self.closest_width_stand_in(family, if is_always_italic_family(family) { requested_style } else { style })
+            && let Some(face) = self.closest_width_stand_in(family, &width_style(family, requested_style, style))
         {
             if is_always_italic_family(family) {
                 // Keep the existing width-based family choice, then select its italic face.

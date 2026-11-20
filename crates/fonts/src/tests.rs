@@ -498,3 +498,20 @@ fn family_name_weight_reads_the_last_words() {
         assert_eq!(w(none), None, "{none:?}");
     }
 }
+
+#[test]
+fn missing_brush_script_std_draws_italic_and_lucida_sans_upright() {
+    let db = FontDb::global();
+    for family in [" brush script std ", "LUCIDA CALLIGRAPHY"] {
+        if db.has_family(family.trim()) {
+            continue;
+        }
+        assert!(db.document_face(family, "Regular").italic, "{family}");
+    }
+    for family in ["Lucida Sans", "Lucida Bright"] {
+        if db.has_family(family) {
+            continue;
+        }
+        assert!(!db.document_face(family, "Regular").italic, "{family}");
+    }
+}
