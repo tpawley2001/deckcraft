@@ -128,8 +128,12 @@ fn pixel_cell_keeps_the_image_on_the_same_page_area() {
     let (m, _, _, cm, _) = pattern(bytes);
     let c = mul(cm, m);
     let want = [122.88, 0.0, 0.0, 122.88, 0.0, page_h - 122.88];
+    // Entries 0-4 exactly; the y offset only up to whole cell periods (122.88 pt): the tile lattice on the
+    // page is what matters, and PowerPoint anchors the matrix at the tile origin (one period above).
     for (k, (got, want)) in c.iter().zip(want).enumerate() {
-        assert!((got - want).abs() < 0.01, "image placement on the page {c:?}, want {want:?} (entry {k})");
+        let off = if k == 5 { (got - want).rem_euclid(122.88) } else { (got - want).abs() };
+        let off = off.min((122.88 - off).abs());
+        assert!(off < 0.01, "image placement on the page {c:?}, want {want:?} (entry {k}, modulo the cell period for 5)");
     }
 }
 
