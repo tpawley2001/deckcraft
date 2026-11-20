@@ -763,6 +763,8 @@ mod tests_wordart_spacing;
 #[path = "tests_textbox_default_line_colour.rs"]
 mod textbox_default_line_colour;
 
+#[path = "tests_blip_pict_tail.rs"]
+mod blip_pict_tail;
 #[path = "tests_blip_win_copy.rs"]
 mod blip_win_copy;
 

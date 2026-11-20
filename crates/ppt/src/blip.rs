@@ -132,9 +132,11 @@ pub fn decode(b: &Rec, limit: usize) -> Option<Picture> {
     match kind {
         // EMF, WMF: a metafile header then (usually deflated) data.
         0xF01A | 0xF01B => {
-            let mut data = metafile_bytes(b.data, uids, limit)?;
+            let h = b.data.get(uids..uids.checked_add(34)?)?;
+            let body = b.data.get(uids.checked_add(34)?..)?;
+            let mut data = metafile_bytes(h, body, limit)?;
             if kind == 0xF01B
-                && let Some(header) = placeable_header(b.data, uids, &data)
+                && let Some(header) = placeable_header(h, &data)
                 && data.len().checked_add(header.len()).is_some_and(|n| n <= limit)
             {
                 data.splice(0..0, header);
@@ -144,7 +146,26 @@ pub fn decode(b: &Rec, limit: usize) -> Option<Picture> {
         }
         // PICT (Macintosh): Windows draws a blank picture box for the one-UID instance.
         0xF01C => {
-            let pict = metafile_bytes(b.data, uids, limit)?;
+            if b.instance == 0x543
+                && let Some((instance, header, body)) = pict_windows_tail(b.data, uids)
+                && matches!(instance, 0x0216 | 0x03D4)
+                && let Some(mut data) = metafile_bytes(header, body, limit)
+            {
+                let (ext, content_type) = if instance == 0x0216 {
+                    if let Some(placeable) = placeable_header(header, &data)
+                        && data.len().checked_add(placeable.len()).is_some_and(|n| n <= limit)
+                    {
+                        data.splice(0..0, placeable);
+                    }
+                    ("wmf", "image/x-wmf")
+                } else {
+                    ("emf", "image/x-emf")
+                };
+                return Some(Picture { ext, content_type, data }).filter(|p| p.data.len() <= limit);
+            }
+            let h = b.data.get(uids..uids.checked_add(34)?)?;
+            let body = b.data.get(uids.checked_add(34)?..)?;
+            let pict = metafile_bytes(h, body, limit)?;
             if b.instance == 0x542 { crate::pict::blank_picture(&pict) } else { crate::pict::to_picture(&pict) }
         }
         // Bitmaps: a one-byte tag then the file.
@@ -159,11 +180,28 @@ pub fn decode(b: &Rec, limit: usize) -> Option<Picture> {
 
 /// The data after the UIDs and the 34-byte `OfficeArtMetafileHeader` ([MS-ODRAW] 2.2.31):
 /// inflated when its compression byte is 0 (deflate), else stored; at most `limit` bytes.
-fn metafile_bytes(data: &[u8], uids: usize, limit: usize) -> Option<Vec<u8>> {
-    let h = data.get(uids..uids.checked_add(34)?)?;
+fn pict_windows_tail(data: &[u8], uids: usize) -> Option<(u16, &[u8], &[u8])> {
+    let header_start = uids;
+    let header_end = header_start.checked_add(34)?;
+    let header = data.get(header_start..header_end)?;
+    let saved = crate::cfb::u32_at(header, 28)? as usize;
+    let pict_end = header_end.checked_add(saved)?;
+    let prefix_end = pict_end.checked_add(2)?;
+    let tail_header_end = prefix_end.checked_add(34)?;
+    // A candidate tail must at least have its instance and complete metafile header.
+    if data.len().checked_sub(pict_end)? < 36 {
+        return None;
+    }
+    let instance = crate::cfb::u16_at(data, pict_end)?;
+    let tail_header = data.get(prefix_end..tail_header_end)?;
+    let tail_body = data.get(tail_header_end..)?;
+    Some((instance, tail_header, tail_body))
+}
+
+fn metafile_bytes(h: &[u8], body: &[u8], limit: usize) -> Option<Vec<u8>> {
+    let h = h.get(..34)?;
     let size = crate::cfb::u32_at(h, 0)? as usize;
     let compressed = *h.get(32)? == 0;
-    let body = data.get(uids + 34..)?;
     if compressed {
         miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(body, size.min(MAX_INFLATED).min(limit)).ok()
     } else {
@@ -175,12 +213,12 @@ fn metafile_bytes(data: &[u8], uids: usize, limit: usize) -> Option<Vec<u8>> {
 /// stores without one: the bounding box is the metafile header's `rcBounds` and Inch the logical
 /// units per inch that make it `ptSize` (EMU) wide, so the picture keeps its natural size.
 /// `None` when the WMF already has one or the header gives no usable size.
-fn placeable_header(data: &[u8], uids: usize, wmf: &[u8]) -> Option<[u8; 22]> {
+fn placeable_header(h: &[u8], wmf: &[u8]) -> Option<[u8; 22]> {
     const KEY: u32 = 0x9AC6_CDD7;
     if crate::cfb::u32_at(wmf, 0)? == KEY {
         return None;
     }
-    let h = data.get(uids..uids.checked_add(34)?)?;
+    let h = h.get(..34)?;
     let i32_at = |o: usize| crate::cfb::u32_at(h, o).map(|v| v as i32);
     let [l, t, r, b] = [4, 8, 12, 16].map(i32_at);
     let (l, t, r, b) = (i16::try_from(l?).ok()?, i16::try_from(t?).ok()?, i16::try_from(r?).ok()?, i16::try_from(b?).ok()?);
