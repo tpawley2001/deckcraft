@@ -549,10 +549,6 @@ pub(crate) fn cosmetic_pen(input: Bytes) -> Option<((f64, f64), f64)> {
         let Some(next) = pos.checked_add(len) else { break };
         pos = next;
     }
-    let unit = if mm_text {
-        window_ext.map_or(72.0 / inch, |(ext_x, ext_y)| ((w / ext_x) * (h / ext_y)).sqrt())
-    } else {
-        0.0
-    };
+    let unit = if mm_text { window_ext.map_or(72.0 / inch, |(ext_x, ext_y)| ((w / ext_x) * (h / ext_y)).sqrt()) } else { 0.0 };
     Some(((w, h), unit.max(COSMETIC_PEN_MIN_PT)))
 }
