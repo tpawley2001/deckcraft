@@ -511,6 +511,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-20 | minor | D0549: metafile LOGFONT widths for Arial and Times New Roman substitutes use the legacy weighted average of lowercase Latin and space advances; Courier New remains unchanged. Tests `crates/render/src/tests_metafile_lfwidth_avg.rs`. Scores unchanged. |
 | 2026-11-19 | minor | D0548: mirrored focus on diagonal `.ppt` shaded fills swaps the edge and centre colours, matching PowerPoint. |
 | 2026-11-19 | minor | D0545: `.ppt` import takes the final hardening from storytold/deckcraft#1137: an object listed again is converted once, formatting runs are found by binary search, decoded pictures share a 2 GiB budget, a damaged Current User or broken edit chain is recovered from the edits in the stream, and slides whose objects are missing are reported as lost (`import_checked`), as damaged `.pptx` slides are. Tests `crates/ppt/src/tests_upstream_1137.rs`. Scores unchanged. |
 | 2026-11-16 | minor | D0543: a single-spaced line that mixes fonts (Arial + Courier New) is 1.2 x its largest size tall, as PowerPoint spaces it, not the larger ascent plus the larger descent of different faces. Scores unchanged. |
