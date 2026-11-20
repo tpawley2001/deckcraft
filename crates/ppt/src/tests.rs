@@ -754,6 +754,8 @@ mod tests_line_pattern;
 mod tests_slide_scheme_background;
 #[path = "tests_table_anchor_ctr.rs"]
 mod tests_table_anchor_ctr;
+#[path = "tests_table_border_default_colour.rs"]
+mod tests_table_border_default_colour;
 #[path = "tests_table_cell_default_fill.rs"]
 mod tests_table_cell_default_fill;
 
