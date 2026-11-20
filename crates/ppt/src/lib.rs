@@ -68,15 +68,27 @@ pub fn sniff(bytes: &[u8]) -> bool {
 /// open it); an unencrypted file is read as [`import`] reads it. Other encryptions stay
 /// [`PptError::Encrypted`].
 pub fn import_with_password(bytes: &[u8], password: &str) -> Result<Presentation, PptError> {
+    import_with_password_checked(bytes, password).map(|(p, _)| p)
+}
+
+/// [`import_with_password`], plus one message per slide the file lists whose object can't be
+/// read (what a damaged file lost), as [`import_checked`] reports them.
+pub fn import_with_password_checked(bytes: &[u8], password: &str) -> Result<(Presentation, Vec<String>), PptError> {
     import_inner(bytes, Some(password))
 }
 
 /// Read a `.ppt` / `.pot` / `.pps` file.
 pub fn import(bytes: &[u8]) -> Result<Presentation, PptError> {
+    import_checked(bytes).map(|(p, _)| p)
+}
+
+/// [`import`], plus one message per slide the file lists whose object can't be read: the slides a
+/// damaged file lost.
+pub fn import_checked(bytes: &[u8]) -> Result<(Presentation, Vec<String>), PptError> {
     import_inner(bytes, None)
 }
 
-fn import_inner(bytes: &[u8], password: Option<&str>) -> Result<Presentation, PptError> {
+fn import_inner(bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Vec<String>), PptError> {
     let file = cfb::CompoundFile::open(bytes).map_err(|e| match e {
         cfb::CfbError::NotCfb => PptError::NotPpt,
         other => PptError::Damaged(other.to_string()),
@@ -100,7 +112,7 @@ const DUAL_STORAGE: &str = "PP97_DUALSTORAGE";
 /// Read the presentation from the streams `read` returns: the document stream, then the current
 /// user and pictures streams, which cost only their own content when missing or damaged.
 /// With a `password`, an encrypted document is decrypted first.
-fn read_presentation(read: impl Fn(&str) -> Result<Vec<u8>, cfb::CfbError>, password: Option<&str>) -> Result<Presentation, PptError> {
+fn read_presentation(read: impl Fn(&str) -> Result<Vec<u8>, cfb::CfbError>, password: Option<&str>) -> Result<(Presentation, Vec<String>), PptError> {
     let stream = read(DOCUMENT_STREAM).map_err(|e| match e {
         cfb::CfbError::NotFound(_) => PptError::NotPpt,
         other => PptError::Damaged(other.to_string()),
@@ -116,12 +128,12 @@ fn read_presentation(read: impl Fn(&str) -> Result<Vec<u8>, cfb::CfbError>, pass
         let d = doc::read_decrypted(&current_user, &plain.document)?;
         let mut presentation = convert::convert(&d, &plain.pictures, &hlinks);
         presentation.props = props;
-        return Ok(presentation);
+        return Ok((presentation, d.lost));
     }
     let d = doc::read(&current_user, &stream)?;
     let mut presentation = convert::convert(&d, &pictures, &hlinks);
     presentation.props = props;
-    Ok(presentation)
+    Ok((presentation, d.lost))
 }
 
 #[cfg(test)]

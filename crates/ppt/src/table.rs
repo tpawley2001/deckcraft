@@ -182,7 +182,7 @@ impl<'a> Ctx<'a> {
             cell.anchor = body.body.anchor;
             // MSOANCHOR *Centered values also centre the text block between the insets. A cell
             // storing no anchorText (itself or through its master shape) keeps no flag of its own.
-            let master = shape.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id));
+            let master = self.master_shape(shape);
             let stores = shape.props.get(prop::ANCHOR_TEXT).is_some() || master.is_some_and(|m| m.get(prop::ANCHOR_TEXT).is_some());
             cell.anchor_ctr = if stores { body.body.anchor_ctr } else { None };
             body.body = BodyProps::default();

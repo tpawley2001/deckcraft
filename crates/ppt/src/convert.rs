@@ -104,8 +104,12 @@ struct Ctx<'a> {
     /// Pictures stored inline in a fill's `fillBlip`, by the address and length of their bytes.
     inline_media: HashMap<(usize, usize), Option<MediaId>>,
     defaults: Props<'a>,
-    /// Master shapes by shape id, for slide shapes that inherit from one (`hspMaster`).
-    master_props: HashMap<u32, Props<'a>>,
+    /// Master shapes by master slide id and shape id, for slide shapes that inherit from one
+    /// (`hspMaster`).
+    master_props: HashMap<(u32, u32), Props<'a>>,
+    /// The masters an `hspMaster` of the drawing being converted is looked up in: its own master,
+    /// then a title master's main master. Notes pages have no imported master: none.
+    shape_masters: Chain,
     /// The builds of the shapes converted since the slide began, with their new ids.
     builds: Vec<(crate::anim::Build, ShapeId)>,
     /// The OfficeArt shape ids of the shapes converted since the slide began, with their new ids.
@@ -164,6 +168,7 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         inline_media: HashMap::new(),
         defaults: draw::default_props(dgg),
         master_props: HashMap::new(),
+        shape_masters: [None; 2],
         builds: vec![],
         pp10_spids: vec![],
         master_builds: Arc::new([]),
@@ -258,8 +263,18 @@ pub fn convert<'a>(d: &Doc<'a>, pictures: &'a [u8], hlinks: &[(String, String)])
         }
     }
 
+    // Each slide's notes page, by the slide id its NotesAtom names (the first one wins), built once:
+    // a scan per slide would be slides × notes pages.
+    let mut notes_of: HashMap<u32, usize> = HashMap::new();
+    for (i, n) in d.notes.iter().enumerate() {
+        if n.rec.kind == rt::NOTES
+            && let Some(id) = n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u32(0))
+        {
+            notes_of.entry(id).or_insert(i);
+        }
+    }
     for (s, id) in listed.into_iter().zip(ids) {
-        if let Some(slide) = id.and_then(|id| cx.slide(d, s, id, &masters)) {
+        if let Some(slide) = id.and_then(|id| cx.slide(d, s, id, &masters, &notes_of)) {
             cx.p.slides.push(Arc::new(slide));
         }
     }
@@ -380,10 +395,15 @@ fn title_footer_kinds(d: &Doc, master_id: u32) -> [bool; 3] {
     [has(0x07), has(0x09), has(0x08)]
 }
 
+/// A master's slide id, then its main master's for a title master.
+type Chain = [Option<u32>; 2];
+
 /// A converted master: where it went and what its slides inherit.
 #[derive(Clone)]
 struct MasterInfo {
     index: usize,
+    /// This master's slide id, then its main master's for a title master.
+    ids: Chain,
     scheme: Scheme,
     styles: Arc<StyleSheet>,
     /// A layout made for a title master; slides of that title master use it.
@@ -473,7 +493,8 @@ impl<'a> Ctx<'a> {
         let (mut master, next) = defaults::build_master(size, theme, self.p.next_id.max(1));
         self.p.next_id = next;
         let drawing = draw::drawing(&m.rec);
-        self.remember_master_props(&drawing.shapes, 0);
+        self.remember_master_props(m.slide_id, &drawing.shapes, 0);
+        self.shape_masters = [Some(m.slide_id), None];
         let mut scope = Scope {
             scheme,
             solid_white_background: false,
@@ -592,7 +613,7 @@ impl<'a> Ctx<'a> {
             self.blank_date_masters.insert(index);
         }
         self.p.masters.push(Arc::new(master));
-        Some(MasterInfo { index, scheme, styles, layout: None, builds: builds.into(), pp9, kern })
+        Some(MasterInfo { index, ids: [Some(m.slide_id), None], scheme, styles, layout: None, builds: builds.into(), pp9, kern })
     }
 
     /// A title master: a layout of its main master holding its background and shapes.
@@ -602,7 +623,9 @@ impl<'a> Ctx<'a> {
         let scheme = if atom.follow_master_scheme { parent.scheme } else { scheme_of(&m.rec).unwrap_or(parent.scheme) };
         let Some(id) = self.alloc() else { return };
         let drawing = draw::drawing(&m.rec);
-        self.remember_master_props(&drawing.shapes, 0);
+        self.remember_master_props(m.slide_id, &drawing.shapes, 0);
+        let ids = [Some(m.slide_id), parent.ids[0]];
+        self.shape_masters = ids;
         let own9 = crate::pp9::master_ppt9(&m.rec);
         let pp9 = if own9.is_empty() { parent.pp9.clone() } else { Arc::new(own9) };
         let mut scope = Scope {
@@ -697,7 +720,7 @@ impl<'a> Ctx<'a> {
             show_master_shapes: atom.follow_master_objects,
             ..Default::default()
         });
-        masters.insert(m.slide_id, MasterInfo { layout: Some(LayoutId(id)), scheme, pp9, ..parent });
+        masters.insert(m.slide_id, MasterInfo { layout: Some(LayoutId(id)), ids, scheme, pp9, ..parent });
     }
 
     /// The background of a slide or title master that follows its master's background
@@ -762,6 +785,7 @@ impl<'a> Ctx<'a> {
         let styles = StyleSheet::new(environment, Some(rec));
         let theme = self.theme(&scheme, &styles);
         let id = MasterId(self.alloc()?);
+        self.shape_masters = [None; 2];
         let drawing = draw::drawing(rec);
         let pp9 = crate::pp9::master_ppt9(rec);
         let mut scope = Scope {
@@ -795,14 +819,21 @@ impl<'a> Ctx<'a> {
         })
     }
 
-    fn remember_master_props(&mut self, shapes: &[RawShape<'a>], depth: usize) {
+    fn remember_master_props(&mut self, master: u32, shapes: &[RawShape<'a>], depth: usize) {
         if depth > MAX_DEPTH {
             return;
         }
         for s in shapes {
-            self.master_props.insert(s.spid, s.props.clone());
-            self.remember_master_props(&s.children, depth + 1);
+            self.master_props.insert((master, s.spid), s.props.clone());
+            self.remember_master_props(master, &s.children, depth + 1);
         }
+    }
+
+    /// The master shape a shape inherits from (`hspMaster`), looked up in the drawing's own
+    /// master, then a title master's main master.
+    pub(crate) fn master_shape(&self, raw: &RawShape<'a>) -> Option<&Props<'a>> {
+        let spid = raw.props.get(prop::HSP_MASTER)?;
+        self.shape_masters.iter().flatten().find_map(|&master| self.master_props.get(&(master, spid)))
     }
 
     /// A theme carrying the master's colours and fonts, so shapes added later match the deck.
@@ -847,13 +878,24 @@ impl<'a> Ctx<'a> {
         ls
     }
 
-    fn slide(&mut self, d: &Doc<'a>, s: &Listed<'a>, id: SlideId, masters: &HashMap<u32, MasterInfo>) -> Option<Slide> {
+    fn slide(
+        &mut self,
+        d: &Doc<'a>,
+        s: &Listed<'a>,
+        id: SlideId,
+        masters: &HashMap<u32, MasterInfo>,
+        notes_of: &HashMap<u32, usize>,
+    ) -> Option<Slide> {
         let atom = doc::slide_atom(&s.rec);
-        let info = masters.get(&atom.master_id).or_else(|| masters.values().min_by_key(|m| m.index)).cloned();
+        // A slide naming no known master falls back to the first main master. A title master shares
+        // its main master's index, so leaving it in would make the HashMap's order pick between them.
+        let first_main = || masters.values().filter(|m| m.layout.is_none()).min_by_key(|m| m.index);
+        let info = masters.get(&atom.master_id).or_else(first_main).cloned();
         let (index, master_scheme, styles, title_layout, pp9, kern) = match &info {
             Some(m) => (m.index, m.scheme, m.styles.clone(), m.layout, m.pp9.clone(), m.kern.clone()),
             None => (0, DEFAULT_SCHEME, Arc::new(StyleSheet::new(d.document.child(rt::ENVIRONMENT), None)), None, Arc::default(), None),
         };
+        self.shape_masters = info.as_ref().map_or([None; 2], |m| m.ids);
         let scheme = if atom.follow_master_scheme { master_scheme } else { scheme_of(&s.rec).unwrap_or(master_scheme) };
         let layout = title_layout.or_else(|| {
             let kind = layout_kind(atom.geom);
@@ -908,7 +950,7 @@ impl<'a> Ctx<'a> {
         let show_info = s.rec.child(rt::SLIDE_SHOW_SLIDE_INFO);
         let hidden = show_info.as_ref().and_then(|i| i.u16(10)).is_some_and(|f| f & 0x4 != 0);
         let transition = show_info.as_ref().and_then(|i| transition::read(i, &self.sounds));
-        let notes_page = d.notes.iter().find(|n| n.rec.kind == rt::NOTES && n.rec.child(rt::NOTES_ATOM).and_then(|a| a.u32(0)) == Some(s.slide_id));
+        let notes_page = notes_of.get(&s.slide_id).and_then(|&i| d.notes.get(i));
         let notes = notes_page.map(|n| self.notes(n, &styles, scheme)).unwrap_or_default();
         let number = self.p.first_slide_number.saturating_add(u32::try_from(self.p.slides.len()).unwrap_or(u32::MAX));
         if let Some(hf) = &header_footer {
@@ -1042,6 +1084,14 @@ impl<'a> Ctx<'a> {
 
     /// The text of a notes page's notes placeholder.
     fn notes(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
+        // A notes page has no imported master, so its shapes inherit no master shape.
+        let slide_masters = std::mem::take(&mut self.shape_masters);
+        let body = self.notes_body(n, styles, scheme);
+        self.shape_masters = slide_masters;
+        body
+    }
+
+    fn notes_body(&mut self, n: &Listed<'a>, styles: &StyleSheet, scheme: Scheme) -> TextBody {
         let drawing = draw::drawing(&n.rec);
         let pp9 = crate::pp9::MasterPp9::default();
         let mut scope = Scope {
@@ -1109,7 +1159,7 @@ impl<'a> Ctx<'a> {
     /// than the drawing defaults' colour.
     fn props_with(&self, raw: &RawShape<'a>, unfilled: bool, white_fill: bool) -> Props<'a> {
         let mut props = raw.props.clone();
-        if let Some(m) = props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)) {
+        if let Some(m) = self.master_shape(raw) {
             props.inherit(m);
         }
         if unfilled {
@@ -1186,17 +1236,13 @@ impl<'a> Ctx<'a> {
     /// master shape's. The drawing defaults describe newly drawn shapes: PowerPoint wraps the text
     /// of a stored shape without its own wrap mode even when the defaults say `msowrapNone`.
     fn own_wrap_mode(&self, raw: &RawShape<'a>) -> Option<u32> {
-        raw.props
-            .get(prop::WRAP_TEXT)
-            .or_else(|| raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).and_then(|m| m.get(prop::WRAP_TEXT)))
+        raw.props.get(prop::WRAP_TEXT).or_else(|| self.master_shape(raw).and_then(|m| m.get(prop::WRAP_TEXT)))
     }
 
     /// The shape's line colour (`lineColor`, [MS-ODRAW] 2.3.8.1) from its own properties, then its
     /// master shape's, ignoring the drawing defaults.
     fn own_line_colour(&self, raw: &RawShape<'a>) -> Option<u32> {
-        raw.props
-            .get(prop::LINE_COLOR)
-            .or_else(|| raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).and_then(|m| m.get(prop::LINE_COLOR)))
+        raw.props.get(prop::LINE_COLOR).or_else(|| self.master_shape(raw).and_then(|m| m.get(prop::LINE_COLOR)))
     }
 
     /// Whether a slide placeholder takes its text anchor from the drawing defaults. It does not:
@@ -1211,8 +1257,7 @@ impl<'a> Ctx<'a> {
 
     /// Whether a shape stores an `AnchorText`, itself or through its master shape (`hspMaster`).
     fn stores_anchor(&self, raw: &RawShape<'a>) -> bool {
-        raw.props.get(prop::ANCHOR_TEXT).is_some()
-            || raw.props.get(prop::HSP_MASTER).and_then(|id| self.master_props.get(&id)).is_some_and(|m| m.get(prop::ANCHOR_TEXT).is_some())
+        raw.props.get(prop::ANCHOR_TEXT).is_some() || self.master_shape(raw).is_some_and(|m| m.get(prop::ANCHOR_TEXT).is_some())
     }
 
     fn shape(&mut self, raw: &RawShape<'a>, scope: &Scope, depth: usize, map: Map) -> Option<Shape> {
@@ -2012,7 +2057,9 @@ impl<'a> Ctx<'a> {
         };
         let para_starts = starts(&mut block.para_runs.iter().map(|r| r.0));
         let char_starts = starts(&mut block.char_runs.iter().map(|r| r.0));
-        let run_at = |starts: &[usize], i: usize| starts.iter().rposition(|&s| s <= i);
+        // The starts never decrease (a running sum), so both lookups are binary searches. A scan per
+        // run, break and field made text with many runs quadratic in the number of runs.
+        let run_at = |starts: &[usize], i: usize| starts.partition_point(|&s| s <= i).checked_sub(1);
         // Actions on text ranges; a later range wins where two of the same kind overlap.
         let links: Vec<(usize, usize, bool, deckcraft_model::text::Hyperlink)> = block
             .links
@@ -2022,6 +2069,10 @@ impl<'a> Ctx<'a> {
                 crate::action::text_hyperlink(&container, &self.links, &self.slide_ids, &self.sounds).map(|h| (l.begin, l.end, l.hover, h))
             })
             .collect();
+        // Where a link range starts or ends, sorted, so the next one after a position is a binary search.
+        let mut link_bounds: Vec<usize> = links.iter().flat_map(|l| [l.0, l.1]).collect();
+        link_bounds.sort_unstable();
+        let next_at = |bounds: &[usize], i: usize| bounds.get(bounds.partition_point(|&s| s <= i)).copied();
         let link_at = |i: usize, hover: bool| links.iter().rev().find(|l| l.2 == hover && l.0 <= i && i < l.1).map(|l| l.3.clone());
         let uses_pp9rt = block.char_runs.iter().any(|r| r.1.pp9rt.is_some());
         let mut out = vec![];
@@ -2152,8 +2203,7 @@ impl<'a> Ctx<'a> {
                     continue;
                 }
                 // A text run: up to the next format change, field, break or the paragraph's end.
-                let next_change =
-                    char_starts.iter().copied().chain(links.iter().flat_map(|l| [l.0, l.1])).filter(|&s| s > i).min().unwrap_or(end).min(end);
+                let next_change = [next_at(&char_starts, i), next_at(&link_bounds, i)].into_iter().flatten().min().unwrap_or(end).min(end);
                 let mut j = i;
                 while j < next_change && !fields.contains_key(&j) && chars.get(j) != Some(&0x0B) {
                     j += 1;

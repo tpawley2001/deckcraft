@@ -176,10 +176,10 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
     }
     if deckcraft_ppt::sniff(bytes) {
         let imported = match password {
-            Some(pw) => deckcraft_ppt::import_with_password(bytes, pw),
-            None => deckcraft_ppt::import(bytes),
+            Some(pw) => deckcraft_ppt::import_with_password_checked(bytes, pw),
+            None => deckcraft_ppt::import_checked(bytes),
         };
-        let mut p = imported.map_err(|e| match e {
+        let (mut p, lost_slides) = imported.map_err(|e| match e {
             deckcraft_ppt::PptError::Encrypted if password.is_none() => {
                 EngineError::Other(format!("{name} is password-protected: open it with its password"))
             }
@@ -189,7 +189,7 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
             other => EngineError::Other(format!("{name}: {other}")),
         })?;
         deckcraft_format::repair(&mut p);
-        return Ok((p, vec![], vec![]));
+        return Ok((p, lost_slides, vec![]));
     }
     let lower = name.to_ascii_lowercase();
     let rtf = deckcraft_format::rtf::sniff_rtf(bytes);

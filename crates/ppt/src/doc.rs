@@ -130,6 +130,8 @@ pub struct Doc<'a> {
     pub notes_master: Option<Rec<'a>>,
     /// The handout master (`DocumentAtom.handoutMasterPersistIdRef`, a `HandoutContainer`).
     pub handout_master: Option<Rec<'a>>,
+    /// Slides the slide list names but whose objects couldn't be found: what a damaged file lost.
+    pub lost: Vec<String>,
 }
 
 /// Read the structure from the `Current User` and `PowerPoint Document` streams.
@@ -149,23 +151,32 @@ pub fn read_decrypted<'a>(current_user: &[u8], stream: &'a [u8]) -> Result<Doc<'
 pub fn current_edit(current_user: &[u8], stream: &[u8]) -> Result<(usize, bool), PptError> {
     let mut edit_at = None;
     let mut encrypted = false;
+    // [MS-PPT] allows only the two tokens. Any other value (or none, in a truncated record) is a
+    // damaged PowerPoint 97 file or an older format; only the scan below can tell which.
+    let mut unknown_token = false;
     // The current user names the newest edit; without it (some writers omit the stream), scan
     // for the last UserEditAtom in the stream.
     if let Some(cu) = Rec::at(current_user, 0).filter(|r| r.kind == rt::CURRENT_USER) {
         match cu.u32(4) {
             Some(ENCRYPTED_TOKEN) => encrypted = true,
             Some(PLAIN_TOKEN) => {}
-            _ => return Err(PptError::TooOld),
+            _ => unknown_token = true,
         }
-        edit_at = cu.u32(8).map(|v| v as usize);
+        if !unknown_token {
+            edit_at = cu.u32(8).map(|v| v as usize);
+        }
     }
     let edit_at = match edit_at.filter(|&at| Rec::at(stream, at).is_some_and(|r| r.kind == rt::USER_EDIT)) {
         Some(at) => at,
-        None => Records::new(stream)
-            .filter(|r| r.kind == rt::USER_EDIT)
-            .last()
-            .map(|r| r.offset)
-            .ok_or_else(|| if encrypted { PptError::Encrypted } else { PptError::Damaged("no edit record".to_string()) })?,
+        None => Records::new(stream).filter(|r| r.kind == rt::USER_EDIT).last().map(|r| r.offset).ok_or_else(|| {
+            if encrypted {
+                PptError::Encrypted
+            } else if unknown_token {
+                PptError::TooOld
+            } else {
+                PptError::Damaged("no edit record".to_string())
+            }
+        })?,
     };
     Ok((edit_at, encrypted))
 }
@@ -188,6 +199,13 @@ pub fn edits(stream: &[u8], edit_at: usize) -> Edits {
     let mut seen = HashSet::new();
     // Many edits may name one persist directory; it is read once (its first reading wins anyway).
     let mut dirs_seen = HashSet::new();
+    // All directories together are read within one stream's worth of words. Real directories
+    // don't overlap, so they fit. Hostile ones nested inside each other would otherwise each be
+    // read to the end of the stream, once per edit (MAX_EDITS × the stream).
+    let mut words = stream.len() / 4;
+    // The chain ends at an edit whose previous offset is 0. Ending anywhere else (a loop, an
+    // offset that isn't an edit, too many edits) means older edits were cut off.
+    let mut broken = true;
     let mut at = edit_at;
     for _ in 0..MAX_EDITS {
         if !seen.insert(at) {
@@ -203,11 +221,29 @@ pub fn edits(stream: &[u8], edit_at: usize) -> Edits {
         if let Some(dir) =
             edit.u32(12).filter(|&o| dirs_seen.insert(o)).and_then(|o| Rec::at(stream, o as usize)).filter(|r| r.kind == rt::PERSIST_DIRECTORY)
         {
-            read_persist_directory(dir.data, &mut persist);
+            read_persist_directory(dir.data, &mut persist, &mut words);
         }
         match edit.u32(8) {
-            Some(0) | None => break,
+            Some(0) => {
+                broken = false;
+                break;
+            }
+            None => break,
             Some(prev) => at = prev as usize,
+        }
+    }
+    if broken {
+        // Recover what the cut-off edits held: every edit in the stream, newest (last written)
+        // first, fills only the persist ids the chain left unset.
+        log::warn!("ppt: the edit history is broken; reading every edit in the stream");
+        let mut all: Vec<Rec> = Records::new(stream).filter(|r| r.kind == rt::USER_EDIT).take(MAX_EDITS).collect();
+        all.reverse();
+        for edit in all {
+            if let Some(dir) =
+                edit.u32(12).filter(|&o| dirs_seen.insert(o)).and_then(|o| Rec::at(stream, o as usize)).filter(|r| r.kind == rt::PERSIST_DIRECTORY)
+            {
+                read_persist_directory(dir.data, &mut persist, &mut words);
+            }
         }
     }
     Edits { persist, doc_ref, crypt_ref }
@@ -235,7 +271,12 @@ fn read_with<'a>(current_user: &[u8], stream: &'a [u8], decrypted: bool) -> Resu
     };
     let notes_master = master_ref(24, rt::NOTES);
     let handout_master = master_ref(28, rt::HANDOUT);
-    let mut doc = Doc { document, masters: vec![], slides: vec![], notes: vec![], stream, persist: HashMap::new(), notes_master, handout_master };
+    let mut doc =
+        Doc { document, masters: vec![], slides: vec![], notes: vec![], stream, persist: HashMap::new(), notes_master, handout_master, lost: vec![] };
+    // Each object is listed once. PowerPoint never lists one twice, and a hostile file that lists a
+    // big drawing many times would otherwise have it converted again for every listing (shapes ×
+    // listings, from linear input).
+    let mut listed = HashSet::new();
     for list in document.children_of(rt::SLIDE_LIST_WITH_TEXT) {
         let out = match list.instance {
             0 => &mut doc.slides,
@@ -251,8 +292,14 @@ fn read_with<'a>(current_user: &[u8], stream: &'a [u8], decrypted: bool) -> Resu
                 }
                 let (Some(pid), Some(slide_id)) = (r.u32(0), r.u32(12)) else { continue };
                 match lookup(pid) {
+                    Some(rec) if !listed.insert(rec.offset) => log::warn!("ppt: persist id {pid} is listed again; skipped"),
                     Some(rec) => current = Some(Listed { rec, slide_id, outline: vec![] }),
-                    None => log::warn!("ppt: slide persist id {pid} has no object"),
+                    None => {
+                        log::warn!("ppt: slide persist id {pid} has no object");
+                        if list.instance == 0 {
+                            doc.lost.push(format!("slide {slide_id}"));
+                        }
+                    }
                 }
             } else if r.kind == rt::TEXT_HEADER
                 && let Some(l) = current.as_mut()
@@ -270,13 +317,18 @@ fn read_with<'a>(current_user: &[u8], stream: &'a [u8], decrypted: bool) -> Resu
     Ok(doc)
 }
 
-fn read_persist_directory(b: &[u8], persist: &mut HashMap<u32, usize>) {
+/// Read one persist directory into `persist`, taking each word read from `words`.
+fn read_persist_directory(b: &[u8], persist: &mut HashMap<u32, usize>, words: &mut usize) {
     let mut c = crate::record::Cursor::new(b);
-    while let Some(head) = c.u32() {
+    let mut next = |c: &mut crate::record::Cursor| {
+        *words = words.checked_sub(1)?;
+        c.u32()
+    };
+    while let Some(head) = next(&mut c) {
         let first = head & 0x000F_FFFF;
         let count = head >> 20;
         for k in 0..count {
-            let Some(off) = c.u32() else { return };
+            let Some(off) = next(&mut c) else { return };
             persist.entry(first.saturating_add(k)).or_insert(off as usize);
         }
     }
