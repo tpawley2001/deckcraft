@@ -1573,8 +1573,7 @@ impl FontDb {
             return Some(face);
         }
         let names = substitutes(family).iter().copied().chain([MISSING_FONT_FAMILY, "Liberation Sans", FALLBACK_FAMILY]);
-        self.closest_width_among(family, style, names.clone(), require_bold_italic)
-            .or_else(|| self.closest_width_among(family, style, names, false))
+        self.closest_width_among(family, style, names.clone(), require_bold_italic).or_else(|| self.closest_width_among(family, style, names, false))
     }
 
     /// The face among `names` whose widths are closest to `family`'s measured widths (smallest
