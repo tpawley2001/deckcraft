@@ -437,9 +437,12 @@ impl PdfCanvas<'_, '_> {
         let image = Image::from_rgba8(tile_pixels(bits, fg, bg), 16, 16);
         let mut sb = self.s.stream_builder();
         let mut surface = sb.surface();
+        let flip = Affine::translate((0.0, 16.0)) * Affine::scale_non_uniform(1.0, -1.0);
+        surface.push_transform(&tf(flip));
         surface.draw_image(image, size);
+        surface.pop();
         surface.finish();
-        Some(Pattern { stream: sb.finish(), transform: tf(transform * Affine::scale(0.5)), width: 16.0, height: 16.0 })
+        Some(Pattern { stream: sb.finish(), transform: tf(transform * Affine::scale(0.5) * flip), width: 16.0, height: 16.0 })
     }
 }
 
