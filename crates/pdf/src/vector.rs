@@ -572,13 +572,16 @@ impl Canvas for PdfCanvas<'_, '_> {
         // A tiling pattern (ISO 32000-1 §8.7.3.1) only repeats: a mirrored axis makes the cell two
         // tiles long, the second copy drawn flipped.
         let (nx, ny) = (if mirror.0 { 2 } else { 1 }, if mirror.1 { 2 } else { 1 });
+        let cell_h = h * ny as f64;
+        let cell_flip = Affine::translate((0.0, cell_h)) * Affine::scale_non_uniform(1.0, -1.0);
         let mut sb = self.s.stream_builder();
         let mut surface = sb.surface();
         for j in 0..ny {
             for i in 0..nx {
                 let (fx, fy) = (i == 1, j == 1);
-                let place = Affine::translate((if fx { 2.0 * w } else { 0.0 }, if fy { 2.0 * h } else { 0.0 }))
+                let mirror_place = Affine::translate((if fx { 2.0 * w } else { 0.0 }, if fy { 2.0 * h } else { 0.0 }))
                     * Affine::scale_non_uniform(if fx { -1.0 } else { 1.0 }, if fy { -1.0 } else { 1.0 });
+                let place = cell_flip * mirror_place;
                 surface.push_transform(&tf(place));
                 surface.draw_image(image.clone(), size);
                 surface.pop();
@@ -587,7 +590,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         surface.finish();
         let pattern = Pattern {
             stream: sb.finish(),
-            transform: tf(Affine::translate(tile.origin().to_vec2())),
+            transform: tf(Affine::translate(tile.origin().to_vec2()) * cell_flip),
             width: (w * nx as f64) as f32,
             height: (h * ny as f64) as f32,
         };
