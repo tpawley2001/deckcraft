@@ -1073,6 +1073,8 @@ mod tests_pattern_upright;
 #[cfg(test)]
 mod tests_tile_exact;
 #[cfg(test)]
+mod tests_tile_pixel_cell;
+#[cfg(test)]
 mod tests_tile_upright;
 #[cfg(test)]
 mod tests_vector_effects;
