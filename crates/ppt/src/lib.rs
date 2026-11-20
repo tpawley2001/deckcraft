@@ -126,3 +126,5 @@ fn read_presentation(read: impl Fn(&str) -> Result<Vec<u8>, cfb::CfbError>, pass
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_upstream_1137;
