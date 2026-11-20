@@ -1574,18 +1574,26 @@ impl FontDb {
     /// Serif families with measured widths ([`is_serif_measured_family`]) compete among their serif
     /// substitutes only, and use the full list only when none of those gives a usable ratio.
     fn closest_width_stand_in(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+        let lower = style.to_ascii_lowercase();
+        let require_bold_italic = lower.contains("bold") && (lower.contains("italic") || lower.contains("oblique"));
         if is_serif_measured_family(family)
-            && let Some(face) = self.closest_width_among(family, style, substitutes(family).iter().copied())
+            && let Some(face) = self.closest_width_among(family, style, substitutes(family).iter().copied(), require_bold_italic)
         {
             return Some(face);
         }
         let names = substitutes(family).iter().copied().chain([MISSING_FONT_FAMILY, "Liberation Sans", FALLBACK_FAMILY]);
-        self.closest_width_among(family, style, names)
+        self.closest_width_among(family, style, names.clone(), require_bold_italic).or_else(|| self.closest_width_among(family, style, names, false))
     }
 
     /// The face among `names` whose widths are closest to `family`'s measured widths (smallest
     /// |ln ratio|, the first wins ties). None when no candidate gives a usable ratio.
-    fn closest_width_among<'a>(&self, family: &str, style: &str, names: impl IntoIterator<Item = &'a str>) -> Option<Arc<FontFace>> {
+    fn closest_width_among<'a>(
+        &self,
+        family: &str,
+        style: &str,
+        names: impl IntoIterator<Item = &'a str>,
+        require_bold_italic: bool,
+    ) -> Option<Arc<FontFace>> {
         let lower = style.to_ascii_lowercase();
         let bold = lower.contains("bold");
         let italic = lower.contains("italic") || lower.contains("oblique");
@@ -1593,6 +1601,9 @@ impl FontDb {
         let mut best: Option<(f64, Arc<FontFace>)> = None;
         for name in names {
             let face = self.face(name, style);
+            if require_bold_italic && (face.weight < 600.0 || !face.italic) {
+                continue;
+            }
             if seen.iter().any(|s| s.eq_ignore_ascii_case(&face.family)) {
                 continue;
             }
