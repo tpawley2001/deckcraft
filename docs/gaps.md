@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-20 · **Change:** minor (D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0550: missing Tahoma, Verdana, Comic Sans MS, Garamond, Book Antiqua, Impact and Arial Narrow stand-ins use the requested family's PowerPoint baseline split; real installed faces and unlisted families keep their own metrics. Scores unchanged; earlier: D0548: mirrored focus on diagonal `.ppt` shaded fills swaps the edge and centre colours, matching PowerPoint; earlier: D0545: `.ppt` import takes the final hardening from storytold/deckcraft#1137: an object listed again is converted once, formatting runs are found by binary search, decoded pictures share a 2 GiB budget, a damaged Current User or broken edit chain is recovered from the edits in the stream, and slides whose objects are missing are reported as lost (`import_checked`), as damaged `.pptx` slides are. Tests `crates/ppt/src/tests_upstream_1137.rs`. Scores unchanged)
+> **Last updated:** 2026-11-20 · **Change:** minor (D0554: missing Lucida Handwriting, Lucida Calligraphy, Brush Script, Script MT Bold and Mistral draw in an italic stand-in, like Monotype Corsiva; Script MT Bold stays bold. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0550: missing Tahoma, Verdana, Comic Sans MS, Garamond, Book Antiqua, Impact and Arial Narrow stand-ins use the requested family's PowerPoint baseline split; real installed faces and unlisted families keep their own metrics. Scores unchanged; earlier: D0548: mirrored focus on diagonal `.ppt` shaded fills swaps the edge and centre colours, matching PowerPoint; earlier: D0545: `.ppt` import takes the final hardening from storytold/deckcraft#1137: an object listed again is converted once, formatting runs are found by binary search, decoded pictures share a 2 GiB budget, a damaged Current User or broken edit chain is recovered from the edits in the stream, and slides whose objects are missing are reported as lost (`import_checked`), as damaged `.pptx` slides are. Tests `crates/ppt/src/tests_upstream_1137.rs`. Scores unchanged)
 
 
 
@@ -243,7 +243,9 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   Missing Impact prefers Anton when installed, likewise keeping its measured advances and
   substitutes (`crates/fonts/tests/impact_look_alike.rs`).
   Missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed
-  while retaining its measured advances (`crates/fonts/tests/corsiva_italic_stand_in.rs`).
+  while retaining its measured advances (`crates/fonts/tests/corsiva_italic_stand_in.rs`); missing
+  Lucida Handwriting, Lucida Calligraphy, Brush Script MT/Std, Script MT Bold (bold) and Mistral
+  likewise draw in their stand-in's italic face (`crates/fonts/tests/script_families_italic.rs`).
   Unmeasured Calisto MT, Bell MT, Perpetua and Lucida Bright retain ordered serif stand-ins
   (`crates/fonts/tests/office_serif_substitutes.rs`); their original advance widths remain unmeasured.
 - **Impact:** other missing Windows core families without a twin still wrap and centre on Carlito's widths.
@@ -511,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-20 | minor | D0554: missing Lucida Handwriting, Lucida Calligraphy, Brush Script MT/Std, Script MT Bold and Mistral draw in an italic stand-in on every fallback path, as PowerPoint embeds them as italic faces; Script MT Bold stays bold, the width-based family choice is unchanged, other Lucida families stay upright. Tests `crates/fonts/tests/script_families_italic.rs`. Scores unchanged. |
 | 2026-11-20 | minor | D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged. |
 | 2026-11-20 | minor | D0549: metafile LOGFONT widths for Arial and Times New Roman substitutes use the legacy weighted average of lowercase Latin and space advances; Courier New remains unchanged. Tests `crates/render/src/tests_metafile_lfwidth_avg.rs`. Scores unchanged. |
 | 2026-11-19 | minor | D0548: mirrored focus on diagonal `.ppt` shaded fills swaps the edge and centre colours, matching PowerPoint. |
