@@ -126,9 +126,10 @@ fn notes_body_position_survives() {
 }
 
 #[test]
-fn empty_notes_page_is_still_not_written() {
+fn empty_notes_page_is_kept_as_it_was_read() {
+    // An imported notes slide stays on save even when its body is empty (#2025).
     let out = round_trip(&with_notes(&notes_xml("", "", "", true)));
-    assert!(notes_parts(&out).is_empty());
+    assert_eq!(notes_parts(&out).len(), 1);
 }
 
 #[test]
