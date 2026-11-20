@@ -323,6 +323,9 @@ struct TextState {
     bk_opaque: bool,
     align: u32,
     font: Option<Arc<LogFont>>,
+    /// The next text is drawn in GDI's advanced graphics mode (GM_ADVANCED): the full transform
+    /// applies to glyphs. Off (compatible mode) for every WMF record.
+    advanced: bool,
 }
 
 #[derive(Clone)]
@@ -389,7 +392,7 @@ impl Canvas {
             even_odd: true,
             rop2: R2_COPYPEN,
             xor_color: None,
-            text: TextState { color: [0, 0, 0, 255], bk_color: [255, 255, 255, 255], bk_opaque: true, align: 0, font: None },
+            text: TextState { color: [0, 0, 0, 255], bk_color: [255, 255, 255, 255], bk_opaque: true, align: 0, font: None, advanced: false },
             pattern_px: 1.0,
             pos: (0.0, 0.0),
             in_path: false,
@@ -674,6 +677,11 @@ impl Canvas {
 
     /// Text colour, font and alignment set directly (EMF+ strings name their own font and brush);
     /// the background is transparent.
+    /// Selects GDI's advanced (true) or compatible (false) graphics mode for the text that follows.
+    pub fn set_text_advanced(&mut self, advanced: bool) {
+        self.text.advanced = advanced;
+    }
+
     pub fn set_text_style(&mut self, color: [u8; 4], font: LogFont, align: u32) {
         self.text.color = color;
         self.text.bk_opaque = false;
@@ -1179,9 +1187,18 @@ impl Canvas {
             }
             _ => None,
         };
+        // Compatible mode realises a font without a width at the device height with its own
+        // proportions: the x scale moves the reference point and the dx advances only.
+        let glyph_x_scale = if !self.text.advanced && !(lf.font.width > 0.0) && (sx - sy).abs() > 1e-9 * sx.max(sy) {
+            let g = sy / sx;
+            if g.is_finite() && g > 0.0 { g } else { 1.0 }
+        } else {
+            1.0
+        };
         self.push(Raw::Text {
             text: Box::new(Text {
                 transform: [sx * c, sx * s, -sy * s, sy * c, o.0, o.1],
+                glyph_x_scale,
                 text,
                 dx,
                 font: lf.font,
