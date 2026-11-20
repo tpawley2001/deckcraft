@@ -53,9 +53,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -84,7 +85,7 @@ fn map_mode(m: i32) -> Vec<u8> {
 
 #[test]
 fn placeholder_extent_before_the_real_one_is_ignored() {
-    let p = parse(&plain_wmf(&[ext(1, 1), ext(200, 100), rect(0, 0, 100, 50)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(1, 1), ext(200, 100), poly_box(0, 0, 100, 50)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 100.0, 50.0)), "{e:?}");
@@ -101,7 +102,7 @@ fn repeated_placeholder_mapping_like_real_files() {
         ext(1, 1),
         ext(16000, 14049),
         org(0, 0),
-        rect(0, 0, 8000, 14049),
+        poly_box(0, 0, 8000, 14049),
     ]))
     .unwrap();
     assert_eq!((p.width, p.height), (16000.0, 14049.0));
@@ -112,7 +113,7 @@ fn repeated_placeholder_mapping_like_real_files() {
 #[test]
 fn window_change_after_drawing_started_keeps_the_first_viewport() {
     // Control: the viewport latches at the first drawing record; a later extent scales later drawing.
-    let p = parse(&plain_wmf(&[ext(200, 100), rect(0, 0, 100, 50), ext(400, 200), rect(0, 0, 400, 200)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(200, 100), poly_box(0, 0, 100, 50), ext(400, 200), poly_box(0, 0, 400, 200)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 100.0, 50.0)), "{e:?}");
@@ -121,7 +122,7 @@ fn window_change_after_drawing_started_keeps_the_first_viewport() {
 #[test]
 fn single_extent_is_unchanged() {
     // Control.
-    let p = parse(&plain_wmf(&[org(0, 0), ext(300, 150), rect(0, 0, 150, 75)])).unwrap();
+    let p = parse(&plain_wmf(&[org(0, 0), ext(300, 150), poly_box(0, 0, 150, 75)])).unwrap();
     assert_eq!((p.width, p.height), (300.0, 150.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 150.0, 75.0)), "{e:?}");

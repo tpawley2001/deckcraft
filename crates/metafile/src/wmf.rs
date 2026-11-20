@@ -228,7 +228,7 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
         0x0325 => counted_points(r).map(|pts| cv.poly(&pts, false, false, true)),
         0x0324 => counted_points(r).map(|pts| cv.poly(&pts, true, true, true)),
         0x0538 => polypolygon(r).map(|ops| cv.shape(&ops, true, true)),
-        0x041B => rect16(r, 6).map(|[l, t, rr, b]| cv.shape(&geom::rect(l, t, rr, b), true, true)),
+        0x041B => rect16(r, 6).map(exclusive).map(|[l, t, rr, b]| cv.shape(&geom::rect(l, t, rr, b), true, true)),
         0x061C => {
             let [ew, eh] = [r.i16(8), r.i16(6)];
             let (Some(ew), Some(eh)) = (ew, eh) else { return };
@@ -239,7 +239,7 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
         0x0415 => rect16(r, 6).map(|rect| cv.exclude_clip_rect(rect)),
         // PowerPoint does not apply META_INTERSECTCLIPRECT; measured on real decks
         0x0416 => rect16(r, 6).map(|_| ()),
-        0x0418 => rect16(r, 6).map(|[l, t, rr, b]| cv.shape(&geom::ellipse(l, t, rr, b), true, true)),
+        0x0418 => rect16(r, 6).map(exclusive).map(|[l, t, rr, b]| cv.shape(&geom::ellipse(l, t, rr, b), true, true)),
         0x0817 | 0x081A | 0x0830 => arc16(r).map(|(bounds, s, e)| {
             let kind = match func {
                 0x0817 => ArcKind::Arc,
@@ -422,6 +422,17 @@ fn scale16(r: Bytes) -> Option<(P, P)> {
 fn rect16(r: Bytes, off: usize) -> Option<[f64; 4]> {
     let (b, rr, t, l) = (r.i16(off)?, r.i16(off + 2)?, r.i16(off + 4)?, r.i16(off + 6)?);
     Some([f64::from(l), f64::from(t), f64::from(rr), f64::from(b)])
+}
+
+/// The figure a RECTANGLE or ELLIPSE covers in GDI compatible mode: the bounds normalised, then the right and
+/// bottom edges left out ([MS-WMF] 2.3.3.17, 2.3.3.3; the GDI `Rectangle` and `Ellipse` exclude them). An axis
+/// narrower than two units keeps its extent so tiny figures never collapse.
+fn exclusive([l, t, r, b]: [f64; 4]) -> [f64; 4] {
+    let (l, r) = (l.min(r), l.max(r));
+    let (t, b) = (t.min(b), t.max(b));
+    let r = if r - l >= 2.0 { r - 1.0 } else { r };
+    let b = if b - t >= 2.0 { b - 1.0 } else { b };
+    [l, t, r, b]
 }
 
 /// ARC, PIE and CHORD: end Y, end X, start Y, start X, then the bounding rectangle (bottom, right, top, left).

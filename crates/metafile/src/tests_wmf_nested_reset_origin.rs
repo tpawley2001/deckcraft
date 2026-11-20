@@ -57,9 +57,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -147,14 +148,14 @@ fn office_logo(draw: Vec<u8>) -> crate::Picture {
 
 #[test]
 fn nested_logo_keeps_the_outer_frame() {
-    let p = office_logo(rect(54, 48, 198, 166));
+    let p = office_logo(poly_box(54, 48, 198, 166));
     assert_eq!((p.width, p.height), (668.0, 548.0));
 }
 
 #[test]
 fn nested_logo_fills_the_scaled_viewport() {
     // The nested window (54, 48)-(198, 166) onto the viewport 668 x 548 scaled by 660/668 x 540/548.
-    let p = office_logo(rect(54, 48, 198, 166));
+    let p = office_logo(poly_box(54, 48, 198, 166));
     let r = paths(&p.items);
     assert!(near_tol(r[0], (0.0, 0.0, 660.0, 540.0), 0.5), "{r:?}");
 }
@@ -162,7 +163,7 @@ fn nested_logo_fills_the_scaled_viewport() {
 #[test]
 fn nested_logo_inner_point_maps_through_the_nested_window() {
     // Nested (126, 107) is the window's centre: device (330, 270).
-    let p = office_logo(rect(54, 48, 126, 107));
+    let p = office_logo(poly_box(54, 48, 126, 107));
     let r = paths(&p.items);
     assert!(near_tol(r[0], (0.0, 0.0, 330.0, 270.0), 0.5), "{r:?}");
 }

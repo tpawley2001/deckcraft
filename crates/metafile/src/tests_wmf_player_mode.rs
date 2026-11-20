@@ -52,9 +52,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -80,7 +81,7 @@ fn near(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> bool {
 fn negative_window_height_without_a_map_mode_flips_the_picture_upright() {
     // Clip art saved with the y axis pointing up: window origin at the top (y = 100), extent -100. The
     // rectangle covers logical y 50..100, the upper half in the file's own coordinates.
-    let p = parse(&plain_wmf(&[org(0, 100), ext(200, -100), rect(0, 100, 200, 50)])).unwrap();
+    let p = parse(&plain_wmf(&[org(0, 100), ext(200, -100), poly_box(0, 100, 200, 50)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 200.0, 50.0)), "drawn in the top half like PowerPoint: {e:?}");
@@ -88,7 +89,7 @@ fn negative_window_height_without_a_map_mode_flips_the_picture_upright() {
 
 #[test]
 fn negative_window_width_without_a_map_mode_mirrors_the_picture() {
-    let p = parse(&plain_wmf(&[org(200, 0), ext(-200, 100), rect(200, 0, 100, 100)])).unwrap();
+    let p = parse(&plain_wmf(&[org(200, 0), ext(-200, 100), poly_box(200, 0, 100, 100)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 100.0, 100.0)), "drawn in the left half: {e:?}");
@@ -96,7 +97,7 @@ fn negative_window_width_without_a_map_mode_mirrors_the_picture() {
 
 #[test]
 fn positive_window_without_a_map_mode_is_unchanged() {
-    let p = parse(&plain_wmf(&[ext(200, 100), rect(0, 0, 200, 50)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(200, 100), poly_box(0, 0, 200, 50)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 200.0, 50.0)), "{e:?}");
@@ -105,7 +106,7 @@ fn positive_window_without_a_map_mode_is_unchanged() {
 #[test]
 fn explicit_mm_text_still_ignores_the_window_extent() {
     // SetMapMode(MM_TEXT): one logical unit per device unit, y down; the extent's sign does not apply.
-    let p = parse(&plain_wmf(&[wrec(0x0103, &h16(1)), org(0, 100), ext(200, -100), rect(0, 100, 200, 50)])).unwrap();
+    let p = parse(&plain_wmf(&[wrec(0x0103, &h16(1)), org(0, 100), ext(200, -100), poly_box(0, 100, 200, 50)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 50.0, 200.0, 100.0)), "{e:?}");

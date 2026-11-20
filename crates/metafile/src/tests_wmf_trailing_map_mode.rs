@@ -53,9 +53,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -102,7 +103,7 @@ fn map_mode(m: i32) -> Vec<u8> {
 
 /// The Corel shape: two anisotropic windows (the second one equal to the bbox), drawing, then MM_TEXT.
 fn corel(trailing: bool) -> Vec<u8> {
-    let mut recs = vec![map_mode(8), org(0, 0), ext(25400, 19050), map_mode(8), org(0, 0), ext(1201, 901), rect(0, 0, 1201, 901)];
+    let mut recs = vec![map_mode(8), org(0, 0), ext(25400, 19050), map_mode(8), org(0, 0), ext(1201, 901), poly_box(0, 0, 1201, 901)];
     if trailing {
         recs.push(map_mode(1));
     }
@@ -126,7 +127,7 @@ fn trailing_mm_text_draws_like_without_it() {
 #[test]
 fn trailing_window_ext_keeps_the_frame() {
     // Any mapping record after the last drawing is ignored for placement, not just SETMAPMODE.
-    let recs = vec![map_mode(8), org(0, 0), ext(1201, 901), rect(0, 0, 1201, 901), ext(25400, 19050)];
+    let recs = vec![map_mode(8), org(0, 0), ext(1201, 901), poly_box(0, 0, 1201, 901), ext(25400, 19050)];
     let p = parse(&placeable(&recs, [0, 0, 1201, 901])).unwrap();
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, p.width, p.height)), "{}x{}: {e:?}", p.width, p.height);

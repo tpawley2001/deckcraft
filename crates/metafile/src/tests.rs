@@ -33,6 +33,12 @@ fn wrec(func: u16, params: &[u8]) -> Vec<u8> {
     v
 }
 
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
+}
+
 /// A WMF file: optional placeable header (bbox left, top, right, bottom in logical units, 1440 per inch),
 /// the standard header, the records and an end-of-file record.
 fn wmf(records: &[Vec<u8>], placeable: Option<[i32; 4]>) -> Vec<u8> {
@@ -136,10 +142,12 @@ fn wmf_rectangle_with_solid_brush() {
         wrec(0x041B, &cat(vec![h16(70), h16(110), h16(20), h16(10)])),
     ];
     let p = parse(&wmf(&recs, None)).unwrap();
-    assert_eq!((p.width, p.height), (100.0, 50.0));
+    assert_eq!((p.width, p.height), (99.0, 49.0));
     assert_eq!(p.items.len(), 1);
     let (segs, fill, stroke, even_odd) = path_segs(&p.items[0]);
-    assert_eq!(segs, &vec![Seg::Move(0.0, 0.0), Seg::Line(100.0, 0.0), Seg::Line(100.0, 50.0), Seg::Line(0.0, 50.0), Seg::Close]);
+    // Compatible mode leaves out the right and bottom edge, so 10..110 x 20..70 covers 10..109 x 20..69, and the
+    // frame of this header-less picture is what was drawn.
+    assert_eq!(segs, &vec![Seg::Move(0.0, 0.0), Seg::Line(99.0, 0.0), Seg::Line(99.0, 49.0), Seg::Line(0.0, 49.0), Seg::Close]);
     assert_eq!(fill, Some([255, 0, 0, 255]));
     assert_eq!(stroke, Some(([0, 0, 0, 255], 0.0)));
     assert!(even_odd);
@@ -410,12 +418,8 @@ fn emf_bounds_stand_in_when_the_frame_is_empty() {
 fn wmf_placeable_bounds_go_through_the_window_mapping() {
     // Logical bounds 200 x 100 at 1440 per inch are 10 x 5 points; the window is 2:1 onto the viewport, so
     // the frame is 100 x 50 device units and the rectangle fills it.
-    let recs = [
-        wrec(0x0103, &h16(8)),
-        wrec(0x020C, &cat(vec![h16(100), h16(200)])),
-        wrec(0x020E, &cat(vec![h16(50), h16(100)])),
-        wrec(0x041B, &cat(vec![h16(100), h16(200), h16(0), h16(0)])),
-    ];
+    let recs =
+        [wrec(0x0103, &h16(8)), wrec(0x020C, &cat(vec![h16(100), h16(200)])), wrec(0x020E, &cat(vec![h16(50), h16(100)])), poly_box(0, 0, 200, 100)];
     let p = parse(&wmf(&recs, Some([0, 0, 200, 100]))).unwrap();
     assert_eq!((p.width, p.height), (10.0, 5.0));
     let (segs, ..) = path_segs(&p.items[0]);
@@ -981,12 +985,8 @@ fn rect_extent(item: &Item) -> (f32, f32, f32, f32) {
 fn plain_anisotropic_wmf_without_a_viewport_fills_its_window() {
     // Anisotropic, window 200 x 100, no viewport (a logo strip saved without a placeable header): the
     // window is the target, not a 1 x 1 viewport that squeezes the picture to a point.
-    let recs = [
-        wrec(0x0103, &h16(8)),
-        wrec(0x020B, &cat(vec![h16(0), h16(0)])),
-        wrec(0x020C, &cat(vec![h16(100), h16(200)])),
-        wrec(0x041B, &cat(vec![h16(100), h16(200), h16(0), h16(0)])),
-    ];
+    let recs =
+        [wrec(0x0103, &h16(8)), wrec(0x020B, &cat(vec![h16(0), h16(0)])), wrec(0x020C, &cat(vec![h16(100), h16(200)])), poly_box(0, 0, 200, 100)];
     let p = parse(&wmf(&recs, None)).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let (x0, y0, x1, y1) = rect_extent(&p.items[0]);
@@ -998,11 +998,7 @@ fn placeable_wmf_window_records_replace_the_bounds() {
     // The placeable bounds say 1440 square (72 points); the file then draws in a window centred on the
     // origin, as a coat of arms saved by a drawing program does. The window maps onto the 72-point
     // target, so the drawing fills it instead of being blown up around the bounds.
-    let recs = [
-        wrec(0x020C, &cat(vec![h16(2000), h16(2000)])),
-        wrec(0x020B, &cat(vec![h16(-1000), h16(-1000)])),
-        wrec(0x041B, &cat(vec![h16(1000), h16(1000), h16(-1000), h16(-1000)])),
-    ];
+    let recs = [wrec(0x020C, &cat(vec![h16(2000), h16(2000)])), wrec(0x020B, &cat(vec![h16(-1000), h16(-1000)])), poly_box(-1000, -1000, 1000, 1000)];
     let p = parse(&wmf(&recs, Some([238, 539, 1678, 1979]))).unwrap();
     assert_eq!((p.width, p.height), (72.0, 72.0));
     let (x0, y0, x1, y1) = rect_extent(&p.items[0]);
@@ -1013,7 +1009,7 @@ fn placeable_wmf_window_records_replace_the_bounds() {
 fn placeable_wmf_keeps_its_target_when_the_window_changes_shape() {
     // Bounds 600 x 300 (30 x 15 points), then a portrait window 100 x 200 for a bitmap-sized drawing:
     // the drawing still fills the target (Word stretches it to the picture's box).
-    let recs = [wrec(0x0103, &h16(8)), wrec(0x020C, &cat(vec![h16(200), h16(100)])), wrec(0x041B, &cat(vec![h16(200), h16(100), h16(0), h16(0)]))];
+    let recs = [wrec(0x0103, &h16(8)), wrec(0x020C, &cat(vec![h16(200), h16(100)])), poly_box(0, 0, 100, 200)];
     let p = parse(&wmf(&recs, Some([0, 0, 600, 300]))).unwrap();
     assert_eq!((p.width, p.height), (30.0, 15.0));
     let (x0, y0, x1, y1) = rect_extent(&p.items[0]);
@@ -1024,7 +1020,7 @@ fn placeable_wmf_keeps_its_target_when_the_window_changes_shape() {
 fn rop2_nop_draws_nothing_until_the_mode_changes() {
     // A coat of arms that first draws its bounding rectangle with the R2_NOP mix mode (no output),
     // then its shapes with R2_COPYPEN. Restoring a saved state brings R2_NOP back.
-    let rect = |n: i32| wrec(0x041B, &cat(vec![h16(n), h16(n), h16(0), h16(0)]));
+    let rect = |n: i32| poly_box(0, 0, n, n);
     let recs = [wrec(0x0104, &h16(11)), rect(100), wrec(0x001E, &[]), wrec(0x0104, &h16(13)), rect(50), wrec(0x0127, &h16(-1)), rect(20)];
     let p = parse(&wmf(&recs, Some([0, 0, 100, 100]))).unwrap();
     assert_eq!(p.items.len(), 1, "{:?}", p.items);
@@ -1042,7 +1038,7 @@ fn plain_wmf_target_comes_from_a_window_that_was_read() {
         wrec(0x020D, &cat(vec![h16(0), h16(0)])),
         wrec(0x020C, &[]),
         wrec(0x020C, &cat(vec![h16(100), h16(200)])),
-        wrec(0x041B, &cat(vec![h16(100), h16(200), h16(0), h16(0)])),
+        poly_box(0, 0, 200, 100),
     ];
     let p = parse(&wmf(&recs, None)).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));

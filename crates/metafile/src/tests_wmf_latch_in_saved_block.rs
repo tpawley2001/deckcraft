@@ -54,9 +54,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of each path item, in picture units.
@@ -116,13 +117,13 @@ fn every_saved_block_draws_at_the_player_scale() {
         save(),
         restore(-1),
         save(),
-        rect(100, 100, 200, 200),
+        poly_box(100, 100, 200, 200),
         restore(-1),
         save(),
-        rect(2800, 1800, 2900, 1900),
+        poly_box(2800, 1800, 2900, 1900),
         restore(-1),
         save(),
-        rect(1000, 500, 2000, 1500),
+        poly_box(1000, 500, 2000, 1500),
         restore(-1),
     ]))
     .unwrap();
@@ -136,14 +137,14 @@ fn every_saved_block_draws_at_the_player_scale() {
 
 #[test]
 fn guard_a_single_block_is_unchanged() {
-    let p = parse(&plain_wmf(&[map_mode(8), ext(3000, 2000), save(), rect(0, 0, 3000, 2000), restore(-1)])).unwrap();
+    let p = parse(&plain_wmf(&[map_mode(8), ext(3000, 2000), save(), poly_box(0, 0, 3000, 2000), restore(-1)])).unwrap();
     assert_eq!((p.width, p.height), (3000.0, 2000.0));
     assert!(near(extents(&p.items)[0], (0.0, 0.0, 3000.0, 2000.0)));
 }
 
 #[test]
 fn guard_drawing_outside_any_block_is_unchanged() {
-    let p = parse(&plain_wmf(&[map_mode(8), ext(3000, 2000), rect(100, 100, 200, 200), rect(2800, 1800, 2900, 1900)])).unwrap();
+    let p = parse(&plain_wmf(&[map_mode(8), ext(3000, 2000), poly_box(100, 100, 200, 200), poly_box(2800, 1800, 2900, 1900)])).unwrap();
     let e = extents(&p.items);
     assert!(near(e[0], (100.0, 100.0, 200.0, 200.0)) && near(e[1], (2800.0, 1800.0, 2900.0, 1900.0)), "{e:?}");
 }
@@ -151,7 +152,7 @@ fn guard_drawing_outside_any_block_is_unchanged() {
 #[test]
 fn guard_the_files_own_viewport_is_not_overridden() {
     // The file sets its own viewport before drawing: no player latch happens, results as today.
-    let own = parse(&plain_wmf(&[map_mode(8), ext(3000, 2000), vext(300, 200), save(), rect(100, 100, 200, 200), restore(-1)])).unwrap();
+    let own = parse(&plain_wmf(&[map_mode(8), ext(3000, 2000), vext(300, 200), save(), poly_box(100, 100, 200, 200), restore(-1)])).unwrap();
     let e = extents(&own.items);
     assert!(near(e[0], (10.0, 10.0, 20.0, 20.0)), "{e:?}");
 }
