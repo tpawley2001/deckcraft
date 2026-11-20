@@ -1714,7 +1714,12 @@ impl<'a> Ctx<'a> {
                         .flatten()
                         .map(|c| (self.color_value(c, None, props, scope), ColorRef::rgb(Rgba::WHITE)));
                     let adjust = PictureAdjust { duotone, ..Default::default() };
-                    Fill::Picture(PictureFill { media, mode, adjust, ..Default::default() })
+                    let alpha = (!background)
+                        .then(|| props.get(prop::FILL_OPACITY))
+                        .flatten()
+                        .filter(|&opacity| opacity < 0x0001_0000)
+                        .map(|opacity| (f64::from(opacity) / 65536.0).clamp(0.0, 1.0));
+                    Fill::Picture(PictureFill { media, mode, adjust, alpha, ..Default::default() })
                 }
                 None => Fill::solid(fg),
             },

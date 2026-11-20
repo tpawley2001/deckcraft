@@ -667,6 +667,9 @@ mod tests_fill_shade_colors;
 #[rustfmt::skip]
 #[path = "tests_fill_recolor.rs"]
 mod tests_fill_recolor;
+/// .ppt texture and picture fills of shapes faded by fillOpacity, as PowerPoint draws them.
+#[path = "tests_fill_picture_opacity.rs"]
+mod tests_fill_picture_opacity;
 
 #[path = "tests_legacy_arc.rs"]
 mod tests_legacy_arc;
