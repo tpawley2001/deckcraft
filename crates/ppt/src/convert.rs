@@ -1682,7 +1682,8 @@ impl<'a> Ctx<'a> {
                 let a = raw_angle.rem_euclid(360.0);
                 let axis_distance = a.rem_euclid(90.0);
                 let axis_or_raw = raw_angle < -180.0 || axis_distance.min(90.0 - axis_distance) <= 1e-6;
-                let mirrored_diagonal = !axis_or_raw;
+                // Path gradients (5/6) ignore the angle, so the swap applies to linear ones only.
+                let mirrored_diagonal = !axis_or_raw && !matches!(t, 5 | 6);
                 let stored_focus = props.get(prop::FILL_FOCUS).map_or(0, |v| v as i32).clamp(-100, 100);
                 let focus = if mirrored_diagonal && (0 < stored_focus.abs()) && stored_focus.abs() < 100 { -stored_focus } else { stored_focus };
                 // Focus 0 runs from the back colour to the fill colour. A positive focus puts the
