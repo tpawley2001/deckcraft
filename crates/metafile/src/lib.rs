@@ -43,6 +43,8 @@ mod tests_emfplus_pen_caps;
 #[cfg(test)]
 mod tests_scale_viewport_nested;
 #[cfg(test)]
+mod tests_text_aspect;
+#[cfg(test)]
 mod tests_wmf_clip_before_latch;
 #[cfg(test)]
 mod tests_wmf_draw_latch;
