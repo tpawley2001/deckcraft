@@ -767,6 +767,8 @@ mod textbox_default_line_colour;
 mod blip_pict_tail;
 #[path = "tests_blip_win_copy.rs"]
 mod blip_win_copy;
+#[path = "tests_diagonal_mirrored_focus.rs"]
+mod diagonal_mirrored_focus;
 
 /// .ppt main masters without date / footer placeholders give their slides none.
 #[rustfmt::skip]

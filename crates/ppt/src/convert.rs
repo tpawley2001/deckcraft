@@ -1723,10 +1723,18 @@ impl<'a> Ctx<'a> {
             // Gradients.
             t @ 4..=8 => {
                 use deckcraft_model::style::{Gradient, GradientShape, GradientStop};
-                let focus = props.get(prop::FILL_FOCUS).map_or(0, |v| v as i32).clamp(-100, 100);
+                let raw_angle = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0);
+                let a = raw_angle.rem_euclid(360.0);
+                let axis_distance = a.rem_euclid(90.0);
+                let axis_or_raw = raw_angle < -180.0 || axis_distance.min(90.0 - axis_distance) <= 1e-6;
+                // Path gradients (5/6) ignore the angle, so the swap applies to linear ones only.
+                let mirrored_diagonal = !axis_or_raw && !matches!(t, 5 | 6);
+                let stored_focus = props.get(prop::FILL_FOCUS).map_or(0, |v| v as i32).clamp(-100, 100);
+                let focus = if mirrored_diagonal && (0 < stored_focus.abs()) && stored_focus.abs() < 100 { -stored_focus } else { stored_focus };
                 // Focus 0 runs from the back colour to the fill colour. A positive focus puts the
                 // back colour at that point with the fill colour at both ends (100 is fill to
-                // back); a negative one the other way round.
+                // back); a negative one the other way round. On mirrored diagonal angles, a
+                // mirrored focus swaps these colour roles, so use its negation.
                 let stop = |pos: f64, c: &ColorRef| GradientStop { pos, color: c.clone() };
                 let shades = if focus == 100 { self.shade_stops(props, scope) } else { None };
                 // Mirrored sigma ramps use smoothstep, blended in gamma-2.2 light when bit 3
@@ -1764,14 +1772,7 @@ impl<'a> Ctx<'a> {
                     // Raw angles below -180 use 90 + raw instead (measured on one real deck at
                     // -210, which runs top-left to bottom-right, DrawingML 240).
                     // Other non-axis angles have not been verified against PowerPoint.
-                    let raw = props.fixed(prop::FILL_ANGLE).unwrap_or(0.0);
-                    let a = raw.rem_euclid(360.0);
-                    let axis_distance = a.rem_euclid(90.0);
-                    let angle = if raw < -180.0 || axis_distance.min(90.0 - axis_distance) <= 1e-6 {
-                        (90.0 + raw).rem_euclid(360.0)
-                    } else {
-                        (270.0 - a).rem_euclid(360.0)
-                    };
+                    let angle = if axis_or_raw { (90.0 + raw_angle).rem_euclid(360.0) } else { (270.0 - a).rem_euclid(360.0) };
                     GradientShape::Linear { angle, scaled: false }
                 };
                 Fill::Gradient(Gradient { stops, shape, rotate_with_shape: true, tile: [0.0; 4], flip: None })
