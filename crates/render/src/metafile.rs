@@ -806,7 +806,6 @@ fn avg_char_width(face: &FontFace) -> f64 {
 /// Legacy Windows average of lowercase Latin letters and space, used by LOGFONT widths for
 /// metric-compatible substitutes of the classic core fonts.
 fn legacy_avg_char_width(face: &FontFace) -> Option<f64> {
-    use skrifa::raw::TableProvider as _;
     let f = face.skrifa()?;
     let cmap = f.charmap();
     let metrics = f.glyph_metrics(skrifa::instance::Size::unscaled(), face.location());
