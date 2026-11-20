@@ -122,6 +122,8 @@ mod tests_metafile_cosmetic_dot;
 #[cfg(test)]
 mod tests_metafile_hairline;
 #[cfg(test)]
+mod tests_metafile_window_unit;
+#[cfg(test)]
 mod tests_text_camera_pivot;
 #[cfg(test)]
 mod tests_wild;

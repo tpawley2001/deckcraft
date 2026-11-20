@@ -510,8 +510,8 @@ fn dib_blit(cv: &mut Canvas, r: Bytes, at: usize, rop: u32, dst: [f64; 4], src: 
 }
 
 /// A placeable WMF's natural size in points and the width, in points at that size, that a cosmetic
-/// (zero-width) pen strokes: one logical unit (the placeable header's 1/Inch) in MM_TEXT, at least
-/// 0.14 pt; 0.14 pt when the file selects any other mapping mode (measured on PowerPoint's PDF export).
+/// (zero-width) pen strokes: one logical unit in MM_TEXT, at least 0.14 pt; 0.14 pt when the file
+/// selects any other mapping mode (measured on PowerPoint's PDF export).
 /// `None` for a plain WMF (no natural size) or an EMF.
 pub(crate) fn cosmetic_pen(input: Bytes) -> Option<((f64, f64), f64)> {
     if input.u32(0) != Some(PLACEABLE_KEY) {
@@ -524,23 +524,32 @@ pub(crate) fn cosmetic_pen(input: Bytes) -> Option<((f64, f64), f64)> {
     if !(w > 0.0 && h > 0.0) {
         return None;
     }
-    // Look for META_SETMAPMODE with a mode other than MM_TEXT, walking the records after the
-    // 22-byte placeable header and the standard header.
+    // Read map modes and window extents from records after the placeable and standard headers.
     let hsize = usize::from(input.u16(24)?);
     let mut pos = 22usize.checked_add(hsize.checked_mul(2)?)?;
     let mut mm_text = true;
+    let mut window_ext = None;
     while let (Some(words), Some(func)) = (input.u32(pos), pos.checked_add(4).and_then(|o| input.u16(o))) {
         if func == 0 {
             break;
         }
         if func == 0x0103 && pos.checked_add(6).and_then(|o| input.u16(o)).is_some_and(|m| m != MM_TEXT) {
             mm_text = false;
-            break;
+        }
+        if func == 0x020C {
+            let ext_y = pos.checked_add(6).and_then(|o| input.i16(o)).map(i32::from);
+            let ext_x = pos.checked_add(8).and_then(|o| input.i16(o)).map(i32::from);
+            if let (Some(ext_y), Some(ext_x)) = (ext_y, ext_x)
+                && ext_x != 0
+                && ext_y != 0
+            {
+                window_ext = Some((ext_x.unsigned_abs() as f64, ext_y.unsigned_abs() as f64));
+            }
         }
         let Some(len) = (words as usize).checked_mul(2).filter(|l| *l >= 6) else { break };
         let Some(next) = pos.checked_add(len) else { break };
         pos = next;
     }
-    let unit = if mm_text { 72.0 / inch } else { 0.0 };
+    let unit = if mm_text { window_ext.map_or(72.0 / inch, |(ext_x, ext_y)| ((w / ext_x) * (h / ext_y)).sqrt()) } else { 0.0 };
     Some(((w, h), unit.max(COSMETIC_PEN_MIN_PT)))
 }
