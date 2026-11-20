@@ -2146,11 +2146,8 @@ impl<'a> Ctx<'a> {
             // A ruler-set left margin with no ruler indent puts the bullet at the text start;
             // PowerPoint does not add an automatic hang when the resolved indent is zero.
             if block.ruler.present && context == TextContext::TextBox {
-                let margin_without_indent = block
-                    .ruler
-                    .levels
-                    .get(usize::from(level))
-                    .is_some_and(|(margin, indent)| margin.is_some() && indent.is_none());
+                let margin_without_indent =
+                    block.ruler.levels.get(usize::from(level)).is_some_and(|(margin, indent)| margin.is_some() && indent.is_none());
                 if !(margin_without_indent && para_props.indent.unwrap_or(0.0) == 0.0) {
                     auto_hang(&mut para_props, first.size.unwrap_or(18.0));
                 }
