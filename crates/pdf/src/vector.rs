@@ -616,7 +616,10 @@ impl Canvas for PdfCanvas<'_, '_> {
         let to_points = Affine::scale_non_uniform(w / pw, h / ph);
         let pattern = Pattern {
             stream: sb.finish(),
-            transform: tf(page * Affine::translate(tile.origin().to_vec2()) * to_points * cell_flip),
+            // Anchored at the tile origin: the matrix translation is the origin in page space and
+            // the cell spans one period upward from it (`cell_flip` shifted by one cell height),
+            // as PowerPoint writes it; viewers phase small cells from that anchor.
+            transform: tf(page * Affine::translate(tile.origin().to_vec2()) * to_points * Affine::scale_non_uniform(1.0, -1.0)),
             width: (pw * nx as f64) as f32,
             height: (ph * ny as f64) as f32,
         };

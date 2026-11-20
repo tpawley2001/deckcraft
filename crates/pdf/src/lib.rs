@@ -1075,6 +1075,8 @@ mod tests_pattern_uniform;
 #[cfg(test)]
 mod tests_pattern_upright;
 #[cfg(test)]
+mod tests_tile_anchor;
+#[cfg(test)]
 mod tests_tile_exact;
 #[cfg(test)]
 mod tests_tile_pixel_cell;
