@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-19 · **Change:** minor (D0548: mirrored focus on diagonal `.ppt` shaded fills swaps the edge and centre colours, matching PowerPoint; earlier: D0545: `.ppt` import takes the final hardening from storytold/deckcraft#1137: an object listed again is converted once, formatting runs are found by binary search, decoded pictures share a 2 GiB budget, a damaged Current User or broken edit chain is recovered from the edits in the stream, and slides whose objects are missing are reported as lost (`import_checked`), as damaged `.pptx` slides are. Tests `crates/ppt/src/tests_upstream_1137.rs`. Scores unchanged)
+> **Last updated:** 2026-11-20 · **Change:** minor (D0550: missing Tahoma, Verdana, Comic Sans MS, Garamond, Book Antiqua, Impact and Arial Narrow stand-ins use the requested family's PowerPoint baseline split; real installed faces and unlisted families keep their own metrics. Scores unchanged; earlier: D0548: mirrored focus on diagonal `.ppt` shaded fills swaps the edge and centre colours, matching PowerPoint; earlier: D0545: `.ppt` import takes the final hardening from storytold/deckcraft#1137: an object listed again is converted once, formatting runs are found by binary search, decoded pictures share a 2 GiB budget, a damaged Current User or broken edit chain is recovered from the edits in the stream, and slides whose objects are missing are reported as lost (`import_checked`), as damaged `.pptx` slides are. Tests `crates/ppt/src/tests_upstream_1137.rs`. Scores unchanged)
 
 
 

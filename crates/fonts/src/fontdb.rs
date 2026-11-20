@@ -218,6 +218,22 @@ fn office_twin(family: &str) -> Option<&'static str> {
 /// sentence widths within 1.5 %.
 const CONDENSED_TWINS: &[(&str, &str, f64, f64)] = &[("Arial Narrow", "Liberation Sans", 0.82, 0.82), ("Tahoma", "DejaVu Sans", 0.88, 0.89)];
 
+/// PowerPoint's PDF font-descriptor ascent/descent split for requested families when a stand-in
+/// face draws them. Applied to a distinct face copy so the actual font keeps its own OS/2 metrics.
+const STAND_IN_LINE_SPLITS: &[(&str, f64)] = &[
+    ("Tahoma", 1000.0 / 1207.0),
+    ("Verdana", 1005.0 / 1212.0),
+    ("Comic Sans MS", 1102.0 / 1377.0),
+    ("Garamond", 862.0 / 1125.0),
+    ("Book Antiqua", 923.0 / 1205.0),
+    ("Impact", 1009.0 / 1121.0),
+    ("Arial Narrow", 936.0 / 1146.0),
+];
+
+fn requested_line_split(family: &str) -> Option<f64> {
+    STAND_IN_LINE_SPLITS.iter().find(|(name, _)| family.trim().eq_ignore_ascii_case(name)).map(|(_, split)| *split)
+}
+
 /// The condensed twin and scale a missing `family` in `style` is drawn with ([`CONDENSED_TWINS`]).
 fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
     let f = family.trim();
@@ -517,7 +533,7 @@ pub struct FontDb {
     outlines: Mutex<OutlineCache>,
     /// Condensed copies of faces ([`FontDb::condensed`]), by (face id, scale bits): one per
     /// loaded face and condensed-twin scale at most.
-    condensed: Mutex<std::collections::HashMap<(u32, u64), Arc<FontFace>>>,
+    condensed: Mutex<std::collections::HashMap<(u32, u64, u64), Arc<FontFace>>>,
     #[cfg(not(target_arch = "wasm32"))]
     catalog: RwLock<Vec<CatalogEntry>>,
     /// The folders the system font scan reads (the platform's font folders for [`FontDb::global`]).
@@ -1428,7 +1444,7 @@ impl FontDb {
         if let Some((twin, scale)) = condensed_twin(family, style) {
             let face = self.face(twin, style);
             if face.family.eq_ignore_ascii_case(twin) {
-                return self.condensed(&face, scale);
+                return self.condensed(&face, scale, requested_line_split(family));
             }
         }
         if let Some(twin) = office_twin(family) {
@@ -1438,7 +1454,8 @@ impl FontDb {
             return face;
         }
         if let Some(stand_in) = document_stand_in(family) {
-            return self.face(stand_in, style);
+            let face = self.face(stand_in, style);
+            return self.condensed(&face, face.x_scale, requested_line_split(family));
         }
         // These serif families have no measured widths: retain their ordered serif stand-ins
         // rather than sending them through the generic missing-family Calibri fallback.
@@ -1458,30 +1475,34 @@ impl FontDb {
         // A design look-alike, when installed, wins over the closest-width choice below; the
         // measured widths still decide the advances.
         if let Some(face) = design_look_alike(family).and_then(|name| self.try_family(name, style)) {
-            return face;
+            return self.condensed(&face, face.x_scale, requested_line_split(family));
         }
         if crate::has_measured_widths(family)
             && let Some(face) = self.closest_width_stand_in(family, if is_always_italic_family(family) { requested_style } else { style })
         {
             if is_always_italic_family(family) {
                 // Keep the existing width-based family choice, then select its italic face.
-                return self.face(&face.family, style);
+                let face = self.face(&face.family, style);
+                return self.condensed(&face, face.x_scale, requested_line_split(family));
             }
             if is_heavy_family(family) {
-                return self.heavy_stand_in(face, style);
+                let face = self.heavy_stand_in(face, style);
+                return self.condensed(&face, face.x_scale, requested_line_split(family));
             }
-            return face;
+            return self.condensed(&face, face.x_scale, requested_line_split(family));
         }
-        self.face(MISSING_FONT_FAMILY, style)
+        let face = self.face(MISSING_FONT_FAMILY, style);
+        self.condensed(&face, face.x_scale, requested_line_split(family))
     }
 
     /// A copy of `face` drawn at horizontal scale `scale` ([`FontFace::x_scale`]), with its own id
     /// so no cache keyed by face mixes it with the full-width face. Made once per face and scale.
-    fn condensed(&self, face: &Arc<FontFace>, scale: f64) -> Arc<FontFace> {
-        if !(scale.is_finite() && scale > 0.0) || scale == face.x_scale {
+    fn condensed(&self, face: &Arc<FontFace>, scale: f64, line_split: Option<f64>) -> Arc<FontFace> {
+        if !(scale.is_finite() && scale > 0.0) || (scale == face.x_scale && line_split.is_none()) {
             return face.clone();
         }
-        let key = (face.id, scale.to_bits());
+        let split_bits = line_split.map(f64::to_bits).unwrap_or(0);
+        let key = (face.id, scale.to_bits(), split_bits);
         let mut made = self.condensed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(f) = made.get(&key) {
             return f.clone();
@@ -1494,6 +1515,9 @@ impl FontDb {
             return face.clone();
         };
         copy.x_scale = scale;
+        if let Some(split) = line_split {
+            copy.line_split = split;
+        }
         let copy = Arc::new(copy);
         made.insert(key, copy.clone());
         copy
