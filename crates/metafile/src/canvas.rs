@@ -1189,12 +1189,13 @@ impl Canvas {
         };
         // Compatible mode realises a font without a width at the device height with its own
         // proportions: the x scale moves the reference point and the dx advances only.
-        let glyph_x_scale = if !self.text.advanced && !(lf.font.width > 0.0) && (sx - sy).abs() > 1e-9 * sx.max(sy) {
-            let g = sy / sx;
-            if g.is_finite() && g > 0.0 { g } else { 1.0 }
-        } else {
-            1.0
-        };
+        let glyph_x_scale =
+            if !self.text.advanced && lf.font.width.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) && (sx - sy).abs() > 1e-9 * sx.max(sy) {
+                let g = sy / sx;
+                if g.is_finite() && g > 0.0 { g } else { 1.0 }
+            } else {
+                1.0
+            };
         self.push(Raw::Text {
             text: Box::new(Text {
                 transform: [sx * c, sx * s, -sy * s, sy * c, o.0, o.1],
