@@ -176,6 +176,8 @@ pub fn first_glyph(face: &FontFace, chars: &[char]) -> u32 {
 mod tests;
 #[cfg(test)]
 mod tests_standin_line_split;
+#[cfg(test)]
+mod tests_standin_line_split_more;
 
 /// Scale PowerPoint draws a design small capital at, relative to the capital (Copperplate Gothic).
 pub const DESIGN_SMALL_CAP_SCALE: f64 = 0.80;
