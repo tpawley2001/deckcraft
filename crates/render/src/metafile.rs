@@ -158,6 +158,7 @@ fn clipped(ctx: &mut RenderContext, region: Option<&BezPath>, draw: impl FnOnce(
 
 /// One glyph placed in text space (x along the baseline from the string's start, font units at
 /// `scale` text units each).
+#[derive(Clone)]
 struct Glyph {
     face: Arc<FontFace>,
     gid: u32,
@@ -448,7 +449,9 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     }
     // The file's advances place each character; glyphs keep their offset within their character.
     let mut width = pen;
-    let mut x_scale = 1.0;
+    // Glyphs keep the font's own aspect under a non-uniform mapping (GDI compatible mode).
+    let aspect = if t.glyph_x_scale.is_finite() && t.glyph_x_scale > 0.0 { t.glyph_x_scale.clamp(0.05, 20.0) } else { 1.0 };
+    let mut x_scale = aspect;
     if use_dx {
         let mut starts = Vec::with_capacity(chars.len() + 1);
         let mut x = 0.0;
@@ -459,15 +462,19 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
         width = x;
         for (g, ci) in &mut shaped {
             let (start, pen_start) = (starts.get(*ci).copied().unwrap_or(0.0), char_pen.get(*ci).copied().unwrap_or(0.0));
-            g.x = start + (g.x - pen_start);
+            g.x = start + (g.x - pen_start) * aspect;
         }
     } else if font.width > 0.0 {
         // A LOGFONT width narrows or widens the font against its average character width.
         let avg = avg_char_width(&face) * k;
         if avg > 0.0 {
-            x_scale = (f64::from(font.width) / avg).clamp(0.05, 20.0);
+            x_scale = (f64::from(font.width) / avg * aspect).clamp(0.05, 20.0);
+        }
+        if x_scale != 1.0 {
             width = scale_text_width(&mut shaped, width, x_scale, em);
         }
+    } else if x_scale != 1.0 {
+        width = scale_text_width(&mut shaped, width, x_scale, em);
     }
     let x0 = match t.h_align {
         HAlign::Left => 0.0,
@@ -491,8 +498,17 @@ fn draw_text(ctx: &mut dyn Canvas, t: &Text, m: Affine, glyph_at: Option<Affine>
     let color = rgba(t.color);
     ctx.set_paint(color);
     let as_text = match glyph_at {
-        Some(cm) if x_scale == 1.0 => {
-            let done = offer_text(ctx, &shaped, t, em, (bold, italic), at, cm);
+        Some(cm) if x_scale == aspect => {
+            // Text space squeezed by the aspect along the baseline draws the glyphs at their own
+            // proportions; positions are expressed in it.
+            let unsqueezed: Vec<(Glyph, usize)>;
+            let (glyphs, text_at) = if aspect == 1.0 {
+                (&shaped, at)
+            } else {
+                unsqueezed = shaped.iter().map(|(g, ci)| (Glyph { x: g.x / aspect, ..g.clone() }, *ci)).collect();
+                (&unsqueezed, at * Affine::scale_non_uniform(aspect, 1.0))
+            };
+            let done = offer_text(ctx, glyphs, t, em, (bold, italic), text_at, cm);
             ctx.set_paint(color);
             ctx.set_fill_rule(peniko::Fill::NonZero);
             done

@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-19 | D0547: WMF/EMF text in GDI's compatible mode under a non-uniform mapping keeps the font's own aspect (glyphs at the y scale on both axes, dx and reference point mapped), as PowerPoint draws chart pictures. Scores unchanged. |
 | 2026-11-16 | D0543: a single-spaced line that mixes fonts (Arial + Courier New) is 1.2 x its largest size tall, as PowerPoint spaces it, not the larger ascent plus the larger descent of different faces. Scores unchanged. |
 | 2026-11-16 | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
 | 2026-11-16 | D0542: in PDF export a WMF/EMF two-colour 8 × 8 pattern brush (the dotted gridlines of OLE table previews) is a PDF tiling pattern, one cell per metafile pixel, instead of a solid line in the tile's average colour. Scores unchanged. |

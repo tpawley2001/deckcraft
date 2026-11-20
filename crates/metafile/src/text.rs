@@ -51,6 +51,12 @@ pub struct Text {
     /// metafile's logical units, with the reference point at the origin. Escapement and the
     /// mapping are folded in; glyphs are never mirrored.
     pub transform: [f64; 6],
+    /// Extra scale of glyph outlines along the baseline, on top of [`Text::transform`]; 1.0 draws
+    /// them with the full transform. GDI's compatible graphics mode realises a font without a
+    /// LOGFONT width at the device height with its own proportions, so under a mapping whose x and
+    /// y scales differ this is `|y scale| / |x scale|`: glyphs keep the font's aspect. It also
+    /// scales the font's own advances when there is no dx array; dx advances are not affected.
+    pub glyph_x_scale: f64,
     pub text: String,
     /// Advance after each character of `text`, in text units (the dx array). Empty when the file
     /// gives none: the font's own advances apply.

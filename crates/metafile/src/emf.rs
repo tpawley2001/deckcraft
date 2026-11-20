@@ -394,7 +394,10 @@ fn ext_text_out(cv: &mut Canvas, r: Bytes, wide: bool) -> Option<()> {
     } else {
         decode_bytes(r.slice(off, n)?, cv.font_charset(), &dx)
     };
+    // iGraphicsMode at 24: 2 is GM_ADVANCED; anything else is compatible.
+    cv.set_text_advanced(r.u32(24) == Some(2));
     cv.text(at, text, dx, opts, rect);
+    cv.set_text_advanced(false);
     Some(())
 }
 
@@ -415,7 +418,9 @@ fn small_text_out(cv: &mut Canvas, r: Bytes) -> Option<()> {
         let units: Vec<u16> = raw.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         decode_utf16(&units, &[])
     };
+    cv.set_text_advanced(r.u32(24) == Some(2));
     cv.text(at, text, Vec::new(), opts, rect);
+    cv.set_text_advanced(false);
     Some(())
 }
 

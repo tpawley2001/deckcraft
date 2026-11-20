@@ -1015,6 +1015,8 @@ impl Painter {
     fn text(&self, cv: &mut Canvas, at: P, text: String, dx: Vec<f32>, style: TextStyle, pre: Xform) {
         self.begin(cv, pre);
         cv.set_text_style(style.color, style.font, style.align);
+        // GDI+ draws strings with the full world transform.
+        cv.set_text_advanced(true);
         let (opts, rect) = match style.clip {
             Some(c) => (ETO_CLIPPED, Some(c)),
             None => (0, None),
