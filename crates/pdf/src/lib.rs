@@ -236,7 +236,7 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions, compress: bool) -> Resul
     let pdf = writer.document_mut();
 
     let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
-    let mut ex = Exporter { pres, opts, cache: vector::Cache::default(), backdrops: Backdrops::default() };
+    let mut ex = Exporter { pres, opts, cache: vector::Cache::default(), backdrops: Backdrops::default(), page_h: 0.0 };
     // Page plan: per page, the slides on it with their boxes (page points).
     let pages = plan_pages(pres, opts, &slides, sw, sh);
     // Bookmarks and slide → page lookup for internal links.
@@ -250,6 +250,7 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions, compress: bool) -> Resul
         };
         let size = Size::from_wh(pw as f32, ph as f32).ok_or(PdfError::NoPages)?;
         let mut page = pdf.start_page_with(PageSettings::new(size));
+        ex.page_h = ph;
         // Per slide on the page: its top-level element and its link annotations.
         let mut annots = Vec::new();
         {
@@ -542,6 +543,9 @@ struct Exporter<'a> {
     opts: &'a PdfOptions,
     cache: vector::Cache,
     backdrops: Backdrops,
+    /// The height in points of the page being drawn: krilla's page content is y-down under
+    /// `1 0 0 -1 0 page_h`.
+    page_h: f64,
 }
 
 fn tf(a: Affine) -> Transform {
@@ -694,7 +698,7 @@ impl Exporter<'_> {
         let Some(clip) = to_path(&kurbo::Shape::to_path(&b, 0.1)) else { return Ok(()) };
         s.push_clip_path(&clip, &FillRule::NonZero);
         let fallback = Fallback { scale: self.opts.dpi.clamp(36.0, 600.0) / 72.0, clip: b };
-        let mut canvas = vector::PdfCanvas::new(s, &mut self.cache, fallback, tags.as_deref_mut());
+        let mut canvas = vector::PdfCanvas::new(s, &mut self.cache, fallback, tags.as_deref_mut(), self.page_h);
         deckcraft_render::draw_slide(&mut canvas, pres, i, &RenderOpts::default(), view);
         let done = canvas.finish();
         if let Some(t) = tags {
