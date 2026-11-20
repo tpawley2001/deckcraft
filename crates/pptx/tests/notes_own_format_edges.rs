@@ -180,7 +180,9 @@ fn editing_the_notes_text_keeps_the_page_format() {
 }
 
 #[test]
-fn formatted_but_empty_notes_are_still_dropped() {
+fn formatted_but_empty_notes_keep_their_notes_slide() {
+    // An empty notes slide that was in the file stays on save (#2025).
     let b = twice(&with_notes(r#"numCol="2""#, LOCAL, "<a:p/>"));
-    assert!(part(&b, NOTES).is_none(), "an empty notes body writes no notes slide");
+    let notes = part(&b, NOTES).expect("an imported empty notes slide is kept");
+    assert!(under(&notes, &[(A, "r")]).is_empty(), "no invented runs");
 }
