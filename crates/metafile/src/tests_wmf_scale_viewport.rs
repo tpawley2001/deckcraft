@@ -53,9 +53,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -127,12 +128,12 @@ fn scaled_viewport_places_a_nested_picture_and_restore_undoes_it() {
         map_mode(8),
         org(0, 0),
         ext(200, 100),
-        rect(0, 0, 200, 100),
+        poly_box(0, 0, 200, 100),
         save(),
         scale_vp(1, 2, 1, 4),
-        rect(0, 0, 200, 100),
+        poly_box(0, 0, 200, 100),
         restore(),
-        rect(0, 0, 200, 100),
+        poly_box(0, 0, 200, 100),
     ]))
     .unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
@@ -145,7 +146,7 @@ fn scaled_viewport_places_a_nested_picture_and_restore_undoes_it() {
 
 #[test]
 fn scaled_window_shrinks_later_drawing() {
-    let p = parse(&plain_wmf(&[ext(200, 100), rect(0, 0, 200, 100), scale_win(2, 1, 2, 1), rect(0, 0, 400, 200)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(200, 100), poly_box(0, 0, 200, 100), scale_win(2, 1, 2, 1), poly_box(0, 0, 400, 200)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let r = paths(&p.items);
     assert!(near(r[1], (0.0, 0.0, 200.0, 100.0)), "{r:?}");
@@ -153,14 +154,14 @@ fn scaled_window_shrinks_later_drawing() {
 
 #[test]
 fn offset_window_origin_moves_the_window() {
-    let p = parse(&plain_wmf(&[ext(200, 100), rect(0, 0, 10, 10), offset_win(50, 25), rect(50, 25, 150, 75)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(200, 100), poly_box(0, 0, 10, 10), offset_win(50, 25), poly_box(50, 25, 150, 75)])).unwrap();
     let r = paths(&p.items);
     assert!(near(r[1], (0.0, 0.0, 100.0, 50.0)), "{r:?}");
 }
 
 #[test]
 fn offset_viewport_origin_moves_in_device_units() {
-    let p = parse(&plain_wmf(&[ext(200, 100), rect(0, 0, 10, 10), offset_vp(10, 20), rect(0, 0, 10, 10)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(200, 100), poly_box(0, 0, 10, 10), offset_vp(10, 20), poly_box(0, 0, 10, 10)])).unwrap();
     let r = paths(&p.items);
     assert!(near(r[1], (10.0, 20.0, 20.0, 30.0)), "{r:?}");
 }
@@ -168,7 +169,8 @@ fn offset_viewport_origin_moves_in_device_units() {
 #[test]
 fn zero_denominator_is_ignored() {
     // Guard: a broken scale record leaves the mapping alone.
-    let p = parse(&plain_wmf(&[ext(200, 100), rect(0, 0, 10, 10), scale_vp(1, 0, 1, 0), scale_win(1, 0, 3, 0), rect(0, 0, 200, 100)])).unwrap();
+    let p =
+        parse(&plain_wmf(&[ext(200, 100), poly_box(0, 0, 10, 10), scale_vp(1, 0, 1, 0), scale_win(1, 0, 3, 0), poly_box(0, 0, 200, 100)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let r = paths(&p.items);
     assert!(near(r[1], (0.0, 0.0, 200.0, 100.0)), "{r:?}");
@@ -181,7 +183,7 @@ fn office_nested_banner_lands_at_the_bottom_and_keeps_the_frame() {
     let p = parse(&plain_wmf(&[
         org(2, 2),
         ext(5771, 4331),
-        rect(2, 2, 5773, 4333),
+        poly_box(2, 2, 5773, 4333),
         save(),
         map_mode(8),
         scale_vp(5759, 5760, 1307, 4320),
@@ -190,7 +192,7 @@ fn office_nested_banner_lands_at_the_bottom_and_keeps_the_frame() {
         ext(1, 1),
         ext(3312, 751),
         org(-1, -1741),
-        rect(2, 7, 3305, 521),
+        poly_box(2, 7, 3305, 521),
     ]))
     .unwrap();
     assert_eq!((p.width, p.height), (5771.0, 4331.0));

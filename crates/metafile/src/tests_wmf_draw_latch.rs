@@ -54,9 +54,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -129,7 +130,7 @@ fn file_a(state_between: bool) -> Vec<u8> {
     if state_between {
         r.extend([rop2(13), polyfill(1)]);
     }
-    r.extend([map_mode(8), org(0, 0), ext(969, 758), rect(100, 100, 869, 658)]);
+    r.extend([map_mode(8), org(0, 0), ext(969, 758), poly_box(100, 100, 869, 658)]);
     plain_wmf(&r)
 }
 
@@ -166,8 +167,8 @@ fn file_b(tail: bool) -> Vec<u8> {
         text_color(0),
         org(0, 0),
         ext(648, 296),
-        rect(0, 0, 648, 296),
-        rect(100, 50, 300, 150),
+        poly_box(0, 0, 648, 296),
+        poly_box(100, 50, 300, 150),
         bk_mode(1),
     ];
     if tail {

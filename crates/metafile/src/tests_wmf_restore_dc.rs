@@ -53,9 +53,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -108,7 +109,7 @@ fn placeable(records: &[Vec<u8>], bb: [i32; 4]) -> Vec<u8> {
 #[test]
 fn restore_after_window() {
     // The shape of the SNS slide-master logo: centred window, drawing, RestoreDC(-1) at the end.
-    let p = parse(&plain_wmf(&[save(), org(-4989, -570), ext(9978, 1140), rect(-4989, -570, 4989, 570), restore(-1)])).unwrap();
+    let p = parse(&plain_wmf(&[save(), org(-4989, -570), ext(9978, 1140), poly_box(-4989, -570, 4989, 570), restore(-1)])).unwrap();
     assert_eq!((p.width, p.height), (9978.0, 1140.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 9978.0, 1140.0)), "{e:?}");
@@ -116,7 +117,7 @@ fn restore_after_window() {
 
 #[test]
 fn restore_small() {
-    let p = parse(&plain_wmf(&[save(), ext(200, 100), rect(0, 0, 100, 50), restore(-1)])).unwrap();
+    let p = parse(&plain_wmf(&[save(), ext(200, 100), poly_box(0, 0, 100, 50), restore(-1)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 100.0, 50.0)), "{e:?}");
@@ -124,7 +125,7 @@ fn restore_small() {
 
 #[test]
 fn restore_flipped() {
-    let p = parse(&plain_wmf(&[save(), org(0, 100), ext(200, -100), rect(0, 100, 200, 50), restore(-1)])).unwrap();
+    let p = parse(&plain_wmf(&[save(), org(0, 100), ext(200, -100), poly_box(0, 100, 200, 50), restore(-1)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 200.0, 50.0)), "drawn in the top half: {e:?}");
@@ -132,7 +133,7 @@ fn restore_flipped() {
 
 #[test]
 fn control_no_restore() {
-    let p = parse(&plain_wmf(&[org(-4989, -570), ext(9978, 1140), rect(-4989, -570, 4989, 570)])).unwrap();
+    let p = parse(&plain_wmf(&[org(-4989, -570), ext(9978, 1140), poly_box(-4989, -570, 4989, 570)])).unwrap();
     assert_eq!((p.width, p.height), (9978.0, 1140.0));
     let e = extent(&p.items);
     assert!(near(e, (0.0, 0.0, 9978.0, 1140.0)), "{e:?}");
@@ -141,7 +142,7 @@ fn control_no_restore() {
 #[test]
 fn control_placeable() {
     // 1440 units per inch: a 2880 x 1440 bbox is 144 x 72 pt whatever the DC stack does.
-    let recs = [save(), org(0, 0), ext(2880, 1440), rect(0, 0, 1440, 720), restore(-1)];
+    let recs = [save(), org(0, 0), ext(2880, 1440), poly_box(0, 0, 1440, 720), restore(-1)];
     let p = parse(&placeable(&recs, [0, 0, 2880, 1440])).unwrap();
     assert_eq!((p.width, p.height), (144.0, 72.0));
     let e = extent(&p.items);

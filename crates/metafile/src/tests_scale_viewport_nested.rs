@@ -57,9 +57,10 @@ fn ext(w: i32, h: i32) -> Vec<u8> {
     wrec(0x020C, &cat(vec![h16(h), h16(w)]))
 }
 
-/// META_RECTANGLE (bottom, right, top, left).
-fn rect(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
-    wrec(0x041B, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+/// META_POLYGON through the four corners of a box: a mapping probe whose drawn extent is exactly the box
+/// (a META_RECTANGLE leaves out its right and bottom edge).
+fn poly_box(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0324, &cat(vec![h16(4), h16(l), h16(t), h16(r), h16(t), h16(r), h16(b), h16(l), h16(b)]))
 }
 
 /// The (x0, y0, x1, y1) bounds of the first item's path, in picture units.
@@ -140,7 +141,7 @@ fn nested(xn: i32, xd: i32, yn: i32, yd: i32, worg: (i32, i32), r: [i32; 4]) -> 
         scale_vp(xn, xd, yn, yd),
         org(worg.0, worg.1),
         ext(200, 100),
-        rect(r[0], r[1], r[2], r[3]),
+        poly_box(r[0], r[1], r[2], r[3]),
     ]))
     .unwrap()
 }
@@ -163,7 +164,7 @@ fn uneven_scale_keeps_the_outer_frame() {
 
 #[test]
 fn offset_viewport_before_drawing_keeps_the_outer_frame() {
-    let p = parse(&plain_wmf(&[ext(1000, 500), offset_vp(10, 20), rect(0, 0, 100, 100)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(1000, 500), offset_vp(10, 20), poly_box(0, 0, 100, 100)])).unwrap();
     assert_eq!((p.width, p.height), (1000.0, 500.0));
     let r = paths(&p.items);
     assert!(near_tol(r[0], (10.0, 20.0, 110.0, 120.0), 0.5), "{r:?}");
@@ -171,7 +172,7 @@ fn offset_viewport_before_drawing_keeps_the_outer_frame() {
 
 #[test]
 fn no_scale_is_unchanged() {
-    let p = parse(&plain_wmf(&[ext(1000, 500), rect(0, 0, 100, 100)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(1000, 500), poly_box(0, 0, 100, 100)])).unwrap();
     assert_eq!((p.width, p.height), (1000.0, 500.0));
     let r = paths(&p.items);
     assert!(near_tol(r[0], (0.0, 0.0, 100.0, 100.0), 0.5), "{r:?}");
@@ -180,7 +181,7 @@ fn no_scale_is_unchanged() {
 #[test]
 fn own_viewport_is_unchanged() {
     // Pinned from the player before the pre-draw latch existed: the file's own viewport is scaled.
-    let p = parse(&plain_wmf(&[ext(1000, 500), vp_ext(400, 200), scale_vp(1, 2, 1, 2), rect(0, 0, 200, 100)])).unwrap();
+    let p = parse(&plain_wmf(&[ext(1000, 500), vp_ext(400, 200), scale_vp(1, 2, 1, 2), poly_box(0, 0, 200, 100)])).unwrap();
     assert_eq!((p.width, p.height), (200.0, 100.0));
     let r = paths(&p.items);
     assert!(near_tol(r[0], (0.0, 0.0, 40.0, 20.0), 0.5), "{r:?}");
@@ -209,7 +210,7 @@ fn office_word_preview_shape() {
         scale_vp(984, 1256, 273, 1024),
         org(-400, -91),
         ext(2893, 801),
-        rect(798, 449, 1350, 500),
+        poly_box(798, 449, 1350, 500),
     ]))
     .unwrap();
     assert_eq!((p.width, p.height), (1256.0, 1024.0));
