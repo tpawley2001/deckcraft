@@ -442,12 +442,7 @@ impl PdfCanvas<'_, '_> {
         surface.draw_image(image, size);
         surface.pop();
         surface.finish();
-        Some(Pattern {
-            stream: sb.finish(),
-            transform: tf(transform * Affine::scale(0.5) * flip),
-            width: 16.0,
-            height: 16.0,
-        })
+        Some(Pattern { stream: sb.finish(), transform: tf(transform * Affine::scale(0.5) * flip), width: 16.0, height: 16.0 })
     }
 }
 
