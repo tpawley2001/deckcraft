@@ -324,6 +324,12 @@ fn stroke(s: &kurbo::Stroke, p: &Paint) -> Stroke {
     }
 }
 
+/// A krilla transform as an [`Affine`]; `None` when it is not finite.
+fn from_tf(t: Transform) -> Option<Affine> {
+    let a = Affine::new([t.sx(), t.ky(), t.kx(), t.sy(), t.tx(), t.ty()].map(f64::from));
+    finite(a).then_some(a)
+}
+
 fn finite(t: Affine) -> bool {
     t.as_coeffs().iter().all(|v| v.is_finite())
 }
@@ -343,10 +349,12 @@ pub(crate) struct PdfCanvas<'a, 'b> {
     error: Option<WriteError>,
     /// Tagged output: the structure the drawing goes into.
     tags: Option<&'a mut Tagger>,
+    /// The page height in points (the surface's root transform is `1 0 0 -1 0 page_h`).
+    page_h: f64,
 }
 
 impl<'a, 'b> PdfCanvas<'a, 'b> {
-    pub fn new(s: &'a mut Surface<'b>, cache: &'a mut Cache, fallback: Fallback, tags: Option<&'a mut Tagger>) -> Self {
+    pub fn new(s: &'a mut Surface<'b>, cache: &'a mut Cache, fallback: Fallback, tags: Option<&'a mut Tagger>, page_h: f64) -> Self {
         PdfCanvas {
             s,
             cache,
@@ -358,6 +366,7 @@ impl<'a, 'b> PdfCanvas<'a, 'b> {
             fallback,
             error: None,
             tags,
+            page_h,
         }
     }
 
@@ -567,38 +576,62 @@ impl Canvas for PdfCanvas<'_, '_> {
         if !(finite(self.t) && w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite() && tile.x0.is_finite() && tile.y0.is_finite()) {
             return false;
         }
-        let Some(size) = Size::from_wh(w as f32, h as f32) else { return false };
         let Some(image) = self.cache.image(img) else { return false };
+        // The cell is in the image's own pixel units, as PowerPoint's PDF export writes it; the
+        // pattern matrix scales it to the tile size in points.
+        let (pw, ph) = image.size();
+        let (pw, ph) = (f64::from(pw), f64::from(ph));
+        let Some(size) = Size::from_wh(pw as f32, ph as f32) else { return false };
         if alpha <= 0.0 {
             return true;
+        }
+        // The fill runs in upright page space (y up): the transform in force while the area is
+        // filled is the page's own, so viewers phase the cells as they do PowerPoint's. `page` maps
+        // the canvas's current space to page space; the pushed `undo` cancels krilla's current
+        // transform and its y-down page root, so `page` is the whole transform of the drawn path.
+        let Some(cur) = from_tf(self.s.ctm()) else { return false };
+        let flip = Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, self.page_h]);
+        let page = flip * cur * self.t;
+        let undo = cur.inverse() * flip;
+        if cur.determinant().abs() < 1e-12 || !finite(page) || !finite(undo) {
+            return false;
         }
         // A tiling pattern (ISO 32000-1 §8.7.3.1) only repeats: a mirrored axis makes the cell two
         // tiles long, the second copy drawn flipped.
         let (nx, ny) = (if mirror.0 { 2 } else { 1 }, if mirror.1 { 2 } else { 1 });
-        let cell_h = h * ny as f64;
-        let cell_flip = Affine::translate((0.0, cell_h)) * Affine::scale_non_uniform(1.0, -1.0);
+        let cell_flip = Affine::translate((0.0, ph * ny as f64)) * Affine::scale_non_uniform(1.0, -1.0);
         let mut sb = self.s.stream_builder();
         let mut surface = sb.surface();
         for j in 0..ny {
             for i in 0..nx {
                 let (fx, fy) = (i == 1, j == 1);
-                let mirror_place = Affine::translate((if fx { 2.0 * w } else { 0.0 }, if fy { 2.0 * h } else { 0.0 }))
+                let mirror_place = Affine::translate((if fx { 2.0 * pw } else { 0.0 }, if fy { 2.0 * ph } else { 0.0 }))
                     * Affine::scale_non_uniform(if fx { -1.0 } else { 1.0 }, if fy { -1.0 } else { 1.0 });
-                let place = cell_flip * mirror_place;
-                surface.push_transform(&tf(place));
+                surface.push_transform(&tf(cell_flip * mirror_place));
                 surface.draw_image(image.clone(), size);
                 surface.pop();
             }
         }
         surface.finish();
+        let to_points = Affine::scale_non_uniform(w / pw, h / ph);
         let pattern = Pattern {
             stream: sb.finish(),
-            transform: tf(Affine::translate(tile.origin().to_vec2()) * cell_flip),
-            width: (w * nx as f64) as f32,
-            height: (h * ny as f64) as f32,
+            // Anchored at the tile origin: the matrix translation is the origin in page space and
+            // the cell spans one period upward from it (`cell_flip` shifted by one cell height),
+            // as PowerPoint writes it; viewers phase small cells from that anchor.
+            transform: tf(page * Affine::translate(tile.origin().to_vec2()) * to_points * Affine::scale_non_uniform(1.0, -1.0)),
+            width: (pw * nx as f64) as f32,
+            height: (ph * ny as f64) as f32,
         };
         let rule = if self.even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
-        self.draw(&area.to_path(0.1), Some(Fill { paint: pattern.into(), opacity: norm(alpha), rule }), None);
+        let Some(path) = to_path(&(page * area.to_path(0.1))) else { return true };
+        self.tag();
+        self.s.push_transform(&tf(undo));
+        self.s.set_fill(Some(Fill { paint: pattern.into(), opacity: norm(alpha), rule }));
+        self.s.set_stroke(None);
+        self.s.draw_path(&path);
+        self.s.set_fill(None);
+        self.s.pop();
         true
     }
     fn glyph_run(&mut self, run: &GlyphRun, text: &str, at: Affine, opacity: f64) -> bool {
