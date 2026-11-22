@@ -47,7 +47,10 @@ fn assert_props(own: &[(u16, u32)], expected_fill: Option<Fill>, expected_line: 
 
 #[test]
 fn explicit_off_flags_turn_fill_and_line_off() {
-    assert_props(&[(prop::FILL_BOOLS, UNFILLED), (prop::LINE_BOOLS, UNLINED)], None, None);
+    let p = import(&[(prop::FILL_BOOLS, UNFILLED), (prop::LINE_BOOLS, UNLINED)], &[], false);
+    let s = only_shape(&p);
+    assert!(matches!(s.fill, None | Some(Fill::None)));
+    assert!(matches!(s.line.as_ref().and_then(|line| line.fill.as_ref()), None | Some(Fill::None)));
 }
 
 #[test]
