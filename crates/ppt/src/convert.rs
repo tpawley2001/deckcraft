@@ -1265,12 +1265,12 @@ impl<'a> Ctx<'a> {
             return None;
         }
         let ph = raw.placeholder.filter(|p| p.kind != 0);
-        let text_box = raw.shape_type == 202;
         let mut props = self.props_of(raw, ph.is_some());
-        if (raw.shape_type == LINE_SHAPE || text_box) && raw.placeholder.is_none_or(|p| p.kind == 0) && self.own_line_colour(raw).is_none() {
-            // PowerPoint draws a stored non-placeholder straight line or text box without a line
-            // colour of its own (or from its master shape) in `lineColor`'s default, black ([MS-ODRAW] 2.3.8.1), not in the colour
-            // the drawing defaults give newly drawn shapes.
+        if raw.placeholder.is_none_or(|p| p.kind == 0) && self.own_line_colour(raw).is_none() {
+            // PowerPoint draws every stored non-placeholder shape (straight lines, text boxes,
+            // autoshapes, pictures) without a line colour of its own (or from its master shape) in
+            // `lineColor`'s default, black ([MS-ODRAW] 2.3.8.1), not in the colour the drawing
+            // defaults give newly drawn shapes.
             props.set(prop::LINE_COLOR, 0);
         }
         let anchor_from_defaults = self.anchor_from_defaults(raw);
@@ -2616,8 +2616,6 @@ fn text_color(c: TextColor, scheme: &Scheme) -> Rgba {
 
 /// The FSP shape type of a picture frame (`msosptPictureFrame`).
 const PICTURE_FRAME: u16 = 75;
-/// The FSP shape type of a straight line (`msosptLine`).
-const LINE_SHAPE: u16 = 20;
 /// The width, in points, of the hairline frame PowerPoint draws for an embedded object that has
 /// no preview picture.
 const OLE_FRAME_WIDTH: f64 = 0.25;

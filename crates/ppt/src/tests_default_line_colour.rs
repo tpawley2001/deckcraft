@@ -4,7 +4,9 @@
 //! The default shape properties in the `OfficeArtDggContainer` are the ones a newly drawn shape gets.
 //! PowerPoint draws a stored straight line that has no `lineColor` of its own (or from its master
 //! shape) in that property's default value, black, whatever line colour the drawing defaults give
-//! newly drawn shapes. Autoshapes keep the defaults' colour.
+//! newly drawn shapes. The same holds for every other stored non-placeholder shape (autoshapes,
+//! picture frames), whether the defaults hold an RGB colour or a colour-scheme index (measured on
+//! PowerPoint's PDF exports).
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::{ColorRef, Fill, Presentation, Rgba, Shape};
@@ -16,6 +18,9 @@ use crate::record::build::{atom, container};
 
 const LINE: u16 = 20;
 const RECTANGLE: u16 = 1;
+const ELLIPSE: u16 = 3;
+/// `msosptPictureFrame`.
+const PICTURE_FRAME: u16 = 75;
 /// fLine = 1 with fUsefLine = 1 ([MS-ODRAW] 2.3.8.38).
 const LINED: u32 = 0x0008_0008;
 /// The drawing defaults' line colour: #336699 (OfficeArtCOLORREF is 0x00BBGGRR).
@@ -79,7 +84,26 @@ fn default_line_colour_scheme_default_is_not_used_for_a_line() {
 }
 
 #[test]
-fn default_line_colour_rectangle_keeps_the_defaults_colour() {
+fn default_line_colour_rectangle_without_colour_is_black() {
     let p = import(RECTANGLE, &[(prop::LINE_BOOLS, LINED)], &[(prop::LINE_COLOR, DEFAULT_BLUE), (prop::LINE_BOOLS, LINED)]);
-    assert_eq!(line_fill(only_shape(&p)), solid(0x33, 0x66, 0x99));
+    assert_eq!(line_fill(only_shape(&p)), solid(0, 0, 0));
+}
+
+#[test]
+fn default_line_colour_ellipse_ignores_an_rgb_default() {
+    let p = import(ELLIPSE, &[(prop::LINE_BOOLS, LINED)], &[(prop::LINE_COLOR, DEFAULT_BLUE), (prop::LINE_BOOLS, LINED)]);
+    assert_eq!(line_fill(only_shape(&p)), solid(0, 0, 0));
+}
+
+#[test]
+fn default_line_colour_picture_frame_ignores_an_rgb_default() {
+    let p = import(PICTURE_FRAME, &[(prop::LINE_BOOLS, LINED)], &[(prop::LINE_COLOR, RED), (prop::LINE_BOOLS, LINED)]);
+    assert_eq!(line_fill(only_shape(&p)), solid(0, 0, 0));
+}
+
+#[test]
+fn default_line_colour_rectangle_own_colour_wins() {
+    let own = [(prop::LINE_COLOR, RED), (prop::LINE_BOOLS, LINED)];
+    let p = import(RECTANGLE, &own, &[(prop::LINE_COLOR, DEFAULT_BLUE), (prop::LINE_BOOLS, LINED)]);
+    assert_eq!(line_fill(only_shape(&p)), solid(0xFF, 0, 0));
 }
