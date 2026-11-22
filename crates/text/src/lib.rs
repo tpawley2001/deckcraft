@@ -630,6 +630,8 @@ mod tests_hyphen_digit_break;
 #[cfg(test)]
 mod tests_letter_hyphen_digit_break;
 #[cfg(test)]
+mod tests_line_spacing_over_100;
+#[cfg(test)]
 mod tests_marlett_text;
 #[cfg(test)]
 mod tests_measured_kern;
