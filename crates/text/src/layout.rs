@@ -645,9 +645,14 @@ fn place_line(env: &ParaEnv, pi: usize, rl: &RawLine, li: usize, is_last: bool, 
     // at the end of the paragraph) don't count, as PowerPoint draws them. In an RTL line they sit
     // at the visual left, so the visible text starts `t` past `left` and the width to centre is
     // `line_w + t` (left = box_l + (W - line_w - t) / 2).
-    let centre_w = if align == Align::Center {
+    let centre_w = if g.wrap && (align == Align::Center || (align == Align::Right && !p.rtl)) {
         let t = trailing_space_w(line_cells, &adv);
-        if p.rtl { line_w + t } else { line_w - t }
+        if align == Align::Center && p.rtl {
+            // In RTL, trailing spaces sit at the visual left of centred text.
+            line_w + t
+        } else {
+            line_w - t
+        }
     } else {
         line_w
     };
