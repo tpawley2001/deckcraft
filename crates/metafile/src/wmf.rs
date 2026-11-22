@@ -271,10 +271,22 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
         0x0234 => r.u16(6).map(|h| cv.select_palette(u32::from(h))),
         // Old-style pattern brushes and regions take a handle slot too, so later SELECTOBJECT
         // handles count them; selecting one draws nothing.
-        0x01F9 | 0x06FF => {
+        0x01F9 => {
             cv.add_object(None, Obj::Other);
             Some(())
         }
+        0x06FF => {
+            cv.add_object(None, Obj::Region(region_spans(r)));
+            Some(())
+        }
+        0x012B => r.u16(6).map(|h| cv.paint_region(wmf_handle(h), None)),
+        0x0228 => match (r.u16(6), r.u16(8)) {
+            (Some(region), Some(brush)) => {
+                cv.paint_region(wmf_handle(region), Some(wmf_handle(brush)));
+                Some(())
+            }
+            _ => None,
+        },
         0x0209 => r.u32(6).map(|c| cv.set_text_color(c)),
         0x0201 => r.u32(6).map(|c| cv.set_bk_color(c)),
         0x0102 => r.u16(6).map(|m| cv.set_bk_mode(u32::from(m))),
@@ -294,6 +306,43 @@ fn record(cv: &mut Canvas, func: u16, r: Bytes) {
         0x0940 => dib_bitblt(cv, r),
         _ => Some(()),
     };
+}
+
+/// Reads the scan spans in a META_CREATEREGION object. RegionSize is unreliable in real WMFs, so
+/// the scan/count pairs and the record's available bytes bound the walk.
+fn region_spans(r: Bytes) -> Vec<[f64; 4]> {
+    let Some(scan_count) = r.u16(16).map(usize::from) else { return Vec::new() };
+    let mut at = 28usize;
+    let mut spans = Vec::new();
+    for _ in 0..scan_count {
+        let (Some(count), Some(top), Some(bottom)) = (r.u16(at), r.i16(at + 2), r.i16(at + 4)) else { break };
+        let count = usize::from(count);
+        if count % 2 != 0 {
+            break;
+        }
+        at += 6;
+        let pair_bytes = match count.checked_mul(2) {
+            Some(n) => n,
+            None => break,
+        };
+        let complete_pairs = r.slice(at, pair_bytes).is_some();
+        for _ in 0..count / 2 {
+            let (Some(left), Some(right)) = (r.i16(at), r.i16(at + 2)) else { break };
+            spans.push([f64::from(left), f64::from(top), f64::from(right), f64::from(bottom)]);
+            at += 4;
+        }
+        if !complete_pairs {
+            break;
+        }
+        at = match at.checked_add(2) {
+            Some(next) => next,
+            None => break,
+        };
+        if r.u16(at - 2) != Some(count as u16) {
+            break;
+        }
+    }
+    spans
 }
 
 /// A 16-bit WMF handle as a canvas object index: stock objects are `0x8000 | index`, which the

@@ -64,6 +64,8 @@ mod tests_wmf_player_mode;
 #[cfg(test)]
 mod tests_wmf_rect_exclusive;
 #[cfg(test)]
+mod tests_wmf_region_paint;
+#[cfg(test)]
 mod tests_wmf_restore_dc;
 #[cfg(test)]
 mod tests_wmf_scale_viewport;
