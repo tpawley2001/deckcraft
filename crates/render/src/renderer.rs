@@ -1041,9 +1041,11 @@ impl Renderer {
                     self.fill_geometry(ctx, f, rctx, fl, fill_ph, geo, (w, h), m, pt_xy, &fade);
                 }
                 ctx.set_transform(m);
+                ctx.push_clip_layer(outline);
                 let pf =
                     deckcraft_model::style::PictureFill { media: *media, crop: preview_crop(xml), adjust: preview_adjust(xml), ..Default::default() };
                 paint::picture(ctx, f.pres, &pf, Rect::new(0.0, 0.0, w, h), m, None);
+                ctx.pop_layer();
             }
             ShapeKind::Media(mc) => {
                 ctx.set_transform(m);
