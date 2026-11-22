@@ -120,6 +120,8 @@ mod tests_lightrig_rev;
 #[cfg(test)]
 mod tests_metafile_cosmetic_dot;
 #[cfg(test)]
+mod tests_metafile_crop_clip;
+#[cfg(test)]
 mod tests_metafile_hairline;
 #[cfg(test)]
 mod tests_metafile_window_unit;

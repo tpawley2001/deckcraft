@@ -193,7 +193,7 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
     };
     let fallback = ctx.fallback();
     let px_scale = crate::scale_of(m) * fallback.map_or(1.0, |f| f.scale);
-    let dest = match &pf.mode {
+    let (dest, inner) = match &pf.mode {
         PictureMode::Stretch { fill_rect } => {
             let [l, t, r, b] = *fill_rect;
             let inner = Rect::new(
@@ -202,9 +202,9 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
                 bounds.x1 - r * bounds.width(),
                 bounds.y1 - b * bounds.height(),
             );
-            crate::crop_dest(inner, pf.crop)
+            (crate::crop_dest(inner, pf.crop), inner)
         }
-        PictureMode::Tile { .. } => bounds,
+        PictureMode::Tile { .. } => (bounds, bounds),
     };
     // Vector canvases draw an unchanged, stretched metafile (WMF, EMF) as vectors, as PowerPoint's
     // PDF export does; recoloured or tiled ones go through pixels below.
@@ -215,6 +215,13 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         && pf.artistic.is_none()
         && crate::metafile::is_metafile(&item.data)
     {
+        // A positive crop (srcRect) makes `dest` the whole picture, larger than the frame: only the
+        // part inside the frame shows, so clip to the crop window. No crop adds no layer.
+        let cropped = pf.crop.iter().any(|v| v.is_finite() && *v > 0.0);
+        if cropped {
+            ctx.set_transform(m);
+            ctx.push_clip_layer(&inner.abs().intersect(dest.abs()).to_path(0.1));
+        }
         let alpha = pf.alpha.unwrap_or(1.0).clamp(0.0, 1.0);
         let faded = alpha < 0.999;
         if faded {
@@ -223,6 +230,9 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         }
         let drawn = crate::metafile::draw(ctx, &item.data, dest, m);
         if faded {
+            ctx.pop_layer();
+        }
+        if cropped {
             ctx.pop_layer();
         }
         if drawn {
