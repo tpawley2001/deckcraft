@@ -119,3 +119,27 @@ fn the_slides_own_background_decides() {
     assert_eq!(shadow_colour(orange, solid_background(NAVY), Some(solid_background(WHITE))), ColorRef::rgb(SOFT));
     assert_eq!(shadow_colour(orange, solid_background(WHITE), Some(solid_background(NAVY))), ColorRef::rgb(Rgba::BLACK));
 }
+
+// Dark but not pure-black text: PowerPoint draws an opaque black shadow unless the background is
+// solid white (measured: 800000 on a parchment picture and on a texture, 00329C on a gradient box).
+#[test]
+fn dark_non_black_text_off_white_is_opaque_black() {
+    for rgb in [[0x80, 0x00, 0x00], [0x00, 0x32, 0x9C]] {
+        assert_eq!(shadow_colour(rgb, solid_background(NAVY), None), ColorRef::rgb(Rgba::BLACK), "text {rgb:02X?} on navy");
+        assert_eq!(shadow_colour(rgb, gradient_background(), None), ColorRef::rgb(Rgba::BLACK), "text {rgb:02X?} on gradient");
+    }
+}
+
+#[test]
+fn pure_black_text_stays_soft_everywhere() {
+    assert_eq!(shadow_colour([0, 0, 0], solid_background(NAVY), None), ColorRef::rgb(SOFT));
+    assert_eq!(shadow_colour([0, 0, 0], gradient_background(), None), ColorRef::rgb(SOFT));
+    assert_eq!(shadow_colour([0, 0, 0], solid_background(WHITE), None), ColorRef::rgb(SOFT));
+}
+
+#[test]
+fn dark_text_on_white_stays_soft() {
+    for rgb in [[0x80, 0x00, 0x00], [0x00, 0x32, 0x9C]] {
+        assert_eq!(shadow_colour(rgb, solid_background(WHITE), None), ColorRef::rgb(SOFT), "text {rgb:02X?}");
+    }
+}
