@@ -372,6 +372,9 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         67 => vec![shaft(a2(5400.0)), pin((SPACE - a1(16200.0)) / SPACE * hr * FULL, FULL * hr)],
         // Up arrow: the head ends at y = a1.
         68 => vec![shaft(a2(5400.0)), pin(a1(5400.0) / SPACE * hr * FULL, FULL * hr)],
+        // Double-headed arrows: OfficeArt stores shaft edges and the first head base.
+        69 => vec![shaft(a2(5400.0)), pin(a1(4320.0) / SPACE * wr * FULL, FULL / 2.0 * wr)],
+        70 => vec![shaft(a1(5400.0)), pin(a2(4320.0) / SPACE * hr * FULL, FULL / 2.0 * hr)],
         // Single-arrow callouts: OfficeArt stores box/head coordinates and symmetric
         // shaft/head edges. DrawingML measures the first three lengths in shorter sides,
         // and the box length in the arrow's longitudinal dimension.
