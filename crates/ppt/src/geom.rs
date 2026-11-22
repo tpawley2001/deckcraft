@@ -194,10 +194,22 @@ pub fn geometry_in(shape_type: u16, props: &Props, w: f64, h: f64) -> Geom {
     {
         return Geom::custom(paths);
     }
+    if shape_type == 8 {
+        return legacy_trapezoid(props, w, h);
+    }
     if let Some(name) = preset_name(shape_type).filter(|n| deckcraft_geom::preset::build(n, 100.0, 100.0, &[]).is_some()) {
         return Geom::Preset { name: name.into(), adj: adjust(shape_type, props, w, h) };
     }
     custom_path(props, w, h).map(Geom::custom).unwrap_or_default()
+}
+
+/// A legacy trapezoid (`msosptTrapezoid`) is wide at the top, with its adjustment measuring the
+/// inset of each bottom corner in 21600ths of the shape width.
+fn legacy_trapezoid(props: &Props, w: f64, h: f64) -> Geom {
+    let (w, h) = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 { (w, h) } else { (1.0, 1.0) };
+    let adjust = props.get(prop::ADJUST_VALUE).map_or(5400.0, |v| f64::from(v as i32));
+    let d = (adjust / 21600.0 * w).clamp(0.0, w / 2.0);
+    Geom::custom(vec![CustomPath { w, h, d: format!("M 0 0 L {w} 0 L {} {h} L {d} {h} Z", w - d), fill: FillMode::Norm, stroke: true }])
 }
 
 /// The circle-to-cubic constant: a quarter circle's control points sit this fraction of the radius
