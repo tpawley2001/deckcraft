@@ -2,7 +2,7 @@
 //! descent stays full size. Measured from PowerPoint's PDF export of a legacy deck (14 lines of
 //! 28 pt Arial at 80 %): the first baseline sits 20.54 pt below the text top, which is
 //! `lh - desc` (26.88 - 33.6 x 0.19), not `asc x 0.8` (21.78). The pitch is unchanged.
-//! Spacing at or above 100 % and exact (`spcPts`) spacing keep their placement.
+//! Single and exact (`spcPts`) spacing keep their placement; above 100 % see tests_line_spacing_over_100.rs.
 //! Font-independent: the ascent share comes from laying out the same text at 100 %.
 
 use super::{Ctx, NoFields, Opts, Rect, Shape, TextBody, TextLayout, layout};
@@ -108,12 +108,12 @@ fn ninety_percent_at_eighteen_points() {
 }
 
 #[test]
-fn spacing_above_single_is_unchanged() {
-    let (s, _) = single(28.0);
+fn spacing_above_single_keeps_its_pitch() {
+    // Above 100 % the baseline sits at 75 % of the pitch (tests_line_spacing_over_100.rs).
     let l = lay("Line one\nLine two", 28.0, Some(Spacing::Pct(1.2)));
     let (b, _, pitch) = first(&l);
     close(pitch.unwrap(), 40.32, 0.01, "pitch at 120 %");
-    close(b, 33.6 * s * 1.2, 1e-6, "first baseline at 120 %");
+    close(b, 40.32 * 0.75, 0.05, "first baseline at 120 %");
 }
 
 #[test]
