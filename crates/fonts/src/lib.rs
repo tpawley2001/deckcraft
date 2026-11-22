@@ -178,6 +178,8 @@ mod tests;
 mod tests_standin_line_split;
 #[cfg(test)]
 mod tests_standin_line_split_more;
+#[cfg(test)]
+mod tests_standin_line_split_more2;
 
 /// Scale PowerPoint draws a design small capital at, relative to the capital (Copperplate Gothic).
 pub const DESIGN_SMALL_CAP_SCALE: f64 = 0.80;
