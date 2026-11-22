@@ -891,3 +891,6 @@ mod tests_picture_fill_dztype;
 /// .ppt folded corners and striped right arrows keep their legacy proportions. Protected acceptance test.
 #[path = "tests_adjust_fold_stripe.rs"]
 mod tests_adjust_fold_stripe;
+/// .ppt picture fills with fillDztype 8 (fixed aspect, enlarge). Protected acceptance test.
+#[path = "tests_picture_fill_dztype.rs"]
+mod tests_picture_fill_dztype;

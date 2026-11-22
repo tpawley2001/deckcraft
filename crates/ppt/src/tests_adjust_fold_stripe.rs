@@ -27,10 +27,10 @@ fn adj(shape_type: u16, entries: &[(u16, i32)], w: f64, h: f64) -> (String, Vec<
     let mut p = Props::default();
     p.add_table(&Rec::at(&rec, 0).unwrap());
     match geometry_in(shape_type, &p, w, h) {
+        Geom::Preset { name, adj } => (name, adj.iter().map(|v| (v * 1000.0).round() / 1000.0).collect()),
         g => panic!("type {shape_type}: not a preset: {g:?}"),
     }
 }
-        Geom::Preset { name, adj } => (name, adj.iter().map(|v| (v * 1000.0).round() / 1000.0).collect()),
 
 #[test]
 fn folded_corner_default_fold_is_an_eighth_of_the_shorter_side() {
