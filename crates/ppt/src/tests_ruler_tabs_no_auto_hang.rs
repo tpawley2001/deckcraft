@@ -143,7 +143,9 @@ fn default_ruler_without_tabs_still_hangs_and_level_settings_keep_their_existing
     assert!((m - 17.75).abs() <= 0.01, "default ruler margin: {m}");
     assert_eq!(import(4, false, 24, true, level1_ruler(142, 0)), (17.75, -17.75));
     let (m, i) = import(4, false, 24, true, level1_ruler(142, 142));
-    assert!((i + 17.75).abs() <= 0.01 && (m - 17.75).abs() <= 0.01);
+    // A positive resolved indent keeps its own magnitude through the existing hang path.
+    assert!((i + 17.75).abs() <= 0.01, "positive indent: {i}");
+    assert!((m - 35.5).abs() <= 0.01, "positive-indent margin: {m}");
 }
 
 #[test]
