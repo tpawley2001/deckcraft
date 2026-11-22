@@ -403,7 +403,8 @@ fn imports_text_boxes_and_the_master() {
     assert_eq!((runs[1].text.as_str(), runs[1].props.bold), (" ", Some(false)));
     assert_eq!(runs[2].kind, RunKind::Field { field: "slidenum".into() });
     assert_eq!(runs[0].props.font.as_deref(), Some("Wingdings"));
-    assert_eq!(s.shapes[3].fill, Some(Fill::None));
+    // No fill flags stored: the property defaults (fFilled on) apply, so PowerPoint fills it (white).
+    assert_eq!(s.shapes[3].fill, Some(Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0xFF, 0xFF, 0xFF)))));
 
     // The master: its background, colours and decoration.
     let m = &p.masters[0];
