@@ -2596,7 +2596,8 @@ fn solid_white_background(background: Option<&Background>) -> bool {
 /// on a stretched picture stay opaque. Soft shadows above 0.587 remain unverified.
 fn legacy_shadow(text: Rgba, size: f64, solid_white_background: bool) -> (Rgba, f64, f64) {
     let luma = (0.299 * f64::from(text.r) + 0.587 * f64::from(text.g) + 0.114 * f64::from(text.b)) / 255.0;
-    let color = if (text.r == 0 && text.g == 0 && text.b == 0) || (solid_white_background && luma < 0.60) { Rgba::rgba(0, 0, 0, 54) } else { Rgba::BLACK };
+    let color =
+        if (text.r == 0 && text.g == 0 && text.b == 0) || (solid_white_background && luma < 0.60) { Rgba::rgba(0, 0, 0, 54) } else { Rgba::BLACK };
     let dist = (0.29 + 0.024 * size) * std::f64::consts::SQRT_2;
     let blur = 2.0 * 0.04 * size / 2.563;
     (color, dist, blur)
