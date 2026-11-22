@@ -76,3 +76,17 @@ fn guard_symbol_only_line_keeps_its_pitch() {
     let (a, b) = (&l.lines[0], &l.lines[1]);
     assert!((a.bottom - a.top - (b.bottom - b.top)).abs() < 0.01, "line height {} vs {}", a.bottom - a.top, b.bottom - b.top);
 }
+
+#[test]
+fn absent_symbol_run_uses_measured_mu_advance() {
+    // U+F06D is Symbol's mu code. The shaped substitute remains the same glyph, but its cell
+    // uses Symbol's measured 0.576 em advance when the Symbol face is absent.
+    let l = lay(vec![vec![run("\u{f06d}", "Symbol", 24.0)]]);
+    let advance = (l.lines[0].caret_x[1] - l.lines[0].caret_x[0]).abs();
+    assert!((advance - 24.0 * 0.576).abs() < 24.0e-6, "advance {advance}");
+
+    // The same code in Wingdings is not governed by Symbol's table.
+    let wingdings = lay(vec![vec![run("\u{f06d}", "Wingdings", 24.0)]]);
+    let wingdings_advance = (wingdings.lines[0].caret_x[1] - wingdings.lines[0].caret_x[0]).abs();
+    assert!((wingdings_advance - advance).abs() > 24.0e-6, "Wingdings advance {wingdings_advance}");
+}

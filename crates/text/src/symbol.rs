@@ -649,10 +649,53 @@ pub fn webdings_advance(font: Option<&str>, c: &str) -> Option<f64> {
 }
 
 /// The advance width, in em, of the Symbol font's own glyph for `c` (a Symbol code, plain or
-/// U+F0xx), measured from PowerPoint's PDF export. Stub: the task implements the table.
+/// U+F0xx), measured from PowerPoint's PDF export. The code is the character's low byte, for both
+/// plain and private-use forms. `None` for other fonts, unsupported characters, or unmeasured codes.
 pub fn symbol_advance(font: Option<&str>, c: &str) -> Option<f64> {
-    let _ = (font, c);
-    None
+    if !font?.trim().eq_ignore_ascii_case("symbol") {
+        return None;
+    }
+    let cp = c.chars().next()? as u32;
+    if !(cp < 0x100 || (0xF000..=0xF0FF).contains(&cp)) {
+        return None;
+    }
+    match cp & 0xff {
+        0x2a => Some(0.500),
+        0x2c | 0x2e => Some(0.250),
+        0x2f => Some(0.278),
+        0x30..=0x35 | 0x39 => Some(0.500),
+        0x3c | 0x3e | 0x40 => Some(0.549),
+        0x41 | 0x4b => Some(0.722),
+        0x44 => Some(0.612),
+        0x47 => Some(0.603),
+        0x4c | 0x77 | 0x79 => Some(0.686),
+        0x53 => Some(0.592),
+        0x54 => Some(0.611),
+        0x57 => Some(0.768),
+        0x59 => Some(0.795),
+        0x5b | 0x5d => Some(0.333),
+        0x61 => Some(0.631),
+        0x62 | 0x63 | 0x6b | 0x6c | 0x70 | 0x72 | 0x7e | 0xa3 | 0xb1 | 0xb3 | 0xb4 | 0xb9 | 0xba | 0xbb | 0xd6 => Some(0.549),
+        0x64 | 0xb6 => Some(0.494),
+        0x65 | 0x74 => Some(0.439),
+        0x66 => Some(0.521),
+        0x67 => Some(0.411),
+        0x68 | 0x6a | 0x73 | 0xad | 0xaf => Some(0.603),
+        0x6d => Some(0.576),
+        0x6e | 0x71 => Some(0.521),
+        0x78 => Some(0.493),
+        0x7b | 0x7d => Some(0.480),
+        0xa2 => Some(0.247),
+        0xa5 | 0xb5 | 0xd1 | 0xe5 => Some(0.713),
+        0xa8 => Some(0.753),
+        0xab | 0xdb => Some(1.042),
+        0xb0 => Some(0.400),
+        0xd7 => Some(0.250),
+        0xde => Some(0.987),
+        0xe6..=0xe9 | 0xf6..=0xf9 => Some(0.384),
+        0xf2 => Some(0.274),
+        _ => None,
+    }
 }
 
 /// Wingdings bullet codes and the character PowerPoint's Export to PDF writes for each in its
