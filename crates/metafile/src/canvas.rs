@@ -1055,9 +1055,11 @@ impl Canvas {
         }
         let polyfill = self.even_odd;
         self.even_odd = false;
+        let mut ops = Vec::with_capacity(spans.len().saturating_mul(5));
         for [l, t, r, b] in spans {
-            self.shape(&[Op::M((l, t)), Op::L((r, t)), Op::L((r, b)), Op::L((l, b)), Op::Z], true, false);
+            ops.extend([Op::M((l, t)), Op::L((r, t)), Op::L((r, b)), Op::L((l, b)), Op::Z]);
         }
+        self.shape(&ops, true, false);
         self.even_odd = polyfill;
         self.brush = old_brush;
     }
