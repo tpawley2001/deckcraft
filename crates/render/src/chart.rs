@@ -861,6 +861,11 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         );
         area.y0 += title_size * title_band(flat_pie);
     }
+    // A chart (or the view drawn for it) with no series: PowerPoint draws only the chart area's
+    // own fill, outline and an explicit title; no plot area, axes, gridlines, legend or data table.
+    if c.series.is_empty() {
+        return;
+    }
     // Legend placed by `c:legendPos`.
     let waterfall = c.kind == ChartType::Waterfall;
     // Each legend entry: its name, its key's paint and the key's outline.
