@@ -2148,7 +2148,10 @@ impl<'a> Ctx<'a> {
             if block.ruler.present && context == TextContext::TextBox {
                 let margin_without_indent =
                     block.ruler.levels.get(usize::from(level)).is_some_and(|(margin, indent)| margin.is_some() && indent.is_none());
-                if !(margin_without_indent && para_props.indent.unwrap_or(0.0) == 0.0) {
+                let tabs_without_level = block.ruler.levels.get(usize::from(level)).is_some_and(|(margin, indent)| {
+                    margin.is_none() && indent.is_none() && (block.ruler.default_tab.is_some() || block.ruler.tabs.is_some())
+                });
+                if !tabs_without_level && !(margin_without_indent && para_props.indent.unwrap_or(0.0) == 0.0) {
                     auto_hang(&mut para_props, first.size.unwrap_or(18.0));
                 }
             }
@@ -2461,6 +2464,7 @@ impl<'a> Ctx<'a> {
 /// PowerPoint's default one: a text box without a ruler draws its bullet at the paragraph's
 /// resolved position with the text right after it and wrapped lines under the bullet, so its
 /// margin and indent are kept as resolved.
+/// A ruler with tab settings but no margin or indent for the paragraph's level also keeps them resolved.
 ///
 /// Placeholders are not automatically hung, even with their own ruler. In PowerPoint's PDF
 /// export, 77 body-placeholder paragraphs in one deck put the bullet at 36.0–45.4 pt, the first
