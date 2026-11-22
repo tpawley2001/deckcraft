@@ -412,6 +412,12 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         34 | 38 => vec![conn(prop::ADJUST_VALUE)],
         35 | 39 => vec![conn(prop::ADJUST_VALUE), conn(prop::ADJUST2_VALUE)],
         36 | 40 => vec![conn(prop::ADJUST_VALUE), conn(prop::ADJUST2_VALUE), conn(prop::ADJUST3_VALUE)],
+        // Brackets and braces: OfficeArt gives the curl height in the shape's height (a1), and a
+        // brace's middle point's y (a2); DrawingML measures the curl in the shorter side.
+        85..=88 => {
+            let curl = pin(a1(1800.0) / SPACE * hr * FULL, FULL / 2.0 * hr);
+            if shape_type <= 86 { vec![curl] } else { vec![curl, pin(a2(10800.0) / SPACE * FULL, FULL)] }
+        }
         102..=105 => curved_arrow_adjust(shape_type, props, w, h),
         _ => vec![],
     }
