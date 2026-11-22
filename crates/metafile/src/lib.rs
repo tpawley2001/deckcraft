@@ -39,6 +39,8 @@ mod tests_emf_clip_region_device;
 #[cfg(test)]
 mod tests_emf_cosmetic_dot;
 #[cfg(test)]
+mod tests_emfplus_hatch_styles;
+#[cfg(test)]
 mod tests_emfplus_pen_caps;
 #[cfg(test)]
 mod tests_scale_viewport_nested;

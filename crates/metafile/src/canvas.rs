@@ -1251,6 +1251,11 @@ pub(crate) fn hatch_tile(style: u32, fg: [u8; 4], bg: Option<[u8; 4]>) -> Option
     Some(px)
 }
 
+/// An 8x8 GDI+ hatch tile (HatchStyle 0..=52, [MS-EMFPLUS] 2.1.1.13). Stub: to be implemented.
+pub(crate) fn gdiplus_hatch_tile(style: u32, fg: [u8; 4], bg: [u8; 4]) -> Option<Vec<u8>> {
+    hatch_tile(style, fg, Some(bg))
+}
+
 /// Cubic segments from groups of three points (control, control, end). A trailing partial group is
 /// dropped.
 fn cubics(pts: &[P]) -> Vec<Op> {
