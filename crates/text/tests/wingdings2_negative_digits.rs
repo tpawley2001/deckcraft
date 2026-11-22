@@ -22,3 +22,5 @@ fn unmeasured_digit_codes_keep_the_fallback_dot() {
         assert_eq!(map_symbol_bullet(&s, Some("Wingdings 2")), "\u{2022}", "Wingdings 2 U+{code:04X}");
     }
 }
+
+// The worker adds the run-path test here (see the task spec, step 4).
