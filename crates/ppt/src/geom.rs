@@ -378,7 +378,7 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
         // Hexagon: the top vertices' x offset.
         9 => vec![pin(a1(5400.0) / SPACE * wr * FULL, FULL / 2.0 * wr)],
         // Right arrow: the head starts at x = a1, the shaft's top edge at y = a2.
-        13 => vec![shaft(a2(5400.0)), pin((SPACE - a1(16200.0)) / SPACE * wr * FULL, FULL * wr)],
+        13 | 93 => vec![shaft(a2(5400.0)), pin((SPACE - a1(16200.0)) / SPACE * wr * FULL, FULL * wr)],
         // Left arrow: the head ends at x = a1.
         66 => vec![shaft(a2(5400.0)), pin(a1(5400.0) / SPACE * wr * FULL, FULL * wr)],
         // Down arrow: the head starts at y = a1, the shaft's left edge at x = a2.
@@ -435,6 +435,8 @@ fn adjust(shape_type: u16, props: &Props, w: f64, h: f64) -> Vec<f64> {
             if shape_type <= 86 { vec![curl] } else { vec![curl, pin(a2(10800.0) / SPACE * FULL, FULL)] }
         }
         102..=105 => curved_arrow_adjust(shape_type, props, w, h),
+        // Folded corner: OfficeArt stores the fold's starting x coordinate; DrawingML uses its size.
+        65 => vec![pin((SPACE - a1(18900.0)) / SPACE * FULL, FULL / 2.0)],
         _ => vec![],
     }
 }
