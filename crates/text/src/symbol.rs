@@ -648,6 +648,13 @@ pub fn webdings_advance(font: Option<&str>, c: &str) -> Option<f64> {
     }
 }
 
+/// The advance width, in em, of the Symbol font's own glyph for `c` (a Symbol code, plain or
+/// U+F0xx), measured from PowerPoint's PDF export. Stub: the task implements the table.
+pub fn symbol_advance(font: Option<&str>, c: &str) -> Option<f64> {
+    let _ = (font, c);
+    None
+}
+
 /// Wingdings bullet codes and the character PowerPoint's Export to PDF writes for each in its
 /// text layer (measured from its PDFs: the first character of each bullet line).
 const WINGDINGS_TEXT: &[(u32, char)] =
