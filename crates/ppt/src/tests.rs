@@ -875,6 +875,9 @@ mod tests_footer_slide_rules;
 #[path = "tests_textbox_date_field_hf.rs"]
 mod tests_textbox_date_field_hf;
 
+/// .ppt brackets and braces keep their legacy curl size. Protected acceptance test.
+#[path = "tests_adjust_brackets.rs"]
+mod tests_adjust_brackets;
 /// .ppt picture fills with fillDztype 8 (fixed aspect, enlarge). Protected acceptance test.
 #[path = "tests_picture_fill_dztype.rs"]
 mod tests_picture_fill_dztype;
