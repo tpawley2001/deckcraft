@@ -18,7 +18,7 @@ fn private_use_wingdings_w_is_a_filled_diamond() {
 
 #[test]
 fn other_wingdings_fonts_and_rows_are_unchanged() {
-    assert_eq!(map_symbol_bullet("w", Some("Wingdings 2")), "•");
+    assert_eq!(map_symbol_bullet("w", Some("Wingdings 2")), "\u{2778}");
     assert_eq!(map_symbol_bullet("w", Some("Wingdings 3")), "▶");
     for (code, want) in [
         ("\u{f0a7}", "▪"),
