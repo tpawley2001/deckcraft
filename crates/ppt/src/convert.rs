@@ -1265,7 +1265,6 @@ impl<'a> Ctx<'a> {
             return None;
         }
         let ph = raw.placeholder.filter(|p| p.kind != 0);
-        let text_box = raw.shape_type == 202;
         let mut props = self.props_of(raw, ph.is_some());
         if raw.placeholder.is_none_or(|p| p.kind == 0) && self.own_line_colour(raw).is_none() {
             // PowerPoint draws every stored non-placeholder shape (straight lines, text boxes,
