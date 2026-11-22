@@ -403,7 +403,8 @@ fn imports_text_boxes_and_the_master() {
     assert_eq!((runs[1].text.as_str(), runs[1].props.bold), (" ", Some(false)));
     assert_eq!(runs[2].kind, RunKind::Field { field: "slidenum".into() });
     assert_eq!(runs[0].props.font.as_deref(), Some("Wingdings"));
-    assert_eq!(s.shapes[3].fill, Some(Fill::None));
+    // No fill flags stored: the property defaults (fFilled on) apply, so PowerPoint fills it (white).
+    assert_eq!(s.shapes[3].fill, Some(Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0xFF, 0xFF, 0xFF)))));
 
     // The master: its background, colours and decoration.
     let m = &p.masters[0];
@@ -767,6 +768,8 @@ mod default_line_colour;
 /// The master's footer / fixed-date text when the deck stores no FooterAtom / UserDateAtom.
 #[path = "tests_master_footer_text.rs"]
 mod tests_master_footer_text;
+#[path = "tests_textbox_default_fill_line.rs"]
+mod tests_textbox_default_fill_line;
 /// .ppt WordArt letter spacing (gtextSpacing).
 #[path = "tests_wordart_spacing.rs"]
 mod tests_wordart_spacing;

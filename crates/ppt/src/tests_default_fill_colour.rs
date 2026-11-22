@@ -99,7 +99,8 @@ fn default_fill_colour_rectangle_without_colour_is_white() {
 }
 
 #[test]
-fn default_fill_colour_unfilled_text_box_has_no_fill() {
+fn default_fill_colour_text_box_without_fill_flags_is_white() {
+    // No fill flags stored: fFilled's default (on) applies, and the fill colour is fillColor's default, white.
     let p = import(None, &[shape(2049, TEXT_BOX, "Plain", &[(prop::WRAP_TEXT, 2)])], &[(prop::FILL_COLOR, DEFAULT_BLUE), (prop::FILL_BOOLS, FILLED)]);
-    assert!(shape_with(&p, "Plain").fill.as_ref().is_none_or(|f| *f == Fill::None), "{:?}", shape_with(&p, "Plain").fill);
+    assert_eq!(shape_with(&p, "Plain").fill, Some(solid(0xFF, 0xFF, 0xFF)));
 }
