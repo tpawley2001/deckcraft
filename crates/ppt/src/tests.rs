@@ -882,6 +882,9 @@ mod tests_textbox_date_field_hf;
 /// .ppt brackets and braces keep their legacy curl size. Protected acceptance test.
 #[path = "tests_adjust_brackets.rs"]
 mod tests_adjust_brackets;
+/// .ppt folded corners and striped right arrows keep their legacy proportions. Protected acceptance test.
+#[path = "tests_adjust_fold_stripe.rs"]
+mod tests_adjust_fold_stripe;
 /// .ppt legacy trapezoids are wide at the top. Protected acceptance test.
 #[path = "tests_legacy_trapezoid.rs"]
 mod tests_legacy_trapezoid;
