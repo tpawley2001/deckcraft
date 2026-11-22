@@ -542,6 +542,8 @@ mod tests_placeholder_no_auto_hang;
 /// Bulleted text-box paragraphs whose ruler sets the level's left margin get no automatic hang (PowerPoint PDF measured).
 #[path = "tests_ruler_margin_no_auto_hang.rs"]
 mod tests_ruler_margin_no_auto_hang;
+#[path = "tests_ruler_tabs_no_auto_hang.rs"]
+mod tests_ruler_tabs_no_auto_hang;
 /// Bulleted paragraphs in .ppt table cells get no automatic hang (PowerPoint PDF measured).
 #[path = "tests_table_cell_no_auto_hang.rs"]
 mod tests_table_cell_no_auto_hang;
