@@ -118,6 +118,8 @@ pub(crate) enum Obj {
     Font(Arc<LogFont>),
     /// A logical palette's entries as RGB; PALETTESELECT makes it current for PALETTEINDEX colours.
     Palette(Arc<Vec<[u8; 3]>>),
+    /// WMF region spans in logical units, each `[left, top, right, bottom]`.
+    Region(Vec<[f64; 4]>),
     /// Regions and undecodable objects: they take a table slot but draw nothing.
     Other,
 }
@@ -859,7 +861,7 @@ impl Canvas {
             Some(Obj::Pen(p)) => self.pen = p,
             Some(Obj::Brush(b)) => self.brush = b,
             Some(Obj::Font(f)) => self.text.font = Some(f),
-            Some(Obj::Palette(_) | Obj::Other) | None => {}
+            Some(Obj::Palette(_) | Obj::Region(_) | Obj::Other) | None => {}
         }
     }
 
@@ -1018,6 +1020,46 @@ impl Canvas {
         let fill = if fill { self.fill_paint() } else { None };
         let stroke = if stroke { self.stroke_pen() } else { None };
         self.push_shape(dev, fill, stroke);
+    }
+
+    /// Fills a stored WMF region using the current brush or the brush at `brush_handle`.
+    /// Region spans already have exclusive right and bottom edges, and never receive an outline.
+    pub fn paint_region(&mut self, region_handle: u32, brush_handle: Option<u32>) {
+        let Some(Some(Obj::Region(spans))) = self.objects.get(region_handle as usize).cloned() else { return };
+        if spans.is_empty() {
+            return;
+        }
+        let old_brush = self.brush.clone();
+        if let Some(handle) = brush_handle {
+            match if handle & STOCK != 0 {
+                let white = [255, 255, 255, 255];
+                let black = [0, 0, 0, 255];
+                match handle & !STOCK {
+                    0 | 18 => Some(Brush::new(BS_SOLID, white)),
+                    1 => Some(Brush::new(BS_SOLID, [192, 192, 192, 255])),
+                    2 => Some(Brush::new(BS_SOLID, [128, 128, 128, 255])),
+                    3 => Some(Brush::new(BS_SOLID, [64, 64, 64, 255])),
+                    4 => Some(Brush::new(BS_SOLID, black)),
+                    5 => Some(Brush::new(BS_NULL, black)),
+                    _ => None,
+                }
+            } else {
+                match self.objects.get(handle as usize).cloned().flatten() {
+                    Some(Obj::Brush(b)) => Some(b),
+                    _ => None,
+                }
+            } {
+                Some(b) => self.brush = b,
+                None => return,
+            }
+        }
+        let polyfill = self.even_odd;
+        self.even_odd = false;
+        for [l, t, r, b] in spans {
+            self.shape(&[Op::M((l, t)), Op::L((r, t)), Op::L((r, b)), Op::L((l, b)), Op::Z], true, false);
+        }
+        self.even_odd = polyfill;
+        self.brush = old_brush;
     }
 
     pub fn move_to(&mut self, p: P) {
