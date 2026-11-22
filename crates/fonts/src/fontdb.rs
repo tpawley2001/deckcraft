@@ -236,6 +236,8 @@ const STAND_IN_LINE_SPLITS: &[(&str, f64)] = &[
     ("Rockwell", 946.0 / 1169.0),
     ("Century Schoolbook", 986.0 / 1181.0),
     ("Century", 986.0 / 1181.0),
+    ("Arial Rounded MT Bold", 946.0 / 1156.0),
+    ("Monotype Corsiva", 790.0 / 1049.0),
 ];
 
 fn requested_line_split(family: &str) -> Option<f64> {
