@@ -1266,7 +1266,7 @@ impl<'a> Ctx<'a> {
         }
         let ph = raw.placeholder.filter(|p| p.kind != 0);
         let text_box = raw.shape_type == 202;
-        let mut props = self.props_of(raw, ph.is_some() || text_box);
+        let mut props = self.props_of(raw, ph.is_some());
         if (raw.shape_type == LINE_SHAPE || text_box) && raw.placeholder.is_none_or(|p| p.kind == 0) && self.own_line_colour(raw).is_none() {
             // PowerPoint draws a stored non-placeholder straight line or text box without a line
             // colour of its own (or from its master shape) in `lineColor`'s default, black ([MS-ODRAW] 2.3.8.1), not in the colour

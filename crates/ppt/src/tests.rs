@@ -767,6 +767,8 @@ mod default_line_colour;
 /// The master's footer / fixed-date text when the deck stores no FooterAtom / UserDateAtom.
 #[path = "tests_master_footer_text.rs"]
 mod tests_master_footer_text;
+#[path = "tests_textbox_default_fill_line.rs"]
+mod tests_textbox_default_fill_line;
 /// .ppt WordArt letter spacing (gtextSpacing).
 #[path = "tests_wordart_spacing.rs"]
 mod tests_wordart_spacing;
