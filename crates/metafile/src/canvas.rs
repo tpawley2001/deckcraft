@@ -1251,9 +1251,85 @@ pub(crate) fn hatch_tile(style: u32, fg: [u8; 4], bg: Option<[u8; 4]>) -> Option
     Some(px)
 }
 
-/// An 8x8 GDI+ hatch tile (HatchStyle 0..=52, [MS-EMFPLUS] 2.1.1.13). Stub: to be implemented.
+/// An 8x8 ordered-dither threshold matrix: a pixel is set when its value is below the count of set
+/// pixels wanted, which spreads any count evenly over the tile.
+const DITHER_8X8: [[u8; 8]; 8] = [
+    [0, 32, 8, 40, 2, 34, 10, 42],
+    [48, 16, 56, 24, 50, 18, 58, 26],
+    [12, 44, 4, 36, 14, 46, 6, 38],
+    [60, 28, 52, 20, 62, 30, 54, 22],
+    [3, 35, 11, 43, 1, 33, 9, 41],
+    [51, 19, 59, 27, 49, 17, 57, 25],
+    [15, 47, 7, 39, 13, 45, 5, 37],
+    [63, 31, 55, 23, 61, 29, 53, 21],
+];
+
+/// Motif rows for GDI+ hatch styles 30..=52: one byte per row, top row first, the high bit is the
+/// leftmost pixel and a set bit is the foreground colour.
+const GDIPLUS_MOTIFS: [[u8; 8]; 23] = [
+    [0x00, 0x00, 0x00, 0x00, 0x88, 0x44, 0x22, 0x11], // 30 dashed downward diagonal
+    [0x00, 0x00, 0x00, 0x00, 0x11, 0x22, 0x44, 0x88], // 31 dashed upward diagonal
+    [0xF0, 0x00, 0x00, 0x00, 0x0F, 0x00, 0x00, 0x00], // 32 dashed horizontal
+    [0x80, 0x80, 0x80, 0x80, 0x08, 0x08, 0x08, 0x08], // 33 dashed vertical
+    [0x80, 0x08, 0x40, 0x02, 0x10, 0x01, 0x20, 0x04], // 34 small confetti
+    [0xB1, 0x30, 0x03, 0x1B, 0xD8, 0xC0, 0x0C, 0x8D], // 35 large confetti
+    [0x81, 0x42, 0x24, 0x18, 0x81, 0x42, 0x24, 0x18], // 36 zigzag
+    [0x00, 0x18, 0xA4, 0x03, 0x00, 0x18, 0xA4, 0x03], // 37 wave
+    [0x01, 0x02, 0x04, 0x08, 0x18, 0x24, 0x42, 0x81], // 38 diagonal brick
+    [0xFF, 0x80, 0x80, 0x80, 0xFF, 0x08, 0x08, 0x08], // 39 horizontal brick
+    [0x88, 0x54, 0x22, 0x45, 0x88, 0x14, 0x22, 0x51], // 40 weave
+    [0xAA, 0x55, 0xAA, 0x55, 0xF0, 0xF0, 0xF0, 0xF0], // 41 plaid
+    [0x00, 0x10, 0x08, 0x10, 0x00, 0x01, 0x80, 0x01], // 42 divot
+    [0xAA, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00], // 43 dotted grid
+    [0x80, 0x00, 0x22, 0x00, 0x08, 0x00, 0x22, 0x00], // 44 dotted diamond
+    [0x03, 0x84, 0x48, 0x30, 0x0C, 0x02, 0x01, 0x01], // 45 shingle
+    [0xFF, 0x66, 0xFF, 0x99, 0xFF, 0x66, 0xFF, 0x99], // 46 trellis
+    [0x77, 0x89, 0x8F, 0x8F, 0x77, 0x98, 0xF8, 0xF8], // 47 sphere
+    [0xFF, 0x88, 0x88, 0x88, 0xFF, 0x88, 0x88, 0x88], // 48 small grid
+    [0x99, 0x66, 0x66, 0x99, 0x99, 0x66, 0x66, 0x99], // 49 small checker board
+    [0xF0, 0xF0, 0xF0, 0xF0, 0x0F, 0x0F, 0x0F, 0x0F], // 50 large checker board
+    [0x41, 0x22, 0x14, 0x08, 0x14, 0x22, 0x41, 0x80], // 51 outlined diamond
+    [0x10, 0x38, 0x7C, 0xFE, 0x7C, 0x38, 0x10, 0x00], // 52 solid diamond
+];
+
+/// An 8x8 GDI+ hatch tile (HatchStyle 0..=52, [MS-EMFPLUS] 2.1.1.13): the six GDI styles as
+/// [`hatch_tile`] draws them, then the percent dithers, the light/dark/wide/narrow stripes and the
+/// named motifs, in `fg` over `bg`. None above 52.
 pub(crate) fn gdiplus_hatch_tile(style: u32, fg: [u8; 4], bg: [u8; 4]) -> Option<Vec<u8>> {
-    hatch_tile(style, fg, Some(bg))
+    if style <= 5 {
+        return hatch_tile(style, fg, Some(bg));
+    }
+    if style > 52 {
+        return None;
+    }
+    // Foreground pixel counts (of 64) for the 05..90 percent styles 6..=17.
+    const PERCENT: [u8; 12] = [3, 6, 13, 16, 19, 26, 32, 38, 45, 48, 51, 58];
+    let mut px = Vec::with_capacity(8 * 8 * 4);
+    for (y, dither) in (0..8u32).zip(DITHER_8X8.iter()) {
+        for (x, threshold) in (0..8u32).zip(dither.iter()) {
+            // Downward lines keep x - y constant, upward ones x + y.
+            let down = (x + 8 - y) % 8;
+            let up = (x + y) % 8;
+            let on = match style {
+                6..=17 => PERCENT.get((style - 6) as usize).is_some_and(|n| threshold < n),
+                18 => down % 4 == 0,
+                19 => up % 4 == 3,
+                20 => down % 4 < 2,
+                21 => up % 4 >= 2,
+                22 => down < 3,
+                23 => up >= 5,
+                24 => x % 4 == 0,
+                25 => y % 4 == 0,
+                26 => x % 2 == 0,
+                27 => y % 2 == 0,
+                28 => x % 4 < 2,
+                29 => y % 4 < 2,
+                _ => GDIPLUS_MOTIFS.get((style - 30) as usize).and_then(|rows| rows.get(y as usize)).is_some_and(|row| row & (0x80 >> x) != 0),
+            };
+            px.extend(if on { fg } else { bg });
+        }
+    }
+    Some(px)
 }
 
 /// Cubic segments from groups of three points (control, control, end). A trailing partial group is

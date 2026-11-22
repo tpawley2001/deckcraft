@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use crate::bytes::Bytes;
 use crate::canvas::Raw;
-use crate::canvas::{BS_NULL, BS_SOLID, Brush, Canvas, LogFont, PS_NULL, Pen, RawTile, Xform, hatch_tile, mul};
+use crate::canvas::{BS_NULL, BS_SOLID, Brush, Canvas, LogFont, PS_NULL, Pen, RawTile, Xform, gdiplus_hatch_tile, mul};
 use crate::cliprect::{MAX_AREA_CLIP_WORK, clip_polygon_within, convex, flatten, ops_bbox, pts_bbox, rect_poly};
 use crate::dib::Rgba;
 use crate::geom::{Op, P};
@@ -893,9 +893,9 @@ impl Painter {
                 cv.set_brush(Brush::new(BS_SOLID, *c));
                 cv.shape(ops, true, false);
             }
-            Fill::Hatch { style, fg, bg } => match hatch_tile(*style, *fg, Some(*bg)) {
+            Fill::Hatch { style, fg, bg } => match gdiplus_hatch_tile(*style, *fg, *bg) {
                 Some(px) => cv.tile_shape(ops, Arc::new(RawTile { w: 8, h: 8, px, cell: cv.pattern_px })),
-                // GDI+ has many more hatch styles than GDI: those fill with the blend of both colours.
+                // An unknown hatch style (above 52) fills with the blend of both colours.
                 None => {
                     cv.set_brush(Brush::new(BS_SOLID, lerp(*fg, *bg, 0.5)));
                     cv.shape(ops, true, false);
