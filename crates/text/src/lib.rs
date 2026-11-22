@@ -611,6 +611,9 @@ mod tests_tab_word_wrap;
 #[rustfmt::skip]
 mod tests_center_trailing_space;
 #[cfg(test)]
+#[rustfmt::skip]
+mod tests_align_trailing_space_wrap;
+#[cfg(test)]
 mod tests_underline_trailing_space;
 #[cfg(test)]
 #[rustfmt::skip]
