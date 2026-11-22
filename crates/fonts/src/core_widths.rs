@@ -20,7 +20,7 @@
 //! Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling,
 //! Century Schoolbook, Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic
 //! Bold, Broadway, Mistral, Stencil, Haettenschweiler, Century, Batang, Lucida Fax, Rockwell,
-//! Agency FB, Brush Script MT and Script MT Bold.
+//! Agency FB, Brush Script MT, Script MT Bold and Calisto MT.
 
 use crate::FontFace;
 
@@ -193,6 +193,7 @@ const FAMILIES: &[Family] = &[
     },
     Family { name: "Calibri Light", regular: CALIBRI_LIGHT, bold: CALIBRI_LIGHT, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Cambria", regular: CAMBRIA_REGULAR, bold: CAMBRIA_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Calisto MT", regular: CALISTO_REGULAR, bold: CALISTO_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Consolas", regular: CONSOLAS, bold: CONSOLAS, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family {
         name: "Gill Sans MT",
@@ -1107,6 +1108,17 @@ const FRANKLIN_GOTHIC_MEDIUM: &[(char, u16)] = &[
     ('h', 542), ('i', 245), ('j', 245), ('k', 532), ('l', 245), ('m', 870), ('n', 542), ('o', 529), ('p', 539), ('q', 542),
     ('r', 332), ('s', 454), ('t', 322), ('u', 540), ('v', 444), ('w', 697), ('x', 441), ('y', 442), ('z', 418), ('\u{2013}', 586),
     ('\u{2019}', 241),
+];
+
+/// Calisto MT Regular, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CALISTO_REGULAR: &[(char, u16)] = &[
+    (' ', 255), (',', 281), ('W', 1042), ('a', 490), ('b', 510), ('c', 448), ('d', 542), ('e', 458), ('f', 302), ('h', 552), ('i', 281), ('l', 271), ('m', 844), ('n', 552), ('o', 542), ('p', 531), ('r', 354), ('s', 385), ('t', 302), ('v', 500), ('y', 510),
+];
+/// Calisto MT Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CALISTO_BOLD: &[(char, u16)] = &[
+    (' ', 255), ('R', 729), ('a', 500), ('c', 448), ('e', 469),
 ];
 
 /// Calibri Light (every style), from PowerPoint's PDF export.

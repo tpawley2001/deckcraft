@@ -4,8 +4,18 @@
 
 use deckcraft_fonts::{FALLBACK_FAMILY, FontDb, MISSING_FONT_FAMILY, MeasuredWidths, substitutes};
 
-const SERIF_MEASURED: [&str; 9] =
-    ["Batang", "Century Schoolbook", "Century", "Bookman Old Style", "Lucida Fax", "Rockwell", "Elephant", "Footlight MT Light", "Felix Titling"];
+const SERIF_MEASURED: [&str; 10] = [
+    "Batang",
+    "Century Schoolbook",
+    "Century",
+    "Bookman Old Style",
+    "Lucida Fax",
+    "Rockwell",
+    "Elephant",
+    "Footlight MT Light",
+    "Felix Titling",
+    "Calisto MT",
+];
 const SERIF_STAND_INS: [&str; 2] = ["Merriweather", "Liberation Serif"];
 
 fn ln_ratio(family: &str, style: &str, face: &deckcraft_fonts::FontFace) -> Option<f64> {

@@ -89,6 +89,7 @@ pub fn is_serif_measured_family(family: &str) -> bool {
             | "elephant"
             | "footlight mt light"
             | "felix titling"
+            | "calisto mt"
             | "georgia"
             | "garamond"
             | "book antiqua"
@@ -1465,7 +1466,7 @@ impl FontDb {
     /// with measured PowerPoint widths is drawn in the available stand-in whose widths are closest
     /// to the measured ones, so its glyphs fill their cells; any other missing family is drawn in
     /// Calibri (or Carlito).
-    /// Monospaced families and the unmeasured Office serifs Calisto MT, Bell MT, Perpetua and
+    /// Monospaced families and the unmeasured Office serifs Bell MT, Perpetua and
     /// Lucida Bright keep their ordered substitutes instead of falling back to Calibri.
     /// DeckCraft's own default family keeps [`FontDb::face`]'s fallbacks.
     pub fn document_face(&self, family: &str, style: &str) -> Arc<FontFace> {
@@ -1491,7 +1492,7 @@ impl FontDb {
         }
         // These serif families have no measured widths: retain their ordered serif stand-ins
         // rather than sending them through the generic missing-family Calibri fallback.
-        if matches!(family.trim().to_ascii_lowercase().as_str(), "calisto mt" | "bell mt" | "perpetua" | "lucida bright") {
+        if matches!(family.trim().to_ascii_lowercase().as_str(), "bell mt" | "perpetua" | "lucida bright") {
             for sub in substitutes(family) {
                 if let Some(face) = self.try_family(sub, style) {
                     return face;
