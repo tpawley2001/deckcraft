@@ -1110,8 +1110,6 @@ const FRANKLIN_GOTHIC_MEDIUM: &[(char, u16)] = &[
     ('\u{2019}', 241),
 ];
 
-/// Calibri Light (every style), from PowerPoint's PDF export.
-#[rustfmt::skip]
 /// Calisto MT Regular, from PowerPoint's PDF export.
 #[rustfmt::skip]
 const CALISTO_REGULAR: &[(char, u16)] = &[
@@ -1123,6 +1121,8 @@ const CALISTO_BOLD: &[(char, u16)] = &[
     (' ', 255), ('R', 729), ('a', 500), ('c', 448), ('e', 469),
 ];
 
+/// Calibri Light (every style), from PowerPoint's PDF export.
+#[rustfmt::skip]
 const CALIBRI_LIGHT: &[(char, u16)] = &[
     (' ', 226),
     ('!', 326),
