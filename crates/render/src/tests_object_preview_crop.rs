@@ -66,3 +66,29 @@ fn an_uncropped_object_preview_draws_whole() {
     assert!(red(img.pixel(105, 200)), "{:?}", img.pixel(105, 200));
     assert!(blue(img.pixel(497, 200)), "{:?}", img.pixel(497, 200));
 }
+
+fn white(px: [u8; 4]) -> bool {
+    px[0] > 240 && px[1] > 240 && px[2] > 240
+}
+
+/// A positive crop scales the whole preview up so the kept part fills the frame; the cut-away
+/// parts stay hidden: nothing is drawn outside the 400 x 200 pt frame at (100, 100).
+#[test]
+fn a_cropped_object_preview_stays_inside_its_frame() {
+    let cases: [(&str, [(u32, u32, bool); 2]); 3] = [
+        ("<a:srcRect r=\"50000\"/>", [(600, 200, true), (497, 200, false)]),
+        ("<a:srcRect l=\"25000\" r=\"25000\"/>", [(60, 200, true), (550, 200, true)]),
+        ("<a:srcRect t=\"50000\"/>", [(150, 90, true), (150, 200, false)]),
+    ];
+    for (crop, probes) in cases {
+        let img = render(frame("p:", crop));
+        for (x, y, outside) in probes {
+            let px = img.pixel(x, y);
+            if outside {
+                assert!(white(px), "{crop}: ({x}, {y}) is outside the frame and stays white, got {px:?}");
+            } else {
+                assert!(red(px), "{crop}: ({x}, {y}) is inside the frame and red, got {px:?}");
+            }
+        }
+    }
+}
