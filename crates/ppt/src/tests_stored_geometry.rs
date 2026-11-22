@@ -189,7 +189,8 @@ fn stored_geometry_without_guides_beats_the_preset() {
 /// Without stored geometry the preset mapping is unchanged.
 #[test]
 fn presets_without_stored_geometry_are_unchanged() {
-    assert!(matches!(geometry_in(100, &Props::default(), 1.0, 1.0), Geom::Preset { ref name, .. } if name == "circularArrow"));
+    assert!(matches!(geometry_in(100, &Props::default(), 1.0, 1.0), Geom::Preset { ref name, .. } if name == "cloud"));
+    assert!(matches!(geometry_in(99, &Props::default(), 1.0, 1.0), Geom::Preset { ref name, .. } if name == "circularArrow"));
     let t = props(&[(prop::ADJUST_VALUE, 5400)], &[]);
     let p = load(&t);
     assert_eq!(geometry_in(2, &p, 1.0, 1.0), Geom::Preset { name: "roundRect".into(), adj: vec![25000.0] });
