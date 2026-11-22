@@ -771,6 +771,10 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
         // Wingdings 2 and 3 put different shapes at the same codes.
         if f.starts_with("wingdings 2") {
             let m = match code {
+                0x75 => '\u{2776}',
+                0x76 => '\u{2777}',
+                0x77 => '\u{2778}',
+                0xd2 => '\u{2718}',
                 0x97 | 0x98 => '●',
                 0x9e..=0xa1 => '■',
                 0xa4 => '\u{25A3}',
