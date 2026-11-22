@@ -647,4 +647,6 @@ mod tests_wingdings_bullet_text;
 #[cfg(test)]
 mod tests_wingdings_lozenge_bullet;
 #[cfg(test)]
+mod tests_wingdings_measured_advances;
+#[cfg(test)]
 mod tests_wingdings_white_square_bullet;
