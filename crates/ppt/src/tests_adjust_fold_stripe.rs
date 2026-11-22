@@ -2,6 +2,7 @@
 //! keep their legacy proportions: the fold is (21600 - adjust) / 21600 of the shorter side (default 18900,
 //! measured against PowerPoint), and the striped arrow maps like the plain right arrow (type 13).
 //! Expected values computed from the OfficeArt and DrawingML shape definitions (see the task spec table).
+#![allow(clippy::unwrap_used)]
 
 use crate::draw::Props;
 use crate::geom::geometry_in;
