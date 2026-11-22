@@ -20,7 +20,7 @@
 //! Berlin Sans FB, Tempus Sans ITC, Footlight MT Light, Lucida Handwriting, Felix Titling,
 //! Century Schoolbook, Lucida Sans Typewriter, Elephant, Franklin Gothic Book, Copperplate Gothic
 //! Bold, Broadway, Mistral, Stencil, Haettenschweiler, Century, Batang, Lucida Fax, Rockwell,
-//! Agency FB, Brush Script MT and Script MT Bold.
+//! Agency FB, Brush Script MT, Script MT Bold and Calisto MT.
 
 use crate::FontFace;
 
@@ -193,6 +193,7 @@ const FAMILIES: &[Family] = &[
     },
     Family { name: "Calibri Light", regular: CALIBRI_LIGHT, bold: CALIBRI_LIGHT, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Cambria", regular: CAMBRIA_REGULAR, bold: CAMBRIA_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
+    Family { name: "Calisto MT", regular: CALISTO_REGULAR, bold: CALISTO_BOLD, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family { name: "Consolas", regular: CONSOLAS, bold: CONSOLAS, italic: None, bold_italic: None, kern: &[], kern_bold: &[] },
     Family {
         name: "Gill Sans MT",
@@ -1111,13 +1112,72 @@ const FRANKLIN_GOTHIC_MEDIUM: &[(char, u16)] = &[
 
 /// Calibri Light (every style), from PowerPoint's PDF export.
 #[rustfmt::skip]
+/// Calisto MT Regular, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CALISTO_REGULAR: &[(char, u16)] = &[
+    (' ', 255), (',', 281), ('W', 1042), ('a', 490), ('b', 510), ('c', 448), ('d', 542), ('e', 458), ('f', 302), ('h', 552), ('i', 281), ('l', 271), ('m', 844), ('n', 552), ('o', 542), ('p', 531), ('r', 354), ('s', 385), ('t', 302), ('v', 500), ('y', 510),
+];
+/// Calisto MT Bold, from PowerPoint's PDF export.
+#[rustfmt::skip]
+const CALISTO_BOLD: &[(char, u16)] = &[
+    (' ', 255), ('R', 729), ('a', 500), ('c', 448), ('e', 469),
+];
+
 const CALIBRI_LIGHT: &[(char, u16)] = &[
-    (' ', 226), ('!', 326), (',', 245), ('-', 306), ('.', 245), ('/', 362), ('1', 507), ('2', 507), ('3', 507), ('5', 507),
-    ('6', 507), ('7', 507), (':', 263), ('A', 563), ('B', 535), ('C', 535), ('D', 607), ('F', 460), ('G', 627), ('H', 619),
-    ('I', 244), ('L', 419), ('M', 845), ('P', 508), ('R', 532), ('S', 453), ('T', 483), ('_', 498), ('a', 471), ('b', 520),
-    ('c', 425), ('d', 520), ('e', 494), ('f', 299), ('g', 469), ('h', 520), ('i', 221), ('k', 441), ('l', 221), ('m', 791),
-    ('n', 520), ('o', 521), ('p', 520), ('q', 520), ('r', 345), ('s', 387), ('t', 329), ('u', 520), ('v', 440), ('w', 699),
-    ('x', 418), ('y', 441), ('ê', 494), ('\u{2026}', 679),
+    (' ', 226),
+    ('!', 326),
+    (',', 245),
+    ('-', 306),
+    ('.', 245),
+    ('/', 362),
+    ('1', 507),
+    ('2', 507),
+    ('3', 507),
+    ('5', 507),
+    ('6', 507),
+    ('7', 507),
+    (':', 263),
+    ('A', 563),
+    ('B', 535),
+    ('C', 535),
+    ('D', 607),
+    ('F', 460),
+    ('G', 627),
+    ('H', 619),
+    ('I', 244),
+    ('L', 419),
+    ('M', 845),
+    ('P', 508),
+    ('R', 532),
+    ('S', 453),
+    ('T', 483),
+    ('_', 498),
+    ('a', 471),
+    ('b', 520),
+    ('c', 425),
+    ('d', 520),
+    ('e', 494),
+    ('f', 299),
+    ('g', 469),
+    ('h', 520),
+    ('i', 221),
+    ('k', 441),
+    ('l', 221),
+    ('m', 791),
+    ('n', 520),
+    ('o', 521),
+    ('p', 520),
+    ('q', 520),
+    ('r', 345),
+    ('s', 387),
+    ('t', 329),
+    ('u', 520),
+    ('v', 440),
+    ('w', 699),
+    ('x', 418),
+    ('y', 441),
+    ('ê', 494),
+    ('\u{2026}', 679),
 ];
 
 /// Cambria (also italic), from PowerPoint's PDF export.
