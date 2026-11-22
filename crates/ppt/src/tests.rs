@@ -880,6 +880,9 @@ mod tests_textbox_date_field_hf;
 /// .ppt brackets and braces keep their legacy curl size. Protected acceptance test.
 #[path = "tests_adjust_brackets.rs"]
 mod tests_adjust_brackets;
+/// .ppt legacy trapezoids are wide at the top. Protected acceptance test.
+#[path = "tests_legacy_trapezoid.rs"]
+mod tests_legacy_trapezoid;
 /// .ppt picture fills with fillDztype 8 (fixed aspect, enlarge). Protected acceptance test.
 #[path = "tests_picture_fill_dztype.rs"]
 mod tests_picture_fill_dztype;
