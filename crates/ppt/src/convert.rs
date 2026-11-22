@@ -2588,14 +2588,15 @@ fn solid_white_background(background: Option<&Background>) -> bool {
 /// drawn in `text` at `size` pt. Measured on PowerPoint's PDF export, the shadow edge sits
 /// 0.29 + 0.024 x size pt right and down with a 10-90% edge ramp of 0.04 x size pt, for light and
 /// dark text alike. The ramp is a Gaussian with sigma = ramp / 2.563, and the renderer's sigma is
-/// blur / 2. Colour: opaque black under light text, black at 54/255 under dark text, split at a
-/// Rec. 601 luma of 0.52. On solid white only, mid-tones below 0.60 also cast the soft shadow:
+/// blur / 2. Dark non-black text casts opaque black off solid white, while pure black casts the
+/// soft black shadow (alpha 54/255) on every background. On solid white, text below Rec. 601 luma
+/// 0.60 also casts the soft shadow:
 /// FF6600 (0.534), FF6633 (0.557), 729FC4 (0.587). Other measured mid-tones stay opaque:
 /// 00CCCC on navy, 00CC99 on a tiled picture, 95934B on a gradient. Lighter D1AC23/FFCC66
 /// on a stretched picture stay opaque. Soft shadows above 0.587 remain unverified.
 fn legacy_shadow(text: Rgba, size: f64, solid_white_background: bool) -> (Rgba, f64, f64) {
     let luma = (0.299 * f64::from(text.r) + 0.587 * f64::from(text.g) + 0.114 * f64::from(text.b)) / 255.0;
-    let color = if luma < 0.52 || (solid_white_background && luma < 0.60) { Rgba::rgba(0, 0, 0, 54) } else { Rgba::BLACK };
+    let color = if (text.r == 0 && text.g == 0 && text.b == 0) || (solid_white_background && luma < 0.60) { Rgba::rgba(0, 0, 0, 54) } else { Rgba::BLACK };
     let dist = (0.29 + 0.024 * size) * std::f64::consts::SQRT_2;
     let blur = 2.0 * 0.04 * size / 2.563;
     (color, dist, blur)

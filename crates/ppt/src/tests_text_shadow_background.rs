@@ -3,8 +3,8 @@
 //! is a solid white fill, and an opaque black shadow on any other background (solid colour,
 //! gradient, picture). Measured at 300 dpi on PowerPoint's PDF export of real decks: FF6600,
 //! FF6633 and 729FC4 on solid white are soft; 00CCCC on solid 000099, 00CC99 on a tiled picture
-//! and 95934B on a gradient are opaque black. Dark text (luma < 0.52) is soft everywhere and light
-//! text (>= 0.60) stays opaque black.
+//! and 95934B on a gradient are opaque black. Pure black is soft on every background; dark
+//! non-black text is opaque off solid white. On solid white, text below luma 0.60 is soft.
 #![allow(clippy::unwrap_used)]
 
 use deckcraft_model::{ColorRef, Rgba};

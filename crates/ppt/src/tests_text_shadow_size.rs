@@ -8,7 +8,7 @@
 
 use deckcraft_model::{ColorRef, Rgba};
 
-use super::{MASTER_ID, anchor, drawing, fsp, slide_atom, streams_with_slide, text_box};
+use super::{MASTER_ID, anchor, drawing, fsp, slide_atom, solid_background, streams_with_slide, text_box};
 use crate::doc::rt;
 use crate::record::build::{atom, container};
 use crate::text::tests::pf_bytes;
@@ -36,7 +36,7 @@ fn shadow_of(rgb: [u8; 3], size: u16) -> deckcraft_model::style::Shadow {
         0,
         &[fsp(202, 2049, 0xA00), anchor(400, 500, 5260, 1200), text_box(4, "Shadow", &[atom(rt::STYLE_TEXT_PROP, 0, &style)])],
     );
-    let slide = container(rt::SLIDE, 0, &[slide_atom(1, MASTER_ID, 0x7), drawing(None, &[shape])]);
+    let slide = container(rt::SLIDE, 0, &[slide_atom(1, MASTER_ID, 0x7), drawing(Some(solid_background(0x00FF_FFFF)), &[shape])]);
     let (cu, doc, pics) = streams_with_slide(0xE391_C05F, slide);
     let bytes = crate::cfb::build(&[("Current User", &cu), ("PowerPoint Document", &doc), ("Pictures", &pics)]);
     let p = crate::import(&bytes).unwrap();
