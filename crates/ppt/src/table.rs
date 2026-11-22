@@ -185,6 +185,7 @@ impl<'a> Ctx<'a> {
         if let Some(block) = self.text_block(shape, scope) {
             let mut body = self.text_body(&block, scope, &props, true, TextContext::TableCell);
             cell.anchor = body.body.anchor;
+            cell.vertical = body.body.vert;
             // MSOANCHOR *Centered values also centre the text block between the insets. A cell
             // storing no anchorText (itself or through its master shape) keeps no flag of its own.
             let master = self.master_shape(shape);
