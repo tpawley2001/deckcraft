@@ -758,6 +758,8 @@ mod tests_table_anchor_ctr;
 mod tests_table_border_default_colour;
 #[path = "tests_table_cell_default_fill.rs"]
 mod tests_table_cell_default_fill;
+#[path = "tests_table_cell_vertical.rs"]
+mod tests_table_cell_vertical;
 
 #[rustfmt::skip]
 #[path = "tests_default_line_colour.rs"]
