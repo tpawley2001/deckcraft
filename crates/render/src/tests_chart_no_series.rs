@@ -50,3 +50,10 @@ fn a_chart_with_one_series_still_draws() {
     c.series.truncate(1);
     assert!(ink(c) > 500, "a one-series chart must keep its axes and bars");
 }
+
+#[test]
+fn an_explicit_title_still_draws_on_an_empty_chart() {
+    let mut c = empty(ChartType::Column);
+    c.title = Some("Quarterly sales".into());
+    assert!(ink(c) > 0, "a user's own title on a chart with no series must still be drawn");
+}

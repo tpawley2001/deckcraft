@@ -513,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-22 | trivial | Charts with no series draw only the chart area's fill, outline and an explicit title (no axes, gridlines or legend), as PowerPoint exports them; histogram, Pareto and box & whisker views follow the view drawn. Model and round-trip unchanged |
 | 2026-11-20 | minor | D0555: `.ppt` texture and picture fills on shapes keep `fillOpacity` ([MS-ODRAW] 0x0182) as `PictureFill.alpha`; backgrounds remain unchanged. Tests `crates/ppt/src/tests_fill_picture_opacity.rs`. Scores unchanged. |
 | 2026-11-20 | minor | D0554: missing Lucida Handwriting, Lucida Calligraphy, Brush Script MT/Std, Script MT Bold and Mistral draw in an italic stand-in on every fallback path, as PowerPoint embeds them as italic faces; Script MT Bold stays bold, the width-based family choice is unchanged, other Lucida families stay upright. Tests `crates/fonts/tests/script_families_italic.rs`. Scores unchanged. |
 | 2026-11-20 | minor | D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged. |
