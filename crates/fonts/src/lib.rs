@@ -177,6 +177,8 @@ mod tests;
 #[cfg(test)]
 mod tests_standin_line_split;
 #[cfg(test)]
+mod tests_standin_line_split_face;
+#[cfg(test)]
 mod tests_standin_line_split_more;
 #[cfg(test)]
 mod tests_standin_line_split_more2;
