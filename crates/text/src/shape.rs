@@ -2,8 +2,8 @@ use super::autonum::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, PictureBulletShaped, Style, face_chain, make_style, scaled_size};
 use super::symbol::{
-    SymbolCodes, VectorBullet, covers_symbol, is_symbol_font, map_symbol_bullet, symbol_bullet_text, symbol_code_char, symbol_font_char,
-    symbol_map_char, vector_bullet, webdings_advance, wingdings_advance,
+    SymbolCodes, VectorBullet, covers_symbol, is_symbol_font, map_symbol_bullet, symbol_advance, symbol_bullet_text, symbol_code_char,
+    symbol_font_char, symbol_map_char, vector_bullet, webdings_advance, wingdings_advance,
 };
 use super::{
     Arc, Bullet, Caps, Ctx, Fill, FontDb, FontFace, FontSlot, HashMap, ParaProps, RunKind, RunProps, ScriptTag, Shape, ShapeParams, TextBody,
@@ -80,7 +80,9 @@ pub(crate) fn shape_para(
     let mut bullet_picture = None;
     let bullet = match &props.bullet {
         Some(Bullet::Char { char }) => {
-            bullet_advance = wingdings_advance(props.bullet_font.as_deref(), char).or_else(|| webdings_advance(props.bullet_font.as_deref(), char));
+            bullet_advance = wingdings_advance(props.bullet_font.as_deref(), char)
+                .or_else(|| webdings_advance(props.bullet_font.as_deref(), char))
+                .or_else(|| symbol_advance(props.bullet_font.as_deref(), char));
             bullet_text = symbol_bullet_text(char, props.bullet_font.as_deref(), props.bullet_font_attrs.as_ref().and_then(|a| a.charset));
             let mut rp = lead.clone();
             if let Some(f) = &props.bullet_font {
@@ -428,8 +430,8 @@ fn mapped_marlett(st: &Style, ch: char) -> bool {
     st.codes_for(ch) == Some(SymbolCodes::Marlett) && symbol_code_char(ch, SymbolCodes::Marlett) != ch
 }
 
-/// Keep Marlett's one-em cells, and Wingdings' measured advances, independent of the substitute
-/// symbol face's widths.
+/// Keep Marlett's one-em cells, and measured symbol-font advances, independent of substitute
+/// glyph widths.
 fn set_marlett_widths(cells: &[Cell], styles: &[Style], heads: &[usize], width: &mut HashMap<usize, f64>, em: impl Fn(&Cell) -> f64) {
     for &h in heads {
         let Some(cell) = cells.get(h) else { continue };
@@ -440,6 +442,11 @@ fn set_marlett_widths(cells: &[Cell], styles: &[Style], heads: &[usize], width: 
             && let Some(adv) = wingdings_advance(Some(font.family()), &cell.ch.to_string())
         {
             // The look-alike of an absent Wingdings code advances by Wingdings' own glyph, as bullets do.
+            width.insert(h, em(cell) * adv);
+        } else if st.codes_for(cell.ch) == Some(SymbolCodes::Symbol)
+            && let Some(adv) = symbol_advance(Some("Symbol"), &cell.ch.to_string())
+        {
+            // The look-alike of an absent Symbol code advances by Symbol's own measured glyph.
             width.insert(h, em(cell) * adv);
         }
     }

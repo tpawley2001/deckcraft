@@ -61,7 +61,8 @@ pub use style::{Fields, NoFields, Opts, body_draws_text, para_draws_text};
 #[cfg(test)]
 use symbol::{covers_symbol, is_symbol_font, symbol_font_char, symbol_font_draw, symbol_unicode, symbol_unicode_alts};
 pub use symbol::{
-    is_mt_extra_font, map_symbol_bullet, mt_extra_unicode, symbol_char, symbol_run_text_char, symbol_text_char, webdings_advance, wingdings_advance,
+    is_mt_extra_font, map_symbol_bullet, mt_extra_unicode, symbol_advance, symbol_char, symbol_run_text_char, symbol_text_char, webdings_advance,
+    wingdings_advance,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -636,6 +637,8 @@ mod tests_measured_kern;
 mod tests_picture_bullet;
 #[cfg(test)]
 mod tests_reduced_line_spacing;
+#[cfg(test)]
+mod tests_symbol_measured_advances;
 #[cfg(test)]
 mod tests_webdings_triangle_bullet;
 #[cfg(test)]
