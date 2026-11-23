@@ -1098,9 +1098,10 @@ impl Canvas {
     fn white_brush(&self) -> bool {
         match self.brush.style {
             BS_SOLID => self.brush.color[..3] == [255, 255, 255],
-            BS_PATTERN | BS_DIBPATTERN | BS_DIBPATTERNPT => {
-                self.brush.pattern.as_ref().is_some_and(|p| p.px.len().is_multiple_of(4) && p.px.chunks_exact(4).all(|c| c[..3] == [255, 255, 255]))
-            }
+            BS_PATTERN | BS_DIBPATTERN | BS_DIBPATTERNPT => self.brush.pattern.as_ref().is_some_and(|p| {
+                let (pixels, rest) = p.px.as_chunks::<4>();
+                rest.is_empty() && pixels.iter().all(|c| c[..3] == [255, 255, 255])
+            }),
             _ => false,
         }
     }
