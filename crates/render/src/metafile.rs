@@ -37,6 +37,8 @@ const DEFAULT_EM: f64 = 12.0;
 /// pens scale with the picture instead ([`deckcraft_metafile::wmf_cosmetic_pen`]). The raster path
 /// draws them one output pixel wide.
 const HAIRLINE: f64 = 72.0 / 300.0;
+/// Narrowest dotted cosmetic pen on a vector canvas, in points on the page (PowerPoint's PDF export).
+const DOT_MIN: f64 = 0.14;
 
 /// Is `bytes` a WMF or EMF file?
 pub fn is_metafile(bytes: &[u8]) -> bool {
@@ -701,6 +703,10 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
             if k.is_finite() && k > 1e-12 { HAIRLINE / k } else { 0.0 }
         }
     };
+    let dot_floor = {
+        let k = scale_of(m);
+        if k.is_finite() && k > 1e-12 { DOT_MIN / k } else { 0.0 }
+    };
     ctx.set_transform(m);
     ctx.set_fill_rule(peniko::Fill::NonZero);
     ctx.push_clip_layer(&dest.to_path(0.1));
@@ -715,7 +721,8 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
                 }
                 if let Some((s, sw)) = stroke {
                     ctx.set_paint(rgba(s));
-                    ctx.set_stroke(pen_stroke(sw.max(hairline), dotted));
+                    let width = sw.max(hairline);
+                    ctx.set_stroke(pen_stroke(if dotted { width.max(dot_floor) } else { width }, dotted));
                     ctx.stroke_path(&path);
                 }
             }),
