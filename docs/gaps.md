@@ -279,6 +279,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - 3-D column/bar axis labels stand at PowerPoint's measured distances from their axes and a right legend beside a depth axis ends at the 2-D margin (D0494); the 3-D box's depth still runs ~3 pt long on PowerPoint's default 3-D clustered column.
 - Filled-series legend keys (bar, column, area, pie) are squares 0.5493 x the legend text size with the text 0.25 x the size after them, as PowerPoint's PDF export draws them (D0467).
 - Flat-chart text is placed from its ascent+descent box and a side legend centres its entries without the trailing spacing (D0525): keys, value and category labels within 0.5 pt of PowerPoint at 18 pt. An automatic chart title is drawn 0.135 x its size below its band's top (D0534; 2.5 pt at 18 pt, matching PowerPoint's ink); other title sizes are not yet measured.
+- A date category axis (`c:dateAx`) draws its tick marks at the major unit its labels use, from the first date, not at every base unit: a 51-day daily chart with a 7-day major unit gets 8 ticks, as PowerPoint's PDF export draws them (D0598).
 - A bottom or top legend leaves PowerPoint's space after each entry: `size x (0.28 + 0.045 x min(n, 6)) + 0.163 x mean text width`, one value per row, fitted to 12 PowerPoint PDF exports within 0.26 pt; the row is centred with 0.6 x size after each entry, as PowerPoint keeps its first entry there (D0533).
 
 100% stacked line and area charts now import, normalize and save with percentStacked grouping (D0070).
@@ -514,6 +515,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-23 | trivial | D0598: date category axes draw tick marks every major unit (the labels' step) instead of every base unit; text axes unchanged. Tests `crates/render/tests/chart_date_axis_ticks.rs`. Scores unchanged. |
 | 2026-11-22 | minor | D0590: EMF/WMF shapes drawn with R2_XORPEN, a solid black R2_COPYPEN mask, then the same shapes XORed again draw as those shapes clipped to the mask (a new `Item::Clipped`, raster and PDF), not a black shape; a lone XOR pair or a mask without a second XOR run draws as before. Tests `crates/metafile/src/tests_wmf_xor_mask.rs`, `crates/render/src/tests_metafile_xor_mask.rs`. |
 | 2026-11-22 | trivial | Charts with no series draw only the chart area's fill, outline and an explicit title (no axes, gridlines or legend), as PowerPoint exports them; histogram, Pareto and box & whisker views follow the view drawn. Model and round-trip unchanged |
 | 2026-11-20 | minor | D0555: `.ppt` texture and picture fills on shapes keep `fillOpacity` ([MS-ODRAW] 0x0182) as `PictureFill.alpha`; backgrounds remain unchanged. Tests `crates/ppt/src/tests_fill_picture_opacity.rs`. Scores unchanged. |

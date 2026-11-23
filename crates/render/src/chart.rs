@@ -1158,7 +1158,20 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         rctx,
         c,
         m,
-        AxisLines { plot, horiz, cross, val_x, primary_ticks: &primary_ticks, to_v: &to_v, band, nspan, offset, xscale, to_x: &to_x },
+        AxisLines {
+            plot,
+            horiz,
+            cross,
+            val_x,
+            primary_ticks: &primary_ticks,
+            to_v: &to_v,
+            band,
+            nspan,
+            offset,
+            date_step: dates.as_ref().map(|_| label_units),
+            xscale,
+            to_x: &to_x,
+        },
     );
     draw_value_labels(ctx, &grid_drawing);
     draw_category_labels(ctx, &category_drawing);
@@ -1853,6 +1866,9 @@ struct AxisLines<'a> {
     nspan: f64,
     /// Half a band when the categories sit on the band edges rather than their centres.
     offset: f64,
+    /// On a date axis, the major step in bands that the labels use: tick marks sit only every
+    /// `date_step` bands from the first date. `None` on a text axis (a tick at every band).
+    date_step: Option<f64>,
     /// A scatter chart's X axis scale (low, high, major unit) and its value-to-position map.
     xscale: Option<(f64, f64, f64)>,
     to_x: &'a dyn Fn(f64) -> Option<f64>,
@@ -1893,7 +1909,7 @@ fn add_tick(ax: &mut BezPath, kind: TickMark, len: f64, (horizontal, at, pos, ou
 /// categories themselves when the value axis crosses at their centres, or at a scatter chart's X
 /// major values. Category axes take no minor ticks.
 fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLines<'_>) {
-    let AxisLines { plot, horiz, cross, band, nspan, offset, xscale, to_x, .. } = *axes;
+    let AxisLines { plot, horiz, cross, band, nspan, offset, date_step, xscale, to_x, .. } = *axes;
     let (horizontal, out) = if horiz { (false, -1.0) } else { (true, 1.0) };
     let mut tick = |pos: f64| add_tick(ax, ticks.major, IMPLICIT_TICK, (horizontal, cross, pos, out));
     match xscale.filter(|_| !horiz) {
@@ -1907,10 +1923,14 @@ fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLine
         None => {
             let n = if nspan.is_finite() && nspan > 0.0 { (nspan.round() as usize).min(MAX_AXIS_TICKS) } else { 0 };
             let start = if horiz { plot.y0 } else { plot.x0 };
+            // A date axis ticks at its major unit, the labels' step (in base units), not at
+            // every base unit.
+            let step = date_step.filter(|s| s.is_finite() && *s >= 1.0).unwrap_or(1.0);
+            let at = |k: usize| k as f64 * step;
             if c.cat_ticks_mid || offset > 0.0 {
-                (0..n).for_each(|k| tick(start + band * (k as f64 + 0.5 - offset)));
+                (0..n).map(at).take_while(|&p| p < n as f64 - 1e-9).for_each(|p| tick(start + band * (p + 0.5 - offset)));
             } else {
-                (0..=n).for_each(|k| tick(start + band * k as f64));
+                (0..=n).map(at).take_while(|&p| p <= nspan + 1e-9).for_each(|p| tick(start + band * p));
             }
         }
     }
