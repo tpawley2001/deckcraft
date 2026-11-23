@@ -2058,7 +2058,7 @@ fn legend_key_width(item: &LegendItem, line_keys: bool, has_stroked_line: bool, 
     } else if item.marker.is_none() && !item.round {
         base * LEGEND_SQUARE_KEY_EM
     } else {
-        0.7
+        base * 0.7
     }
 }
 
