@@ -299,10 +299,12 @@ mod tests {
         // An empty chain and a character no loaded face draws: the loaded faces are searched,
         // then the default family is looked up, which loads it (taking the faces' write lock).
         // Holding the search's read lock across that lookup hung the thread.
+        // Build the database first: parsing every bundled face is slow in a debug build on a busy
+        // machine, and only the cascade can deadlock.
+        let db = FontDb::with_font_dirs(Vec::new());
+        db.set_system_fallback(false);
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let db = FontDb::with_font_dirs(Vec::new());
-            db.set_system_fallback(false);
             let _ = tx.send(db.cascade(&['\u{10FFFD}'], &[], "Regular").family.clone());
         });
         let family = rx.recv_timeout(std::time::Duration::from_secs(30)).expect("cascade did not return");
