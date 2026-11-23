@@ -2072,9 +2072,15 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     // text size (9.89 pt at 18 pt, 4.94 pt at 9 pt, on its PDF export) and starts the text 0.25 x
     // the size after it. A bubble series' round dot keeps its own slot.
     let filled_square = |item: &LegendItem| item.line_width.is_none() && item.marker.is_none() && !item.round;
+    let has_stroked_line = legend_items.iter().any(|item| item.line_width.is_some());
+    let mixed_key_slot = if has_stroked_line { 19.25 + legend_items.iter().filter_map(|item| item.line_width).fold(0.0_f64, f64::max) } else { 0.0 };
     let key_width = |item: &LegendItem| {
-        base * if item.line_width.is_some() || item.marker.is_some() {
-            23.0 / 18.0
+        if has_stroked_line && (item.line_width.is_some() || filled_square(item)) {
+            mixed_key_slot
+        } else if item.line_width.is_some() {
+            19.25 + item.line_width.unwrap_or(0.0)
+        } else if item.marker.is_some() {
+            base * 23.0 / 18.0
         } else if filled_square(item) {
             LEGEND_SQUARE_KEY_EM
         } else {
@@ -2087,6 +2093,8 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     let key_gap = |item: &LegendItem| {
         if item.marker.is_some() && item.line_width.is_none() {
             0.0
+        } else if filled_square(item) && has_stroked_line {
+            base * LEGEND_SQUARE_KEY_GAP_EM
         } else if filled_square(item) {
             base * LEGEND_SQUARE_KEY_GAP_EM
         } else {
@@ -2189,11 +2197,13 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         let kw = key_width(item);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
             let mut key = BezPath::new();
-            key.move_to((x, y + base * 0.65));
-            key.line_to((x + kw, y + base * 0.65));
+            let line_width = 19.25;
+            let line_x = x + (kw - line_width) * 0.5;
+            key.move_to((line_x, y + base * 0.65));
+            key.line_to((line_x + line_width, y + base * 0.65));
             ctx.set_transform(m);
             ctx.set_paint(color(*col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Butt));
+            ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Round));
             ctx.stroke_path(&key);
         } else if marker.is_none() {
             let key = if *round {
@@ -2201,7 +2211,10 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             } else {
                 // Centred where the old 0.7-size key was centred (0.65 x the size down).
                 let cy = y + base * 0.65;
-                Rect::new(x, cy - kw / 2.0, x + kw, cy + kw / 2.0).to_path(0.1)
+                let drawn_width = if has_stroked_line && filled_square(item) { 19.25 } else { kw };
+                let drawn_height = if has_stroked_line && filled_square(item) { base * LEGEND_SQUARE_KEY_EM } else { kw };
+                let key_x = x + (kw - drawn_width) * 0.5;
+                Rect::new(key_x, cy - drawn_height / 2.0, key_x + drawn_width, cy + drawn_height / 2.0).to_path(0.1)
             };
             fill_path_with(ctx, paint, &key, m);
             if let Some((oc, ow)) = outline.filter(|o| o.1 > 0.0) {
