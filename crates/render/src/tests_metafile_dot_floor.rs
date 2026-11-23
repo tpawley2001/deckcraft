@@ -37,8 +37,8 @@ fn record(function: u16, params: &[u16]) -> Vec<u8> {
 
 fn wmf(style: u16) -> Vec<u8> {
     let records = [
-        record(0x020c, &[1440, 1440]),           // SETWINDOWEXT (y, x)
-        record(0x02fa, &[style, 0, 0, 0, 0, 0]), // CREATEPENINDIRECT
+        record(0x020c, &[1440, 1440]),        // SETWINDOWEXT (y, x)
+        record(0x02fa, &[style, 0, 0, 0, 0]), // CREATEPENINDIRECT
         record(0x012d, &[0]),
         record(0x0214, &[720, 0]),    // MOVETO
         record(0x0213, &[720, 1440]), // LINETO
@@ -59,7 +59,7 @@ fn wmf(style: u16) -> Vec<u8> {
     out.extend(0x0300u16.to_le_bytes());
     out.extend(((records.len() / 2 + 9) as u32).to_le_bytes());
     out.extend(1u16.to_le_bytes());
-    out.extend(8u16.to_le_bytes());
+    out.extend(8u32.to_le_bytes());
     out.extend(0u16.to_le_bytes());
     out.extend(records);
     out
@@ -67,7 +67,9 @@ fn wmf(style: u16) -> Vec<u8> {
 
 fn strokes(style: u16, dest: Rect, transform: Affine) -> Vec<kurbo::Stroke> {
     let mut c = Strokes::default();
-    let drawn = crate::metafile::draw(&mut c, &wmf(style), dest, transform);
+    let bytes = wmf(style);
+    assert!(deckcraft_metafile::parse(&bytes).is_ok(), "WMF fixture parses: {:?}", deckcraft_metafile::parse(&bytes).err());
+    let drawn = crate::metafile::draw(&mut c, &bytes, dest, transform);
     assert!(drawn, "the picture draws");
     c.done
 }
