@@ -976,11 +976,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, bands) };
     let (plot, x2scale, top_x2) = secondary_x_layout(rctx, c, plot, area, base, horiz);
-    let plot = if horiz && auto && !c.y_hidden && manual_plot.is_none() {
-        value_label_overhang(rctx, c, plot, area, (min, max), base)
-    } else {
-        plot
-    };
+    let plot = if horiz && auto && !c.y_hidden && manual_plot.is_none() { value_label_overhang(rctx, c, plot, area, (min, max), base) } else { plot };
     let plot = manual_plot.unwrap_or(plot);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
