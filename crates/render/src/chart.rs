@@ -2959,40 +2959,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
             ctx.stroke_path(&p);
         }
         if has_markers(kind, s) {
-            let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(si));
-            let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(automatic_marker_size(c, kind, s)).clamp(2.0, 72.0);
-            let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
-            let markers: Vec<(BezPath, bool, MarkerPaint)> = pts
-                .iter()
-                .zip(&pt_index)
-                .filter_map(|(q, i)| {
-                    let point = s.point_markers.iter().find(|(index, _)| index == i).map(|(_, marker)| marker);
-                    let symbol = point.and_then(|p| p.symbol.as_deref()).filter(|s| *s != "auto").unwrap_or(symbol);
-                    let size = point.and_then(|p| p.size).filter(|v| v.is_finite()).unwrap_or(size).clamp(2.0, 72.0);
-                    let fill = point.and_then(|p| p.fill.as_ref()).or(s.marker_fill.as_ref());
-                    let line = point.and_then(|p| p.line.as_ref()).or(s.marker_line.as_ref());
-                    let mut paint = marker_paint(rctx, fill, line, col, width, series_line_hidden(s));
-                    // Chart styles 17-24 give an automatic marker interior the style's fill, as for bars.
-                    if fill.is_none() {
-                        paint.fill = styled_paint(rctx, c, col);
-                    }
-                    marker_path(*q, symbol, size).map(|(path, open)| (path, open, paint))
-                })
-                .collect();
-            // The style's shadow under the series' filled markers, before any of them is drawn.
-            if let Some(sh) = style_shadow(rctx, c) {
-                let items: Vec<(BezPath, Rgba)> = markers
-                    .iter()
-                    .filter(|(_, open, _)| !open)
-                    .filter_map(|(path, _, paint)| Some((path.clone(), paint_color(&paint.fill)?)))
-                    .collect();
-                if !items.is_empty() {
-                    cast_shadows(ctx, rctx, sh, m, &items);
-                }
-            }
-            for (path, open, paint) in &markers {
-                paint_marker(ctx, path, *open, paint, m);
-            }
+            draw_series_markers(ctx, rctx, c, m, kind, (si, s, col), (&pts, &pt_index));
         }
         line_value_labels(ctx, rctx, m, c, s, kind, &pts, &values, base, draw.text_color);
     }
@@ -3006,6 +2973,50 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
             rect,
             LabelStyle { size: base * 0.85, align: Align::Center, anchor: Anchor::Bottom, col: draw.text_color, bold: false },
         );
+    }
+}
+
+/// The markers of line, scatter or radar series `s` (index `si`, colour `col`) at `pts` (data
+/// point indices `pt_index`): in chart styles 17-24 the style's shadow under them first.
+fn draw_series_markers(
+    ctx: &mut dyn Canvas,
+    rctx: &Ctx,
+    c: &Chart,
+    m: Affine,
+    kind: ChartType,
+    (si, s, col): (usize, &deckcraft_model::chart::Series, Rgba),
+    (pts, pt_index): (&[Point], &[usize]),
+) {
+    let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(si));
+    let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(automatic_marker_size(c, kind, s)).clamp(2.0, 72.0);
+    let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
+    let markers: Vec<(BezPath, bool, MarkerPaint)> = pts
+        .iter()
+        .zip(pt_index)
+        .filter_map(|(q, i)| {
+            let point = s.point_markers.iter().find(|(index, _)| index == i).map(|(_, marker)| marker);
+            let symbol = point.and_then(|p| p.symbol.as_deref()).filter(|s| *s != "auto").unwrap_or(symbol);
+            let size = point.and_then(|p| p.size).filter(|v| v.is_finite()).unwrap_or(size).clamp(2.0, 72.0);
+            let fill = point.and_then(|p| p.fill.as_ref()).or(s.marker_fill.as_ref());
+            let line = point.and_then(|p| p.line.as_ref()).or(s.marker_line.as_ref());
+            let mut paint = marker_paint(rctx, fill, line, col, width, series_line_hidden(s));
+            // Chart styles 17-24 give an automatic marker interior the style's fill, as for bars.
+            if fill.is_none() {
+                paint.fill = styled_paint(rctx, c, col);
+            }
+            marker_path(*q, symbol, size).map(|(path, open)| (path, open, paint))
+        })
+        .collect();
+    // The style's shadow under the series' filled markers, before any of them is drawn.
+    if let Some(sh) = style_shadow(rctx, c) {
+        let items: Vec<(BezPath, Rgba)> =
+            markers.iter().filter(|(_, open, _)| !open).filter_map(|(path, _, paint)| Some((path.clone(), paint_color(&paint.fill)?))).collect();
+        if !items.is_empty() {
+            cast_shadows(ctx, rctx, sh, m, &items);
+        }
+    }
+    for (path, open, paint) in &markers {
+        paint_marker(ctx, path, *open, paint, m);
     }
 }
 
