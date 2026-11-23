@@ -218,6 +218,10 @@ pub(crate) fn clip_raw(raw: Raw, clip: &[P]) -> Vec<Raw> {
             t.clip = Some(cur.map(|v| v as f32));
             vec![Raw::Text { text: t, region }]
         }
+        Raw::Clipped { clip: c, even_odd, items } => {
+            let items: Vec<Raw> = items.into_iter().flat_map(|r| clip_raw(r, clip)).collect();
+            if items.is_empty() { Vec::new() } else { vec![Raw::Clipped { clip: c, even_odd, items }] }
+        }
     }
 }
 

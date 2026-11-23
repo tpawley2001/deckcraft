@@ -135,7 +135,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
 ### SVG pictures don't render
 - **Evidence:** `crates/render/src/images.rs` decodes through `image` 0.25 (PNG, JPEG, WebP, GIF,
   TIFF, BMP), and EMF/WMF through `deckcraft-metafile` (ported from WordCraft: paths, fills, pens,
-  pattern and hatch brushes, bitmaps and text; rectangle clip regions are applied except WMF META_INTERSECTCLIPRECT, EMF+ only
+  pattern and hatch brushes, bitmaps and text; rectangle clip regions are applied except WMF META_INTERSECTCLIPRECT;
+  shapes drawn with the XOR / black mask / XOR mix-mode idiom are clipped to the mask; EMF+ only
   pictures play their EMF+ records; substituted Webdings filled-circle markers use one-em discs).
   Nothing reads SVG; PowerPoint's Insert Icons stores SVG with a PNG fallback.
 - **Impact:** SVG icons show only their raster fallback, and SVG files can't be inserted.
@@ -513,6 +514,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-22 | minor | D0590: EMF/WMF shapes drawn with R2_XORPEN, a solid black R2_COPYPEN mask, then the same shapes XORed again draw as those shapes clipped to the mask (a new `Item::Clipped`, raster and PDF), not a black shape; a lone XOR pair or a mask without a second XOR run draws as before. Tests `crates/metafile/src/tests_wmf_xor_mask.rs`, `crates/render/src/tests_metafile_xor_mask.rs`. |
 | 2026-11-22 | trivial | Charts with no series draw only the chart area's fill, outline and an explicit title (no axes, gridlines or legend), as PowerPoint exports them; histogram, Pareto and box & whisker views follow the view drawn. Model and round-trip unchanged |
 | 2026-11-20 | minor | D0555: `.ppt` texture and picture fills on shapes keep `fillOpacity` ([MS-ODRAW] 0x0182) as `PictureFill.alpha`; backgrounds remain unchanged. Tests `crates/ppt/src/tests_fill_picture_opacity.rs`. Scores unchanged. |
 | 2026-11-20 | minor | D0554: missing Lucida Handwriting, Lucida Calligraphy, Brush Script MT/Std, Script MT Bold and Mistral draw in an italic stand-in on every fallback path, as PowerPoint embeds them as italic faces; Script MT Bold stays bold, the width-based family choice is unchanged, other Lucida families stay upright. Tests `crates/fonts/tests/script_families_italic.rs`. Scores unchanged. |

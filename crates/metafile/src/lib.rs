@@ -77,6 +77,8 @@ mod tests_wmf_scaled_viewport_blend;
 mod tests_wmf_trailing_map_mode;
 #[cfg(test)]
 mod tests_wmf_trailing_viewport;
+#[cfg(test)]
+mod tests_wmf_xor_mask;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -145,6 +147,9 @@ pub enum Item {
     },
     /// A text string.
     Text(Box<Text>),
+    /// `items` drawn inside the path `clip` (picture units), filled with its own rule (even-odd or
+    /// nonzero). Each child keeps its own clip region as well.
+    Clipped { clip: Vec<Seg>, even_odd: bool, items: Vec<Item> },
 }
 
 /// A brush tile: RGBA8 rows top-down (transparent where the brush leaves the background), each
@@ -186,7 +191,7 @@ pub(crate) struct Frame {
 /// Parses a WMF (placeable or plain) or EMF file.
 pub fn parse(bytes: &[u8]) -> Result<Picture, Error> {
     let b = Bytes(bytes);
-    let (cv, frame) = if emf::is_emf(b) {
+    let (mut cv, frame) = if emf::is_emf(b) {
         emf::parse(b)?
     } else if wmf::is_wmf(b) {
         // A WMF converted from an EMF can carry the original in MFCOMMENT escapes; PowerPoint draws
@@ -195,6 +200,7 @@ pub fn parse(bytes: &[u8]) -> Result<Picture, Error> {
     } else {
         return Err(Error::NotMetafile);
     };
+    cv.end_mix();
     Ok(build(cv.items, frame))
 }
 
@@ -231,72 +237,92 @@ fn build(raw: Vec<Raw>, frame: Option<Frame>) -> Picture {
     let stroke_scale = (sx + sy) / 2.0;
     // No stroke is wider than the picture's diagonal: anything wider is a mapping artefact.
     let diag = size.0.hypot(size.1);
-    // Tiles shared by several fills stay shared.
-    let mut tiles: HashMap<*const canvas::RawTile, (Arc<canvas::RawTile>, Arc<Tile>)> = HashMap::new();
-    let items = raw.into_iter().filter_map(|r| match r {
-        Raw::Path { ops, fill, stroke, even_odd, region } => {
-            let segs = ops.iter().map(|op| seg(op, tf)).collect::<Option<Vec<Seg>>>()?;
-            if segs.len() < 2 {
-                return None;
-            }
-            let stroke = stroke.and_then(|(c, w)| Some((c, f((w * stroke_scale).min(diag))?)));
-            Some(Item::Path { segs, fill, stroke, even_odd, region: map_region(region, &tf)?, dotted: false })
-        }
-        Raw::Dotted { ops, color, width, region } => {
-            let segs = ops.iter().map(|op| seg(op, tf)).collect::<Option<Vec<Seg>>>()?;
-            if segs.len() < 2 {
-                return None;
-            }
-            let stroke = Some((color, f((width * stroke_scale).min(diag))?));
-            Some(Item::Path { segs, fill: None, stroke, even_odd: false, region: map_region(region, &tf)?, dotted: true })
-        }
-        Raw::Bitmap { rect: r, img, region } => {
-            let (x, y) = tf((r[0], r[1]));
-            let rect = [f(x)?, f(y)?, f(r[2] * sx)?, f(r[3] * sy)?];
-            Some(Item::Bitmap { rect, width: img.w as u32, height: img.h as u32, rgba: img.px, region: map_region(region, &tf)? })
-        }
-        Raw::Pattern { ops, even_odd, tile, region } => {
-            let segs = ops.iter().map(|op| seg(op, tf)).collect::<Option<Vec<Seg>>>()?;
-            if segs.len() < 2 {
-                return None;
-            }
-            let key = Arc::as_ptr(&tile);
-            let tile = match tiles.get(&key) {
-                Some((_, t)) => t.clone(),
-                None => {
-                    let (ox, oy) = tf((0.0, 0.0));
-                    let t = Arc::new(Tile {
-                        width: u32::try_from(tile.w).ok()?,
-                        height: u32::try_from(tile.h).ok()?,
-                        rgba: tile.px.clone(),
-                        cell: [f(tile.cell * sx)?, f(tile.cell * sy)?],
-                        origin: [f(ox)?, f(oy)?],
-                    });
-                    // The raw tile is kept with its key, so the address is never reused by another.
-                    tiles.insert(key, (tile.clone(), t.clone()));
-                    t
-                }
-            };
-            Some(Item::Pattern { segs, even_odd, tile, region: map_region(region, &tf)? })
-        }
-        Raw::Text { mut text, region } => {
-            // Device to picture: scale by (sx, sy) after moving the frame's corner to the origin.
-            let [a, b, c, d, e, g] = text.transform;
-            let (e, g) = tf((e, g));
-            text.transform = [a * sx, b * sy, c * sx, d * sy, e, g];
-            if !text.transform.iter().all(|v| v.is_finite()) {
-                return None;
-            }
-            if let Some([x0, y0, x1, y1]) = text.clip {
-                let (p, q) = (tf((f64::from(x0), f64::from(y0))), tf((f64::from(x1), f64::from(y1))));
-                text.clip = Some([f(p.0.min(q.0))?, f(p.1.min(q.1))?, f(p.0.max(q.0))?, f(p.1.max(q.1))?]);
-            }
-            text.region = map_region(region, &tf)?;
-            Some(Item::Text(text))
-        }
-    });
-    let items = items.collect();
+    let mut b = Build { tf, sx, sy, stroke_scale, diag, tiles: HashMap::new() };
+    let items = raw.into_iter().filter_map(|r| b.item(r)).collect();
     Picture { width: f(size.0).unwrap_or(0.0), height: f(size.1).unwrap_or(0.0), items }
+}
+
+/// Device-space output mapped into the picture frame by `tf` (scale `sx`, `sy`).
+struct Build<F> {
+    tf: F,
+    sx: f64,
+    sy: f64,
+    stroke_scale: f64,
+    diag: f64,
+    /// Tiles shared by several fills stay shared.
+    tiles: HashMap<*const canvas::RawTile, (Arc<canvas::RawTile>, Arc<Tile>)>,
+}
+
+impl<F: Fn(P) -> P> Build<F> {
+    fn item(&mut self, r: Raw) -> Option<Item> {
+        match r {
+            Raw::Path { ops, fill, stroke, even_odd, region } => {
+                let segs = ops.iter().map(|op| seg(op, &self.tf)).collect::<Option<Vec<Seg>>>()?;
+                if segs.len() < 2 {
+                    return None;
+                }
+                let stroke = stroke.and_then(|(c, w)| Some((c, f((w * self.stroke_scale).min(self.diag))?)));
+                Some(Item::Path { segs, fill, stroke, even_odd, region: map_region(region, &self.tf)?, dotted: false })
+            }
+            Raw::Dotted { ops, color, width, region } => {
+                let segs = ops.iter().map(|op| seg(op, &self.tf)).collect::<Option<Vec<Seg>>>()?;
+                if segs.len() < 2 {
+                    return None;
+                }
+                let stroke = Some((color, f((width * self.stroke_scale).min(self.diag))?));
+                Some(Item::Path { segs, fill: None, stroke, even_odd: false, region: map_region(region, &self.tf)?, dotted: true })
+            }
+            Raw::Bitmap { rect: r, img, region } => {
+                let (x, y) = (self.tf)((r[0], r[1]));
+                let rect = [f(x)?, f(y)?, f(r[2] * self.sx)?, f(r[3] * self.sy)?];
+                Some(Item::Bitmap { rect, width: img.w as u32, height: img.h as u32, rgba: img.px, region: map_region(region, &self.tf)? })
+            }
+            Raw::Pattern { ops, even_odd, tile, region } => {
+                let segs = ops.iter().map(|op| seg(op, &self.tf)).collect::<Option<Vec<Seg>>>()?;
+                if segs.len() < 2 {
+                    return None;
+                }
+                let key = Arc::as_ptr(&tile);
+                let tile = match self.tiles.get(&key) {
+                    Some((_, t)) => t.clone(),
+                    None => {
+                        let (ox, oy) = (self.tf)((0.0, 0.0));
+                        let t = Arc::new(Tile {
+                            width: u32::try_from(tile.w).ok()?,
+                            height: u32::try_from(tile.h).ok()?,
+                            rgba: tile.px.clone(),
+                            cell: [f(tile.cell * self.sx)?, f(tile.cell * self.sy)?],
+                            origin: [f(ox)?, f(oy)?],
+                        });
+                        // The raw tile is kept with its key, so the address is never reused by another.
+                        self.tiles.insert(key, (tile.clone(), t.clone()));
+                        t
+                    }
+                };
+                Some(Item::Pattern { segs, even_odd, tile, region: map_region(region, &self.tf)? })
+            }
+            Raw::Text { mut text, region } => {
+                // Device to picture: scale by (sx, sy) after moving the frame's corner to the origin.
+                let [a, b, c, d, e, g] = text.transform;
+                let (e, g) = (self.tf)((e, g));
+                text.transform = [a * self.sx, b * self.sy, c * self.sx, d * self.sy, e, g];
+                if !text.transform.iter().all(|v| v.is_finite()) {
+                    return None;
+                }
+                if let Some([x0, y0, x1, y1]) = text.clip {
+                    let (p, q) = ((self.tf)((f64::from(x0), f64::from(y0))), (self.tf)((f64::from(x1), f64::from(y1))));
+                    text.clip = Some([f(p.0.min(q.0))?, f(p.1.min(q.1))?, f(p.0.max(q.0))?, f(p.1.max(q.1))?]);
+                }
+                text.region = map_region(region, &self.tf)?;
+                Some(Item::Text(text))
+            }
+            Raw::Clipped { clip, even_odd, items } => {
+                let clip = clip.iter().map(|op| seg(op, &self.tf)).collect::<Option<Vec<Seg>>>()?;
+                let items: Vec<Item> = items.into_iter().filter_map(|r| self.item(r)).collect();
+                (clip.len() >= 2 && !items.is_empty()).then_some(Item::Clipped { clip, even_odd, items })
+            }
+        }
+    }
 }
 
 fn map_region(region: Option<Vec<[f64; 4]>>, tf: &impl Fn(P) -> P) -> Option<Option<Vec<[f32; 4]>>> {
@@ -369,6 +395,12 @@ fn bbox(raw: &[Raw]) -> Option<[f64; 4]> {
                 grow((rect[0] + rect[2], rect[1] + rect[3]));
             }
             Raw::Text { text: t, .. } => grow((t.transform[4], t.transform[5])),
+            Raw::Clipped { items, .. } => {
+                if let Some([x0, y0, x1, y1]) = bbox(items) {
+                    grow((x0, y0));
+                    grow((x1, y1));
+                }
+            }
         }
     }
     b
