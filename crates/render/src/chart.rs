@@ -2960,16 +2960,38 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         }
         if has_markers(kind, s) {
             let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(si));
-            let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 72.0);
+            let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(automatic_marker_size(c, kind, s)).clamp(2.0, 72.0);
             let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
-            for (q, i) in pts.iter().zip(&pt_index) {
-                let point = s.point_markers.iter().find(|(index, _)| index == i).map(|(_, marker)| marker);
-                let symbol = point.and_then(|p| p.symbol.as_deref()).filter(|s| *s != "auto").unwrap_or(symbol);
-                let size = point.and_then(|p| p.size).filter(|v| v.is_finite()).unwrap_or(size).clamp(2.0, 72.0);
-                let fill = point.and_then(|p| p.fill.as_ref()).or(s.marker_fill.as_ref());
-                let line = point.and_then(|p| p.line.as_ref()).or(s.marker_line.as_ref());
-                let paint = marker_paint(rctx, fill, line, col, width, series_line_hidden(s));
-                draw_marker(ctx, *q, symbol, size, &paint, m);
+            let markers: Vec<(BezPath, bool, MarkerPaint)> = pts
+                .iter()
+                .zip(&pt_index)
+                .filter_map(|(q, i)| {
+                    let point = s.point_markers.iter().find(|(index, _)| index == i).map(|(_, marker)| marker);
+                    let symbol = point.and_then(|p| p.symbol.as_deref()).filter(|s| *s != "auto").unwrap_or(symbol);
+                    let size = point.and_then(|p| p.size).filter(|v| v.is_finite()).unwrap_or(size).clamp(2.0, 72.0);
+                    let fill = point.and_then(|p| p.fill.as_ref()).or(s.marker_fill.as_ref());
+                    let line = point.and_then(|p| p.line.as_ref()).or(s.marker_line.as_ref());
+                    let mut paint = marker_paint(rctx, fill, line, col, width, series_line_hidden(s));
+                    // Chart styles 17-24 give an automatic marker interior the style's fill, as for bars.
+                    if fill.is_none() {
+                        paint.fill = styled_paint(rctx, c, col);
+                    }
+                    marker_path(*q, symbol, size).map(|(path, open)| (path, open, paint))
+                })
+                .collect();
+            // The style's shadow under the series' filled markers, before any of them is drawn.
+            if let Some(sh) = style_shadow(rctx, c) {
+                let items: Vec<(BezPath, Rgba)> = markers
+                    .iter()
+                    .filter(|(_, open, _)| !open)
+                    .filter_map(|(path, _, paint)| Some((path.clone(), paint_color(&paint.fill)?)))
+                    .collect();
+                if !items.is_empty() {
+                    cast_shadows(ctx, rctx, sh, m, &items);
+                }
+            }
+            for (path, open, paint) in &markers {
+                paint_marker(ctx, path, *open, paint, m);
             }
         }
         line_value_labels(ctx, rctx, m, c, s, kind, &pts, &values, base, draw.text_color);
@@ -3190,10 +3212,33 @@ fn stroke_marker(ctx: &mut dyn Canvas, path: &BezPath, paint: &MarkerPaint, m: A
     }
 }
 
+/// The marker size of a series with no `c:size`: 7, except that chart styles 17-24 (row 2 of the
+/// ECMA-376 §21.2.2.196 grid) draw a markers-only scatter series (line `a:noFill`) at 10, as
+/// PowerPoint does (10.75 pt tip to tip with its 0.75 pt outline).
+fn automatic_marker_size(c: &Chart, kind: ChartType, s: &deckcraft_model::chart::Series) -> f64 {
+    if kind == ChartType::Scatter && (17..=24).contains(&c.style) && series_line_hidden(s) { 10.0 } else { 7.0 }
+}
+
 /// Marker geometry in a point-sized box with separate interior and outline paints.
 pub(crate) fn draw_marker(ctx: &mut dyn Canvas, q: Point, symbol: &str, size: f64, paint: &MarkerPaint, m: Affine) {
+    if let Some((p, open)) = marker_path(q, symbol, size) {
+        paint_marker(ctx, &p, open, paint, m);
+    }
+}
+
+/// Fill (unless `open`, a stroked-only symbol) and outline marker path `p`.
+fn paint_marker(ctx: &mut dyn Canvas, p: &BezPath, open: bool, paint: &MarkerPaint, m: Affine) {
+    if !open {
+        fill_path_with(ctx, &paint.fill, p, m);
+    }
+    stroke_marker(ctx, p, paint, m, open);
+}
+
+/// The path of marker `symbol` of `size` points centred on `q`, and whether it is an open
+/// (stroked-only) symbol; `None` for no marker.
+fn marker_path(q: Point, symbol: &str, size: f64) -> Option<(BezPath, bool)> {
     if symbol == "none" {
-        return;
+        return None;
     }
     let r = size / 2.0;
     let mut p = BezPath::new();
@@ -3227,14 +3272,12 @@ pub(crate) fn draw_marker(ctx: &mut dyn Canvas, q: Point, symbol: &str, size: f6
                 p.move_to((q.x - r, q.y + r));
                 p.line_to((q.x + r, q.y - r));
             }
-            stroke_marker(ctx, &p, paint, m, true);
-            return;
+            return Some((p, true));
         }
         "dot" => p = kurbo::Circle::new(q, r / 2.0).to_path(0.1),
         _ => p = kurbo::Circle::new(q, r).to_path(0.1),
     }
-    fill_path_with(ctx, &paint.fill, &p, m);
-    stroke_marker(ctx, &p, paint, m, false);
+    Some((p, false))
 }
 
 /// A style's shadow under every bar in `boxes` (category, bar, value, start, end, box), before any
