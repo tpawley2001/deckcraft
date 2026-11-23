@@ -115,7 +115,7 @@ fn blue(px: [u8; 4]) -> bool {
 /// run down the column through its top tip.
 fn top_marker(img: &Image) -> (u32, u32, u32) {
     let (x0, x1, y0, y1) = ((100.0 * SCALE) as u32, (700.0 * SCALE) as u32, (100.0 * SCALE) as u32, (400.0 * SCALE) as u32);
-    let (x, top) = (y0..y1).find_map(|y| (x0..x1).filter(|&x| blue(img.pixel(x, y))).next_back().map(|x| (x, y))).expect("no marker");
+    let (x, top) = (y0..y1).find_map(|y| (x0..x1).rfind(|&x| blue(img.pixel(x, y))).map(|x| (x, y))).expect("no marker");
     // The tip may be a few pixels wide: take the middle of that first blue row.
     let first = (x0..=x).find(|&xx| blue(img.pixel(xx, top))).unwrap();
     let cx = (first + x) / 2;
