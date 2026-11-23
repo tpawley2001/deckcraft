@@ -266,6 +266,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 
 ### Charts: data grid, elements and the newer chart types
 
+- D0593: scatter and bubble series draw their data labels (the Y value), placed by `c:dLblPos` (r default, l, t, b, ctr; 11 / 11.5 pt from the point centre as PowerPoint's PDF export places 18 pt labels) with per-point `c:dLbl` positions and deletions; position and overrides round-trip. Custom label text, per-label fonts and manual label layout remain open.
 - D0513: hidden 3-D series-axis labels (`tickLblPos="none"` or `delete="1"`) now import, save and render without depth labels or their width reservation.
 - 3-D column and bar primary value axes omit 5% headroom, rounding the data maximum to the
   major unit while keeping its existing automatic choice; 2-D charts and secondary axes
@@ -514,6 +515,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-22 | minor | D0593: scatter and bubble data labels draw, placed by `c:dLblPos` and per-point `c:dLbl` (position, delete); both are read and written. Tests `crates/render/tests/chart_scatter_data_labels.rs`, `crates/pptx/src/read/chart_label_pos_tests.rs`. Scores unchanged. |
 | 2026-11-22 | minor | D0590: EMF/WMF shapes drawn with R2_XORPEN, a solid black R2_COPYPEN mask, then the same shapes XORed again draw as those shapes clipped to the mask (a new `Item::Clipped`, raster and PDF), not a black shape; a lone XOR pair or a mask without a second XOR run draws as before. Tests `crates/metafile/src/tests_wmf_xor_mask.rs`, `crates/render/src/tests_metafile_xor_mask.rs`. |
 | 2026-11-22 | trivial | Charts with no series draw only the chart area's fill, outline and an explicit title (no axes, gridlines or legend), as PowerPoint exports them; histogram, Pareto and box & whisker views follow the view drawn. Model and round-trip unchanged |
 | 2026-11-20 | minor | D0555: `.ppt` texture and picture fills on shapes keep `fillOpacity` ([MS-ODRAW] 0x0182) as `PictureFill.alpha`; backgrounds remain unchanged. Tests `crates/ppt/src/tests_fill_picture_opacity.rs`. Scores unchanged. |

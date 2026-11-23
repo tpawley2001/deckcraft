@@ -245,14 +245,23 @@ pub struct PointMarker {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LabelPos {
+    /// `bestFit`: the application chooses (pie charts).
     BestFit,
+    /// `b`: below the point.
     Bottom,
+    /// `ctr`: centred on the point (or inside the bar or slice).
     Center,
+    /// `inBase`: inside a bar, at its base.
     InBase,
+    /// `inEnd`: inside a bar or slice, at its end.
     InEnd,
+    /// `l`: left of the point.
     Left,
+    /// `outEnd`: outside a bar or slice, past its end.
     OutEnd,
+    /// `r`: right of the point (scatter and bubble charts' default).
     Right,
+    /// `t`: above the point.
     Top,
 }
 

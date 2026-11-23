@@ -2831,7 +2831,7 @@ fn line_value_labels(
 ) {
     // A line series that asks for value labels (`c:dLbls/c:showVal`) shows each point's value
     // just above it, as bars do theirs (#2066). Area series keep none (theirs sit inside the
-    // area), and scatter and bubble series, which also come here, are left as they were.
+    // area); scatter and bubble series place theirs by `c:dLblPos` ([`xy_point_labels`]).
     if matches!(kind, ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine) && c.series_data_labels(s) {
         let gap = base * 0.3 + 3.5;
         for (q, v) in pts.iter().zip(values) {
@@ -2844,6 +2844,62 @@ fn line_value_labels(
                 LabelStyle { size: base * 0.9, align: Align::Center, anchor: Anchor::Bottom, col: text_color, bold: false },
             );
         }
+    }
+}
+
+/// Gap, in points, from a scatter or bubble point's centre to its data label's box when the label
+/// sits beside the point (`c:dLblPos` r or l), measured on PowerPoint's PDF export (18 pt labels).
+const XY_LABEL_SIDE_GAP: f64 = 11.0;
+/// The same gap for a label above or below the point (`c:dLblPos` t or b).
+const XY_LABEL_VERTICAL_GAP: f64 = 11.5;
+
+/// The data labels of scatter or bubble series `s` (`c:dLbls`): one per point, the point's Y value,
+/// placed by the point's `c:dLbl` position, else the series' `c:dLblPos`, else to the right
+/// (ECMA-376 Part 1 §21.2.2.47-48). A point whose `c:dLbl` is deleted gets none.
+fn xy_point_labels(
+    c: &Chart,
+    s: &deckcraft_model::chart::Series,
+    pts: &[Point],
+    index: &[usize],
+    values: &[f64],
+    base: f64,
+) -> Vec<(String, Rect, Align, Anchor)> {
+    use deckcraft_model::chart::LabelPos;
+    if !c.series_data_labels(s) {
+        return Vec::new();
+    }
+    // Wide enough for any number label; the text aligns to the edge facing the point.
+    let (w, h) = (base * 20.0, base * 1.4);
+    let mut out = Vec::new();
+    for ((q, i), v) in pts.iter().zip(index).zip(values) {
+        let own = s.point_labels.iter().find(|(k, _)| k == i).map(|(_, l)| l);
+        if own.is_some_and(|l| l.deleted) {
+            continue;
+        }
+        let pos = own.and_then(|l| l.pos).or(s.label_pos);
+        let (x, y) = (q.x, q.y);
+        let (r, align, anchor) = match pos {
+            Some(LabelPos::Left) => {
+                (Rect::new(x - XY_LABEL_SIDE_GAP - w, y - h / 2.0, x - XY_LABEL_SIDE_GAP, y + h / 2.0), Align::Right, Anchor::Middle)
+            }
+            Some(LabelPos::Top) => {
+                (Rect::new(x - w / 2.0, y - XY_LABEL_VERTICAL_GAP - h, x + w / 2.0, y - XY_LABEL_VERTICAL_GAP), Align::Center, Anchor::Bottom)
+            }
+            Some(LabelPos::Bottom) => {
+                (Rect::new(x - w / 2.0, y + XY_LABEL_VERTICAL_GAP, x + w / 2.0, y + XY_LABEL_VERTICAL_GAP + h), Align::Center, Anchor::Top)
+            }
+            Some(LabelPos::Center) => (Rect::new(x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0), Align::Center, Anchor::Middle),
+            // Right, and the positions scatter and bubble charts do not offer.
+            _ => (Rect::new(x + XY_LABEL_SIDE_GAP, y - h / 2.0, x + XY_LABEL_SIDE_GAP + w, y + h / 2.0), Align::Left, Anchor::Middle),
+        };
+        out.push((c.point_data_label(s, *i, *v), r, align, anchor));
+    }
+    out
+}
+
+fn draw_xy_labels(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, labels: Vec<(String, Rect, Align, Anchor)>, base: f64, col: Rgba) {
+    for (text, r, align, anchor) in labels {
+        label(ctx, rctx, m, &text, r, LabelStyle { size: base * 0.9, align, anchor, col, bold: false });
     }
 }
 
@@ -2865,6 +2921,8 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
     // Bubble series are drawn once every series' bubbles are known, so a style's shadow goes under
     // all of them first.
     let mut bubbles: Vec<(usize, &deckcraft_model::chart::Series, Vec<(Point, f64, bool)>)> = vec![];
+    // Bubble labels go on top of every bubble.
+    let mut bubble_labels = Vec::new();
     for (si, s) in c.series.iter().enumerate() {
         let kind = c.series_kind(s);
         if kind.is_bar_like() || kind == ChartType::Stock {
@@ -2934,6 +2992,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         if kind == ChartType::Bubble {
             let points: Vec<(Point, usize)> = pts.iter().copied().zip(pt_index.iter().copied()).collect();
             bubbles.push((si, s, bubble_discs(c, s, plot, &points)));
+            bubble_labels.extend(xy_point_labels(c, s, &pts, &pt_index, &values, base));
             continue;
         }
         let p = if s.smooth && !area_kind && pts.len() > 2 { smooth_path(&pts) } else { polyline(&pts) };
@@ -2972,9 +3031,15 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
                 draw_marker(ctx, *q, symbol, size, &paint, m);
             }
         }
-        line_value_labels(ctx, rctx, m, c, s, kind, &pts, &values, base, draw.text_color);
+        if kind == ChartType::Scatter {
+            let xy = xy_point_labels(c, s, &pts, &pt_index, &values, base);
+            draw_xy_labels(ctx, rctx, m, xy, base, draw.text_color);
+        } else {
+            line_value_labels(ctx, rctx, m, c, s, kind, &pts, &values, base, draw.text_color);
+        }
     }
     draw_bubble_series(ctx, rctx, c, m, bubbles);
+    draw_xy_labels(ctx, rctx, m, bubble_labels, base, draw.text_color);
     for (text, rect) in labels {
         label(
             ctx,
