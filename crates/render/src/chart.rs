@@ -2093,8 +2093,6 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     let key_gap = |item: &LegendItem| {
         if item.marker.is_some() && item.line_width.is_none() {
             0.0
-        } else if filled_square(item) && has_stroked_line {
-            base * LEGEND_SQUARE_KEY_GAP_EM
         } else if filled_square(item) {
             base * LEGEND_SQUARE_KEY_GAP_EM
         } else {
