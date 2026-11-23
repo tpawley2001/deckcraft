@@ -2143,6 +2143,14 @@ impl<'a> Ctx<'a> {
             if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) && para_props.bullet_font.is_none() {
                 para_props.bullet_font_follow_text = Some(true);
             }
+            // Likewise a bullet whose resolved PF gives it no size of its own (`bulletHasSize` clear or
+            // absent) draws at the text size (`a:buSzTx`), not the master level style's size.
+            if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. }))
+                && para_props.bullet_size.is_none()
+                && para_props.bullet_size_points.is_none()
+            {
+                para_props.bullet_size_follow_text = Some(true);
+            }
             // A ruler-set left margin with no ruler indent puts the bullet at the text start;
             // PowerPoint does not add an automatic hang when the resolved indent is zero.
             if block.ruler.present && context == TextContext::TextBox {
