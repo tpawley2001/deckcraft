@@ -1254,6 +1254,10 @@ mod chart_text_inherit_tests;
 mod chart_unsized_text_tests;
 
 #[cfg(test)]
+#[path = "chart_label_pos_tests.rs"]
+mod chart_label_pos_tests;
+
+#[cfg(test)]
 #[path = "pie_label_parts_tests.rs"]
 mod pie_label_parts_tests;
 
