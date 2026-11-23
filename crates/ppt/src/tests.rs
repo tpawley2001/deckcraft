@@ -491,6 +491,8 @@ mod tests_anim_follow;
 mod tests_bullet_font_charset;
 #[path = "tests_bullet_font_follows_text.rs"]
 mod tests_bullet_font_follows_text;
+#[path = "tests_bullet_size_follows_text.rs"]
+mod tests_bullet_size_follows_text;
 #[path = "tests_legacy_cloud.rs"]
 mod tests_legacy_cloud;
 #[path = "tests_pid_hlinks.rs"]
