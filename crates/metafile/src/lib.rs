@@ -77,6 +77,8 @@ mod tests_wmf_scaled_viewport_blend;
 mod tests_wmf_trailing_map_mode;
 #[cfg(test)]
 mod tests_wmf_trailing_viewport;
+#[cfg(test)]
+mod tests_wmf_xor_mask;
 
 use std::collections::HashMap;
 use std::sync::Arc;
