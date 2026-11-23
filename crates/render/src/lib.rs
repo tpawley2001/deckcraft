@@ -201,6 +201,8 @@ mod tests_chart_bar_cat_gutter;
 #[cfg(test)]
 mod tests_chart_bar_label_gap;
 #[cfg(test)]
+mod tests_chart_bar_value_overhang;
+#[cfg(test)]
 mod tests_chart_bar_value_unit;
 #[cfg(test)]
 mod tests_chart_box_axis;
