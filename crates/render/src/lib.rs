@@ -248,6 +248,8 @@ mod tests_chart_placed_text;
 #[cfg(test)]
 mod tests_chart_style_legend_pie;
 #[cfg(test)]
+mod tests_chart_style_markers;
+#[cfg(test)]
 mod tests_chart_style_shadow;
 #[cfg(test)]
 mod tests_chart_style_shadow_pie;
