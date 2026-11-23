@@ -2072,7 +2072,7 @@ fn legend_key_gap(item: &LegendItem, base: f64) -> f64 {
     }
 }
 
-fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
+fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> Rect {
     let rctx = draw.rctx;
     let c = draw.chart;
     let m = draw.transform;
@@ -2193,11 +2193,30 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             }
         }
     }
-    area = plot_area;
+    draw_legend_entries(ctx, draw, origin, vertical, &styles, row_gap, line_keys, has_stroked_line, mixed_key_slot);
+    plot_area
+}
+
+fn draw_legend_entries(
+    ctx: &mut dyn Canvas,
+    draw: &LegendDraw<'_, '_>,
+    origin: Point,
+    vertical: bool,
+    styles: &[(f64, bool, Rgba)],
+    row_gap: Option<f64>,
+    line_keys: bool,
+    has_stroked_line: bool,
+    mixed_key_slot: f64,
+) {
+    let rctx = draw.rctx;
+    let m = draw.transform;
+    let base = draw.base;
+    let text_col = draw.text_color;
+    let legend_items = draw.items;
     let (mut x, mut y) = (origin.x, origin.y);
     for (i, (item, &(sz, bold, col))) in legend_items.iter().zip(&styles).enumerate() {
         let LegendItem { name, paint, outline, line_width, marker, round } = item;
-        let kw = key_width(item);
+        let kw = legend_key_width(item, line_keys, has_stroked_line, mixed_key_slot, base);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
             let mut key = BezPath::new();
             let line_width = 19.25;
@@ -2230,13 +2249,20 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         if let Some((symbol, size, paint)) = marker {
             draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, paint, m);
         }
-        let tw = entry_w(i, item);
+        let key_gap = legend_key_gap(item, base);
+        let text_width = if draw.measured {
+            let text = deckcraft_model::chart::AxisLabelText { bold: bold.then_some(true), ..Default::default() };
+            axis_label_extent(rctx, &item.name, sz, &text).0
+        } else {
+            item.name.chars().count() as f64 * sz * 0.55
+        };
+        let tw = text_width + kw + key_gap;
         label(
             ctx,
             rctx,
             m,
             name,
-            Rect::new(x + kw + key_gap(item), y, x + kw + key_gap(item) + tw, y + sz.max(base) * 1.3),
+            Rect::new(x + kw + key_gap, y, x + kw + key_gap + tw, y + sz.max(base) * 1.3),
             LabelStyle { size: sz, align: Align::Left, anchor: Anchor::Middle, col, bold },
         );
         if vertical {
@@ -2245,7 +2271,6 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             x += tw + row_gap.unwrap_or(sz * 0.6);
         }
     }
-    area
 }
 
 fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
