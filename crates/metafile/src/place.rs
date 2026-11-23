@@ -30,6 +30,39 @@ pub enum PlacedItem {
     /// `Picture::items[index]`, a text string: `transform` maps its text space to target units;
     /// `clip` (target units) bounds what it draws. `region` is the device-context clip.
     Text { index: usize, transform: Affine, clip: Option<Rect>, region: Option<Arc<BezPath>> },
+    /// The items up to the matching [`PlacedItem::Unclip`] are drawn inside `path` (target units),
+    /// filled with its rule ([`Item::Clipped`]).
+    Clip { path: BezPath, even_odd: bool },
+    /// Ends the innermost [`PlacedItem::Clip`].
+    Unclip,
+}
+
+/// One step of a depth-first walk over a picture's items.
+enum Step<'a> {
+    Item(usize, &'a Item),
+    Close,
+}
+
+/// The items depth first, each numbered as in [`Picture::flat`], with a [`Step::Close`] after the
+/// children of each [`Item::Clipped`].
+fn walk<'a>(items: &'a [Item], next: &mut usize, out: &mut Vec<Step<'a>>) {
+    for item in items {
+        out.push(Step::Item(*next, item));
+        *next += 1;
+        if let Item::Clipped { items, .. } = item {
+            walk(items, next, out);
+            out.push(Step::Close);
+        }
+    }
+}
+
+fn take_all(items: &mut [Item], out: &mut Vec<Option<(u32, u32, Vec<u8>)>>) {
+    for item in items {
+        out.push(item.take_pixels());
+        if let Item::Clipped { items, .. } = item {
+            take_all(items, out);
+        }
+    }
 }
 
 impl Picture {
@@ -47,6 +80,21 @@ impl Picture {
         let sy = r.height() / (h * (1.0 - ct - cb).max(0.05));
         (sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0)
             .then(|| Affine::translate((r.x0 - cl * w * sx, r.y0 - ct * h * sy)) * Affine::scale_non_uniform(sx, sy))
+    }
+
+    /// Every item, depth first: an [`Item::Clipped`] comes before its children. A placed item's
+    /// `index` is its place in this list.
+    pub fn flat(&self) -> Vec<&Item> {
+        let mut steps = Vec::new();
+        walk(&self.items, &mut 0, &mut steps);
+        steps.into_iter().filter_map(|s| if let Step::Item(_, item) = s { Some(item) } else { None }).collect()
+    }
+
+    /// [`Item::take_pixels`] for every item, in [`Picture::flat`] order.
+    pub fn take_all_pixels(&mut self) -> Vec<Option<(u32, u32, Vec<u8>)>> {
+        let mut out = Vec::new();
+        take_all(&mut self.items, &mut out);
+        out
     }
 
     /// The items placed into `r` with `crop` applied. Items that are not finite or reach past ±1e6
@@ -80,11 +128,29 @@ impl Picture {
             res
         };
 
-        for (index, item) in self.items.iter().enumerate() {
+        let mut steps = Vec::new();
+        walk(&self.items, &mut 0, &mut steps);
+        // Clips opened and not yet closed: every one is closed, even when the budget stops the walk.
+        let mut open = 0usize;
+        for step in steps {
             if total_elements.saturating_add(region_elements.get()) >= MAX_PLACED_ELEMENTS {
                 break;
             }
+            let (index, item) = match step {
+                Step::Item(index, item) => (index, item),
+                Step::Close => {
+                    open = open.saturating_sub(1);
+                    out.push(PlacedItem::Unclip);
+                    continue;
+                }
+            };
             match item {
+                Item::Clipped { clip, even_odd, .. } => {
+                    let path = tf * bez(clip);
+                    total_elements = total_elements.saturating_add(path.elements().len());
+                    open += 1;
+                    out.push(PlacedItem::Clip { path, even_odd: *even_odd });
+                }
                 Item::Path { segs, fill, stroke, even_odd, region, dotted } => {
                     let path = tf * bez(segs);
                     let Some(region) = get_region(region) else { continue };
@@ -134,6 +200,7 @@ impl Picture {
                 }
             }
         }
+        out.extend(std::iter::repeat_with(|| PlacedItem::Unclip).take(open));
         out
     }
 }

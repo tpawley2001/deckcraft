@@ -301,6 +301,12 @@ pub(crate) enum Raw {
         text: Box<Text>,
         region: Option<Vec<[f64; 4]>>,
     },
+    /// `items` drawn inside the device path `clip` (filled with its own rule).
+    Clipped {
+        clip: Vec<Op>,
+        even_odd: bool,
+        items: Vec<Raw>,
+    },
 }
 
 impl Raw {
@@ -313,8 +319,55 @@ impl Raw {
             | Raw::Text { region: slot, .. } => {
                 *slot = region;
             }
+            Raw::Clipped { items, .. } => {
+                for r in items {
+                    r.set_region(region.clone());
+                }
+            }
         }
     }
+
+    /// Bytes the item holds (path ops, pixels, text), its clip region excluded.
+    fn cost(&self) -> usize {
+        match self {
+            Raw::Path { ops, .. } | Raw::Dotted { ops, .. } => ops.len() * std::mem::size_of::<Op>(),
+            // A tile shared with its brush is counted once (by the brush); one made for this fill
+            // counts here.
+            Raw::Pattern { ops, tile, .. } => {
+                let own = if Arc::strong_count(tile) == 1 { tile.px.len() } else { 0 };
+                ops.len() * std::mem::size_of::<Op>() + 64 + own
+            }
+            Raw::Bitmap { img, .. } => img.px.len(),
+            Raw::Text { text: t, .. } => t.text.len() + t.dx.len() * 4 + t.font.family.len() + 128,
+            Raw::Clipped { clip, items, .. } => items.iter().fold(clip.len() * std::mem::size_of::<Op>(), |n, r| n.saturating_add(r.cost())),
+        }
+    }
+}
+
+/// Where the XOR / black mask / XOR idiom stands ([MS-WMF] 2.1.1.7: R2_XORPEN is D xor P). Shapes
+/// XORed in, a solid black shape copied over them, then the same shapes XORed again: outside the
+/// black shape the two XOR passes cancel, inside it 0 xor P = P. The net picture is the XORed shapes
+/// clipped to the black shape, with no black.
+#[derive(Default)]
+enum Mix {
+    /// No idiom in progress.
+    #[default]
+    Idle,
+    /// The last drawing was an R2_XORPEN shape (not drawn).
+    AfterXor,
+    /// A solid black R2_COPYPEN shape followed the XOR run: held back (`pending`, already costed)
+    /// until it is known whether a second XOR run follows. `clip` is its outline in device units.
+    Masked { pending: Vec<Raw>, clip: Vec<Op>, even_odd: bool },
+    /// The second XOR run, drawn as copies inside the mask. `outer` holds the items drawn before.
+    Clipping { outer: Vec<Raw>, clip: Vec<Op>, even_odd: bool },
+}
+
+/// What a mix-mode shape does.
+enum MixDraw {
+    Skip,
+    Draw,
+    /// Hold the shape back as a mask.
+    Mask,
 }
 
 /// Text drawing state: colours, background mode, alignment and the selected font.
@@ -361,6 +414,10 @@ pub(crate) struct Canvas {
     rop2: u32,
     /// The colour of the last fill drawn with R2_XORPEN, for the see-through shadow idiom.
     xor_color: Option<[u8; 4]>,
+    /// The XOR / black mask / XOR idiom's progress.
+    mix: Mix,
+    /// True while a shape of the second XOR run is pushed (it belongs inside the mask).
+    mix_child: bool,
     text: TextState,
     /// Device units per pattern-brush pixel: brushes are laid out in 96-dpi pixels.
     pub pattern_px: f64,
@@ -394,6 +451,8 @@ impl Canvas {
             even_odd: true,
             rop2: R2_COPYPEN,
             xor_color: None,
+            mix: Mix::Idle,
+            mix_child: false,
             text: TextState { color: [0, 0, 0, 255], bk_color: [255, 255, 255, 255], bk_opaque: true, align: 0, font: None, advanced: false },
             pattern_px: 1.0,
             pos: (0.0, 0.0),
@@ -429,6 +488,9 @@ impl Canvas {
     }
 
     fn push(&mut self, raw: Raw) {
+        if !self.mix_child {
+            self.end_mix();
+        }
         match self.plus_clip.take() {
             None => self.push_raw(raw),
             Some(c) => {
@@ -452,17 +514,7 @@ impl Canvas {
         }
         raw.set_region(self.clip.clone());
         let region_cost = self.clip.as_ref().map_or(0, |c| c.len() * std::mem::size_of::<[f64; 4]>());
-        let cost = match &raw {
-            Raw::Path { ops, .. } | Raw::Dotted { ops, .. } => ops.len() * std::mem::size_of::<Op>(),
-            // A tile shared with its brush is counted once (by the brush); one made for this fill
-            // counts here.
-            Raw::Pattern { ops, tile, .. } => {
-                let own = if Arc::strong_count(tile) == 1 { tile.px.len() } else { 0 };
-                ops.len() * std::mem::size_of::<Op>() + 64 + own
-            }
-            Raw::Bitmap { img, .. } => img.px.len(),
-            Raw::Text { text: t, .. } => t.text.len() + t.dx.len() * 4 + t.font.family.len() + 128,
-        } + region_cost;
+        let cost = raw.cost().saturating_add(region_cost);
         if self.items.len() >= MAX_ITEMS || self.used.saturating_add(self.held).saturating_add(cost) > MAX_BYTES {
             self.full = true;
         } else {
@@ -596,6 +648,37 @@ impl Canvas {
     /// idiom (see [`Canvas::fill_paint`]); the other mix modes draw as copy.
     pub fn set_rop2(&mut self, mode: u32) {
         self.rop2 = mode;
+        self.mix_mode_changed();
+    }
+
+    /// A mix mode other than R2_XORPEN ends a second XOR run.
+    fn mix_mode_changed(&mut self) {
+        if self.rop2 != R2_XORPEN && matches!(self.mix, Mix::Clipping { .. }) {
+            self.end_mix();
+        }
+    }
+
+    /// Ends the XOR / black mask / XOR idiom before other drawing (or at the end of the file): a held
+    /// mask is drawn as it was, and a second XOR run becomes one item clipped to the mask.
+    pub fn end_mix(&mut self) {
+        match std::mem::take(&mut self.mix) {
+            Mix::Idle | Mix::AfterXor => {}
+            // Its items were costed and checked against the caps when they were held back.
+            Mix::Masked { pending, .. } => self.items.extend(pending),
+            Mix::Clipping { outer, clip, even_odd } => {
+                let items = std::mem::replace(&mut self.items, outer);
+                if items.is_empty() {
+                    return;
+                }
+                let cost = clip.len() * std::mem::size_of::<Op>();
+                if self.items.len() >= MAX_ITEMS || self.used.saturating_add(self.held).saturating_add(cost) > MAX_BYTES {
+                    self.full = true;
+                } else {
+                    self.used += cost;
+                    self.items.push(Raw::Clipped { clip, even_odd, items });
+                }
+            }
+        }
     }
 
     pub fn set_text_color(&mut self, c: u32) {
@@ -767,6 +850,7 @@ impl Canvas {
         self.rop2 = s.rop2;
         self.text = s.text;
         self.clip = s.clip;
+        self.mix_mode_changed();
     }
 
     /// The logical rectangle as a device rectangle. A scale or translation keeps the rectangle; a
@@ -966,19 +1050,62 @@ impl Canvas {
         }
     }
 
-    /// Whether the mix mode suppresses drawing: R2_NOP draws nothing, and R2_XORPEN shapes only
+    /// What the mix mode does with a shape: R2_NOP draws nothing, and R2_XORPEN shapes only
     /// remember their fill colour (an XOR pair cancels; the see-through shadow idiom draws its
-    /// pattern in that colour).
-    fn mix_skips(&mut self, fill: bool) -> bool {
+    /// pattern in that colour). A solid black R2_COPYPEN fill right after an XOR run is held back as
+    /// a mask, and the XOR run after it is drawn as plain copies inside the mask (see [`Mix`]).
+    fn mix_draw(&mut self, fill: bool) -> MixDraw {
         match self.rop2 {
-            R2_NOP => true,
-            R2_XORPEN => {
-                if fill && self.brush.style == BS_SOLID {
-                    self.xor_color = Some(self.brush.color);
+            R2_NOP => MixDraw::Skip,
+            R2_XORPEN => match std::mem::take(&mut self.mix) {
+                // The held mask is not drawn: it becomes the clip.
+                Mix::Masked { pending: _, clip, even_odd } => {
+                    let outer = std::mem::take(&mut self.items);
+                    self.mix = Mix::Clipping { outer, clip, even_odd };
+                    MixDraw::Draw
                 }
-                true
+                m @ Mix::Clipping { .. } => {
+                    self.mix = m;
+                    MixDraw::Draw
+                }
+                Mix::Idle | Mix::AfterXor => {
+                    if fill && self.brush.style == BS_SOLID {
+                        self.xor_color = Some(self.brush.color);
+                    }
+                    self.mix = Mix::AfterXor;
+                    MixDraw::Skip
+                }
+            },
+            R2_COPYPEN if fill && matches!(self.mix, Mix::AfterXor) && self.brush.style == BS_SOLID && self.brush.color[..3] == [0, 0, 0] => {
+                MixDraw::Mask
             }
-            _ => false,
+            _ => MixDraw::Draw,
+        }
+    }
+
+    /// Draws device `ops` with the current pen (`stroke`) and brush (`fill`) under the mix mode.
+    fn draw_mixed(&mut self, ops: Vec<Op>, fill: bool, stroke: bool) {
+        let how = self.mix_draw(fill);
+        if matches!(how, MixDraw::Skip) || ops.len() < 2 {
+            return;
+        }
+        let fill = if fill { self.fill_paint() } else { None };
+        let stroke = if stroke { self.stroke_pen() } else { None };
+        match how {
+            MixDraw::Mask => {
+                // Drawn now (so it meets the clip and the caps as it would), kept aside.
+                self.mix = Mix::Idle;
+                let outer = std::mem::take(&mut self.items);
+                let (clip, even_odd) = (ops.clone(), self.even_odd);
+                self.push_shape(ops, fill, stroke);
+                let pending = std::mem::replace(&mut self.items, outer);
+                self.mix = Mix::Masked { pending, clip, even_odd };
+            }
+            _ => {
+                self.mix_child = matches!(self.mix, Mix::Clipping { .. });
+                self.push_shape(ops, fill, stroke);
+                self.mix_child = false;
+            }
         }
     }
 
@@ -1014,12 +1141,7 @@ impl Canvas {
         if self.in_path {
             return self.push_path_ops(dev);
         }
-        if self.mix_skips(fill) || dev.len() < 2 {
-            return;
-        }
-        let fill = if fill { self.fill_paint() } else { None };
-        let stroke = if stroke { self.stroke_pen() } else { None };
-        self.push_shape(dev, fill, stroke);
+        self.draw_mixed(dev, fill, stroke);
     }
 
     /// Fills a stored WMF region using the current brush or the brush at `brush_handle`.
@@ -1134,22 +1256,13 @@ impl Canvas {
     /// FILLPATH, STROKEPATH and STROKEANDFILLPATH: paints the bracketed path and empties it.
     pub fn paint_path(&mut self, fill: bool, stroke: bool) {
         let ops = std::mem::take(&mut self.path);
-        if self.mix_skips(fill) || ops.len() < 2 {
-            return;
-        }
-        let fill = if fill { self.fill_paint() } else { None };
-        let stroke = if stroke { self.stroke_pen() } else { None };
-        self.push_shape(ops, fill, stroke);
+        self.draw_mixed(ops, fill, stroke);
     }
 
     /// Fills a logical rectangle `[l, t, r, b]` with the current brush (PATBLT, PATCOPY blits).
     pub fn fill_brush_rect(&mut self, [l, t, r, b]: [f64; 4]) {
-        if self.mix_skips(true) {
-            return;
-        }
-        let fill = self.fill_paint();
         let dev: Vec<Op> = crate::geom::rect(l, t, r, b).iter().map(|o| self.map_op(*o)).collect();
-        self.push_shape(dev, fill, None);
+        self.draw_mixed(dev, true, false);
     }
 
     /// Fills a logical rectangle `[l, t, r, b]` with a solid colour (ROP fills such as BLACKNESS).

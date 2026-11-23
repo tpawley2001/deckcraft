@@ -71,6 +71,7 @@ fn region(item: &Item) -> Option<&[[f32; 4]]> {
     match item {
         Item::Path { region, .. } | Item::Bitmap { region, .. } | Item::Pattern { region, .. } => region.as_deref(),
         Item::Text(t) => t.region.as_deref(),
+        Item::Clipped { .. } => None,
     }
 }
 

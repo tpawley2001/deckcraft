@@ -55,7 +55,8 @@ pub fn rasterize(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
     let k = side / pw.max(ph);
     let w = (pw * k).round().clamp(1.0, MAX_SIDE as f64) as u16;
     let h = (ph * k).round().clamp(1.0, MAX_SIDE as f64) as u16;
-    let pixmaps: Vec<Option<Arc<Pixmap>>> = pic.items.iter_mut().map(|it| it.take_pixels().and_then(|(w, h, px)| premul(w, h, &px))).collect();
+    let pixmaps: Vec<Option<Arc<Pixmap>>> = pic.take_all_pixels().into_iter().map(|p| p.and_then(|(w, h, px)| premul(w, h, &px))).collect();
+    let items = pic.flat();
     // Pattern tiles shared by several fills are converted once.
     let mut tiles: HashMap<*const Tile, (Option<Arc<Pixmap>>, peniko::Color)> = HashMap::new();
     let mut ctx = RenderContext::new_with(w, h, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() });
@@ -88,7 +89,7 @@ pub fn rasterize(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
                 ctx.reset_paint_transform();
             }),
             PlacedItem::Pattern { index, path, even_odd, tile, region } => clipped(&mut ctx, region.as_deref(), |ctx| {
-                let Some(Item::Pattern { tile: t, .. }) = pic.items.get(index) else { return };
+                let Some(Item::Pattern { tile: t, .. }) = items.get(index) else { return };
                 let key = Arc::as_ptr(t);
                 let (pm, avg) = tiles.entry(key).or_insert_with(|| (premul(t.width, t.height, &t.rgba), average(&t.rgba))).clone();
                 ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
@@ -115,7 +116,7 @@ pub fn rasterize(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
                 }
             }),
             PlacedItem::Text { index, transform, clip, region } => clipped(&mut ctx, region.as_deref(), |ctx| {
-                let Some(Item::Text(t)) = pic.items.get(index) else { return };
+                let Some(Item::Text(t)) = items.get(index) else { return };
                 if let Some(c) = clip {
                     ctx.push_clip_layer(&c.to_path(0.1));
                 }
@@ -124,6 +125,12 @@ pub fn rasterize(bytes: &[u8], side: u32) -> Option<image::RgbaImage> {
                     ctx.pop_layer();
                 }
             }),
+            PlacedItem::Clip { path, even_odd } => {
+                ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
+                ctx.push_clip_layer(&path);
+                ctx.set_fill_rule(peniko::Fill::NonZero);
+            }
+            PlacedItem::Unclip => ctx.pop_layer(),
         }
     }
     ctx.set_fill_rule(peniko::Fill::NonZero);
@@ -684,7 +691,8 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
     if !pic.has_size() || !dest.is_finite() || pic.fit(dest, [0.0; 4]).is_none() || !m.as_coeffs().iter().all(|v| v.is_finite()) {
         return false;
     }
-    let pixmaps: Vec<Option<Arc<Pixmap>>> = pic.items.iter_mut().map(|it| it.take_pixels().and_then(|(w, h, px)| premul(w, h, &px))).collect();
+    let pixmaps: Vec<Option<Arc<Pixmap>>> = pic.take_all_pixels().into_iter().map(|p| p.and_then(|(w, h, px)| premul(w, h, &px))).collect();
+    let items = pic.flat();
     let mut averages: HashMap<*const Tile, peniko::Color> = HashMap::new();
     let mut two_colour: HashMap<*const Tile, Option<([u8; 8], Rgba, Rgba)>> = HashMap::new();
     // A cosmetic pen in a placeable WMF has a width at the picture's natural size and scales with
@@ -731,7 +739,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
             // tiling pattern), its cells one metafile pixel as `tile` places them. Any other tile
             // is drawn as its average colour, as the raster path draws patterns too fine to show.
             PlacedItem::Pattern { index, path, even_odd, tile, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
-                let Some(Item::Pattern { tile: t, .. }) = pic.items.get(index) else { return };
+                let Some(Item::Pattern { tile: t, .. }) = items.get(index) else { return };
                 let two = *two_colour.entry(Arc::as_ptr(t)).or_insert_with(|| two_colour_tile(t));
                 let finite = tile.as_coeffs().iter().all(|v| v.is_finite());
                 match two {
@@ -748,7 +756,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
                 ctx.set_paint(Paint::Solid(Rgba::rgba(0, 0, 0, 255)));
             }),
             PlacedItem::Text { index, transform, clip, region } => vector_clipped(ctx, m, region.as_deref(), |ctx| {
-                let Some(Item::Text(t)) = pic.items.get(index) else { return };
+                let Some(Item::Text(t)) = items.get(index) else { return };
                 if let Some(c) = clip {
                     ctx.push_clip_layer(&c.to_path(0.1));
                 }
@@ -759,6 +767,16 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, bytes: &[u8], dest: Rect, m: Affine) ->
                     ctx.pop_layer();
                 }
             }),
+            PlacedItem::Clip { path, even_odd } => {
+                ctx.set_transform(m);
+                ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
+                ctx.push_clip_layer(&path);
+                ctx.set_fill_rule(peniko::Fill::NonZero);
+            }
+            PlacedItem::Unclip => {
+                ctx.set_transform(m);
+                ctx.pop_layer();
+            }
         }
     }
     ctx.set_transform(m);

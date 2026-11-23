@@ -951,63 +951,13 @@ impl Painter {
         let (sx, sy) = (w / f64::from(pic.width), h / f64::from(pic.height));
         let m = mul([sx, 0.0, 0.0, sy, x, y], cv.device_affine());
         let scale = (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
-        let pt = |a: f32, b: f32| apply(m, (f64::from(a), f64::from(b)));
-        let ops = |segs: &[Seg]| -> Vec<Op> {
-            segs.iter()
-                .map(|s| match *s {
-                    Seg::Move(a, b) => Op::M(pt(a, b)),
-                    Seg::Line(a, b) => Op::L(pt(a, b)),
-                    Seg::Cubic(a, b, c, d, e, f) => Op::C(pt(a, b), pt(c, d), pt(e, f)),
-                    Seg::Close => Op::Z,
-                })
-                .collect()
-        };
         // The nested picture's own clip regions are not carried over: each item takes the
         // canvas's current clip.
         for item in &pic.items {
             if cv.full() {
                 break;
             }
-            let raw = match item {
-                // A nested picture's dotted outline stays dotted (it never carries a fill).
-                Item::Path { segs, stroke: Some((c, w)), dotted: true, .. } => {
-                    Raw::Dotted { ops: ops(segs), color: *c, width: f64::from(*w) * scale, region: None }
-                }
-                Item::Path { segs, fill, stroke, even_odd, .. } => Raw::Path {
-                    ops: ops(segs),
-                    fill: *fill,
-                    stroke: stroke.map(|(c, w)| (c, f64::from(w) * scale)),
-                    even_odd: *even_odd,
-                    region: None,
-                },
-                Item::Pattern { segs, even_odd, tile, .. } => Raw::Pattern {
-                    ops: ops(segs),
-                    even_odd: *even_odd,
-                    tile: Arc::new(RawTile {
-                        w: tile.width as usize,
-                        h: tile.height as usize,
-                        px: tile.rgba.clone(),
-                        cell: f64::from(tile.cell[0]) * scale,
-                    }),
-                    region: None,
-                },
-                Item::Bitmap { rect, width, height, rgba, .. } => {
-                    let (a, b) = (pt(rect[0], rect[1]), pt(rect[0] + rect[2], rect[1] + rect[3]));
-                    let mut img = Rgba { w: *width as usize, h: *height as usize, bottom_up: false, px: rgba.clone() };
-                    crate::dib::flip(&mut img, a.0 > b.0, a.1 > b.1);
-                    Raw::Bitmap { rect: [a.0.min(b.0), a.1.min(b.1), (b.0 - a.0).abs(), (b.1 - a.1).abs()], img, region: None }
-                }
-                Item::Text(t) => {
-                    let mut t = t.clone();
-                    t.transform = mul(t.transform, m);
-                    if let Some([x0, y0, x1, y1]) = t.clip {
-                        let (p, q) = (pt(x0, y0), pt(x1, y1));
-                        t.clip = Some([p.0.min(q.0) as f32, p.1.min(q.1) as f32, p.0.max(q.0) as f32, p.1.max(q.1) as f32]);
-                    }
-                    Raw::Text { text: t, region: None }
-                }
-            };
-            cv.push_device(raw);
+            cv.push_device(nested_raw(item, m, scale));
         }
         self.end(cv);
     }
@@ -1682,12 +1632,64 @@ fn metafile(r: Bytes) -> Option<Picture> {
     pic.filter(|p| p.width > 0.0 && p.height > 0.0)
 }
 
+/// A nested picture's item in device units: `m` maps picture units to device units, `scale` is its
+/// mean scale (for stroke widths and tile cells).
+fn nested_raw(item: &Item, m: Xform, scale: f64) -> Raw {
+    let pt = |a: f32, b: f32| apply(m, (f64::from(a), f64::from(b)));
+    let ops = |segs: &[Seg]| -> Vec<Op> {
+        segs.iter()
+            .map(|s| match *s {
+                Seg::Move(a, b) => Op::M(pt(a, b)),
+                Seg::Line(a, b) => Op::L(pt(a, b)),
+                Seg::Cubic(a, b, c, d, e, f) => Op::C(pt(a, b), pt(c, d), pt(e, f)),
+                Seg::Close => Op::Z,
+            })
+            .collect()
+    };
+    match item {
+        // A nested picture's dotted outline stays dotted (it never carries a fill).
+        Item::Path { segs, stroke: Some((c, w)), dotted: true, .. } => {
+            Raw::Dotted { ops: ops(segs), color: *c, width: f64::from(*w) * scale, region: None }
+        }
+        Item::Path { segs, fill, stroke, even_odd, .. } => {
+            Raw::Path { ops: ops(segs), fill: *fill, stroke: stroke.map(|(c, w)| (c, f64::from(w) * scale)), even_odd: *even_odd, region: None }
+        }
+        Item::Pattern { segs, even_odd, tile, .. } => Raw::Pattern {
+            ops: ops(segs),
+            even_odd: *even_odd,
+            tile: Arc::new(RawTile { w: tile.width as usize, h: tile.height as usize, px: tile.rgba.clone(), cell: f64::from(tile.cell[0]) * scale }),
+            region: None,
+        },
+        Item::Bitmap { rect, width, height, rgba, .. } => {
+            let (a, b) = (pt(rect[0], rect[1]), pt(rect[0] + rect[2], rect[1] + rect[3]));
+            let mut img = Rgba { w: *width as usize, h: *height as usize, bottom_up: false, px: rgba.clone() };
+            crate::dib::flip(&mut img, a.0 > b.0, a.1 > b.1);
+            Raw::Bitmap { rect: [a.0.min(b.0), a.1.min(b.1), (b.0 - a.0).abs(), (b.1 - a.1).abs()], img, region: None }
+        }
+        Item::Clipped { clip, even_odd, items } => {
+            Raw::Clipped { clip: ops(clip), even_odd: *even_odd, items: items.iter().map(|i| nested_raw(i, m, scale)).collect() }
+        }
+        Item::Text(t) => {
+            let mut t = t.clone();
+            t.transform = mul(t.transform, m);
+            if let Some([x0, y0, x1, y1]) = t.clip {
+                let (p, q) = (pt(x0, y0), pt(x1, y1));
+                t.clip = Some([p.0.min(q.0) as f32, p.1.min(q.1) as f32, p.0.max(q.0) as f32, p.1.max(q.1) as f32]);
+            }
+            Raw::Text { text: t, region: None }
+        }
+    }
+}
+
 /// Bytes the items of a nested picture own: path segments, clip rectangles, pixels and text, with
 /// each shared pattern tile counted once.
 fn picture_cost(items: &[crate::Item]) -> usize {
+    items_cost(items, &mut std::collections::HashSet::new())
+}
+
+fn items_cost(items: &[crate::Item], tiles: &mut std::collections::HashSet<*const crate::Tile>) -> usize {
     use crate::Item;
     let region = |r: &Option<Vec<[f32; 4]>>| r.as_ref().map_or(0, |v| v.len().saturating_mul(16));
-    let mut tiles = std::collections::HashSet::new();
     let mut total = 0usize;
     for item in items {
         let own = match item {
@@ -1703,6 +1705,9 @@ fn picture_cost(items: &[crate::Item]) -> usize {
                 .saturating_add(t.dx.len().saturating_mul(std::mem::size_of::<f32>()))
                 .saturating_add(t.font.family.len())
                 .saturating_add(region(&t.region)),
+            Item::Clipped { clip, items, .. } => {
+                clip.len().saturating_mul(std::mem::size_of::<crate::Seg>()).saturating_add(items_cost(items, tiles))
+            }
         };
         total = total.saturating_add(128).saturating_add(own);
     }

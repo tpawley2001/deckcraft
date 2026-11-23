@@ -4,10 +4,10 @@
 //! ([MS-WMF] 2.1.1.7 BinaryRasterOperation). Old presentation and chart pictures draw gradient-filled
 //! shapes this way.
 //!
-//! Cases 3-5 guard behaviour that must not change. Cases 1, 2 (and the render-crate case 6) are the
-//! new behaviour: write them against the clip item you add (see the task spec table).
+//! Three cases guard behaviour that must not change: a black shape without a second XOR run, a
+//! coloured shape between the runs, and a lone XOR pair.
 
-use crate::{Item, parse};
+use crate::{Item, Seg, parse};
 
 fn h16(v: i32) -> Vec<u8> {
     (v as i16).to_le_bytes().to_vec()
@@ -119,16 +119,73 @@ fn xor_pair_without_mask_draws_nothing() {
     assert!(items.is_empty(), "{items:?}");
 }
 
-#[test]
-#[ignore = "worker: write table case 1 against the new clip item, then remove this ignore"]
-fn black_mask_between_xor_runs_clips_the_second_run() {
-    // XOR red 0,0-100,100; COPY black 25,25-75,75; XOR red 0,0-100,100
-    // -> one clip item (clip bounds 25,25-75,75) holding one red fill 0,0-100,100; no black fill anywhere.
-    // Stub: the worker writes the assertions.
+/// META_ELLIPSE in the box `l, t, r, b` (parameters are stored bottom first).
+fn ellipse(l: i32, t: i32, r: i32, b: i32) -> Vec<u8> {
+    wrec(0x0418, &cat(vec![h16(b), h16(r), h16(t), h16(l)]))
+}
+
+/// Bounds `[x0, y0, x1, y1]` of the segment end and control points.
+fn bounds(segs: &[Seg]) -> [f32; 4] {
+    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut grow = |x: f32, y: f32| b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+    for s in segs {
+        match *s {
+            Seg::Move(x, y) | Seg::Line(x, y) => grow(x, y),
+            Seg::Cubic(a, c, d, e, x, y) => {
+                grow(a, c);
+                grow(d, e);
+                grow(x, y);
+            }
+            Seg::Close => {}
+        }
+    }
+    b
+}
+
+fn near(a: [f32; 4], b: [f32; 4]) -> bool {
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1.5)
+}
+
+/// Every fill colour in the picture, inside clip items too.
+fn all_fills(items: &[Item]) -> Vec<[u8; 4]> {
+    let mut out = fills(items);
+    for i in items {
+        if let Item::Clipped { items, .. } = i {
+            out.extend(all_fills(items));
+        }
+    }
+    out
 }
 
 #[test]
-#[ignore = "worker: write table case 2 (two bands, ellipse mask), then remove this ignore"]
+fn black_mask_between_xor_runs_clips_the_second_run() {
+    let items = picture(vec![
+        vec![rop2(7)],
+        filled(RED, 0, 0, 100, 100),
+        vec![rop2(13)],
+        filled(0, 25, 25, 75, 75),
+        vec![rop2(7)],
+        filled(RED, 0, 0, 100, 100),
+    ]);
+    assert_eq!(items.len(), 1, "{items:?}");
+    let Item::Clipped { clip, items: kids, .. } = &items[0] else { panic!("expected a clip item: {items:?}") };
+    assert!(near(bounds(clip), [25.0, 25.0, 75.0, 75.0]), "{clip:?}");
+    assert_eq!(kids.len(), 1, "{kids:?}");
+    let Item::Path { segs, fill, .. } = &kids[0] else { panic!("expected a path: {kids:?}") };
+    assert_eq!(*fill, Some([255, 0, 0, 255]));
+    assert!(near(bounds(segs), [0.0, 0.0, 100.0, 100.0]), "{segs:?}");
+    assert!(!all_fills(&items).contains(&[0, 0, 0, 255]), "{items:?}");
+}
+
+#[test]
 fn gradient_bands_are_clipped_to_an_ellipse_mask() {
-    // Stub: the worker writes the assertions.
+    let bands = || [filled(RED, 0, 0, 100, 50), filled(0x0000FF, 0, 50, 100, 100)].concat();
+    let items =
+        picture(vec![vec![rop2(7)], bands(), vec![rop2(13), solid_brush(0), select(1), ellipse(10, 10, 90, 90), delete(1)], vec![rop2(7)], bands()]);
+    assert_eq!(items.len(), 1, "{items:?}");
+    let Item::Clipped { clip, items: kids, .. } = &items[0] else { panic!("expected a clip item: {items:?}") };
+    assert!(clip.iter().any(|s| matches!(s, Seg::Cubic(..))), "the clip is the ellipse's outline: {clip:?}");
+    assert!(near(bounds(clip), [10.0, 10.0, 90.0, 90.0]), "{clip:?}");
+    assert_eq!(fills(kids), vec![[255, 0, 0, 255], [0, 0, 255, 255]], "{kids:?}");
+    assert!(!all_fills(&items).contains(&[0, 0, 0, 255]), "{items:?}");
 }
