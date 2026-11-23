@@ -851,13 +851,16 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         // band's top: its ink sits 0.135 x the title size below (2.5 pt at 18 pt and 18.62 pt
         // Calibri, measured on its PDF export). Only the text moves; the band below keeps its height.
         let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
-        label(
+        // Italic when its first run (else its paragraph defaults) says so.
+        let title_text = deckcraft_model::chart::AxisLabelText { italic: c.title_italic.filter(|i| *i), ..Default::default() };
+        label_with_axis(
             ctx,
             rctx,
             m,
             t,
             Rect::new(0.0, title_top, w, title_top + title_size * 1.3),
             LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: title_bold },
+            &title_text,
         );
         area.y0 += title_size * title_band(flat_pie);
     }
@@ -877,7 +880,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             chart: c,
             transform: m,
             items: &legend_items,
-            base,
+            // The legend's own text size (`c:legend/c:txPr`) sizes its entries, keys and block.
+            base: c.legend_text_size.filter(|v| v.is_finite() && *v > 0.0).map_or(base, |v| v.min(400.0)),
             text_color: text_col,
             width: w,
             // A flat pie whose text size comes from the file sizes its legend from the measured text
@@ -2957,8 +2961,8 @@ const XY_LABEL_SIDE_GAP: f64 = 11.0;
 /// The same gap for a label above or below the point (`c:dLblPos` t or b).
 const XY_LABEL_VERTICAL_GAP: f64 = 11.5;
 
-/// The data labels of scatter or bubble series `s` (`c:dLbls`): one per point, the point's Y value,
-/// placed by the point's `c:dLbl` position, else the series' `c:dLblPos`, else to the right
+/// The data labels of scatter or bubble series `s` (`c:dLbls`): one per point, the parts its
+/// labels show ([`Chart::xy_label_text`]), placed by the point's `c:dLbl` position, else the series' `c:dLblPos`, else to the right
 /// (ECMA-376 Part 1 §21.2.2.47-48). A point whose `c:dLbl` is deleted gets none.
 fn xy_point_labels(
     c: &Chart,
@@ -2996,7 +3000,14 @@ fn xy_point_labels(
             // Right, and the positions scatter and bubble charts do not offer.
             _ => (Rect::new(x + XY_LABEL_SIDE_GAP, y - h / 2.0, x + XY_LABEL_SIDE_GAP + w, y + h / 2.0), Align::Left, Anchor::Middle),
         };
-        out.push((c.point_data_label(s, *i, *v), r, align, anchor));
+        // The parts the labels show (series name, X value, Y value); the plotted Y value when the
+        // series holds none for the point.
+        let text = match c.xy_label_text(s, *i) {
+            Some(t) => t,
+            None if s.values.get(*i).copied().flatten().is_none() => c.point_data_label(s, *i, *v),
+            None => continue,
+        };
+        out.push((text, r, align, anchor));
     }
     out
 }

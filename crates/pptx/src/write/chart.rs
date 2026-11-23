@@ -252,22 +252,22 @@ fn legend_entry(w: &mut W, e: &deckcraft_model::chart::LegendEntry) {
 }
 
 /// Rich text in `color`, its runs and paragraph defaults at `size` and weight `bold` when set.
-fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: Option<f64>, bold: Option<bool>) {
+fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: Option<f64>, (bold, italic): (Option<bool>, Option<bool>)) {
     w.open0("c:tx");
     w.open0("c:rich");
     w.empty0("a:bodyPr");
     w.empty0("a:lstStyle");
-    let props = color.is_some() || size.is_some() || bold.is_some();
+    let props = color.is_some() || size.is_some() || bold.is_some() || italic.is_some();
     for line in text.split('\n') {
         w.open0("a:p");
         if props {
             w.open0("a:pPr");
-            def_rpr(w, color, run_attrs(A::new(), size, bold));
+            def_rpr(w, color, run_attrs(A::new(), size, bold).b("i", italic));
             w.close("a:pPr");
         }
         w.open0("a:r");
         if props {
-            w.open("a:rPr", run_attrs(A::new().a("lang", "en-US"), size, bold));
+            w.open("a:rPr", run_attrs(A::new().a("lang", "en-US"), size, bold).b("i", italic));
             if let Some(c) = color {
                 super::dml::solid(w, c);
             }
@@ -283,13 +283,13 @@ fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: 
 
 /// An axis title in the chart's text colour.
 fn title(w: &mut W, text: &str, c: &Chart) {
-    title_sized(w, text, c, None, None);
+    title_sized(w, text, c, None, (None, None));
 }
 
 /// A title in the chart's text colour, at `size` and weight `bold` when set (the chart's own title).
-fn title_sized(w: &mut W, text: &str, c: &Chart, size: Option<f64>, bold: Option<bool>) {
+fn title_sized(w: &mut W, text: &str, c: &Chart, size: Option<f64>, style: (Option<bool>, Option<bool>)) {
     w.open0("c:title");
-    rich(w, text, text_color(c).as_ref(), size, bold);
+    rich(w, text, text_color(c).as_ref(), size, style);
     w.val("c:overlay", 0);
     w.close("c:title");
 }
@@ -1260,7 +1260,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     w.open0("c:chart");
     match &c.title {
         Some(t) => {
-            title_sized(&mut w, t, c, c.title_size, c.title_bold);
+            title_sized(&mut w, t, c, c.title_size, (c.title_bold, c.title_italic));
             w.val("c:autoTitleDeleted", 0);
         }
         None => w.val("c:autoTitleDeleted", 1),
@@ -1350,7 +1350,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
             legend_entry(&mut w, e);
         }
         w.val("c:overlay", u8::from(c.legend_overlay));
-        tx_pr(&mut w, c);
+        tx_pr_sized(&mut w, c, c.legend_text_size);
         w.close("c:legend");
     }
     w.val("c:plotVisOnly", 1);

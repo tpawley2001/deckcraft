@@ -934,30 +934,43 @@ fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_
     c.title_size = ch.child("title").and_then(|t| text_size(t.child("tx").and_then(|x| x.child("rich"))).or_else(|| text_size(t.child("txPr"))));
     c.chart_text_size = chart_size;
     c.title_bold = title_bold(ch.child("title"));
+    c.title_italic = title_italic(ch.child("title"));
+    // The legend's own size (§21.2.2.93), kept apart from `text_size`, which the axes use.
+    c.legend_text_size = ch.child("legend").and_then(|l| text_size(l.child("txPr")));
 }
 
 /// Whether a chart title is bold as the file says: its rich text's first run, else its paragraph
 /// defaults, else its own `c:txPr`. `None`: the file says nothing.
 pub(super) fn title_bold(t: Option<&El>) -> Option<bool> {
+    title_flag(t, "b")
+}
+
+/// Whether a chart title is italic, read as [`title_bold`] reads its weight. `None`: the file says
+/// nothing.
+pub(super) fn title_italic(t: Option<&El>) -> Option<bool> {
+    title_flag(t, "i")
+}
+
+/// A run property flag (`b`, `i`) of a chart title: its rich text's first run, else its paragraph
+/// defaults, else its own `c:txPr`.
+fn title_flag(t: Option<&El>, name: &str) -> Option<bool> {
     fn first<'a>(e: &'a El, tag: &str, depth: usize) -> Option<&'a El> {
         if depth > 8 {
             return None;
         }
         e.elements().find_map(|c| if c.is(tag) { Some(c) } else { first(c, tag, depth + 1) })
     }
-    fn bold(e: Option<&El>) -> Option<bool> {
-        match e?.attr("b")? {
-            "1" | "true" => Some(true),
-            "0" | "false" => Some(false),
-            _ => None,
-        }
-    }
+    let flag = |e: Option<&El>| match e?.attr(name)? {
+        "1" | "true" => Some(true),
+        "0" | "false" => Some(false),
+        _ => None,
+    };
     let t = t?;
     let rich = t.child("tx").and_then(|x| x.child("rich"));
     let tx_pr = t.child("txPr");
-    bold(rich.and_then(|r| first(r, "rPr", 0)))
-        .or_else(|| bold(rich.and_then(|r| first(r, "defRPr", 0))))
-        .or_else(|| bold(tx_pr.and_then(|r| first(r, "defRPr", 0))))
+    flag(rich.and_then(|r| first(r, "rPr", 0)))
+        .or_else(|| flag(rich.and_then(|r| first(r, "defRPr", 0))))
+        .or_else(|| flag(tx_pr.and_then(|r| first(r, "defRPr", 0))))
 }
 
 fn axis_label_text(tx: Option<&El>) -> deckcraft_model::chart::AxisLabelText {

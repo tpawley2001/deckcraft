@@ -615,6 +615,14 @@ pub struct Chart {
     /// then, so its reader always sets this).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_bold: Option<bool>,
+    /// Whether the title is italic (`i` on its first run, else on its paragraph defaults); `None`:
+    /// the file says nothing (upright).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_italic: Option<bool>,
+    /// The legend's own text size in points (`c:legend/c:txPr`, ECMA-376 Part 1 §21.2.2.93);
+    /// `None`: the legend sets none and is drawn at [`Chart::text_size`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legend_text_size: Option<f64>,
     pub data_labels: bool,
     /// The parts the plot group's `c:dLbls` shows and their separator; `None`: the value only,
     /// when [`Chart::data_labels`] is on.
@@ -1048,6 +1056,8 @@ impl Default for Chart {
             title_size: None,
             chart_text_size: None,
             title_bold: None,
+            title_italic: None,
+            legend_text_size: None,
             data_labels: false,
             label_parts: None,
             gridlines: true,
@@ -1401,6 +1411,36 @@ impl Chart {
             c => c.unwrap_or("General"),
         };
         crate::numfmt::format(code, v, self.number_lang())
+    }
+
+    /// The data label text of point `idx` of scatter or bubble series `s`: the parts its labels
+    /// show (series name, the point's X value as its category name, its Y value) joined by their
+    /// separator, default ", "; `None` when the series shows no labels or the point has no value.
+    pub fn xy_label_text(&self, s: &Series, idx: usize) -> Option<String> {
+        let y = (*s.values.get(idx)?)?;
+        if !self.series_data_labels(s) {
+            return None;
+        }
+        let value_only = LabelParts { value: true, ..Default::default() };
+        let parts = s.label_parts.as_ref().or(self.label_parts.as_ref()).unwrap_or(&value_only);
+        let mut out: Vec<String> = Vec::with_capacity(3);
+        if parts.series_name && !s.name.is_empty() {
+            out.push(s.name.clone());
+        }
+        if parts.category {
+            // Points of a series without X values are numbered 1, 2, 3…
+            let x = if s.x_values.iter().flatten().next().is_some() { s.x_values.get(idx).copied().flatten() } else { Some((idx + 1) as f64) };
+            if let Some(x) = x {
+                out.push(crate::numfmt::format("General", x, self.number_lang()));
+            }
+        }
+        if parts.value {
+            out.push(self.point_data_label(s, idx, y));
+        }
+        if out.is_empty() {
+            return None;
+        }
+        Some(out.join(parts.separator.as_deref().unwrap_or(", ")))
     }
 
     /// A data label of series `s`: its number format, else its axis', in the app's number locale.
