@@ -115,8 +115,9 @@ fn line_marker_key_text_starts_right_after_the_key() {
 }
 
 #[test]
-fn combo_line_key_gap_unchanged() {
-    // Not measured against PowerPoint: beside bar keys a line key keeps today's 0.3 em gap.
+fn combo_line_key_text_starts_right_after_the_key() {
+    // PowerPoint, combo bar + line legend: the line key's text starts right after the shared key
+    // slot, as in a pure line legend (its PDF export: text ink 0.96 pt after the line key's ink).
     let mut c = chart(2, false);
     c.kind = ChartType::Combo;
     c.series[0].kind = Some(ChartType::Line);
@@ -134,5 +135,5 @@ fn combo_line_key_gap_unchanged() {
     let img = render(c);
     let (_, x1, _, cy) = key(&img);
     let gap = text_start(&img, x1, cy) - x1;
-    assert!(gap >= 4.0, "text ink {gap} pt after a combo legend's line key: unchanged 0.3 em gap expected");
+    assert!((0.4..=2.0).contains(&gap), "text ink {gap} pt after a combo legend's line key, PowerPoint 0.96 pt");
 }
