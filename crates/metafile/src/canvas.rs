@@ -353,13 +353,16 @@ enum Mix {
     /// No idiom in progress.
     #[default]
     Idle,
-    /// The last drawing was an R2_XORPEN shape (not drawn).
-    AfterXor,
+    /// The last drawing was a run of `n` R2_XORPEN shapes (not drawn).
+    AfterXor { n: usize },
     /// A solid black R2_COPYPEN shape followed the XOR run: held back (`pending`, already costed)
-    /// until it is known whether a second XOR run follows. `clip` is its outline in device units.
-    Masked { pending: Vec<Raw>, clip: Vec<Op>, even_odd: bool },
-    /// The second XOR run, drawn as copies inside the mask. `outer` holds the items drawn before.
-    Clipping { outer: Vec<Raw>, clip: Vec<Op>, even_odd: bool },
+    /// until it is known whether a second XOR run follows. `clip` is its outline in device units;
+    /// `n` counts the first run's shapes.
+    Masked { pending: Vec<Raw>, clip: Vec<Op>, even_odd: bool, n: usize },
+    /// The second XOR run, drawn as copies inside the mask. `outer` holds the items drawn before;
+    /// `left` counts the shapes still to come in a run as long as the first (later XOR shapes start
+    /// a new idiom).
+    Clipping { outer: Vec<Raw>, clip: Vec<Op>, even_odd: bool, left: usize },
 }
 
 /// What a mix-mode shape does.
@@ -662,10 +665,10 @@ impl Canvas {
     /// mask is drawn as it was, and a second XOR run becomes one item clipped to the mask.
     pub fn end_mix(&mut self) {
         match std::mem::take(&mut self.mix) {
-            Mix::Idle | Mix::AfterXor => {}
+            Mix::Idle | Mix::AfterXor { .. } => {}
             // Its items were costed and checked against the caps when they were held back.
             Mix::Masked { pending, .. } => self.items.extend(pending),
-            Mix::Clipping { outer, clip, even_odd } => {
+            Mix::Clipping { outer, clip, even_odd, .. } => {
                 let items = std::mem::replace(&mut self.items, outer);
                 if items.is_empty() {
                     return;
@@ -1059,24 +1062,28 @@ impl Canvas {
             R2_NOP => MixDraw::Skip,
             R2_XORPEN => match std::mem::take(&mut self.mix) {
                 // The held mask is not drawn: it becomes the clip.
-                Mix::Masked { pending: _, clip, even_odd } => {
+                Mix::Masked { pending: _, clip, even_odd, n } => {
                     let outer = std::mem::take(&mut self.items);
-                    self.mix = Mix::Clipping { outer, clip, even_odd };
+                    self.mix = Mix::Clipping { outer, clip, even_odd, left: n.saturating_sub(1) };
                     MixDraw::Draw
                 }
-                m @ Mix::Clipping { .. } => {
+                Mix::Clipping { outer, clip, even_odd, left } if left > 0 => {
+                    self.mix = Mix::Clipping { outer, clip, even_odd, left: left - 1 };
+                    MixDraw::Draw
+                }
+                m => {
+                    let n = if let Mix::AfterXor { n } = m { n } else { 0 };
+                    // A finished second run is wrapped before the new run starts.
                     self.mix = m;
-                    MixDraw::Draw
-                }
-                Mix::Idle | Mix::AfterXor => {
+                    self.end_mix();
                     if fill && self.brush.style == BS_SOLID {
                         self.xor_color = Some(self.brush.color);
                     }
-                    self.mix = Mix::AfterXor;
+                    self.mix = Mix::AfterXor { n: n.saturating_add(1) };
                     MixDraw::Skip
                 }
             },
-            R2_COPYPEN if fill && matches!(self.mix, Mix::AfterXor) && self.brush.style == BS_SOLID && self.brush.color[..3] == [0, 0, 0] => {
+            R2_COPYPEN if fill && matches!(self.mix, Mix::AfterXor { .. }) && self.brush.style == BS_SOLID && self.brush.color[..3] == [0, 0, 0] => {
                 MixDraw::Mask
             }
             _ => MixDraw::Draw,
@@ -1094,12 +1101,12 @@ impl Canvas {
         match how {
             MixDraw::Mask => {
                 // Drawn now (so it meets the clip and the caps as it would), kept aside.
-                self.mix = Mix::Idle;
+                let n = if let Mix::AfterXor { n } = std::mem::take(&mut self.mix) { n } else { 0 };
                 let outer = std::mem::take(&mut self.items);
                 let (clip, even_odd) = (ops.clone(), self.even_odd);
                 self.push_shape(ops, fill, stroke);
                 let pending = std::mem::replace(&mut self.items, outer);
-                self.mix = Mix::Masked { pending, clip, even_odd };
+                self.mix = Mix::Masked { pending, clip, even_odd, n };
             }
             _ => {
                 self.mix_child = matches!(self.mix, Mix::Clipping { .. });

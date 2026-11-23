@@ -189,3 +189,17 @@ fn gradient_bands_are_clipped_to_an_ellipse_mask() {
     assert_eq!(fills(kids), vec![[255, 0, 0, 255], [0, 0, 255, 255]], "{kids:?}");
     assert!(!all_fills(&items).contains(&[0, 0, 0, 255]), "{items:?}");
 }
+
+#[test]
+fn back_to_back_idioms_clip_each_run_to_its_own_mask() {
+    let idiom = |l: i32, r: i32| {
+        [vec![rop2(7)], filled(RED, l, 0, r, 100), vec![rop2(13)], filled(0, l + 10, 10, r - 10, 90), vec![rop2(7)], filled(RED, l, 0, r, 100)]
+            .concat()
+    };
+    let items = picture(vec![idiom(0, 50), idiom(50, 100)]);
+    assert_eq!(items.len(), 2, "{items:?}");
+    let clips: Vec<[f32; 4]> = items.iter().filter_map(|i| if let Item::Clipped { clip, .. } = i { Some(bounds(clip)) } else { None }).collect();
+    assert_eq!(clips.len(), 2, "{items:?}");
+    assert!(near(clips[0], [10.0, 10.0, 40.0, 90.0]) && near(clips[1], [60.0, 10.0, 90.0, 90.0]), "{clips:?}");
+    assert!(!all_fills(&items).contains(&[0, 0, 0, 255]), "{items:?}");
+}
