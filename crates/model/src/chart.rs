@@ -241,6 +241,42 @@ pub struct PointMarker {
     pub line: Option<Line>,
 }
 
+/// A data label position (`ST_DLblPos`, ECMA-376 Part 1 §21.2.3.11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LabelPos {
+    /// `bestFit`: the application chooses (pie charts).
+    BestFit,
+    /// `b`: below the point.
+    Bottom,
+    /// `ctr`: centred on the point (or inside the bar or slice).
+    Center,
+    /// `inBase`: inside a bar, at its base.
+    InBase,
+    /// `inEnd`: inside a bar or slice, at its end.
+    InEnd,
+    /// `l`: left of the point.
+    Left,
+    /// `outEnd`: outside a bar or slice, past its end.
+    OutEnd,
+    /// `r`: right of the point (scatter and bubble charts' default).
+    Right,
+    /// `t`: above the point.
+    Top,
+}
+
+/// One point's data label override (`c:dLbl`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PointLabel {
+    /// `c:dLblPos`; None: the series'.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pos: Option<LabelPos>,
+    /// `c:delete val="1"`: this point has no label.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Series {
@@ -276,6 +312,12 @@ pub struct Series {
     /// Marker outline (`c:marker/c:spPr/a:ln`); None = the automatic outline.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub marker_line: Option<Line>,
+    /// The series' data label position (`c:dLbls/c:dLblPos`, ECMA-376 Part 1 §21.2.2.48); None: the chart type's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_pos: Option<LabelPos>,
+    /// Per-point data label overrides (`c:dLbls/c:dLbl`, §21.2.2.47), by point index.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_labels: Vec<(usize, PointLabel)>,
     /// Per-point marker overrides (`c:dPt/c:marker`), by point index.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub point_markers: Vec<(usize, PointMarker)>,

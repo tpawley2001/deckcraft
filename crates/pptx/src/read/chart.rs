@@ -1,8 +1,8 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, ManualLayout, ManualLayoutTarget, PointMarker,
-    SecondaryXAxis, Series, TickMark, TimeUnit, Trendline, TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPos, ManualLayout, ManualLayoutTarget, PointLabel,
+    PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -551,6 +551,25 @@ fn read_group_settings(g: &El, c: &mut Chart) -> Option<bool> {
 /// Longest `c:separator` kept, in characters.
 const MAX_SEPARATOR: usize = 64;
 
+/// Per-point label overrides kept for one series; more are ignored.
+const MAX_POINT_LABELS: usize = 4096;
+
+/// `ST_DLblPos` (ECMA-376 Part 1 §21.2.3.11); None for a value outside it.
+fn label_pos(v: &str) -> Option<LabelPos> {
+    Some(match v {
+        "bestFit" => LabelPos::BestFit,
+        "b" => LabelPos::Bottom,
+        "ctr" => LabelPos::Center,
+        "inBase" => LabelPos::InBase,
+        "inEnd" => LabelPos::InEnd,
+        "l" => LabelPos::Left,
+        "outEnd" => LabelPos::OutEnd,
+        "r" => LabelPos::Right,
+        "t" => LabelPos::Top,
+        _ => return None,
+    })
+}
+
 /// The parts a `c:dLbls` shows (ECMA-376 Part 1 §21.2.2: `c:showSerName`, `c:showCatName`,
 /// `c:showVal`, `c:showPercent`, `c:separator`); `None` when it names none of the four flags.
 /// A bare flag means true; a missing one false.
@@ -680,6 +699,15 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
     } else if let Some(p) = g.child("dLbls").and_then(read_label_parts) {
         // The group's parts, kept on the series so another group of a combo chart can't change them.
         ser.label_parts = stored_parts(p);
+    }
+    if let Some(d) = s.child("dLbls") {
+        ser.label_pos = d.child_val("dLblPos").and_then(label_pos);
+        for l in d.children_named("dLbl").take(MAX_POINT_LABELS) {
+            let Some(i) = l.child("idx").and_then(|i| i.u32("val")) else { continue };
+            let deleted = l.child("delete").map(|v| v.bool("val").unwrap_or(true)) == Some(true);
+            let pos = l.child_val("dLblPos").and_then(label_pos);
+            ser.point_labels.push((i as usize, PointLabel { pos, deleted }));
+        }
     }
     for t in s.children_named("trendline").take(16) {
         if let Some(t) = trendline(t) {
@@ -1252,6 +1280,10 @@ mod chart_text_inherit_tests;
 #[cfg(test)]
 #[path = "chart_unsized_text_tests.rs"]
 mod chart_unsized_text_tests;
+
+#[cfg(test)]
+#[path = "chart_label_pos_tests.rs"]
+mod chart_label_pos_tests;
 
 #[cfg(test)]
 #[path = "pie_label_parts_tests.rs"]

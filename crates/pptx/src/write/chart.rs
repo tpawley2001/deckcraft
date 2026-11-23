@@ -2,7 +2,9 @@
 //! An unchanged chart also keeps the embedded workbook and the other parts it points at.
 
 use deckcraft_color::Rgba;
-use deckcraft_model::chart::{AxisCrossing, AxisTicks, Chart, ChartType, DateAxis, ErrorBars, LabelParts, Series, Trendline, TrendlineType, View3d};
+use deckcraft_model::chart::{
+    AxisCrossing, AxisTicks, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPos, Series, Trendline, TrendlineType, View3d,
+};
 use deckcraft_model::style::Fill;
 
 use crate::opc::{NS_A, NS_C, NS_R};
@@ -565,9 +567,9 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
     }
     point_fills(w, s, g);
     if let Some(d) = s.data_labels {
-        data_labels(w, c, d, s.label_parts.as_ref());
-    } else if s.label_parts.is_some() && s.label_parts != c.label_parts {
-        data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref());
+        data_labels(w, c, d, s.label_parts.as_ref(), Some(s));
+    } else if (s.label_parts.is_some() && s.label_parts != c.label_parts) || s.label_pos.is_some() || !s.point_labels.is_empty() {
+        data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref(), Some(s));
     }
     // After labels, before the category and value caches (ECMA-376 series content order).
     if matches!(g, Group::Bar | Group::Line | Group::Area | Group::Scatter) {
@@ -656,12 +658,41 @@ fn trendline(w: &mut W, t: &Trendline) {
     w.close("c:trendline");
 }
 
-/// `c:dLbls`: the value alone, or the parts `parts` names (with its separator), when `show`.
-fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>) {
+/// `c:dLbls`: the value alone, or the parts `parts` names (with its separator), when `show`; with
+/// the series' label position (`c:dLblPos`) and per-point overrides (`c:dLbl`) when `ser` has them.
+fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser: Option<&Series>) {
     let value_only = LabelParts { value: true, ..Default::default() };
     let p = parts.unwrap_or(&value_only);
     w.open0("c:dLbls");
+    if let Some(ser) = ser {
+        let mut seen = std::collections::HashSet::new();
+        for (i, l) in &ser.point_labels {
+            if !seen.insert(*i) {
+                continue;
+            }
+            w.open0("c:dLbl");
+            w.val("c:idx", i);
+            if l.deleted {
+                w.val("c:delete", 1);
+            } else {
+                if let Some(pos) = l.pos {
+                    w.val("c:dLblPos", label_pos_val(pos));
+                }
+                label_flags(w, show, p);
+            }
+            w.close("c:dLbl");
+        }
+    }
     tx_pr(w, c);
+    if let Some(pos) = ser.and_then(|s| s.label_pos) {
+        w.val("c:dLblPos", label_pos_val(pos));
+    }
+    label_flags(w, show, p);
+    w.close("c:dLbls");
+}
+
+/// The show flags of a `c:dLbls` or `c:dLbl`, then its separator.
+fn label_flags(w: &mut W, show: bool, p: &LabelParts) {
     for (n, v) in [
         ("c:showLegendKey", false),
         ("c:showVal", show && p.value),
@@ -675,7 +706,21 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>) {
     if show && let Some(sep) = &p.separator {
         w.elt("c:separator", sep);
     }
-    w.close("c:dLbls");
+}
+
+/// `ST_DLblPos` (ECMA-376 Part 1 §21.2.3.11).
+fn label_pos_val(p: LabelPos) -> &'static str {
+    match p {
+        LabelPos::BestFit => "bestFit",
+        LabelPos::Bottom => "b",
+        LabelPos::Center => "ctr",
+        LabelPos::InBase => "inBase",
+        LabelPos::InEnd => "inEnd",
+        LabelPos::Left => "l",
+        LabelPos::OutEnd => "outEnd",
+        LabelPos::Right => "r",
+        LabelPos::Top => "t",
+    }
 }
 
 /// `c:majorGridlines` or `c:minorGridlines` when shown, with the file's own line if it had one.
@@ -974,7 +1019,7 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
         series(w, c, s, *i, kind, g);
     }
     if c.data_labels {
-        data_labels(w, c, true, c.label_parts.as_ref());
+        data_labels(w, c, true, c.label_parts.as_ref(), None);
     }
     group_settings(w, c, kind, g, v3);
     if !matches!(g, Group::Pie | Group::Doughnut) {
@@ -1891,6 +1936,21 @@ mod tests {
         let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
         assert_eq!((back.val_label_text.size, back.cat_label_text.size), (Some(18.0), Some(10.0)));
         assert_eq!(back.chart_text_size, Some(18.0));
+    }
+
+    #[test]
+    fn rebuilt_chart_keeps_label_positions_and_point_overrides() {
+        use deckcraft_model::chart::{LabelPos, PointLabel};
+        let mut c = Chart::sample(ChartType::Scatter);
+        c.raw = None;
+        c.series[0].data_labels = Some(true);
+        c.series[0].label_pos = Some(LabelPos::Left);
+        let labels = vec![(0, PointLabel { pos: Some(LabelPos::Top), deleted: false }), (1, PointLabel { pos: None, deleted: true })];
+        c.series[0].point_labels = labels.clone();
+        let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
+        assert_eq!(back.series[0].label_pos, Some(LabelPos::Left));
+        assert_eq!(back.series[0].point_labels, labels);
+        assert_eq!(back.series[0].data_labels, Some(true));
     }
 
     #[test]
