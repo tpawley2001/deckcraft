@@ -1417,8 +1417,30 @@ impl Chart {
     /// show (series name, the point's X value as its category name, its Y value) joined by their
     /// separator, default ", "; `None` when the series shows no labels or the point has no value.
     pub fn xy_label_text(&self, s: &Series, idx: usize) -> Option<String> {
-        let _ = (s, idx);
-        None
+        let y = (*s.values.get(idx)?)?;
+        if !self.series_data_labels(s) {
+            return None;
+        }
+        let value_only = LabelParts { value: true, ..Default::default() };
+        let parts = s.label_parts.as_ref().or(self.label_parts.as_ref()).unwrap_or(&value_only);
+        let mut out: Vec<String> = Vec::with_capacity(3);
+        if parts.series_name && !s.name.is_empty() {
+            out.push(s.name.clone());
+        }
+        if parts.category {
+            // Points of a series without X values are numbered 1, 2, 3…
+            let x = if s.x_values.iter().flatten().next().is_some() { s.x_values.get(idx).copied().flatten() } else { Some((idx + 1) as f64) };
+            if let Some(x) = x {
+                out.push(crate::numfmt::format("General", x, self.number_lang()));
+            }
+        }
+        if parts.value {
+            out.push(self.point_data_label(s, idx, y));
+        }
+        if out.is_empty() {
+            return None;
+        }
+        Some(out.join(parts.separator.as_deref().unwrap_or(", ")))
     }
 
     /// A data label of series `s`: its number format, else its axis', in the app's number locale.
