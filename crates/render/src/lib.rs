@@ -135,6 +135,8 @@ mod tests_text_camera_pivot;
 mod tests_wild;
 #[cfg(test)]
 mod tests_wmf_masknot_mask;
+#[cfg(test)]
+mod tests_wmf_mergepaint;
 
 #[cfg(test)]
 mod tests_effect_holes;

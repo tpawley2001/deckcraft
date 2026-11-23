@@ -13,6 +13,7 @@ const MAX_PALETTE: usize = 256;
 const ROP_SRCAND: u32 = 0x0088_00C6;
 const ROP_SRCPAINT: u32 = 0x00EE_0086;
 const ROP_SRCINVERT: u32 = 0x0066_0046;
+const ROP_MERGEPAINT: u32 = 0x00BB_0226;
 
 /// A decoded picture. `bottom_up` records the DIB's native row order, which source rectangles use.
 pub(crate) struct Rgba {
@@ -271,13 +272,22 @@ pub(crate) fn clip_blit(img: &Rgba, src: [i64; 4], dst: [f64; 4]) -> Option<(Rgb
 
 /// Applies a blend to decoded pixels before they are drawn. The picture has no destination pixels, so
 /// raster operations are drawn as they look over white paper: SRCAND (destination AND source) leaves
-/// white source pixels out and draws the rest; SRCPAINT and SRCINVERT leave black ones out. Other
+/// white source pixels out and draws the rest; SRCPAINT and SRCINVERT leave black ones out; MERGEPAINT
+/// (destination OR NOT source) draws the inverted source and leaves out pixels that invert to black. Other
 /// operations draw the source as copied. Constant alpha scales every pixel's alpha, after a
 /// per-pixel (premultiplied) source is made straight.
 pub(crate) fn prepare(img: &mut Rgba, blend: Blend) {
     match blend {
         Blend::Rop(ROP_SRCAND) => clear_where(img, [255, 255, 255]),
         Blend::Rop(ROP_SRCPAINT | ROP_SRCINVERT) => clear_where(img, [0, 0, 0]),
+        Blend::Rop(ROP_MERGEPAINT) => {
+            for p in img.px.as_chunks_mut::<4>().0 {
+                for c in &mut p[..3] {
+                    *c = 255 - *c;
+                }
+            }
+            clear_where(img, [0, 0, 0]);
+        }
         Blend::Rop(_) => {}
         Blend::Alpha { constant, per_pixel } => {
             for p in img.px.as_chunks_mut::<4>().0 {
