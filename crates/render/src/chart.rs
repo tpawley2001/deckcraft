@@ -2072,6 +2072,14 @@ fn legend_key_gap(item: &LegendItem, base: f64) -> f64 {
     }
 }
 
+struct LegendKeyLayout {
+    vertical: bool,
+    line_keys: bool,
+    has_stroked_line: bool,
+    mixed_key_slot: f64,
+    row_gap: Option<f64>,
+}
+
 fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> Rect {
     let rctx = draw.rctx;
     let c = draw.chart;
@@ -2192,30 +2200,19 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
             }
         }
     }
-    draw_legend_entries(ctx, draw, origin, vertical, &styles, row_gap, line_keys, has_stroked_line, mixed_key_slot);
+    draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
     plot_area
 }
 
-fn draw_legend_entries(
-    ctx: &mut dyn Canvas,
-    draw: &LegendDraw<'_, '_>,
-    origin: Point,
-    vertical: bool,
-    styles: &[(f64, bool, Rgba)],
-    row_gap: Option<f64>,
-    line_keys: bool,
-    has_stroked_line: bool,
-    mixed_key_slot: f64,
-) {
+fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: Point, styles: &[(f64, bool, Rgba)], layout: LegendKeyLayout) {
     let rctx = draw.rctx;
     let m = draw.transform;
     let base = draw.base;
-    let text_col = draw.text_color;
     let legend_items = draw.items;
     let (mut x, mut y) = (origin.x, origin.y);
-    for (i, (item, &(sz, bold, col))) in legend_items.iter().zip(styles).enumerate() {
+    for (item, &(sz, bold, col)) in legend_items.iter().zip(styles) {
         let LegendItem { name, paint, outline, line_width, marker, round } = item;
-        let kw = legend_key_width(item, line_keys, has_stroked_line, mixed_key_slot, base);
+        let kw = legend_key_width(item, layout.line_keys, layout.has_stroked_line, layout.mixed_key_slot, base);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
             let mut key = BezPath::new();
             let line_width = 19.25;
@@ -2233,8 +2230,8 @@ fn draw_legend_entries(
                 // Centred where the old 0.7-size key was centred (0.65 x the size down).
                 let cy = y + base * 0.65;
                 let square = item.line_width.is_none() && item.marker.is_none() && !item.round;
-                let drawn_width = if has_stroked_line && square { 19.25 } else { kw };
-                let drawn_height = if has_stroked_line && square { base * LEGEND_SQUARE_KEY_EM } else { kw };
+                let drawn_width = if layout.has_stroked_line && square { 19.25 } else { kw };
+                let drawn_height = if layout.has_stroked_line && square { base * LEGEND_SQUARE_KEY_EM } else { kw };
                 let key_x = x + (kw - drawn_width) * 0.5;
                 Rect::new(key_x, cy - drawn_height / 2.0, key_x + drawn_width, cy + drawn_height / 2.0).to_path(0.1)
             };
@@ -2265,10 +2262,10 @@ fn draw_legend_entries(
             Rect::new(x + kw + key_gap, y, x + kw + key_gap + tw, y + sz.max(base) * 1.3),
             LabelStyle { size: sz, align: Align::Left, anchor: Anchor::Middle, col, bold },
         );
-        if vertical {
+        if layout.vertical {
             y += legend_row_pitch(sz);
         } else {
-            x += tw + row_gap.unwrap_or(sz * 0.6);
+            x += tw + layout.row_gap.unwrap_or(sz * 0.6);
         }
     }
 }
