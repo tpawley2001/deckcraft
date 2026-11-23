@@ -2075,7 +2075,6 @@ fn legend_key_gap(item: &LegendItem, base: f64) -> f64 {
 fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> Rect {
     let rctx = draw.rctx;
     let c = draw.chart;
-    let m = draw.transform;
     let legend_items = draw.items;
     let base = draw.base;
     let text_col = draw.text_color;
@@ -2214,7 +2213,7 @@ fn draw_legend_entries(
     let text_col = draw.text_color;
     let legend_items = draw.items;
     let (mut x, mut y) = (origin.x, origin.y);
-    for (i, (item, &(sz, bold, col))) in legend_items.iter().zip(&styles).enumerate() {
+    for (i, (item, &(sz, bold, col))) in legend_items.iter().zip(styles).enumerate() {
         let LegendItem { name, paint, outline, line_width, marker, round } = item;
         let kw = legend_key_width(item, line_keys, has_stroked_line, mixed_key_slot, base);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
@@ -2233,8 +2232,9 @@ fn draw_legend_entries(
             } else {
                 // Centred where the old 0.7-size key was centred (0.65 x the size down).
                 let cy = y + base * 0.65;
-                let drawn_width = if has_stroked_line && filled_square(item) { 19.25 } else { kw };
-                let drawn_height = if has_stroked_line && filled_square(item) { base * LEGEND_SQUARE_KEY_EM } else { kw };
+                let square = item.line_width.is_none() && item.marker.is_none() && !item.round;
+                let drawn_width = if has_stroked_line && square { 19.25 } else { kw };
+                let drawn_height = if has_stroked_line && square { base * LEGEND_SQUARE_KEY_EM } else { kw };
                 let key_x = x + (kw - drawn_width) * 0.5;
                 Rect::new(key_x, cy - drawn_height / 2.0, key_x + drawn_width, cy + drawn_height / 2.0).to_path(0.1)
             };
