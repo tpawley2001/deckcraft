@@ -37,6 +37,8 @@ const WINDING: u32 = 2;
 /// the colour again); the others draw as R2_COPYPEN.
 const R2_XORPEN: u32 = 7;
 const R2_MASKPEN: u32 = 9;
+const R2_BLACK: u32 = 1;
+const R2_MASKNOTPEN: u32 = 3;
 const R2_NOP: u32 = 11;
 const R2_COPYPEN: u32 = 13;
 /// SETBKMODE OPAQUE: text cells and hatch gaps are filled with the background colour.
@@ -1086,7 +1088,20 @@ impl Canvas {
             R2_COPYPEN if fill && matches!(self.mix, Mix::AfterXor { .. }) && self.brush.style == BS_SOLID && self.brush.color[..3] == [0, 0, 0] => {
                 MixDraw::Mask
             }
+            R2_BLACK if fill && matches!(self.mix, Mix::AfterXor { .. }) => MixDraw::Mask,
+            R2_MASKNOTPEN if fill && matches!(self.mix, Mix::AfterXor { .. }) && self.white_brush() => MixDraw::Mask,
             _ => MixDraw::Draw,
+        }
+    }
+
+    /// R2_MASKNOTPEN paints black only when the brush is entirely white.
+    fn white_brush(&self) -> bool {
+        match self.brush.style {
+            BS_SOLID => self.brush.color[..3] == [255, 255, 255],
+            BS_PATTERN | BS_DIBPATTERN | BS_DIBPATTERNPT => {
+                self.brush.pattern.as_ref().is_some_and(|p| p.px.len().is_multiple_of(4) && p.px.chunks_exact(4).all(|c| c[..3] == [255, 255, 255]))
+            }
+            _ => false,
         }
     }
 
