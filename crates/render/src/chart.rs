@@ -2096,9 +2096,20 @@ fn legend_key_width(item: &LegendItem, line_keys: bool, has_stroked_line: bool, 
     }
 }
 
-fn legend_key_gap(item: &LegendItem, base: f64) -> f64 {
+/// The space between a stroked line key and its text, as a share of the legend's text size, in a
+/// legend with no filled square key (line and scatter charts). Measured on PowerPoint's PDF export
+/// of two decks (18 pt Calibri, right legend, chart styles 2 and 18, with and without markers): the
+/// text's ink begins 0.96-1.44 pt after the key's round-capped ink, so with the first letter's own
+/// side bearing (~0.84 pt) the text box starts only a fraction of a point after the key.
+const LEGEND_LINE_KEY_GAP_EM: f64 = 0.02;
+
+/// The space after an entry's key. `pure_line` is set for a line or scatter legend that has a
+/// stroked line key and no filled square key (see [`LEGEND_LINE_KEY_GAP_EM`]).
+fn legend_key_gap(item: &LegendItem, pure_line: bool, base: f64) -> f64 {
     if item.marker.is_some() && item.line_width.is_none() {
         0.0
+    } else if pure_line && item.line_width.is_some() {
+        base * LEGEND_LINE_KEY_GAP_EM
     } else if item.line_width.is_none() && item.marker.is_none() && !item.round {
         base * LEGEND_SQUARE_KEY_GAP_EM
     } else {
@@ -2110,6 +2121,8 @@ struct LegendKeyLayout {
     vertical: bool,
     line_keys: bool,
     has_stroked_line: bool,
+    /// A stroked line legend with no filled square key (see [`legend_key_gap`]).
+    pure_line: bool,
     mixed_key_slot: f64,
     row_gap: Option<f64>,
 }
@@ -2144,7 +2157,8 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     // A marker drawn without its line (a scatter series whose line is `a:noFill`) sits centred in
     // the line key's slot, and PowerPoint starts the text right after that slot: measured on its
     // PDF, the text begins 10.4 pt right of the marker's centre at 18 pt (half the 23 pt slot).
-    let key_gap = |item: &LegendItem| legend_key_gap(item, base);
+    let pure_line = has_stroked_line && !legend_items.iter().any(filled_square);
+    let key_gap = |item: &LegendItem| legend_key_gap(item, pure_line, base);
     let text_ws: Vec<f64> = legend_items
         .iter()
         .zip(&styles)
@@ -2234,7 +2248,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
             }
         }
     }
-    draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
+    draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, pure_line, mixed_key_slot, row_gap });
     plot_area
 }
 
@@ -2280,7 +2294,7 @@ fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: 
         if let Some((symbol, size, paint)) = marker {
             draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, paint, m);
         }
-        let key_gap = legend_key_gap(item, base);
+        let key_gap = legend_key_gap(item, layout.pure_line, base);
         let text_width = if draw.measured {
             let text = deckcraft_model::chart::AxisLabelText { bold: bold.then_some(true), ..Default::default() };
             axis_label_extent(rctx, &item.name, sz, &text).0
@@ -2410,8 +2424,14 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         outline: None,
                         marker,
                         round: false,
-                        line_width: (!matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)))
-                            .then(|| s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0)),
+                        line_width: (!matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None))).then(|| {
+                            s.line
+                                .as_ref()
+                                .and_then(|l| l.width)
+                                .filter(|w| w.is_finite() && *w > 0.0)
+                                .unwrap_or(default_line_width(c))
+                                .clamp(0.25, 20.0)
+                        }),
                     }
                 } else if k.is_bar_like() {
                     // A key with no fill of its own carries its bars' paint (styles 17–24: the
