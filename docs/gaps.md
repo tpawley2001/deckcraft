@@ -274,7 +274,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - Series and per-point pie explosion now draws and survives saves, including doughnuts. Imported
   pie3D and of-pie series retain explosion but still use the flat pie renderer; separate 3-D pie
   geometry and of-pie layouts remain open. Existing chart scores are unchanged.
-- Line-series legend keys use the series stroke, 23 pt long at 18 pt text, with the series marker centred and capped at size 7 (D0077).
+- Line-series legend keys use the series stroke, 23 pt long at 18 pt text, with the series marker centred and capped at size 7 (D0077); a chart style 17-24 markers-only scatter key with no `c:size` is the plot marker, size 10 in the style's intense fill (D0600).
 - Perspective 3-D vertical value-axis automatic units use the projected label span and 1.6 label-size pitch (D0514); explicit bounds and units still win.
 - A 3-D pie's automatic right legend sits against the frame's right margin and the pie fills the box left of its keys, measured on one 480 x 320 pt chart (D0535); other legend positions and text sizes are not measured for 3-D pies.
 - 3-D column/bar axis labels stand at PowerPoint's measured distances from their axes and a right legend beside a depth axis ends at the 2-D margin (D0494); the 3-D box's depth still runs ~3 pt long on PowerPoint's default 3-D clustered column.
@@ -516,6 +516,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-23 | trivial | D0600: a chart style 17-24 markers-only scatter legend key with no `c:size` is drawn as the plot marker (size 10, the style's intense gradient), as PowerPoint's PDF export shows (10.4 pt, was 7.9 pt flat); explicit sizes and other styles unchanged. Scores unchanged |
 | 2026-11-23 | trivial | D0598: date category axes draw tick marks every major unit (the labels' step) instead of every base unit; text axes unchanged. Tests `crates/render/tests/chart_date_axis_ticks.rs`. Scores unchanged. |
 | 2026-11-23 | minor | D0597: outside-end value labels on 2-D clustered bars and columns sit 0.215 em further from the bar end (2 pt + 0.215 em), matching PowerPoint's PDF export at 18 pt: bar gap to label ink 6.7 - 7.0 pt (was ~3), column top to digit ink ~9.3 pt (was 5.2). Stacked, 3-D and line labels unchanged. |
 | 2026-11-22 | minor | D0593: scatter and bubble data labels draw, placed by `c:dLblPos` and per-point `c:dLbl` (position, delete); both are read and written. Tests `crates/render/tests/chart_scatter_data_labels.rs`, `crates/pptx/src/read/chart_label_pos_tests.rs`. Scores unchanged. |

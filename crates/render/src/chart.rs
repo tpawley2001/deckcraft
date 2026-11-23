@@ -2382,7 +2382,12 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                     let marker = if has_markers(k, s) {
                         let symbol = s.marker.as_deref().filter(|s| *s != "auto").unwrap_or(automatic_marker_symbol(i));
                         (symbol != "none").then(|| {
-                            let size = s.marker_size.filter(|v| v.is_finite()).unwrap_or(7.0).clamp(2.0, 7.0);
+                            // An explicit size is capped at 7; an automatic one is the plot's
+                            // (10 for a style 17-24 markers-only scatter, as PowerPoint's key).
+                            let size = match s.marker_size.filter(|v| v.is_finite()) {
+                                Some(v) => v.clamp(2.0, 7.0),
+                                None => automatic_marker_size(c, k, s).clamp(2.0, 10.0),
+                            };
                             let width = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
                             let paint = marker_paint(
                                 rctx,
@@ -2392,6 +2397,12 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                                 width,
                                 series_line_hidden(s),
                             );
+                            // Chart styles 17-24 give an automatic marker interior the style's
+                            // fill, as in the plot.
+                            let mut paint = paint;
+                            if s.marker_fill.is_none() {
+                                paint.fill = styled_paint(rctx, c, series_line(rctx, c, i, s));
+                            }
                             // The legend's marker outline has round joins: PowerPoint's size-7 marker
                             // with a 3.5 pt outline measures 10-11 pt (7 + 3.5) on its PDF, where a
                             // mitred triangle tip would reach 12.7 pt.
