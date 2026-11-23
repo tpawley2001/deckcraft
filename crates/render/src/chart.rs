@@ -976,7 +976,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, bands) };
     let (plot, x2scale, top_x2) = secondary_x_layout(rctx, c, plot, area, base, horiz);
-    let plot = if horiz && auto && !c.y_hidden && manual_plot.is_none() { value_label_overhang(rctx, c, plot, area, (min, max), base) } else { plot };
+    let plot = value_label_overhang(rctx, c, plot, area, (min, max), base, horiz && auto && !c.y_hidden && manual_plot.is_none());
     let plot = manual_plot.unwrap_or(plot);
     if let Some(f) = &c.plot_fill {
         crate::paint::fill_path(ctx, rctx, f, None, &plot.to_path(0.1), plot, m, deckcraft_geom::preset::FillMode::Norm, 1.0, rctx.pres);
@@ -1197,7 +1197,10 @@ fn top_label_overhang(rctx: &Ctx, c: &Chart, plot: Rect, area: Rect, sc: (f64, f
 
 /// Keep the primary horizontal value-axis endpoint labels inside the chart area. The value scale
 /// has already been selected, so this changes only the plot geometry, not its tick values.
-fn value_label_overhang(rctx: &Ctx, c: &Chart, plot: Rect, area: Rect, (min, max): (f64, f64), base: f64) -> Rect {
+fn value_label_overhang(rctx: &Ctx, c: &Chart, plot: Rect, area: Rect, (min, max): (f64, f64), base: f64, enabled: bool) -> Rect {
+    if !enabled {
+        return plot;
+    }
     let half = |v: f64| axis_label_extent(rctx, &c.axis_label(false, v), base, &c.val_label_text).0 / 2.0;
     let (left, right) = if c.y_reversed { (max, min) } else { (min, max) };
     let x0 = plot.x0.max(area.x0 + half(left));
