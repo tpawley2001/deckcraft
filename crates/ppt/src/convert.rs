@@ -2136,21 +2136,7 @@ impl<'a> Ctx<'a> {
             if let Some(media) = picture {
                 para_props.bullet = Some(Bullet::Picture { media });
             }
-            // A character or number bullet whose resolved PF gives it no font of its own
-            // ([MS-PPT] 2.9.20 `bulletHasFont`) draws in the paragraph's text font, so say so
-            // (`a:buFontTx`) rather than inherit the master level style's bullet font. Master
-            // level styles keep their own bullet font: this is for slide paragraphs only.
-            if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) && para_props.bullet_font.is_none() {
-                para_props.bullet_font_follow_text = Some(true);
-            }
-            // Likewise a bullet whose resolved PF gives it no size of its own (`bulletHasSize` clear or
-            // absent) draws at the text size (`a:buSzTx`), not the master level style's size.
-            if matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. }))
-                && para_props.bullet_size.is_none()
-                && para_props.bullet_size_points.is_none()
-            {
-                para_props.bullet_size_follow_text = Some(true);
-            }
+            bullet_follows_text(&mut para_props);
             // A ruler-set left margin with no ruler indent puts the bullet at the text start;
             // PowerPoint does not add an automatic hang when the resolved indent is zero.
             if block.ruler.present && context == TextContext::TextBox {
@@ -2834,5 +2820,23 @@ fn glue_tree(shapes: &mut [Shape], rules: &HashMap<ShapeId, &draw::ConnectorRule
             }
             _ => {}
         }
+    }
+}
+
+/// A slide paragraph's character or number bullet whose resolved PF gives it no font of its own
+/// ([MS-PPT] 2.9.20 `bulletHasFont` clear or absent) draws in the paragraph's text font, so say so
+/// (`a:buFontTx`) rather than inherit the master level style's bullet font. Likewise one with no size
+/// of its own (`bulletHasSize` clear or absent) draws at the text size (`a:buSzTx`), not the master
+/// level style's size. Master level styles keep their own bullet font and size: this is for slide
+/// paragraphs only.
+fn bullet_follows_text(para_props: &mut ParaProps) {
+    if !matches!(para_props.bullet, Some(Bullet::Char { .. } | Bullet::AutoNum { .. })) {
+        return;
+    }
+    if para_props.bullet_font.is_none() {
+        para_props.bullet_font_follow_text = Some(true);
+    }
+    if para_props.bullet_size.is_none() && para_props.bullet_size_points.is_none() {
+        para_props.bullet_size_follow_text = Some(true);
     }
 }
