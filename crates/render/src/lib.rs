@@ -133,6 +133,8 @@ mod tests_metafile_xor_mask;
 mod tests_text_camera_pivot;
 #[cfg(test)]
 mod tests_wild;
+#[cfg(test)]
+mod tests_wmf_masknot_mask;
 
 #[cfg(test)]
 mod tests_effect_holes;
