@@ -52,8 +52,8 @@ fn bottom_row(c: Chart, w: f64) -> (Vec<String>, f64) {
 }
 
 const SCATTER_W: f64 = 487.0;
-const BAR5_W: f64 = 500.8;
-const BAR10_W: f64 = 545.7;
+const BAR5_W: f64 = 506.1;
+const BAR10_W: f64 = 557.1;
 
 #[test]
 fn scatter_x_axis_counts_by_one_like_powerpoint() {
