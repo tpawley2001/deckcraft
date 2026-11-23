@@ -514,6 +514,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-23 | minor | D0597: outside-end value labels on 2-D clustered bars and columns sit 0.215 em further from the bar end (2 pt + 0.215 em), matching PowerPoint's PDF export at 18 pt: bar gap to label ink 6.7 - 7.0 pt (was ~3), column top to digit ink ~9.3 pt (was 5.2). Stacked, 3-D and line labels unchanged. |
 | 2026-11-22 | minor | D0590: EMF/WMF shapes drawn with R2_XORPEN, a solid black R2_COPYPEN mask, then the same shapes XORed again draw as those shapes clipped to the mask (a new `Item::Clipped`, raster and PDF), not a black shape; a lone XOR pair or a mask without a second XOR run draws as before. Tests `crates/metafile/src/tests_wmf_xor_mask.rs`, `crates/render/src/tests_metafile_xor_mask.rs`. |
 | 2026-11-22 | trivial | Charts with no series draw only the chart area's fill, outline and an explicit title (no axes, gridlines or legend), as PowerPoint exports them; histogram, Pareto and box & whisker views follow the view drawn. Model and round-trip unchanged |
 | 2026-11-20 | minor | D0555: `.ppt` texture and picture fills on shapes keep `fillOpacity` ([MS-ODRAW] 0x0182) as `PictureFill.alpha`; backgrounds remain unchanged. Tests `crates/ppt/src/tests_fill_picture_opacity.rs`. Scores unchanged. |
