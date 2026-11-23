@@ -3640,10 +3640,14 @@ fn line_chart_value_labels_are_drawn_above_their_points() {
         let own = red(&draw(kind, true, true));
         assert!(own > off + 30, "{kind:?}: a series' own showVal shows its labels ({off} → {own})");
     }
-    // Area series keep none, and scatter and bubble series (drawn by the same code) are unchanged.
-    for kind in [ChartType::Area, ChartType::Scatter, ChartType::Bubble] {
+    // Area series keep none.
+    let (off, on) = (red(&draw(ChartType::Area, false, false)), red(&draw(ChartType::Area, true, false)));
+    assert_eq!(on, off, "Area: no point labels");
+    // Scatter and bubble series (drawn by the same code) label their points, placed by `c:dLblPos`
+    // (see tests/chart_scatter_data_labels.rs).
+    for kind in [ChartType::Scatter, ChartType::Bubble] {
         let (off, on) = (red(&draw(kind, false, false)), red(&draw(kind, true, false)));
-        assert_eq!(on, off, "{kind:?}: no point labels");
+        assert!(on > off + 30, "{kind:?}: labels add red ink ({off} → {on})");
     }
 }
 
