@@ -2072,13 +2072,16 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     // text size (9.89 pt at 18 pt, 4.94 pt at 9 pt, on its PDF export) and starts the text 0.25 x
     // the size after it. A bubble series' round dot keeps its own slot.
     let filled_square = |item: &LegendItem| item.line_width.is_none() && item.marker.is_none() && !item.round;
-    let has_stroked_line = legend_items.iter().any(|item| item.line_width.is_some());
+    let line_keys = matches!(c.kind, ChartType::Line | ChartType::LineMarkers | ChartType::Scatter | ChartType::Combo);
+    let has_stroked_line = line_keys && legend_items.iter().any(|item| item.line_width.is_some());
     let mixed_key_slot = if has_stroked_line { 19.25 + legend_items.iter().filter_map(|item| item.line_width).fold(0.0_f64, f64::max) } else { 0.0 };
     let key_width = |item: &LegendItem| {
         if has_stroked_line && (item.line_width.is_some() || filled_square(item)) {
             mixed_key_slot
-        } else if item.line_width.is_some() {
+        } else if item.line_width.is_some() && line_keys {
             19.25 + item.line_width.unwrap_or(0.0)
+        } else if item.line_width.is_some() {
+            base * 23.0 / 18.0
         } else if item.marker.is_some() {
             base * 23.0 / 18.0
         } else if filled_square(item) {
