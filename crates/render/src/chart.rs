@@ -2048,10 +2048,41 @@ struct LegendDraw<'a, 'ctx> {
 const RIGHT_LEGEND_TEXT_END: f64 = AUTO_PAD_RIGHT;
 const RIGHT_LEGEND_TEXT_END_EM: f64 = 0.48;
 
-fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
+fn legend_key_width(item: &LegendItem, line_keys: bool, has_stroked_line: bool, mixed_key_slot: f64, base: f64) -> f64 {
+    if has_stroked_line && (item.line_width.is_some() || (item.marker.is_none() && !item.round)) {
+        mixed_key_slot
+    } else if item.line_width.is_some() && line_keys {
+        19.25 + item.line_width.unwrap_or(0.0)
+    } else if item.line_width.is_some() || item.marker.is_some() {
+        base * 23.0 / 18.0
+    } else if item.marker.is_none() && !item.round {
+        base * LEGEND_SQUARE_KEY_EM
+    } else {
+        base * 0.7
+    }
+}
+
+fn legend_key_gap(item: &LegendItem, base: f64) -> f64 {
+    if item.marker.is_some() && item.line_width.is_none() {
+        0.0
+    } else if item.line_width.is_none() && item.marker.is_none() && !item.round {
+        base * LEGEND_SQUARE_KEY_GAP_EM
+    } else {
+        base * 0.3
+    }
+}
+
+struct LegendKeyLayout {
+    vertical: bool,
+    line_keys: bool,
+    has_stroked_line: bool,
+    mixed_key_slot: f64,
+    row_gap: Option<f64>,
+}
+
+fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> Rect {
     let rctx = draw.rctx;
     let c = draw.chart;
-    let m = draw.transform;
     let legend_items = draw.items;
     let base = draw.base;
     let text_col = draw.text_color;
@@ -2072,27 +2103,14 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     // text size (9.89 pt at 18 pt, 4.94 pt at 9 pt, on its PDF export) and starts the text 0.25 x
     // the size after it. A bubble series' round dot keeps its own slot.
     let filled_square = |item: &LegendItem| item.line_width.is_none() && item.marker.is_none() && !item.round;
-    let key_width = |item: &LegendItem| {
-        base * if item.line_width.is_some() || item.marker.is_some() {
-            23.0 / 18.0
-        } else if filled_square(item) {
-            LEGEND_SQUARE_KEY_EM
-        } else {
-            0.7
-        }
-    };
+    let line_keys = matches!(c.kind, ChartType::Line | ChartType::LineMarkers | ChartType::Scatter | ChartType::Combo);
+    let has_stroked_line = line_keys && legend_items.iter().any(|item| item.line_width.is_some());
+    let mixed_key_slot = if has_stroked_line { 19.25 + legend_items.iter().filter_map(|item| item.line_width).fold(0.0_f64, f64::max) } else { 0.0 };
+    let key_width = |item: &LegendItem| legend_key_width(item, line_keys, has_stroked_line, mixed_key_slot, base);
     // A marker drawn without its line (a scatter series whose line is `a:noFill`) sits centred in
     // the line key's slot, and PowerPoint starts the text right after that slot: measured on its
     // PDF, the text begins 10.4 pt right of the marker's centre at 18 pt (half the 23 pt slot).
-    let key_gap = |item: &LegendItem| {
-        if item.marker.is_some() && item.line_width.is_none() {
-            0.0
-        } else if filled_square(item) {
-            base * LEGEND_SQUARE_KEY_GAP_EM
-        } else {
-            base * 0.3
-        }
-    };
+    let key_gap = |item: &LegendItem| legend_key_gap(item, base);
     let text_ws: Vec<f64> = legend_items
         .iter()
         .zip(&styles)
@@ -2182,18 +2200,28 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             }
         }
     }
-    area = plot_area;
+    draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
+    plot_area
+}
+
+fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: Point, styles: &[(f64, bool, Rgba)], layout: LegendKeyLayout) {
+    let rctx = draw.rctx;
+    let m = draw.transform;
+    let base = draw.base;
+    let legend_items = draw.items;
     let (mut x, mut y) = (origin.x, origin.y);
-    for (i, (item, &(sz, bold, col))) in legend_items.iter().zip(&styles).enumerate() {
+    for (item, &(sz, bold, col)) in legend_items.iter().zip(styles) {
         let LegendItem { name, paint, outline, line_width, marker, round } = item;
-        let kw = key_width(item);
+        let kw = legend_key_width(item, layout.line_keys, layout.has_stroked_line, layout.mixed_key_slot, base);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
             let mut key = BezPath::new();
-            key.move_to((x, y + base * 0.65));
-            key.line_to((x + kw, y + base * 0.65));
+            let line_width = 19.25;
+            let line_x = x + (kw - line_width) * 0.5;
+            key.move_to((line_x, y + base * 0.65));
+            key.line_to((line_x + line_width, y + base * 0.65));
             ctx.set_transform(m);
             ctx.set_paint(color(*col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Butt));
+            ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Round));
             ctx.stroke_path(&key);
         } else if marker.is_none() {
             let key = if *round {
@@ -2201,7 +2229,11 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
             } else {
                 // Centred where the old 0.7-size key was centred (0.65 x the size down).
                 let cy = y + base * 0.65;
-                Rect::new(x, cy - kw / 2.0, x + kw, cy + kw / 2.0).to_path(0.1)
+                let square = item.line_width.is_none() && item.marker.is_none() && !item.round;
+                let drawn_width = if layout.has_stroked_line && square { 19.25 } else { kw };
+                let drawn_height = if layout.has_stroked_line && square { base * LEGEND_SQUARE_KEY_EM } else { kw };
+                let key_x = x + (kw - drawn_width) * 0.5;
+                Rect::new(key_x, cy - drawn_height / 2.0, key_x + drawn_width, cy + drawn_height / 2.0).to_path(0.1)
             };
             fill_path_with(ctx, paint, &key, m);
             if let Some((oc, ow)) = outline.filter(|o| o.1 > 0.0) {
@@ -2214,22 +2246,28 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
         if let Some((symbol, size, paint)) = marker {
             draw_marker(ctx, Point::new(x + kw * 0.5, y + base * 0.65), symbol, *size, paint, m);
         }
-        let tw = entry_w(i, item);
+        let key_gap = legend_key_gap(item, base);
+        let text_width = if draw.measured {
+            let text = deckcraft_model::chart::AxisLabelText { bold: bold.then_some(true), ..Default::default() };
+            axis_label_extent(rctx, &item.name, sz, &text).0
+        } else {
+            item.name.chars().count() as f64 * sz * 0.55
+        };
+        let tw = text_width + kw + key_gap;
         label(
             ctx,
             rctx,
             m,
             name,
-            Rect::new(x + kw + key_gap(item), y, x + kw + key_gap(item) + tw, y + sz.max(base) * 1.3),
+            Rect::new(x + kw + key_gap, y, x + kw + key_gap + tw, y + sz.max(base) * 1.3),
             LabelStyle { size: sz, align: Align::Left, anchor: Anchor::Middle, col, bold },
         );
-        if vertical {
+        if layout.vertical {
             y += legend_row_pitch(sz);
         } else {
-            x += tw + row_gap.unwrap_or(sz * 0.6);
+            x += tw + layout.row_gap.unwrap_or(sz * 0.6);
         }
     }
-    area
 }
 
 fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
