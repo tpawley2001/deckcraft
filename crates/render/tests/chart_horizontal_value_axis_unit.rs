@@ -51,7 +51,7 @@ fn bottom_row(c: Chart, w: f64) -> (Vec<String>, f64) {
     (nums.into_iter().map(|n| n.0).collect(), span)
 }
 
-const SCATTER_W: f64 = 487.0;
+const SCATTER_W: f64 = 480.0;
 const BAR5_W: f64 = 506.1;
 const BAR10_W: f64 = 557.1;
 
