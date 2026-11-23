@@ -3480,6 +3480,10 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
         // Error bars need each series' mean and spread: worked out once, not per point.
         let stats: Vec<deckcraft_model::chart::SeriesStats> = bars.iter().map(|(_, s)| deckcraft_model::chart::SeriesStats::of(&s.values)).collect();
         let mut labels: Vec<(String, Rect, Align, Anchor)> = vec![];
+        let size = c.style_text_sizes.data_label.filter(|_| c.text_size.is_none()).unwrap_or(base * 0.9);
+        // PowerPoint pads an outside-end label's box away from the bar's end by about
+        // 0.215 em more than our 2 pt (measured at 18 pt from its PDF export).
+        let extra = 0.215 * size;
         // Every bar's box first (category, bar, value, start and end), so a style's shadow goes
         // under all of them before any bar is drawn.
         let mut boxes: Vec<(usize, usize, f64, f64, f64, Rect)> = vec![];
@@ -3570,18 +3574,17 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
                     labels.push((t, r, Align::Center, Anchor::Middle));
                 } else if horiz && c.y_reversed {
                     // A reversed axis puts the bar's end on the other side.
-                    labels.push((t, Rect::new(r.x0 - 40.0, r.y0, r.x0 - 2.0, r.y1), Align::Right, Anchor::Middle));
+                    labels.push((t, Rect::new(r.x0 - 40.0 - extra, r.y0, r.x0 - 2.0 - extra, r.y1), Align::Right, Anchor::Middle));
                 } else if horiz {
-                    labels.push((t, Rect::new(r.x1 + 2.0, r.y0, r.x1 + 40.0, r.y1), Align::Left, Anchor::Middle));
+                    labels.push((t, Rect::new(r.x1 + 2.0 + extra, r.y0, r.x1 + 40.0 + extra, r.y1), Align::Left, Anchor::Middle));
                 } else if (if sec { c.y2_reversed } else { c.y_reversed }) != (waterfall && b < a && !c.subtotals.contains(&i)) {
                     // A waterfall's decrease ends at its lower edge: its label goes under it.
-                    labels.push((t, Rect::new(r.x0 - 10.0, r.y1, r.x1 + 10.0, r.y1 + base * 1.4), Align::Center, Anchor::Top));
+                    labels.push((t, Rect::new(r.x0 - 10.0, r.y1 + extra, r.x1 + 10.0, r.y1 + extra + base * 1.4), Align::Center, Anchor::Top));
                 } else {
-                    labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - base * 1.4, r.x1 + 10.0, r.y0), Align::Center, Anchor::Bottom));
+                    labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - extra - base * 1.4, r.x1 + 10.0, r.y0 - extra), Align::Center, Anchor::Bottom));
                 }
             }
         }
-        let size = c.style_text_sizes.data_label.filter(|_| c.text_size.is_none()).unwrap_or(base * 0.9);
         for (t, lr, align, anchor) in labels {
             label(ctx, rctx, m, &t, lr, LabelStyle { size, align, anchor, col: text_col, bold: false });
         }
