@@ -2048,6 +2048,30 @@ struct LegendDraw<'a, 'ctx> {
 const RIGHT_LEGEND_TEXT_END: f64 = AUTO_PAD_RIGHT;
 const RIGHT_LEGEND_TEXT_END_EM: f64 = 0.48;
 
+fn legend_key_width(item: &LegendItem, line_keys: bool, has_stroked_line: bool, mixed_key_slot: f64, base: f64) -> f64 {
+    if has_stroked_line && (item.line_width.is_some() || (item.marker.is_none() && !item.round)) {
+        mixed_key_slot
+    } else if item.line_width.is_some() && line_keys {
+        19.25 + item.line_width.unwrap_or(0.0)
+    } else if item.line_width.is_some() || item.marker.is_some() {
+        base * 23.0 / 18.0
+    } else if item.marker.is_none() && !item.round {
+        LEGEND_SQUARE_KEY_EM
+    } else {
+        0.7
+    }
+}
+
+fn legend_key_gap(item: &LegendItem, base: f64) -> f64 {
+    if item.marker.is_some() && item.line_width.is_none() {
+        0.0
+    } else if item.line_width.is_none() && item.marker.is_none() && !item.round {
+        base * LEGEND_SQUARE_KEY_GAP_EM
+    } else {
+        base * 0.3
+    }
+}
+
 fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) -> Rect {
     let rctx = draw.rctx;
     let c = draw.chart;
@@ -2075,33 +2099,11 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, mut area: Rect) 
     let line_keys = matches!(c.kind, ChartType::Line | ChartType::LineMarkers | ChartType::Scatter | ChartType::Combo);
     let has_stroked_line = line_keys && legend_items.iter().any(|item| item.line_width.is_some());
     let mixed_key_slot = if has_stroked_line { 19.25 + legend_items.iter().filter_map(|item| item.line_width).fold(0.0_f64, f64::max) } else { 0.0 };
-    let key_width = |item: &LegendItem| {
-        if has_stroked_line && (item.line_width.is_some() || filled_square(item)) {
-            mixed_key_slot
-        } else if item.line_width.is_some() && line_keys {
-            19.25 + item.line_width.unwrap_or(0.0)
-        } else if item.line_width.is_some() {
-            base * 23.0 / 18.0
-        } else if item.marker.is_some() {
-            base * 23.0 / 18.0
-        } else if filled_square(item) {
-            LEGEND_SQUARE_KEY_EM
-        } else {
-            0.7
-        }
-    };
+    let key_width = |item: &LegendItem| legend_key_width(item, line_keys, has_stroked_line, mixed_key_slot, base);
     // A marker drawn without its line (a scatter series whose line is `a:noFill`) sits centred in
     // the line key's slot, and PowerPoint starts the text right after that slot: measured on its
     // PDF, the text begins 10.4 pt right of the marker's centre at 18 pt (half the 23 pt slot).
-    let key_gap = |item: &LegendItem| {
-        if item.marker.is_some() && item.line_width.is_none() {
-            0.0
-        } else if filled_square(item) {
-            base * LEGEND_SQUARE_KEY_GAP_EM
-        } else {
-            base * 0.3
-        }
-    };
+    let key_gap = |item: &LegendItem| legend_key_gap(item, base);
     let text_ws: Vec<f64> = legend_items
         .iter()
         .zip(&styles)
