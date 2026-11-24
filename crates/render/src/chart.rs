@@ -515,50 +515,86 @@ fn value_x_scale(c: &Chart, max_intervals: usize) -> Option<(f64, f64, f64)> {
 /// `plot` (points) with axis labels of `label_pt` points. `None` unless every series is scatter or bubble.
 ///
 /// A scatter chart's axes take [`value_axis_max_intervals`] (the x axis as a horizontal value
-/// axis). With bubbles, PowerPoint widens both axes so the bubbles fit; this
-/// rule reproduces its automatic axes (measured on charts with 18 pt labels and several bubble
-/// scales, plot sizes and sign mixes):
+/// axis). With bubbles, PowerPoint widens both automatic axes so the bubbles as drawn fit inside
+/// the plot. This rule reproduces its automatic axes (measured on PDF exports with 12 and 18 pt
+/// labels and several bubble scales, plot sizes and sign mixes):
 ///
-/// - Each shown bubble reaches `0.2 × f × bubbleScale/100 × m` past its centre on both sides of both
-///   axes, where `f` is the square root of its size over the chart's largest size (the size itself
-///   with `c:sizeRepresents="w"`) and `m` is the largest magnitude of the centres on that axis. A
-///   hidden negative bubble reaches nowhere.
+/// - Bubbles are sized in plot points ([`bubble_diameter`]), so how far one reaches in data units
+///   depends on the span the axis ends up with: each axis is chosen again from the reach its last
+///   span gives until it stops changing.
+/// - The y axis takes every shown bubble's drawn circle (its radius in points converted with the
+///   axis' span over the plot height), Office's zero rule on that extent and 5 % headroom above it,
+///   and allows one interval per 1.18 label heights up to 12. Limits and unit the file gives are kept.
 /// - The x axis spans every bubble's reach and zero, with no further headroom (a bubble near zero
-///   takes it below zero), and allows one interval per 3.5 label heights.
-/// - The y axis takes the bubbles' reach without crossing zero, then Office's automatic limits
-///   (zero rule, 5 % headroom) and [`value_axis_max_intervals`] as any value axis. Limits and unit
-///   the file gives are kept.
+///   takes it below zero), and allows one interval per 3.5 label heights. A bubble reaches
+///   `0.12 × f × bubbleScale/100` of the axis span past its centre, where `f` is its diameter over
+///   the largest one's; the search starts from a generous first guess (each bubble reaching
+///   `0.2 × f × bubbleScale/100` of the largest centre magnitude), as the measured axes are the
+///   widest that fit.
+///
+/// A hidden negative bubble reaches nowhere.
 pub(crate) fn xy_axis_scales(c: &Chart, plot: Rect, label_pt: f64) -> Option<((f64, f64, f64), (f64, f64, f64))> {
-    let y_intervals = value_axis_max_intervals(plot.height(), label_pt, false);
     let reach = bubble_reach(c);
     if reach.is_empty() {
         let x = value_x_scale(c, value_axis_max_intervals(plot.width(), label_pt, true))?;
-        let y = c.axis_scale(false, y_intervals)?;
+        let y = c.axis_scale(false, value_axis_max_intervals(plot.height(), label_pt, false))?;
         return Some((x, y));
     }
     value_x_scale(c, 2)?;
     let x_intervals = (plot.width() / (label_pt * 3.5)).floor().clamp(2.0, 12.0) as usize;
     let (x_lo, x_hi) = extent(c.series.iter().flat_map(|s| s.x_values.iter().flatten().copied()))?;
-    let (y_lo, y_hi) = extent(c.series.iter().filter(|s| !c.on_secondary(s)).flat_map(|s| s.values.iter().flatten().copied())).unwrap_or((0.0, 0.0));
+    let scale = bubble_scale(c);
+    let x_reach = |guess: f64| {
+        let (mut lo, mut hi) = (x_lo.min(0.0), x_hi);
+        for &(x, _, ratio) in &reach {
+            let f = ratio * scale;
+            lo = lo.min(x - f * guess);
+            hi = hi.max(x + f * guess);
+        }
+        axis_scale(lo, hi, None, None, None, x_intervals, false)
+    };
     let x_mag = x_lo.abs().max(x_hi.abs());
-    let y_mag = y_lo.abs().max(y_hi.abs());
-    let (mut xa, mut xb, mut ya, mut yb) = (x_lo.min(0.0), x_hi, y_lo, y_hi);
-    for &(x, y, r) in &reach {
-        xa = xa.min(x - r * x_mag);
-        xb = xb.max(x + r * x_mag);
-        ya = ya.min(y - r * y_mag);
-        yb = yb.max(y + r * y_mag);
-    }
-    // The bubbles don't take the value axis across zero.
-    if y_lo >= 0.0 {
-        ya = ya.max(0.0);
-    }
-    if y_hi <= 0.0 {
-        yb = yb.min(0.0);
-    }
-    let x = axis_scale(xa, xb, None, None, None, x_intervals, false);
-    let y = axis_scale(ya, yb, c.y_min, c.y_max, c.y_major, y_intervals, true);
+    let x = refine_scale(x_reach(BUBBLE_X_FIRST_GUESS * x_mag), |s| x_reach(BUBBLE_X_REACH * (s.1 - s.0)));
+
+    let y_intervals = bubble_y_intervals(plot.height(), label_pt);
+    let (y_lo, y_hi) = extent(c.series.iter().filter(|s| !c.on_secondary(s)).flat_map(|s| s.values.iter().flatten().copied())).unwrap_or((0.0, 0.0));
+    let height = plot.height();
+    let y_fit = |span: f64| {
+        let per_pt = if height > 0.0 { span / height } else { 0.0 };
+        let (mut lo, mut hi) = (y_lo, y_hi);
+        for &(_, y, ratio) in &reach {
+            let r = bubble_diameter(c, plot, ratio) / 2.0 * per_pt;
+            lo = lo.min(y - r);
+            hi = hi.max(y + r);
+        }
+        if hi > 0.0 {
+            hi += (hi - lo) / 20.0;
+        }
+        axis_scale(lo, hi, c.y_min, c.y_max, c.y_major, y_intervals, false)
+    };
+    let first = axis_scale(y_lo, y_hi, c.y_min, c.y_max, c.y_major, y_intervals, true);
+    let y = refine_scale(first, |s| y_fit(s.1 - s.0));
     Some((x, y))
+}
+
+/// Re-chooses an axis scale from the last one until it stops changing (at most a few rounds).
+fn refine_scale(first: (f64, f64, f64), next: impl Fn((f64, f64, f64)) -> (f64, f64, f64)) -> (f64, f64, f64) {
+    let mut scale = first;
+    for _ in 0..8 {
+        let n = next(scale);
+        if n == scale {
+            break;
+        }
+        scale = n;
+    }
+    scale
+}
+
+/// How many intervals a bubble chart's automatic y axis allows: one per 1.18 label heights less
+/// one, as any vertical value axis, but up to 12 (a 288 pt axis with 18 pt labels draws -1..10 by 1).
+fn bubble_y_intervals(axis_len: f64, label_pt: f64) -> usize {
+    let n = axis_len / (label_pt * 1.18);
+    if n.is_finite() && n > 0.0 { (n.floor() - 1.0).clamp(1.0, 12.0) as usize } else { value_axis_max_intervals(axis_len, label_pt, false) }
 }
 
 /// The (least, greatest) finite value; `None` without one.
@@ -566,18 +602,21 @@ fn extent(vals: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
     vals.filter(|v| v.is_finite()).fold(None, |r, v| Some(r.map_or((v, v), |(a, b): (f64, f64)| (a.min(v), b.max(v)))))
 }
 
-/// How far a bubble reaches past its centre, as a fraction of the axis' largest centre magnitude,
-/// for the largest bubble at `c:bubbleScale` 100 (see [`xy_axis_scales`]).
-const BUBBLE_AXIS_REACH: f64 = 0.2;
+/// How far a bubble reaches past its centre on the x axis, as a fraction of the axis span, for the
+/// largest bubble at `c:bubbleScale` 100 (see [`xy_axis_scales`]).
+const BUBBLE_X_REACH: f64 = 0.12;
 
-/// Every shown bubble with an x value on the primary axes: centre (x, y) and its reach as a
-/// fraction of the axis' largest centre magnitude (see [`xy_axis_scales`]).
+/// The first guess of [`BUBBLE_X_REACH`]'s search: the largest bubble's reach as a fraction of the
+/// largest x centre magnitude.
+const BUBBLE_X_FIRST_GUESS: f64 = 0.2;
+
+/// Every shown bubble with an x value on the primary axes: centre (x, y) and its diameter as a
+/// fraction of the largest bubble's ([`bubble_size_ratio`]).
 fn bubble_reach(c: &Chart) -> Vec<(f64, f64, f64)> {
     let max_size = largest_bubble_size(c);
     if max_size <= 0.0 {
         return vec![];
     }
-    let scale = bubble_scale(c);
     c.series
         .iter()
         .filter(|s| c.series_kind(s) == ChartType::Bubble && !c.on_secondary(s))
@@ -589,9 +628,7 @@ fn bubble_reach(c: &Chart) -> Vec<(f64, f64, f64)> {
                 }
                 let x = s.x_values.get(i).copied().flatten().filter(|v| v.is_finite())?;
                 let y = s.values.get(i).copied().flatten().filter(|v| v.is_finite())?;
-                let ratio = (size.abs() / max_size).min(1.0);
-                let f = if c.bubble_size_width { ratio } else { ratio.sqrt() };
-                Some((x, y, BUBBLE_AXIS_REACH * f * scale))
+                Some((x, y, bubble_size_ratio(c, size, max_size)))
             })
         })
         .collect()
@@ -3225,7 +3262,22 @@ pub(crate) fn automatic_marker_symbol(series_index: usize) -> &'static str {
 }
 
 /// The largest bubble's diameter as a fraction of the plot area's shorter side at `c:bubbleScale` 100.
-const BUBBLE_MAX_DIAMETER: f64 = 0.278;
+/// PowerPoint's PDF exports measure 0.23 to 0.28; the automatic axes it chooses for bubble charts
+/// fit circles of 0.25 to 0.266 (see [`xy_axis_scales`]).
+const BUBBLE_MAX_DIAMETER: f64 = 0.26;
+
+/// A bubble's diameter in points in a plot area of `plot`: `ratio` (from [`bubble_size_ratio`])
+/// of the largest bubble's, scaled by `c:bubbleScale`. The drawing and the automatic axes both use it.
+fn bubble_diameter(c: &Chart, plot: Rect, ratio: f64) -> f64 {
+    BUBBLE_MAX_DIAMETER * plot.width().min(plot.height()).max(0.0) * bubble_scale(c) * ratio
+}
+
+/// A bubble's diameter over the largest bubble's: the square root of its size over the largest
+/// size (area represents the size), or the ratio itself with `c:sizeRepresents="w"`.
+fn bubble_size_ratio(c: &Chart, size: f64, max_size: f64) -> f64 {
+    let ratio = if max_size > 0.0 { (size.abs() / max_size).min(1.0) } else { 0.0 };
+    if c.bubble_size_width { ratio } else { ratio.sqrt() }
+}
 
 /// Every bubble series of a chart: a style's shadow under all of them first, then the bubbles.
 fn draw_bubble_series(
@@ -3275,8 +3327,6 @@ fn bubble_discs(c: &Chart, s: &deckcraft_model::chart::Series, plot: Rect, pts: 
     if max_size <= 0.0 {
         return vec![];
     }
-    let scale = bubble_scale(c);
-    let d_max = BUBBLE_MAX_DIAMETER * plot.width().min(plot.height()).max(0.0) * scale;
     let mut bubbles: Vec<(Point, f64, bool)> = pts
         .iter()
         .filter_map(|(q, i)| {
@@ -3285,8 +3335,7 @@ fn bubble_discs(c: &Chart, s: &deckcraft_model::chart::Series, plot: Rect, pts: 
             if !positive && !c.show_neg_bubbles {
                 return None;
             }
-            let ratio = (size.abs() / max_size).min(1.0);
-            let d = d_max * if c.bubble_size_width { ratio } else { ratio.sqrt() };
+            let d = bubble_diameter(c, plot, bubble_size_ratio(c, size, max_size));
             (d > 0.0).then_some((*q, d, positive))
         })
         .collect();
