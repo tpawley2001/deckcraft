@@ -1371,6 +1371,9 @@ mod chart_text_inherit_tests;
 mod chart_unsized_text_tests;
 
 #[cfg(test)]
+#[path = "chart_deleted_value_axis_tests.rs"]
+mod chart_deleted_value_axis_tests;
+#[cfg(test)]
 #[path = "chart_label_pos_tests.rs"]
 mod chart_label_pos_tests;
 
