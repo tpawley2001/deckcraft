@@ -1306,6 +1306,10 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
 }
 
 #[cfg(test)]
+#[path = "chart_title_runs_tests.rs"]
+mod chart_title_runs_tests;
+
+#[cfg(test)]
 #[path = "chart_text_inherit_tests.rs"]
 mod chart_text_inherit_tests;
 
