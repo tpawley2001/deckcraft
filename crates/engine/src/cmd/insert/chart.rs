@@ -202,6 +202,8 @@ pub(super) fn chart_options(s: &mut Session, p: &Value) -> Result<Value> {
         }
         if let Some(t) = p.get("title") {
             c.title = t.as_str().map(String::from);
+            // A new title is one style: the old title's styled runs no longer describe it.
+            c.title_runs.clear();
         }
         if let Some(l) = p.get("legend") {
             c.legend = l.as_str().map(String::from);

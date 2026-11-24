@@ -7118,6 +7118,31 @@ fn chart_options_text_color_sets_clears_and_refuses() {
     assert_eq!(chart_of(&s, id).text_color, None);
 }
 
+/// A new title set through `chart.options` drops the old title's styled runs, so the new text is
+/// what is drawn and saved.
+#[test]
+fn chart_options_title_drops_old_title_runs() {
+    let mut s = session();
+    let id = s.execute("insert.chart", &json!({"type": "column", "title": "Sales"})).unwrap()["id"].as_u64().unwrap();
+    {
+        let st = s.doc_mut().unwrap();
+        let at = st.selection.slide;
+        let doc = std::sync::Arc::make_mut(&mut st.doc);
+        let slide = std::sync::Arc::make_mut(&mut doc.slides[at]);
+        let Some(deckcraft_model::ShapeKind::Chart(c)) = slide.shape_mut(deckcraft_model::ShapeId(id as u32)).map(|sh| &mut sh.kind) else {
+            panic!("not a chart")
+        };
+        c.title_runs = vec![
+            deckcraft_model::chart::TitleRun { text: "Sa".into(), ..Default::default() },
+            deckcraft_model::chart::TitleRun { text: "les".into(), bold: Some(true), ..Default::default() },
+        ];
+    }
+    s.execute("chart.options", &json!({"id": id, "title": "Revenue"})).unwrap();
+    let c = chart_of(&s, id);
+    assert_eq!(c.title.as_deref(), Some("Revenue"));
+    assert!(c.title_runs.is_empty(), "stale runs: {:?}", c.title_runs);
+}
+
 /// Font Color on a selected chart colours the chart's text (it used to answer and change nothing).
 #[test]
 fn format_color_on_a_selected_chart_sets_its_text_color() {
