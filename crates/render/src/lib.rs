@@ -221,6 +221,8 @@ mod tests_chart_pie_auto_layout;
 #[cfg(test)]
 mod tests_chart_pie_border;
 #[cfg(test)]
+mod tests_chart_pie_bottom_legend;
+#[cfg(test)]
 mod tests_chart_pie_labels_layout;
 #[cfg(test)]
 mod tests_chart_radar_auto_pad;
