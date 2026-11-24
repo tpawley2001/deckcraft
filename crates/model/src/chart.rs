@@ -687,6 +687,10 @@ pub struct Chart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart_line: Option<Line>,
     pub text_color: Option<ColorRef>,
+    /// The title's own text colour (its first run's, else its paragraph defaults', else its
+    /// `c:txPr`); `None`: the title is drawn in [`Chart::text_color`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_color: Option<ColorRef>,
     pub hole_size: f64,
     pub gap_width: f64,
     pub overlap: f64,
@@ -1082,6 +1086,7 @@ impl Default for Chart {
             chart_fill: None,
             chart_line: None,
             text_color: None,
+            title_color: None,
             hole_size: 0.5,
             gap_width: 2.19,
             overlap: -0.27,

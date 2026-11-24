@@ -888,6 +888,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         // band's top: its ink sits 0.135 x the title size below (2.5 pt at 18 pt and 18.62 pt
         // Calibri, measured on its PDF export). Only the text moves; the band below keeps its height.
         let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
+        // The title's own colour (its rich text or `c:txPr`), else the chart's text colour.
+        let title_col = c.title_color.as_ref().map_or(text_col, |tc| rctx.color(tc, None));
         // Italic when its first run (else its paragraph defaults) says so.
         let title_text = deckcraft_model::chart::AxisLabelText { italic: c.title_italic.filter(|i| *i), ..Default::default() };
         label_with_axis(
@@ -896,7 +898,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             m,
             t,
             Rect::new(0.0, title_top, w, title_top + title_size * 1.3),
-            LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: text_col, bold: title_bold },
+            LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: title_col, bold: title_bold },
             &title_text,
         );
         area.y0 += title_size * title_band(flat_pie);

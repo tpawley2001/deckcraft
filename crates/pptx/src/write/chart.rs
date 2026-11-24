@@ -283,13 +283,13 @@ fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: 
 
 /// An axis title in the chart's text colour.
 fn title(w: &mut W, text: &str, c: &Chart) {
-    title_sized(w, text, c, None, (None, None));
+    title_sized(w, text, text_color(c).as_ref(), None, (None, None));
 }
 
-/// A title in the chart's text colour, at `size` and weight `bold` when set (the chart's own title).
-fn title_sized(w: &mut W, text: &str, c: &Chart, size: Option<f64>, style: (Option<bool>, Option<bool>)) {
+/// A title in `color`, at `size` and weight `bold` when set (the chart's own title).
+fn title_sized(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: Option<f64>, style: (Option<bool>, Option<bool>)) {
     w.open0("c:title");
-    rich(w, text, text_color(c).as_ref(), size, style);
+    rich(w, text, color, size, style);
     w.val("c:overlay", 0);
     w.close("c:title");
 }
@@ -1260,7 +1260,9 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     w.open0("c:chart");
     match &c.title {
         Some(t) => {
-            title_sized(&mut w, t, c, c.title_size, (c.title_bold, c.title_italic));
+            // The title's own colour, else the chart's text colour.
+            let color = c.title_color.clone().or_else(|| text_color(c));
+            title_sized(&mut w, t, color.as_ref(), c.title_size, (c.title_bold, c.title_italic));
             w.val("c:autoTitleDeleted", 0);
         }
         None => w.val("c:autoTitleDeleted", 1),
