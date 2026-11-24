@@ -1352,7 +1352,8 @@ impl<'a> Ctx<'a> {
             s.kind = ShapeKind::Media(deckcraft_model::MediaClip { media, poster, ..clip });
         }
         let mut fill = self.fill(&props, scope, false, Some((w, h))).unwrap_or(Fill::None);
-        unflip_linear_gradient(&mut fill, raw.flip_h, raw.flip_v);
+        let rot = s.xfrm.as_ref().map_or(0.0, |x| x.rot);
+        unflip_linear_gradient(&mut fill, raw.flip_h, raw.flip_v, rot);
         s.fill = Some(fill);
         s.line = Some(self.line(&props, scope));
         if raw.ole_shape && raw.ex_obj_ref.is_some() && !preview && !clip_shape {
@@ -2646,18 +2647,21 @@ impl Map {
 /// PowerPoint draws a binary shape's linear gradient as stored, whatever the shape's own fFlipH /
 /// fFlipV ([MS-ODRAW] 2.2.40), while DrawingML mirrors a `rotWithShape` gradient with its shape's
 /// flips (ECMA-376 §20.1.8.33, §20.1.7.6). Mirroring the angle here cancels that out, so the
-/// imported shape draws as PowerPoint draws it; turning with the shape's rotation is unchanged.
-fn unflip_linear_gradient(fill: &mut Fill, flip_h: bool, flip_v: bool) {
+/// imported shape draws as PowerPoint draws it. A flipped shape ignores its rotation too (measured),
+/// so the emitted `rot` is taken off as well; an unflipped gradient still turns with its shape.
+fn unflip_linear_gradient(fill: &mut Fill, flip_h: bool, flip_v: bool, rot: f64) {
     use deckcraft_model::style::GradientShape;
     if let Fill::Gradient(g) = fill
         && g.rotate_with_shape
         && let GradientShape::Linear { angle, .. } = &mut g.shape
     {
+        // DrawingML draws `a` at `mirror(a) + rot`: store `mirror(raw - rot)` to show the raw angle.
+        let a = *angle - if rot.is_finite() { rot } else { 0.0 };
         let mirrored = match (flip_h, flip_v) {
             (false, false) => return,
-            (true, false) => 180.0 - *angle,
-            (false, true) => 360.0 - *angle,
-            (true, true) => *angle + 180.0,
+            (true, false) => 180.0 - a,
+            (false, true) => 360.0 - a,
+            (true, true) => a + 180.0,
         };
         *angle = mirrored.rem_euclid(360.0);
     }
