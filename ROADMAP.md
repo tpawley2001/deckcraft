@@ -218,6 +218,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-12 | D0333: dark text in `.ppt` files casts a light grey shadow (black at 25%) like PowerPoint; light text keeps the hard black one. Scores unchanged. |
 | 2026-11-11 | D0307: equals, plus, brackets and minus signs in equation pictures (Symbol-font WMF/EMF text) can be searched and copied in exported PDFs, like PowerPoint's |
 | 2026-11-11 | D0306: PDF export keeps pattern fills of shapes and chart bars as real PDF patterns like PowerPoint, sharp at any zoom, instead of a picture of each filled area. Scores unchanged. |
+| 2026-11-15 | DeckCraft v0.19.0 version preparation (#2134); the SmartArt and WordArt display names become Diagram and Decorative Text in DeckCraft's own feature labels — commands, contextual tab labels and messages — with the neutral labels guarded by tests; the wasm32 build no longer refers to the native-only opening generation (#1954); the control-protocol method reference is corrected (#2132) |
 | 2026-11-14 | Slide show: a slide the show advances to again (click, →, Space, automatic advance or a loop) starts over, so its animations play again, as in PowerPoint. Back and links still show it as it was left (#2090) |
 | 2026-11-11 | PPTX: a slide whose notes slide has empty text retains its notesSlide part and relationship on save and reopen (#2025); empty notes slides survive native round trips |
 | 2026-11-11 | Media: the Opus decoder and the Ogg, MP4/MOV and Matroska demuxers are craft-audio and craft-media from craft-libs; DeckCraft's own copies and re-export crates are removed |
@@ -546,6 +547,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-14 | minor | D0471: `.ppt` left/right/up/down arrow callouts keep their legacy box, shaft and head sizes; the four presets pin their adjustments as ECMA-376 does. Scores unchanged. |
 | 2026-11-14 | minor | D0460: kerned Tahoma, Verdana, Century Gothic and Trebuchet MS runs use measured PowerPoint PDF pair adjustments, including Trebuchet MS bold; distinct italic styles remain unkerned. Scores unchanged. |
 | 2026-11-14 | minor | D0457: kerned Garamond regular and bold runs use measured PowerPoint PDF pair adjustments; distinct italic styles remain unkerned. Scores unchanged. |
+| 2026-11-15 | trivial | v0.19.0 version preparation; Diagram and Decorative Text naming (#1981) scoped to DeckCraft's own labels — the PowerPoint-matching empty-placeholder prompt still reads "Click icon to add SmartArt graphic" and saved control-channel identifiers keep their keys; wasm32 fix (#1954); control-protocol reference fix (#2132); parity scores unchanged |
 | 2026-11-14 | trivial | Progress log: a slide the show advances to again plays its animations again (#2090); parity scores unchanged |
 | 2026-11-11 | minor | Progress log: empty notes slides preserved on PPTX/native save (#2025); parity scores unchanged |
 | 2026-11-11 | trivial | Opus and container code moved to craft-libs crates; parity scores unchanged |
