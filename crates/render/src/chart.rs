@@ -900,6 +900,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let (manual_area, manual_plot) = manual_plot_layout(c, w, h, pie || chart3d || draws_without_axes(c.kind));
     area = manual_area.unwrap_or(area);
     if pie {
+        // An automatic layout leaves a flat pie's data labels room round the circle.
+        let area = if manual_area.is_none() && is_flat_pie(c) { pie_label_room(c, area, w) } else { area };
         draw_pie(ctx, rctx, c, m, area, base, text_col);
         return;
     }
@@ -1667,6 +1669,21 @@ fn is_flat_pie(c: &Chart) -> bool {
         ChartType::Pie => c.view3d.is_none(),
         _ => false,
     }
+}
+
+/// The plot area of a flat pie or doughnut that shows data labels, laid out automatically: PowerPoint
+/// keeps a margin for the labels on every side of the circle, 3.65 % of the chart's width, so the
+/// circle is drawn smaller than without labels (a 480 pt wide doughnut loses ~35 pt of diameter, a
+/// 648 pt wide pie ~47 pt, measured on its PDF export) and stays centred. A chart without labels
+/// keeps the whole area.
+fn pie_label_room(c: &Chart, area: Rect, chart_width: f64) -> Rect {
+    let labelled = c.series.first().is_some_and(|s| (0..s.values.len()).any(|i| c.pie_label_text(0, i).is_some()));
+    if !labelled || !chart_width.is_finite() {
+        return area;
+    }
+    // Never more than a quarter of the shorter side, so a small chart keeps a visible circle.
+    let room = (chart_width * 0.0365).min(area.width().min(area.height()) / 4.0).max(0.0);
+    area.inset(-room)
 }
 
 /// How far below the top of its band an automatically placed flat chart's title is drawn, as a
@@ -3833,8 +3850,9 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
                     size: base,
                     align: Align::Center,
                     anchor: Anchor::Middle,
-                    // On the slices themselves: white, unless the chart's text was given a colour.
-                    col: if c.text_color.is_some() { text_col } else { Rgba::WHITE },
+                    // The chart's text colour (dark on chart styles 1-40), as PowerPoint draws a
+                    // label with no colour of its own, on the slice or not.
+                    col: text_col,
                     bold: false,
                 },
             );

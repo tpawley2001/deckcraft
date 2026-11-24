@@ -3583,8 +3583,9 @@ fn chart_text_follows_the_theme_when_it_has_no_colour_of_its_own() {
     assert!(black_ink < 20, "the title is PowerPoint's 595959 grey, not black (black pixels added: {black_ink})");
 }
 
-/// Pie data labels sit on the slices in white; a colour given to the chart's text (chart.options
-/// textColor, Font Color on the chart) colours them too, as it does the title and legend.
+/// Pie data labels take the chart's text colour (dark by default, not white); a colour given to the
+/// chart's text (chart.options textColor, Font Color on the chart) colours them too, as it does the
+/// title and legend.
 #[test]
 fn pie_data_labels_take_the_chart_text_colour_when_it_has_one() {
     let draw = |colour: Option<ColorRef>| {
@@ -3604,7 +3605,9 @@ fn pie_data_labels_take_the_chart_text_colour_when_it_has_one() {
     let (plain, coloured) = (draw(None), draw(Some(ColorRef::rgb(deckcraft_color::Rgba::rgb(255, 0, 0)))));
     assert_eq!(count(&plain, &red), 0, "no red without a text colour");
     assert!(count(&coloured, &red) > 30, "the labels take the chart's red: {} red pixels", count(&coloured, &red));
-    assert!(count(&plain, &white) > count(&coloured, &white), "the labels were white before");
+    let dark = |p: [u8; 4]| p[0] < 100 && p[1] < 100 && p[2] < 100;
+    assert!(count(&plain, &dark) > count(&coloured, &dark) + 30, "without a text colour the labels are dark");
+    assert!(count(&plain, &white) <= count(&coloured, &white), "the labels are not white");
 }
 
 /// #2066: a line series that asks for value labels (`c:dLbls/c:showVal`, chart-wide or its own)
