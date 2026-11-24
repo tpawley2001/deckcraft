@@ -999,19 +999,23 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // on the plot's edges: `bands` gaps between them, and every slot half a band earlier.
     let (bands, offset) = midcat_bands(c, nspan);
     let no_levels = labels_moved || dates.is_some() || c.x_hidden;
-    let plot = cat_label_offset_plot(
-        c,
-        plot_rect(area, (gutter, gutter_r), base, (horiz, labels_top, auto), (c.x_hidden, c.y_hidden)),
-        base,
-        horiz,
-        labels_top,
-    );
+    // Labels drawn at a crossing strictly inside the value range sit inside the plot: with
+    // automatic layout PowerPoint reserves no band for them under it, only the same half-label
+    // inset as at the top.
+    let mid_cross =
+        labels_moved && !labels_top && cross_e > min && cross_e < max && auto && manual_area.is_none() && manual_plot.is_none() && !c.x_hidden;
+    let plot = plot_rect(area, (gutter, gutter_r), base, (horiz, labels_top, auto), (c.x_hidden, c.y_hidden));
+    let plot = if mid_cross {
+        Rect { y1: (area.y1 - base * VALUE_LABEL_HALF_HEIGHT).max(plot.y0 + 1.0), ..plot }
+    } else {
+        cat_label_offset_plot(c, plot, base, horiz, labels_top)
+    };
     let labels = CategoryLabelFit { dates: dates.as_ref(), horiz, bands, base };
     // The end labels of a `midCat` axis, centred on the plot's edges, stay inside the chart: the
     // plot narrows.
     let narrow = offset > 0.0 && auto && !c.x_hidden && !horiz;
     let (plot, mut names, (date_ticks, label_units), cat_text) = labels.place(rctx, c, plot, narrow.then_some(area));
-    let reserve_bottom = (!horiz && !labels_top && !c.x_hidden).then(|| under_plot_label_gap(base, auto, cat_label_shift(c, base)));
+    let reserve_bottom = (!horiz && !labels_top && !mid_cross && !c.x_hidden).then(|| under_plot_label_gap(base, auto, cat_label_shift(c, base)));
     // Automatic slanted labels that would crowd the plot are cut with an ellipsis.
     let auto_slant = auto && dates.is_none() && c.cat_label_text.rotation.is_none() && label_angle(&cat_text) != 0.0;
     let label_cap =

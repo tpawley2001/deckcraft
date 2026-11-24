@@ -293,6 +293,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-24 | trivial | Charts: a vertical chart with automatic layout whose category labels sit at a crossing strictly inside the value range (reversed value axis, `c:crossesAt` between min and max) reserves no label band under the plot, flat or slanted: the plot's bottom keeps the same half-label inset as its top (PowerPoint PDF export: 125.3..413.3 pt in a 480 x 320 pt frame). Test `crates/render/src/tests_chart_mid_crossing_plot.rs`. Scores unchanged |
 | 2026-11-24 | trivial | Charts: a bubble chart's automatic axes fit the bubbles as drawn (sized in plot points, largest 0.26 × the plot's shorter side): the y axis takes each drawn circle (it may cross zero), 5 % headroom above and up to 12 intervals; the x axis widens by 0.12 × the diameter ratio × `c:bubbleScale`/100 of its span; both re-chosen until stable. Scatter axes and file-given limits unchanged. Scores unchanged |
 | 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
 | 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
