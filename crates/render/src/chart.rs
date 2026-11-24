@@ -1006,16 +1006,13 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // The end labels of a `midCat` axis, centred on the plot's edges, stay inside the chart: the
     // plot narrows.
     let narrow = offset > 0.0 && auto && !c.x_hidden && !horiz;
-    let (plot, names, (date_ticks, label_units), cat_text) = labels.place(rctx, c, plot, narrow.then_some(area));
-    let plot = axis_label_plot(
-        rctx,
-        &names,
-        &cat_text,
-        plot,
-        area,
-        base,
-        (!horiz && !labels_top && !c.x_hidden).then(|| under_plot_label_gap(base, auto, cat_label_shift(c, base))),
-    );
+    let (plot, mut names, (date_ticks, label_units), cat_text) = labels.place(rctx, c, plot, narrow.then_some(area));
+    let reserve_bottom = (!horiz && !labels_top && !c.x_hidden).then(|| under_plot_label_gap(base, auto, cat_label_shift(c, base)));
+    // Automatic slanted labels that would crowd the plot are cut with an ellipsis.
+    let auto_slant = auto && dates.is_none() && c.cat_label_text.rotation.is_none() && label_angle(&cat_text) != 0.0;
+    let label_cap =
+        reserve_bottom.filter(|_| auto_slant).and_then(|gap| ellipsize_slanted_labels(rctx, &mut names, &cat_text, (plot, area), base, gap));
+    let plot = axis_label_plot(rctx, &names, &cat_text, plot, area, base, reserve_bottom.map(|gap| (gap, label_cap)));
     // A multi-level category axis: its bands take the room the labels had.
     let (plot, levels) = if no_levels { (plot, None) } else { crate::chart_levels::fit(rctx, c, (plot, area), base, horiz, bands) };
     let (plot, x2scale, top_x2) = secondary_x_layout(rctx, c, plot, area, base, horiz);
@@ -1879,7 +1876,8 @@ fn category_label_text<'a>(
 }
 
 /// Reserve the projected category-label height in the automatic plot; `reserve_bottom` is the
-/// labels' gap from the axis when they hang below it.
+/// labels' gap from the axis when they hang below it, with the band's height when it is capped
+/// (labels cut with an ellipsis).
 fn axis_label_plot(
     rctx: &Ctx,
     names: &[String],
@@ -1887,20 +1885,66 @@ fn axis_label_plot(
     mut plot: Rect,
     area: Rect,
     base: f64,
-    reserve_bottom: Option<f64>,
+    reserve_bottom: Option<(f64, Option<f64>)>,
 ) -> Rect {
-    if let Some(gap) = reserve_bottom.filter(|_| label_angle(axis) != 0.0) {
-        let angle = label_angle(axis).to_radians().abs();
-        let height = names
-            .iter()
-            .map(|name| {
-                let (width, height) = axis_label_extent(rctx, name, base, axis);
-                width * angle.sin() + height * angle.cos()
-            })
-            .fold(0.0, f64::max);
+    if let Some((gap, cap)) = reserve_bottom.filter(|_| label_angle(axis) != 0.0) {
+        let height = cap.unwrap_or_else(|| names.iter().map(|name| slanted_label_height(rctx, name, base, axis)).fold(0.0, f64::max));
         plot.y1 = (area.y1 - height - gap).min(plot.y1).max(plot.y0 + 1.0);
     }
     plot
+}
+
+/// The height a label slanted at `axis`'s angle takes below the axis.
+fn slanted_label_height(rctx: &Ctx, name: &str, base: f64, axis: &deckcraft_model::chart::AxisLabelText) -> f64 {
+    let angle = label_angle(axis).to_radians().abs();
+    let (width, height) = axis_label_extent(rctx, name, base, axis);
+    width * angle.sin() + height * angle.cos()
+}
+
+/// The share of the height from the plot's top to the bottom of the category labels' room that
+/// one automatically slanted label's ink may take before it is cut with an ellipsis. Tuned on two
+/// charts measured on PowerPoint's PDF export (the slanted labels' ink spans about 31 % of the plot
+/// and label band there); the ink is estimated as the label's slanted extent less one line.
+const SLANTED_LABEL_INK_SHARE: f64 = 0.285;
+/// The share of that height the gap and the category labels take once labels are cut (the plot
+/// keeps the rest), from the same two charts.
+const SLANTED_LABEL_ROOM_SHARE: f64 = 0.435;
+
+/// Cuts automatically slanted category labels whose ink would take more than
+/// [`SLANTED_LABEL_INK_SHARE`] of the height below the plot's top to the longest prefix (whole
+/// characters, trailing spaces dropped) that fits with "…" appended, as PowerPoint does. Gives
+/// the label band's height (below the `gap` from the axis) when a label was cut; `None`, with the
+/// names kept, when every label fits.
+fn ellipsize_slanted_labels(
+    rctx: &Ctx,
+    names: &mut [String],
+    axis: &deckcraft_model::chart::AxisLabelText,
+    (plot, area): (Rect, Rect),
+    base: f64,
+    gap: f64,
+) -> Option<f64> {
+    let total = (area.y1 - plot.y0).max(0.0);
+    let cap = total * SLANTED_LABEL_INK_SHARE;
+    let fits = |n: &str| {
+        let line = axis_label_extent(rctx, n, base, axis).1;
+        slanted_label_height(rctx, n, base, axis) - line <= cap
+    };
+    if names.iter().all(|n| fits(n)) {
+        return None;
+    }
+    let uncut = names.iter().map(|n| slanted_label_height(rctx, n, base, axis)).fold(0.0, f64::max);
+    for name in names.iter_mut().filter(|n| !fits(n)) {
+        let cut = name
+            .char_indices()
+            .rev()
+            .map(|(at, _)| at)
+            .filter(|&at| at > 0)
+            .map(|at| format!("{}\u{2026}", name.get(..at).unwrap_or("").trim_end()))
+            .find(|s| fits(s))
+            .unwrap_or_else(|| "\u{2026}".to_string());
+        *name = cut;
+    }
+    Some((total * SLANTED_LABEL_ROOM_SHARE - gap).max(0.0).min(uncut))
 }
 
 /// Where a vertical value axis line is drawn: at a scatter chart's crossing of its X axis, else
