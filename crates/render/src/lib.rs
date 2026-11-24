@@ -276,6 +276,8 @@ mod tests_chart_sunburst_order;
 #[cfg(test)]
 mod tests_chart_title_color;
 #[cfg(test)]
+mod tests_chart_title_runs;
+#[cfg(test)]
 mod tests_chart_under_plot_labels;
 #[cfg(test)]
 mod tests_hit;

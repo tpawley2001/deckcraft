@@ -2,7 +2,7 @@
 
 use deckcraft_model::chart::{
     AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPos, ManualLayout, ManualLayoutTarget, PointLabel,
-    PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, Trendline, TrendlineType, View3d,
+    PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, TitleRun, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -65,6 +65,57 @@ pub(crate) fn rich_text(t: &El) -> Option<String> {
         return Some(s);
     }
     tx.find("v").map(|v| v.text())
+}
+
+/// A chart title's rich-text runs (§21.2.2.156 rich, §21.1.2.3.8 r) with their effective weight,
+/// slant and size: the run's own `a:rPr`, else its paragraph's `a:pPr/a:defRPr`. Empty unless 2+
+/// runs differ in one of those, so a title with one style keeps the single-style path. An `a:br`
+/// inside a paragraph is a line break in the run text before it.
+pub(super) fn title_runs(t: &El) -> Vec<TitleRun> {
+    let flag = |e: Option<&El>, name: &str| match e?.attr(name)? {
+        "1" | "true" => Some(true),
+        "0" | "false" => Some(false),
+        _ => None,
+    };
+    let size = |e: Option<&El>| {
+        e?.attr("sz").and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && *v > 0.0).map(|v| (v / 100.0).clamp(1.0, 400.0))
+    };
+    let Some(rich) = t.child("tx").and_then(|x| x.child("rich")) else { return Vec::new() };
+    let mut runs: Vec<TitleRun> = Vec::new();
+    for (i, p) in rich.children_named("p").enumerate() {
+        let def = p.child("pPr").and_then(|p| p.child("defRPr"));
+        let mut first = i > 0;
+        let mut in_para = false;
+        for e in p.elements() {
+            if e.is("br") {
+                if in_para && let Some(last) = runs.last_mut() {
+                    last.text.push('\n');
+                }
+                continue;
+            }
+            if !e.is("r") {
+                continue;
+            }
+            let text = e.child("t").map(|t| t.text()).unwrap_or_default();
+            if text.is_empty() {
+                continue;
+            }
+            let pr = e.child("rPr");
+            runs.push(TitleRun {
+                text,
+                bold: flag(pr, "b").or_else(|| flag(def, "b")),
+                italic: flag(pr, "i").or_else(|| flag(def, "i")),
+                size: size(pr).or_else(|| size(def)),
+                new_paragraph: std::mem::take(&mut first),
+            });
+            in_para = true;
+        }
+    }
+    let style = |r: &TitleRun| (r.bold, r.italic, r.size);
+    match runs.first() {
+        Some(r0) if runs.len() >= 2 && runs.iter().any(|r| style(r) != style(r0)) => runs,
+        _ => Vec::new(),
+    }
 }
 
 /// Most category/value/size slots one chart may decode across all its series and caches, so
@@ -315,6 +366,8 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     }
     if ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(true) {
         c.title = None;
+    } else if let Some(t) = ch.child("title") {
+        c.title_runs = title_runs(t);
     }
     c.legend = ch.child("legend").map(|l| l.child_val("legendPos").unwrap_or("r").to_string());
     // An explicit `c:overlay` wins; without one, a legend that also has no `c:legendPos` is drawn
@@ -1304,6 +1357,10 @@ pub(crate) fn read_theme_override(imp: &mut super::Imp, chart_part: &str) -> Opt
     imp.kept_sidecar_bytes += bytes.len();
     Some(deckcraft_model::chart::ChartThemeOverride { colors: doc.root.child("clrScheme").map(super::theme::read_color_scheme), raw: bytes.to_vec() })
 }
+
+#[cfg(test)]
+#[path = "chart_title_runs_tests.rs"]
+mod chart_title_runs_tests;
 
 #[cfg(test)]
 #[path = "chart_text_inherit_tests.rs"]

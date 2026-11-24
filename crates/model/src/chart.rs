@@ -691,6 +691,10 @@ pub struct Chart {
     /// `c:txPr`); `None`: the title is drawn in [`Chart::text_color`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_color: Option<ColorRef>,
+    /// The title's rich-text runs when they differ in weight, slant or size (`c:title/c:tx/c:rich`);
+    /// empty when the title has one style, drawn then from `title` and the `title_*` fields.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub title_runs: Vec<TitleRun>,
     pub hole_size: f64,
     pub gap_width: f64,
     pub overlap: f64,
@@ -983,6 +987,23 @@ impl Default for View3d {
     }
 }
 
+/// One run of a chart title whose runs differ in style: its text and its effective weight, slant
+/// and size in points (the run's own, else its paragraph defaults'; `None`: the title's).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TitleRun {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bold: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub italic: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+    /// The run starts a new paragraph (a new line) of the title.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub new_paragraph: bool,
+}
+
 /// One legend entry's own text (`c:legendEntry/c:txPr`): what it sets wins over the legend's.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1087,6 +1108,7 @@ impl Default for Chart {
             chart_line: None,
             text_color: None,
             title_color: None,
+            title_runs: Vec::new(),
             hole_size: 0.5,
             gap_width: 2.19,
             overlap: -0.27,

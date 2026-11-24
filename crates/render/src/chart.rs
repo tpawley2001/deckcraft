@@ -10,7 +10,7 @@ use deckcraft_model::chart::{
 };
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::style::{ColorRef, Fill};
-use deckcraft_model::text::{Align, Anchor, Bullet, TextBody};
+use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, TextBody};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use vello_cpu::RenderContext;
 
@@ -366,13 +366,15 @@ pub(crate) fn label_with_axis(
         );
         m * Affine::translate(pivot.to_vec2()) * Affine::rotate(angle.to_radians()) * Affine::translate(-pivot.to_vec2())
     };
-    let opts = deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: angle != 0.0 };
+    place_label(ctx, rctx, m, (tmp, body), r, axis_label_size(axis, style.size), angle != 0.0);
+}
+
+/// Lay out and draw (or hand to the text sink) a chart label's `body` in `r`; `em` is the first
+/// line's size, for [`chart_text_lift`].
+fn place_label(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, (tmp, body): (Shape, TextBody), r: Rect, em: f64, no_shrink: bool) {
+    let opts = deckcraft_text::Opts { rect: r, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink };
     let layout = deckcraft_text::layout(rctx, &tmp, &body, &opts);
-    let lift = if TEXT_LIFT.with(std::cell::Cell::get) {
-        chart_text_lift(layout.lines.first(), axis_label_size(axis, style.size) * layout.font_scale)
-    } else {
-        0.0
-    };
+    let lift = if TEXT_LIFT.with(std::cell::Cell::get) { chart_text_lift(layout.lines.first(), em * layout.font_scale) } else { 0.0 };
     let m = m * Affine::translate((0.0, -lift));
     let transform = crate::text_transform(m, r, layout.rotation);
     let unplaced = TEXT_SINK.with(|sink| match sink.try_borrow_mut().as_deref_mut() {
@@ -476,6 +478,88 @@ fn label_body(text: &str, style: &LabelStyle, axis: &deckcraft_model::chart::Axi
         }
     }
     body
+}
+
+/// A chart title drawn run by run ([`Chart::title_runs`]): its text body and each line's pitch.
+struct TitleLines {
+    body: TextBody,
+    /// 1.2 x each line's largest run size.
+    pitches: Vec<f64>,
+}
+
+/// The title's runs as a text body, one paragraph per line, each run at its own size, weight and
+/// slant (else the title's), with the widest line's width. `None` when the title has no runs.
+fn title_runs_body(rctx: &Ctx, c: &Chart, style: &LabelStyle) -> Option<(TitleLines, f64)> {
+    if c.title_runs.is_empty() {
+        return None;
+    }
+    let mut body = label_body("", style, &deckcraft_model::chart::AxisLabelText::default());
+    let template = body.paragraphs.first().cloned().unwrap_or_default();
+    body.paragraphs.clear();
+    let mut pitches: Vec<f64> = Vec::new();
+    for r in &c.title_runs {
+        let size = r.size.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(style.size);
+        // A line break inside a run (`a:br`) starts a new line as a new paragraph does.
+        for (j, part) in r.text.split('\n').enumerate() {
+            if body.paragraphs.is_empty() || r.new_paragraph && j == 0 || j > 0 {
+                body.paragraphs.push(Paragraph { runs: vec![], ..template.clone() });
+                pitches.push(0.0);
+            }
+            if let Some(pitch) = pitches.last_mut() {
+                *pitch = pitch.max(size * 1.2);
+            }
+            if part.is_empty() {
+                continue;
+            }
+            let mut run = deckcraft_model::text::Run::new(part);
+            run.props.size = Some(size);
+            run.props.bold = Some(r.bold.unwrap_or(style.bold));
+            run.props.italic = r.italic.or(c.title_italic.filter(|i| *i));
+            run.props.fill = Some(Fill::solid(ColorRef::rgb(style.col)));
+            if let Some(p) = body.paragraphs.last_mut() {
+                p.runs.push(run);
+            }
+        }
+    }
+    let tmp = Shape { text: Some(body.clone()), ..Default::default() };
+    let opts = deckcraft_text::Opts {
+        rect: Rect::new(0.0, 0.0, 100_000.0, 100_000.0),
+        fields: &deckcraft_text::NoFields,
+        prompt_color: None,
+        no_shrink: true,
+    };
+    let wide = deckcraft_text::layout(rctx, &tmp, &body, &opts).content_width;
+    Some((TitleLines { body, pitches }, wide))
+}
+
+/// Draw the chart title `t` from the top of `top` (its width is the chart's) and return how far
+/// the plot area moves down for its band.
+fn draw_title(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, (c, t): (&Chart, &str), style: LabelStyle, top: Rect) -> f64 {
+    let band = title_band(is_flat_pie(c));
+    // Runs that differ in weight, slant or size: each paragraph one centred line of its own runs,
+    // unless a line is wider than the chart (then the joined text in the title's one style).
+    if let Some(pitch) = draw_title_runs(ctx, rctx, m, c, &style, top) {
+        // The band grows by the lines' own pitches; the gap below keeps the title's factor.
+        return pitch + style.size * (band - 1.2);
+    }
+    // Italic when its first run (else its paragraph defaults) says so.
+    let title_text = deckcraft_model::chart::AxisLabelText { italic: c.title_italic.filter(|i| *i), ..Default::default() };
+    let size = style.size;
+    label_with_axis(ctx, rctx, m, t, Rect::new(top.x0, top.y0, top.x1, top.y0 + size * 1.3), style, &title_text);
+    size * band
+}
+
+/// Draw a title whose runs differ in style ([`Chart::title_runs`]) from the top of `top` (its
+/// width is the chart's) and return the sum of its line pitches; `None` (nothing drawn) when it has
+/// no runs or a line is wider than the chart.
+fn draw_title_runs(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, c: &Chart, style: &LabelStyle, top: Rect) -> Option<f64> {
+    let (lines, _) = title_runs_body(rctx, c, style).filter(|(_, wide)| *wide <= top.width())?;
+    let pitch: f64 = lines.pitches.iter().sum();
+    let r = Rect::new(top.x0, top.y0, top.x1, top.y0 + pitch * 1.3 / 1.2);
+    let first = lines.pitches.first().map_or(style.size, |p| p / 1.2);
+    let tmp = Shape { text: Some(lines.body.clone()), ..Default::default() };
+    place_label(ctx, rctx, m, (tmp, lines.body), r, first, false);
+    Some(pitch)
 }
 
 /// Measure the same unwrapped runs that are drawn, including resolved font faces.
@@ -890,18 +974,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
         // The title's own colour (its rich text or `c:txPr`), else the chart's text colour.
         let title_col = c.title_color.as_ref().map_or(text_col, |tc| rctx.color(tc, None));
-        // Italic when its first run (else its paragraph defaults) says so.
-        let title_text = deckcraft_model::chart::AxisLabelText { italic: c.title_italic.filter(|i| *i), ..Default::default() };
-        label_with_axis(
-            ctx,
-            rctx,
-            m,
-            t,
-            Rect::new(0.0, title_top, w, title_top + title_size * 1.3),
-            LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: title_col, bold: title_bold },
-            &title_text,
-        );
-        area.y0 += title_size * title_band(flat_pie);
+        let style = LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: title_col, bold: title_bold };
+        area.y0 += draw_title(ctx, rctx, m, (c, t), style, Rect::new(0.0, title_top, w, title_top));
     }
     // A chart (or the view drawn for it) with no series: PowerPoint draws only the chart area's
     // own fill, outline and an explicit title; no plot area, axes, gridlines, legend or data table.

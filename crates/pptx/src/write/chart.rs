@@ -294,6 +294,67 @@ fn title_sized(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>,
     w.close("c:title");
 }
 
+/// A chart title whose runs differ in style (`Chart::title_runs`): one `a:p` per paragraph and one
+/// `a:r` per run with its own `b`, `i` and `sz`, all in `color`. The title's own size and weight go
+/// in its `c:txPr`, for runs that set none.
+fn title_runs(w: &mut W, c: &Chart, color: Option<&deckcraft_model::ColorRef>) {
+    w.open0("c:title");
+    w.open0("c:tx");
+    w.open0("c:rich");
+    w.empty0("a:bodyPr");
+    w.empty0("a:lstStyle");
+    let mut open = false;
+    for (i, r) in c.title_runs.iter().enumerate() {
+        if i == 0 || r.new_paragraph {
+            if open {
+                w.close("a:p");
+            }
+            w.open0("a:p");
+            if color.is_some() {
+                w.open0("a:pPr");
+                def_rpr(w, color, A::new());
+                w.close("a:pPr");
+            }
+            open = true;
+        }
+        for (j, part) in r.text.split('\n').enumerate() {
+            if j > 0 {
+                w.empty0("a:br");
+            }
+            if part.is_empty() {
+                continue;
+            }
+            w.open0("a:r");
+            w.open("a:rPr", run_attrs(A::new().a("lang", "en-US"), r.size, r.bold).b("i", r.italic));
+            if let Some(c) = color {
+                super::dml::solid(w, c);
+            }
+            w.close("a:rPr");
+            w.elt("a:t", part);
+            w.close("a:r");
+        }
+    }
+    if open {
+        w.close("a:p");
+    }
+    w.close("c:rich");
+    w.close("c:tx");
+    w.val("c:overlay", 0);
+    if c.title_size.is_some() || c.title_bold.is_some() || c.title_italic.is_some() {
+        w.open0("c:txPr");
+        w.empty0("a:bodyPr");
+        w.empty0("a:lstStyle");
+        w.open0("a:p");
+        w.open0("a:pPr");
+        def_rpr(w, None, run_attrs(A::new(), c.title_size, c.title_bold).b("i", c.title_italic));
+        w.close("a:pPr");
+        w.empty("a:endParaRPr", A::new().a("lang", "en-US"));
+        w.close("a:p");
+        w.close("c:txPr");
+    }
+    w.close("c:title");
+}
+
 /// Points one cache writes. Excel and PowerPoint hold 32,000 points per series, so this is far
 /// above any chart they make; a longer vector is cut here with a warning, not refused.
 const MAX_CACHE_POINTS: usize = 1_000_000;
@@ -1262,7 +1323,11 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         Some(t) => {
             // The title's own colour, else the chart's text colour.
             let color = c.title_color.clone().or_else(|| text_color(c));
-            title_sized(&mut w, t, color.as_ref(), c.title_size, (c.title_bold, c.title_italic));
+            if c.title_runs.is_empty() {
+                title_sized(&mut w, t, color.as_ref(), c.title_size, (c.title_bold, c.title_italic));
+            } else {
+                title_runs(&mut w, c, color.as_ref());
+            }
             w.val("c:autoTitleDeleted", 0);
         }
         None => w.val("c:autoTitleDeleted", 1),
