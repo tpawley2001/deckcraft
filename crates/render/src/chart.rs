@@ -902,6 +902,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     if pie {
         // An automatic layout leaves a flat pie's data labels room round the circle.
         let area = pie_label_room(c, area, w, manual_area.is_some());
+        let legend_size = c.legend_text_size.filter(|v| v.is_finite() && *v > 0.0).map_or(base, |v| v.min(400.0));
+        let area = pie_row_legend_room(c, area, h, manual_area.is_some(), title_size, legend_size);
         draw_pie(ctx, rctx, c, m, area, base, text_col);
         return;
     }
@@ -1685,6 +1687,39 @@ fn pie_label_room(c: &Chart, area: Rect, chart_width: f64, manual: bool) -> Rect
     let room = (chart_width * 0.0365).min(area.width().min(area.height()) / 4.0).max(0.0);
     area.inset(-room)
 }
+
+/// The plot area of a flat pie or doughnut without data labels laid out automatically with a
+/// legend in a row above or below it (`c:legendPos` t or b): PowerPoint keeps the circle
+/// [`PIE_EDGE_PT`] plus [`PIE_EDGE_EM`] times the text size of the title or legend on that side
+/// away from the frame's edge, leaving a clear gap between the circle and the title and legend
+/// (measured on its PDF export: the circle's top 42.5-43.7 pt below the frame's top under an
+/// 18.62 pt title, 37.5 pt under a 14 pt one; its bottom 37.2-38.3 pt above the frame's bottom
+/// over an 11.97 pt legend, 34.6 pt over a 9 pt one). A side with both, or neither, keeps the
+/// area's own edge; the area never grows. `h` is the frame's height.
+fn pie_row_legend_room(c: &Chart, area: Rect, h: f64, manual: bool, title: f64, legend: f64) -> Rect {
+    let labelled = c.series.first().is_some_and(|s| (0..s.values.len()).any(|i| c.pie_label_text(0, i).is_some()));
+    let pos = c.legend.as_deref();
+    if manual || labelled || c.legend_overlay || !is_flat_pie(c) || !matches!(pos, Some("t" | "b")) || !h.is_finite() {
+        return area;
+    }
+    let edge = |size: f64| PIE_EDGE_PT + PIE_EDGE_EM * size;
+    let top = match (c.title.is_some(), pos == Some("t")) {
+        (true, false) => area.y0.max(edge(title)),
+        (false, true) => area.y0.max(edge(legend)),
+        _ => area.y0,
+    };
+    let bottom = if pos == Some("b") { area.y1.min(h - edge(legend)) } else { area.y1 };
+    // Never squeeze the circle away: a frame too short for the gaps keeps the area.
+    if bottom - top < area.height() / 4.0 {
+        return area;
+    }
+    Rect::new(area.x0, top, area.x1, bottom)
+}
+
+/// A flat pie's distance from the frame's edge on the side of its title or row legend (see
+/// [`pie_row_legend_room`]): this many points plus [`PIE_EDGE_EM`] times that text's size.
+const PIE_EDGE_PT: f64 = 26.6;
+const PIE_EDGE_EM: f64 = 0.88;
 
 /// How far below the top of its band an automatically placed flat chart's title is drawn, as a
 /// fraction of the title's size (measured on PowerPoint's PDF export). 3-D and chartex charts keep
