@@ -999,19 +999,21 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // on the plot's edges: `bands` gaps between them, and every slot half a band earlier.
     let (bands, offset) = midcat_bands(c, nspan);
     let no_levels = labels_moved || dates.is_some() || c.x_hidden;
-    let plot = cat_label_offset_plot(
+    let manual = manual_area.is_some() || manual_plot.is_some();
+    let mid_cross = labels_moved && auto && !manual && !c.x_hidden && !labels_top && cross_e > min && cross_e < max;
+    let plot = category_band_plot(
         c,
         plot_rect(area, (gutter, gutter_r), base, (horiz, labels_top, auto), (c.x_hidden, c.y_hidden)),
+        area,
         base,
-        horiz,
-        labels_top,
+        (horiz, labels_top, mid_cross),
     );
     let labels = CategoryLabelFit { dates: dates.as_ref(), horiz, bands, base };
     // The end labels of a `midCat` axis, centred on the plot's edges, stay inside the chart: the
     // plot narrows.
     let narrow = offset > 0.0 && auto && !c.x_hidden && !horiz;
     let (plot, mut names, (date_ticks, label_units), cat_text) = labels.place(rctx, c, plot, narrow.then_some(area));
-    let reserve_bottom = (!horiz && !labels_top && !c.x_hidden).then(|| under_plot_label_gap(base, auto, cat_label_shift(c, base)));
+    let reserve_bottom = (!horiz && !labels_top && !mid_cross && !c.x_hidden).then(|| under_plot_label_gap(base, auto, cat_label_shift(c, base)));
     // Automatic slanted labels that would crowd the plot are cut with an ellipsis.
     let auto_slant = auto && dates.is_none() && c.cat_label_text.rotation.is_none() && label_angle(&cat_text) != 0.0;
     let label_cap =
@@ -1616,6 +1618,17 @@ fn cat_label_offset_plot(c: &Chart, mut plot: Rect, base: f64, horiz: bool, labe
     }
     plot
 }
+/// The plot with the category labels' room under it: pushed further by `c:lblOffset`, or, when the
+/// labels are drawn at a crossing strictly inside the value range (`mid_cross`, automatic layout),
+/// with no band at all: PowerPoint keeps only the same half-label inset at the bottom as at the top.
+fn category_band_plot(c: &Chart, plot: Rect, area: Rect, base: f64, (horiz, labels_top, mid_cross): (bool, bool, bool)) -> Rect {
+    if mid_cross {
+        Rect { y1: (area.y1 - base * VALUE_LABEL_HALF_HEIGHT).max(plot.y0 + 1.0), ..plot }
+    } else {
+        cat_label_offset_plot(c, plot, base, horiz, labels_top)
+    }
+}
+
 /// A 3-D pie whose legend PowerPoint places automatically on the right (not overlaid).
 fn is_pie3d_right(c: &Chart) -> bool {
     c.kind == ChartType::Pie && c.view3d.is_some() && c.legend.as_deref() == Some("r") && !c.legend_overlay

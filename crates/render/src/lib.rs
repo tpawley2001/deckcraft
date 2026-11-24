@@ -219,6 +219,8 @@ mod tests_chart_cat_label_ellipsis;
 #[cfg(test)]
 mod tests_chart_label_order;
 #[cfg(test)]
+mod tests_chart_mid_crossing_plot;
+#[cfg(test)]
 mod tests_chart_midcat;
 #[cfg(test)]
 mod tests_chart_pie_auto_layout;
