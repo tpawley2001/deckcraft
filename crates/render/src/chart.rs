@@ -901,7 +901,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     area = manual_area.unwrap_or(area);
     if pie {
         // An automatic layout leaves a flat pie's data labels room round the circle.
-        let area = if manual_area.is_none() && is_flat_pie(c) { pie_label_room(c, area, w) } else { area };
+        let area = pie_label_room(c, area, w, manual_area.is_some());
         draw_pie(ctx, rctx, c, m, area, base, text_col);
         return;
     }
@@ -1675,10 +1675,10 @@ fn is_flat_pie(c: &Chart) -> bool {
 /// keeps a margin for the labels on every side of the circle, 3.65 % of the chart's width, so the
 /// circle is drawn smaller than without labels (a 480 pt wide doughnut loses ~35 pt of diameter, a
 /// 648 pt wide pie ~47 pt, measured on its PDF export) and stays centred. A chart without labels
-/// keeps the whole area.
-fn pie_label_room(c: &Chart, area: Rect, chart_width: f64) -> Rect {
+/// keeps the whole area, as do a manual layout (`manual`) and a 3-D pie.
+fn pie_label_room(c: &Chart, area: Rect, chart_width: f64, manual: bool) -> Rect {
     let labelled = c.series.first().is_some_and(|s| (0..s.values.len()).any(|i| c.pie_label_text(0, i).is_some()));
-    if !labelled || !chart_width.is_finite() {
+    if manual || !is_flat_pie(c) || !labelled || !chart_width.is_finite() {
         return area;
     }
     // Never more than a quarter of the shorter side, so a small chart keeps a visible circle.
