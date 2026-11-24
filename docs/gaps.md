@@ -516,6 +516,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-24 | trivial | D0613: a chart title whose runs differ in weight, slant or size (`c:title/c:tx/c:rich`) keeps each run's own style: each paragraph is drawn as one centred line of its runs, a smaller second paragraph as a smaller line; read and written back (`Chart::title_runs`). A mixed line wider than the chart falls back to the single-style title. Scores unchanged |
 | 2026-11-24 | trivial | D0610: a chart title is drawn in its own text colour (its first run, else its paragraph defaults, else its `c:txPr`), not the axes' or the chart's; read and written |
 | 2026-11-24 | trivial | D0609: automatically slanted category labels that would crowd a small column chart's plot are cut to a prefix plus "…" and the plot keeps PowerPoint's height (tuned on two PowerPoint-measured charts; tests `crates/render/src/tests_chart_cat_label_ellipsis.rs`). Scores unchanged |
 | 2026-11-23 | trivial | D0604: a legend with its own `c:txPr` size is drawn and laid out at it (the axes keep theirs); scatter and bubble data labels show the series name, X value and Y value their parts ask for ("82, 8.5"); an italic chart title (`i` on its first run or paragraph defaults) is drawn italic. Legend size and title italic are read and written. Scores unchanged |
