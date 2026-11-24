@@ -1045,25 +1045,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         Some(plot) => plot_value_extent(plot, horiz),
         None => auto_value_axis_len(rctx, c, GutterLayout { area, base, horiz, auto }, (cat_pt, top_label)),
     };
-    let max_intervals = value_axis_max_intervals(axis_len, val_pt, horiz);
-    // A logarithmic axis is scaled in exponents of its base.
-    let log = c.log_axis_scale(max_intervals).map(|sc| (c.y_log_base.unwrap_or(10.0), sc));
-    let (min, max, step) = match log {
-        Some((_, sc)) => sc,
-        None => primary_value_scale(c, xy_plot(area.width(), axis_len), val_pt, horiz, max_intervals),
-    };
-    let to_e = |v: f64| match log {
-        Some((b, _)) => v.max(f64::MIN_POSITIVE).log(b).max(min - 1.0),
-        None => v,
-    };
-    // A combo chart's secondary value axis, on the right (vertical value axes only).
-    let second = if horiz { None } else { c.axis_scale(true, max_intervals) };
-    let ticks = axis_ticks;
-    // Label gutters as wide as the widest value label as drawn, and the gap PowerPoint leaves
-    // between the labels and the plot (automatic layout); otherwise from an estimate of the text.
-    let primary_ticks: Vec<f64> = ticks((min, max, step)).map(|k| log.map_or(k, |(b, _)| b.powf(k))).collect();
-    let (gutter, gutter_r) = value_gutters(rctx, c, &primary_ticks, second, GutterLayout { area, base, horiz, auto });
-    let CategoryCrossing { cross_e, labels_moved, labels_top } = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
+    let manual = manual_area.is_some() || manual_plot.is_some();
+    let (scales, axis_len, xy_inside) = fitted_value_layout(rctx, c, (axis_len, val_pt, manual), GutterLayout { area, base, horiz, auto });
+    let mid_cross = xy_inside.mid_cross(c, &scales, auto && !manual);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
     // forecast keep the old band.
@@ -1072,9 +1056,14 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // Crossing at the categories (`midCat`), a line or area chart's first and last categories sit
     // on the plot's edges: `bands` gaps between them, and every slot half a band earlier.
     let (bands, offset) = midcat_bands(c, nspan);
+    let ValueLayout { log, scale: (min, max, step), ticks: primary_ticks, second, gutters: (gutter, gutter_r), crossing } = scales;
+    let CategoryCrossing { cross_e, labels_moved, labels_top } = crossing;
+    let to_e = |v: f64| match log {
+        Some((b, _)) => v.max(f64::MIN_POSITIVE).log(b).max(min - 1.0),
+        None => v,
+    };
     let no_levels = labels_moved || dates.is_some() || c.x_hidden;
-    let manual = manual_area.is_some() || manual_plot.is_some();
-    let mid_cross = labels_moved && auto && !manual && !c.x_hidden && !labels_top && cross_e > min && cross_e < max;
+    let gutter = if xy_inside.y_labels { base * XY_INSIDE_LEFT_INSET } else { gutter };
     let plot = category_band_plot(
         c,
         plot_rect(area, (gutter, gutter_r), base, (horiz, labels_top, auto), (c.x_hidden, c.y_hidden)),
@@ -1121,6 +1110,12 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     };
     // The category axis line.
     let cross = to_pos(cross_e);
+    // Scatter and bubble charts have a value x axis: one scale over every series' x values, with its
+    // own tick labels in place of category names.
+    let xscale = if horiz { None } else { xy_axis_scales(c, xy_plot(plot.width(), axis_len), base).map(|(x, _)| x) };
+    let to_x = |v: f64| xscale.or(x2scale).map(|(lo, hi, _)| plot.x0 + (v - lo) / positive_span(hi - lo) * plot.width());
+    // A scatter chart's vertical axis line, where it meets the X axis.
+    let val_x = value_axis_x(c, xscale, plot);
     let grid_drawing = GridlineDrawing {
         rctx,
         chart: c,
@@ -1131,6 +1126,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         base,
         text_color: text_col,
         label_gap: base * if auto { VALUE_LABEL_GAP } else { 0.4 },
+        label_x: if xy_inside.y_labels { val_x } else { plot.x0 },
         under_gap: value_label_under_gap(base, auto),
         grid_line,
         minor_line,
@@ -1152,13 +1148,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let slots = CategorySlots { dates: dates.as_ref(), date_ticks: &date_ticks, ncat, pad: (back, fwd), nspan, backwards, offset };
     let slot = |i: usize| slots.slot(i);
     let label_slot = |k: usize| slots.label_slot(k);
-    // Scatter and bubble charts have a value x axis: one scale over every series' x values, with its
-    // own tick labels in place of category names.
-    let xscale = if horiz { None } else { xy_axis_scales(c, xy_plot(plot.width(), axis_len), base).map(|(x, _)| x) };
-    let to_x = |v: f64| xscale.or(x2scale).map(|(lo, hi, _)| plot.x0 + (v - lo) / positive_span(hi - lo) * plot.width());
-    // A scatter chart's vertical axis line, where it meets the X axis.
-    let val_x = value_axis_x(c, xscale, plot);
-    let label_y = if labels_moved { cross } else { plot.y1 };
+    let label_y = if labels_moved || xy_inside.x_labels { cross } else { plot.y1 };
     let category_drawing = CategoryLabelDrawing {
         rctx,
         chart: c,
@@ -1533,6 +1523,7 @@ impl CategorySlots<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
 struct CategoryCrossing {
     /// Where the category (or X) axis meets the value axis, in axis units (exponents of the base
     /// on a logarithmic axis).
@@ -1701,6 +1692,114 @@ fn category_band_plot(c: &Chart, plot: Rect, area: Rect, base: f64, (horiz, labe
     } else {
         cat_label_offset_plot(c, plot, base, horiz, labels_top)
     }
+}
+
+/// The primary value axis laid out for a value axis `axis_len` points long: its scale (in exponents
+/// of `log`'s base on a logarithmic axis), tick values, the secondary scale, the value-label
+/// gutters (left, right) they take and where the category (or X) axis crosses it.
+struct ValueLayout {
+    log: Option<(f64, (f64, f64, f64))>,
+    scale: (f64, f64, f64),
+    ticks: Vec<f64>,
+    second: Option<(f64, f64, f64)>,
+    gutters: (f64, f64),
+    crossing: CategoryCrossing,
+}
+
+fn value_layout(rctx: &Ctx, c: &Chart, axis_len: f64, l: GutterLayout, val_pt: f64) -> ValueLayout {
+    let horiz = l.horiz;
+    // As many major units as the value axis has room for labels (PowerPoint's automatic unit).
+    let max_intervals = value_axis_max_intervals(axis_len, val_pt, horiz);
+    // A logarithmic axis is scaled in exponents of its base.
+    let log = c.log_axis_scale(max_intervals).map(|sc| (c.y_log_base.unwrap_or(10.0), sc));
+    let (min, max, step) = match log {
+        Some((_, sc)) => sc,
+        None => primary_value_scale(c, xy_plot(l.area.width(), axis_len), val_pt, horiz, max_intervals),
+    };
+    // A combo chart's secondary value axis, on the right (vertical value axes only).
+    let second = if horiz { None } else { c.axis_scale(true, max_intervals) };
+    // Label gutters as wide as the widest value label as drawn, and the gap PowerPoint leaves
+    // between the labels and the plot (automatic layout); otherwise from an estimate of the text.
+    let ticks: Vec<f64> = axis_ticks((min, max, step)).map(|k| log.map_or(k, |(b, _)| b.powf(k))).collect();
+    let gutters = value_gutters(rctx, c, &ticks, second, l);
+    let to_e = |v: f64| match log {
+        Some((b, _)) => v.max(f64::MIN_POSITIVE).log(b).max(min - 1.0),
+        None => v,
+    };
+    let crossing = category_crossing(c, log.is_some(), &to_e, (min, max), horiz);
+    ValueLayout { log, scale: (min, max, step), ticks, second, gutters, crossing }
+}
+
+/// The value axis laid out for a value axis `axis_len` long (`val_pt` labels; `manual`: a manual
+/// layout), and the axis length it ends with. A scatter or bubble chart whose axes cross strictly
+/// inside each other's range draws each axis' labels next to its line, inside the plot, and keeps
+/// no label band for it: that is decided on the plot with its bands, then the axes are chosen
+/// once more for the larger plot (and no further).
+fn fitted_value_layout(rctx: &Ctx, c: &Chart, (axis_len, val_pt, manual): (f64, f64, bool), l: GutterLayout) -> (ValueLayout, f64, XyInside) {
+    let GutterLayout { area, base, horiz, auto } = l;
+    let scales = value_layout(rctx, c, axis_len, l, val_pt);
+    if horiz || !auto || manual || scales.log.is_some() || value_x_scale(c, 2).is_none() {
+        return (scales, axis_len, XyInside::default());
+    }
+    let banded = plot_rect(area, scales.gutters, base, (horiz, scales.crossing.labels_top, auto), (c.x_hidden, c.y_hidden));
+    let inside = xy_inside_crossings(c, &scales, xy_plot(banded.width(), axis_len), base);
+    if !inside.any() {
+        return (scales, axis_len, inside);
+    }
+    let axis_len = xy_inside_plot(banded, area, base, inside).height();
+    (value_layout(rctx, c, axis_len, l, val_pt), axis_len, inside)
+}
+
+/// Which of a scatter or bubble chart's axes cross strictly inside the other's range, so their
+/// labels sit next to the axis line inside the plot (`c:tickLblPos val="nextTo"`).
+#[derive(Clone, Copy, Default)]
+struct XyInside {
+    /// The rule was weighed (automatic layout, linear axes, every series scatter or bubble).
+    applies: bool,
+    /// The X axis meets the Y axis between its ends: the X labels hang under it, no band below.
+    x_labels: bool,
+    /// The Y axis meets the X axis between its ends: the Y labels sit left of it, no band at left.
+    y_labels: bool,
+}
+
+impl XyInside {
+    fn any(self) -> bool {
+        self.x_labels || self.y_labels
+    }
+
+    /// Whether the category (or X) labels sit at a crossing strictly inside the value range, with
+    /// no band under the plot (`auto_layout`: automatic layout without a manual plot).
+    fn mid_cross(self, c: &Chart, scales: &ValueLayout, auto_layout: bool) -> bool {
+        if self.applies {
+            return self.x_labels;
+        }
+        let (min, max, _) = scales.scale;
+        let CategoryCrossing { cross_e, labels_moved, labels_top } = scales.crossing;
+        labels_moved && auto_layout && !c.x_hidden && !labels_top && cross_e > min && cross_e < max
+    }
+}
+
+/// Where a scatter or bubble chart's axes cross, on the axes `scales` and `xy` (the plot with its
+/// label bands) give.
+fn xy_inside_crossings(c: &Chart, scales: &ValueLayout, xy: Rect, base: f64) -> XyInside {
+    let (min, max, _) = scales.scale;
+    let CategoryCrossing { cross_e, labels_top, .. } = scales.crossing;
+    let x_labels = !c.x_hidden && !labels_top && cross_e > min && cross_e < max;
+    let y_labels = !c.y_hidden
+        && !c.y_reversed
+        && xy_axis_scales(c, xy, base).is_some_and(|((lo, hi, _), _)| {
+            let v = c.val_crosses.value(lo, hi);
+            v > lo && v < hi
+        });
+    XyInside { applies: true, x_labels, y_labels }
+}
+
+/// A scatter or bubble plot without the label bands its inside crossings give up: the plot's left
+/// edge a small inset in from the area's, and its bottom the same half-label inset from the area's bottom as its top.
+fn xy_inside_plot(plot: Rect, area: Rect, base: f64, inside: XyInside) -> Rect {
+    let x0 = if inside.y_labels { (area.x0 + base * XY_INSIDE_LEFT_INSET).min(plot.x1 - 1.0) } else { plot.x0 };
+    let y1 = if inside.x_labels { (area.y1 - base * VALUE_LABEL_HALF_HEIGHT).max(plot.y0 + 1.0) } else { plot.y1 };
+    Rect { x0, y1, ..plot }
 }
 
 /// A 3-D pie whose legend PowerPoint places automatically on the right (not overlaid).
@@ -1929,6 +2028,9 @@ const VALUE_LABEL_GAP: f64 = 0.93;
 pub(crate) const HIDDEN_LABEL_INSET: f64 = 0.5;
 /// Half a value label's height, in multiples of the text size.
 const VALUE_LABEL_HALF_HEIGHT: f64 = 0.53;
+/// The inset left of a scatter or bubble plot whose Y axis (and labels) sit inside it, from the
+/// chart area's left, in multiples of the text size (PowerPoint: 12 pt with 18 pt text).
+const XY_INSIDE_LEFT_INSET: f64 = 0.67;
 /// The label row a combo chart's top secondary x axis takes above the plot, in ems (the plot's top
 /// moves down 14.2 pt with 11.97 pt text in PowerPoint: a label line plus its gap).
 const TOP_VALUE_AXIS_BAND: f64 = 1.19;
@@ -2705,6 +2807,9 @@ struct GridlineDrawing<'a, 'ctx> {
     text_color: Rgba,
     /// The gap between the value labels and the plot, in points.
     label_gap: f64,
+    /// The vertical value axis' labels end `label_gap` left of this: the plot's left edge, or a
+    /// scatter chart's Y axis line where it crosses inside the plot.
+    label_x: f64,
     /// The gap between the plot's bottom and a horizontal value axis' labels, in points.
     under_gap: f64,
     /// Major and minor gridlines' colour and width; `None`: not drawn.
@@ -2900,7 +3005,7 @@ fn draw_value_labels(ctx: &mut dyn Canvas, draw: &GridlineDrawing<'_, '_>) {
                 rctx,
                 m,
                 &text,
-                Rect::new(area.x0.min(plot.x0), pos - base, plot.x0 - draw.label_gap, pos + base),
+                Rect::new(area.x0.min(draw.label_x), pos - base, draw.label_x - draw.label_gap, pos + base),
                 LabelStyle { size: base, align: Align::Right, anchor: Anchor::Middle, col: text_col, bold: false },
                 &c.val_label_text,
             );
