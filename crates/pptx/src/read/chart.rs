@@ -906,7 +906,9 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         c.val_crosses = crossing(v);
     }
     if let Some(a) = cat_ax {
-        c.x_hidden = (a.is("catAx") || a.is("dateAx")) && deleted(a);
+        // Scatter and bubble charts plot X on a value axis (§21.2.2.226), which can be deleted too.
+        let xy = pa.child("scatterChart").is_some() || pa.child("bubbleChart").is_some();
+        c.x_hidden = (xy || a.is("catAx") || a.is("dateAx")) && deleted(a);
         c.cat_reversed = reversed(a);
         c.cat_crosses = crossing(a);
         c.axis_titles.0 = a.child("title").map(|t| rich_text(t).unwrap_or_else(|| "Axis Title".into()));
@@ -1370,6 +1372,9 @@ mod chart_text_inherit_tests;
 #[path = "chart_unsized_text_tests.rs"]
 mod chart_unsized_text_tests;
 
+#[cfg(test)]
+#[path = "chart_deleted_value_axis_tests.rs"]
+mod chart_deleted_value_axis_tests;
 #[cfg(test)]
 #[path = "chart_label_pos_tests.rs"]
 mod chart_label_pos_tests;
