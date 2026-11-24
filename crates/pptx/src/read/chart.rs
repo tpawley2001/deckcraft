@@ -935,6 +935,7 @@ fn read_text_styles(c: &mut Chart, root: &El, ch: &El, val_ax: Option<&El>, cat_
     c.chart_text_size = chart_size;
     c.title_bold = title_bold(ch.child("title"));
     c.title_italic = title_italic(ch.child("title"));
+    c.title_color = title_color(ch.child("title"));
     // The legend's own size (§21.2.2.93), kept apart from `text_size`, which the axes use.
     c.legend_text_size = ch.child("legend").and_then(|l| text_size(l.child("txPr")));
 }
@@ -971,6 +972,24 @@ fn title_flag(t: Option<&El>, name: &str) -> Option<bool> {
     flag(rich.and_then(|r| first(r, "rPr", 0)))
         .or_else(|| flag(rich.and_then(|r| first(r, "defRPr", 0))))
         .or_else(|| flag(tx_pr.and_then(|r| first(r, "defRPr", 0))))
+}
+
+/// A chart title's own text colour (§21.2.2.210): its rich text's first run (`a:rPr`), else that
+/// run's paragraph defaults (`a:pPr/a:defRPr`; the first paragraph's when there is no run), else
+/// the title's own `c:txPr` (an automatic title has no `c:tx`). `None`: the title sets none.
+pub(super) fn title_color(t: Option<&El>) -> Option<deckcraft_model::ColorRef> {
+    let solid = |e: Option<&El>| match simple_fill(Some(e?)) {
+        Some(Fill::Solid { color }) => Some(color),
+        _ => None,
+    };
+    let t = t?;
+    let rich = t.child("tx").and_then(|x| x.child("rich"));
+    let paras = || rich.into_iter().flat_map(|r| r.elements().filter(|p| p.is("p")));
+    let run = paras().find_map(|p| p.elements().find(|e| e.is("r")).map(|r| (p, r)));
+    let para = run.map(|(p, _)| p).or_else(|| paras().next());
+    solid(run.and_then(|(_, r)| r.child("rPr")))
+        .or_else(|| solid(para.and_then(|p| p.child("pPr")).and_then(|p| p.child("defRPr"))))
+        .or_else(|| text_color(t.child("txPr")))
 }
 
 fn axis_label_text(tx: Option<&El>) -> deckcraft_model::chart::AxisLabelText {

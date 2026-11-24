@@ -516,6 +516,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-24 | trivial | D0610: a chart title is drawn in its own text colour (its first run, else its paragraph defaults, else its `c:txPr`), not the axes' or the chart's; read and written |
 | 2026-11-23 | trivial | D0604: a legend with its own `c:txPr` size is drawn and laid out at it (the axes keep theirs); scatter and bubble data labels show the series name, X value and Y value their parts ask for ("82, 8.5"); an italic chart title (`i` on its first run or paragraph defaults) is drawn italic. Legend size and title italic are read and written. Scores unchanged |
 | 2026-11-23 | trivial | D0603: a combo bar + line legend starts every row's text 0.02 x the legend size after the shared key slot (was 0.25-0.3 x), so bar and line rows align and the legend is ~5 pt narrower, as PowerPoint's PDF export shows; bar-only, pie and pure line legends unchanged. Scores unchanged |
 | 2026-11-23 | trivial | D0600: a chart style 17-24 markers-only scatter legend key with no `c:size` is drawn as the plot marker (size 10, the style's intense gradient), as PowerPoint's PDF export shows (10.4 pt, was 7.9 pt flat); explicit sizes and other styles unchanged. Scores unchanged |
