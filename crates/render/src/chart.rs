@@ -967,12 +967,13 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     let top_label = if auto && !c.y_hidden { val_pt * VALUE_LABEL_HALF_HEIGHT } else { 0.0 };
     // A horizontal value axis' labels are centred on the plot's left and right edges, so its
     // length is the plot's width, laid out as below (the category gutter doesn't depend on the scale).
-    let mut axis_len = match manual_plot {
+    let axis_len = match manual_plot {
         Some(plot) => plot_value_extent(plot, horiz),
         None => auto_value_axis_len(rctx, c, GutterLayout { area, base, horiz, auto }, (cat_pt, top_label)),
     };
-    let gutter_layout = GutterLayout { area, base, horiz, auto };
-    let mut scales = value_layout(rctx, c, axis_len, gutter_layout, val_pt);
+    let manual = manual_area.is_some() || manual_plot.is_some();
+    let (scales, axis_len, xy_inside) = fitted_value_layout(rctx, c, (axis_len, val_pt, manual), GutterLayout { area, base, horiz, auto });
+    let mid_cross = xy_inside.mid_cross(c, &scales, auto && !manual);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).max(1);
     // Forecast reserves empty category slots so the line can run past the data. Charts with no
     // forecast keep the old band.
@@ -981,19 +982,6 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     // Crossing at the categories (`midCat`), a line or area chart's first and last categories sit
     // on the plot's edges: `bands` gaps between them, and every slot half a band earlier.
     let (bands, offset) = midcat_bands(c, nspan);
-    let manual = manual_area.is_some() || manual_plot.is_some();
-    let banded = |s: &ValueLayout| plot_rect(area, s.gutters, base, (horiz, s.crossing.labels_top, auto), (c.x_hidden, c.y_hidden));
-    // A scatter or bubble chart whose axes cross strictly inside each other's range draws each
-    // axis' labels next to its line, inside the plot, and keeps no label band for it: decided on
-    // the plot with its bands, then the axes are chosen once more for the larger plot.
-    let xy_inside = (!horiz && auto && !manual && scales.log.is_none() && value_x_scale(c, 2).is_some())
-        .then(|| xy_inside_crossings(c, &scales, xy_plot(banded(&scales).width(), axis_len), base))
-        .unwrap_or_default();
-    if xy_inside.any() {
-        let plot = xy_inside_plot(banded(&scales), area, base, xy_inside);
-        axis_len = plot.height();
-        scales = value_layout(rctx, c, axis_len, gutter_layout, val_pt);
-    }
     let ValueLayout { log, scale: (min, max, step), ticks: primary_ticks, second, gutters: (gutter, gutter_r), crossing } = scales;
     let CategoryCrossing { cross_e, labels_moved, labels_top } = crossing;
     let to_e = |v: f64| match log {
@@ -1001,8 +989,6 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         None => v,
     };
     let no_levels = labels_moved || dates.is_some() || c.x_hidden;
-    let mid_cross =
-        xy_inside.x_labels || (labels_moved && auto && !manual && !c.x_hidden && !labels_top && cross_e > min && cross_e < max && !xy_inside.applies);
     let gutter = if xy_inside.y_labels { base * XY_INSIDE_LEFT_INSET } else { gutter };
     let plot = category_band_plot(
         c,
@@ -1670,6 +1656,26 @@ fn value_layout(rctx: &Ctx, c: &Chart, axis_len: f64, l: GutterLayout, val_pt: f
     ValueLayout { log, scale: (min, max, step), ticks, second, gutters, crossing }
 }
 
+/// The value axis laid out for a value axis `axis_len` long (`val_pt` labels; `manual`: a manual
+/// layout), and the axis length it ends with. A scatter or bubble chart whose axes cross strictly
+/// inside each other's range draws each axis' labels next to its line, inside the plot, and keeps
+/// no label band for it: that is decided on the plot with its bands, then the axes are chosen
+/// once more for the larger plot (and no further).
+fn fitted_value_layout(rctx: &Ctx, c: &Chart, (axis_len, val_pt, manual): (f64, f64, bool), l: GutterLayout) -> (ValueLayout, f64, XyInside) {
+    let GutterLayout { area, base, horiz, auto } = l;
+    let scales = value_layout(rctx, c, axis_len, l, val_pt);
+    if horiz || !auto || manual || scales.log.is_some() || value_x_scale(c, 2).is_none() {
+        return (scales, axis_len, XyInside::default());
+    }
+    let banded = plot_rect(area, scales.gutters, base, (horiz, scales.crossing.labels_top, auto), (c.x_hidden, c.y_hidden));
+    let inside = xy_inside_crossings(c, &scales, xy_plot(banded.width(), axis_len), base);
+    if !inside.any() {
+        return (scales, axis_len, inside);
+    }
+    let axis_len = xy_inside_plot(banded, area, base, inside).height();
+    (value_layout(rctx, c, axis_len, l, val_pt), axis_len, inside)
+}
+
 /// Which of a scatter or bubble chart's axes cross strictly inside the other's range, so their
 /// labels sit next to the axis line inside the plot (`c:tickLblPos val="nextTo"`).
 #[derive(Clone, Copy, Default)]
@@ -1685,6 +1691,17 @@ struct XyInside {
 impl XyInside {
     fn any(self) -> bool {
         self.x_labels || self.y_labels
+    }
+
+    /// Whether the category (or X) labels sit at a crossing strictly inside the value range, with
+    /// no band under the plot (`auto_layout`: automatic layout without a manual plot).
+    fn mid_cross(self, c: &Chart, scales: &ValueLayout, auto_layout: bool) -> bool {
+        if self.applies {
+            return self.x_labels;
+        }
+        let (min, max, _) = scales.scale;
+        let CategoryCrossing { cross_e, labels_moved, labels_top } = scales.crossing;
+        labels_moved && auto_layout && !c.x_hidden && !labels_top && cross_e > min && cross_e < max
     }
 }
 
