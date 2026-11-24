@@ -532,6 +532,36 @@ fn title_runs_body(rctx: &Ctx, c: &Chart, style: &LabelStyle) -> Option<(TitleLi
     Some((TitleLines { body, pitches }, wide))
 }
 
+/// Draw the chart title `t` from the top of `top` (its width is the chart's) and return how far
+/// the plot area moves down for its band.
+fn draw_title(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, (c, t): (&Chart, &str), style: LabelStyle, top: Rect) -> f64 {
+    let band = title_band(is_flat_pie(c));
+    // Runs that differ in weight, slant or size: each paragraph one centred line of its own runs,
+    // unless a line is wider than the chart (then the joined text in the title's one style).
+    if let Some(pitch) = draw_title_runs(ctx, rctx, m, c, &style, top) {
+        // The band grows by the lines' own pitches; the gap below keeps the title's factor.
+        return pitch + style.size * (band - 1.2);
+    }
+    // Italic when its first run (else its paragraph defaults) says so.
+    let title_text = deckcraft_model::chart::AxisLabelText { italic: c.title_italic.filter(|i| *i), ..Default::default() };
+    let size = style.size;
+    label_with_axis(ctx, rctx, m, t, Rect::new(top.x0, top.y0, top.x1, top.y0 + size * 1.3), style, &title_text);
+    size * band
+}
+
+/// Draw a title whose runs differ in style ([`Chart::title_runs`]) from the top of `top` (its
+/// width is the chart's) and return the sum of its line pitches; `None` (nothing drawn) when it has
+/// no runs or a line is wider than the chart.
+fn draw_title_runs(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, c: &Chart, style: &LabelStyle, top: Rect) -> Option<f64> {
+    let (lines, _) = title_runs_body(rctx, c, style).filter(|(_, wide)| *wide <= top.width())?;
+    let pitch: f64 = lines.pitches.iter().sum();
+    let r = Rect::new(top.x0, top.y0, top.x1, top.y0 + pitch * 1.3 / 1.2);
+    let first = lines.pitches.first().map_or(style.size, |p| p / 1.2);
+    let tmp = Shape { text: Some(lines.body.clone()), ..Default::default() };
+    place_label(ctx, rctx, m, (tmp, lines.body), r, first, false);
+    Some(pitch)
+}
+
 /// Measure the same unwrapped runs that are drawn, including resolved font faces.
 pub(crate) fn axis_label_extent(rctx: &Ctx, text: &str, base: f64, axis: &deckcraft_model::chart::AxisLabelText) -> (f64, f64) {
     let body = label_body(text, &LabelStyle { size: base, align: Align::Left, anchor: Anchor::Top, col: Rgba::BLACK, bold: false }, axis);
@@ -944,26 +974,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
         // The title's own colour (its rich text or `c:txPr`), else the chart's text colour.
         let title_col = c.title_color.as_ref().map_or(text_col, |tc| rctx.color(tc, None));
-        // Italic when its first run (else its paragraph defaults) says so.
-        let title_text = deckcraft_model::chart::AxisLabelText { italic: c.title_italic.filter(|i| *i), ..Default::default() };
         let style = LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: title_col, bold: title_bold };
-        // Runs that differ in weight, slant or size: each paragraph one centred line of its own runs,
-        // unless a line is wider than the chart (then the joined text in the title's one style).
-        match title_runs_body(rctx, c, &style).filter(|(_, wide)| *wide <= w) {
-            Some((lines, _)) => {
-                let pitch: f64 = lines.pitches.iter().sum();
-                let r = Rect::new(0.0, title_top, w, title_top + pitch * 1.3 / 1.2);
-                let first = lines.pitches.first().map_or(title_size, |p| p / 1.2);
-                let tmp = Shape { text: Some(lines.body.clone()), ..Default::default() };
-                place_label(ctx, rctx, m, (tmp, lines.body), r, first, false);
-                // The band grows by the lines' own pitches; the gap below keeps the title's factor.
-                area.y0 += pitch + title_size * (title_band(flat_pie) - 1.2);
-            }
-            None => {
-                label_with_axis(ctx, rctx, m, t, Rect::new(0.0, title_top, w, title_top + title_size * 1.3), style, &title_text);
-                area.y0 += title_size * title_band(flat_pie);
-            }
-        }
+        area.y0 += draw_title(ctx, rctx, m, (c, t), style, Rect::new(0.0, title_top, w, title_top));
     }
     // A chart (or the view drawn for it) with no series: PowerPoint draws only the chart area's
     // own fill, outline and an explicit title; no plot area, axes, gridlines, legend or data table.
