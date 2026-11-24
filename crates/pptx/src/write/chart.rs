@@ -907,7 +907,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.open0("c:scaling");
         w.val("c:orientation", "minMax");
         w.close("c:scaling");
-        w.val("c:delete", 0);
+        w.val("c:delete", u8::from(c.x_hidden));
         w.val("c:axPos", "b");
         cat_gridlines(w, c);
         if let Some(t) = &c.axis_titles.0 {
@@ -915,7 +915,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         }
         w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1));
         tick_marks(w, c.cat_ticks, "out");
-        w.val("c:tickLblPos", "nextTo");
+        w.val("c:tickLblPos", if c.x_hidden { "none" } else { "nextTo" });
         sp_pr(w, None, chart_line(c, c.cat_axis_line.as_ref(), Some(Rgba::rgb(0xBF, 0xBF, 0xBF))).as_ref());
         axis_tx_pr(w, c, &c.cat_label_text);
         w.val("c:crossAx", AX_VAL);
@@ -970,7 +970,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
         w.val("c:min", fmt_num(m));
     }
     w.close("c:scaling");
-    w.val("c:delete", 0);
+    w.val("c:delete", u8::from(c.y_hidden));
     w.val("c:axPos", val_pos);
     let grid = chart_line(c, c.gridline_line.as_ref(), Some(Rgba::rgb(0xD9, 0xD9, 0xD9)));
     gridlines(w, "c:majorGridlines", c.gridlines, grid.as_ref());

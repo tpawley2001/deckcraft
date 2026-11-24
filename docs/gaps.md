@@ -296,7 +296,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   A bar chart's horizontal value axis allows one interval per 3.1 label heights along the plot's
   width, at most 10 (an 18 pt axis 274 pt long draws 0, 2, 4, 6, not 0, 5, 10).
 - A category axis hidden in the file (`c:tickLblPos val="none"` or `c:delete`) draws no labels and saves
-  `tickLblPos none`; the empty label band is not yet reclaimed for the plot (D0134).
+  `tickLblPos none`; the empty label band is not yet reclaimed for the plot (D0134). The same holds for
+  the horizontal value axis of a scatter or bubble chart, and a hidden axis saves `c:delete val="1"` (D0616).
 - Box and whisker charts include the lowest whisker or outlier in automatic axis scaling;
   negative bounds align with the major unit, while file-given bounds are kept (D0119).
 - 2-D column, bar, line, area and scatter charts (automatic layout, no `c:manualLayout`) place the plot as PowerPoint does: 6.5 pt
