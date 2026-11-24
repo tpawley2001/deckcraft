@@ -293,6 +293,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-24 | trivial | Charts: a bubble chart's automatic axes fit the bubbles as drawn (sized in plot points, largest 0.26 × the plot's shorter side): the y axis takes each drawn circle (it may cross zero), 5 % headroom above and up to 12 intervals; the x axis widens by 0.12 × the diameter ratio × `c:bubbleScale`/100 of its span; both re-chosen until stable. Scatter axes and file-given limits unchanged. Scores unchanged |
 | 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
 | 2026-11-15 | minor | D0504: missing Monotype Corsiva draws italic in every style, preferring EB Garamond when installed; measured widths and other families are unchanged. Scores unchanged. |
 | 2026-11-13 | trivial | D0427: Wingdings 0xD8 (3-D arrowhead, U+00D8 or U+F0D8) bullets, when the font is not installed, draw as PowerPoint's dart 0.621 x 0.720 em of the bullet size, 0.084 em right of its origin on the baseline, lower half filled and upper half outlined 0.025 em thick, not the ~27% wider look-alike glyph (measured from PowerPoint's PDF export); exported text stays U+27A2. Tests `crates/text/src/tests_wingdings_arrowhead_bullet.rs`, `crates/text/src/tests_arrowhead_shape.rs`. Scores unchanged |

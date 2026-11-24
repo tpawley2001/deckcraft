@@ -61,7 +61,9 @@ fn a_smaller_bubble_scale_widens_the_x_axis_less() {
 fn a_bubble_near_zero_takes_the_x_axis_below_zero() {
     let s2: Points = &[(7.0, 7.2, 8.0), (8.1, 2.3, 10.0), (6.2, 8.0, 4.0)];
     let c = chart(ChartType::Bubble, &[PY_PPTX, s2], None);
-    assert_eq!(scales(&c, 352.96, 288.02), ((-5.0, 10.0, 5.0), (0.0, 10.0, 1.0)));
+    // PowerPoint draws the size-8 bubble at y 0.8 reaching below zero and extends y to -1 (12
+    // gridlines in the 288 pt box; re-measured 11-24 from the same PDF page).
+    assert_eq!(scales(&c, 352.96, 288.02), ((-5.0, 10.0, 5.0), (-1.0, 10.0, 1.0)));
 }
 
 #[test]
