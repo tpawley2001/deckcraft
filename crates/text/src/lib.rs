@@ -653,6 +653,8 @@ mod tests_wingdings_arrowhead_bullet;
 #[cfg(test)]
 mod tests_wingdings_bullet_text;
 #[cfg(test)]
+mod tests_wingdings_hand_advances;
+#[cfg(test)]
 mod tests_wingdings_lozenge_bullet;
 #[cfg(test)]
 mod tests_wingdings_measured_advances;
