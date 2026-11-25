@@ -517,6 +517,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-24 | trivial | D0617: Wingdings codes 0x42 (0.793 em), 0x43/0x44 thumbs (0.674 em) and arrows 0xE9/0xEA (0.891 em) advance by Wingdings' own widths when the font is absent; a run whose Latin font is an absent Wingdings (no `a:sym`) maps its private-use codes like an `a:sym` run. Tests `crates/text/src/tests_wingdings_hand_advances.rs`. Scores unchanged |
 | 2026-11-24 | trivial | D0613: a chart title whose runs differ in weight, slant or size (`c:title/c:tx/c:rich`) keeps each run's own style: each paragraph is drawn as one centred line of its runs, a smaller second paragraph as a smaller line; read and written back (`Chart::title_runs`). A mixed line wider than the chart falls back to the single-style title. Scores unchanged |
 | 2026-11-24 | trivial | D0610: a chart title is drawn in its own text colour (its first run, else its paragraph defaults, else its `c:txPr`), not the axes' or the chart's; read and written |
 | 2026-11-24 | trivial | D0609: automatically slanted category labels that would crowd a small column chart's plot are cut to a prefix plus "…" and the plot keeps PowerPoint's height (tuned on two PowerPoint-measured charts; tests `crates/render/src/tests_chart_cat_label_ellipsis.rs`). Scores unchanged |

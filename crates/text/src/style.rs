@@ -82,7 +82,7 @@ pub(crate) struct Style {
     /// look-alikes of "Wingdings", "Wingdings 2", "Wingdings 3" and "Webdings") and is not
     /// installed: the run's private-use codes U+F020–U+F0FF draw as the Unicode characters they
     /// stand for in it (U+F06C as λ for "Symbol", U+F0E0 as → for "Wingdings"); its other
-    /// characters are not remapped.
+    /// characters are not remapped. A run with no `a:sym` font uses its Latin font's table here.
     pub(crate) sym_codes: Option<crate::symbol::SymbolCodes>,
     /// The run's font is "Symbol" (installed or not): its Latin letters are Greek letters.
     pub(crate) symbol_font: bool,
@@ -311,7 +311,8 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         lang: r.lang.clone().filter(|l| !l.is_empty()),
         ea,
         cs,
-        sym_codes: sym.as_deref().and_then(sym_codes),
+        // With no `a:sym` font, an absent symbol Latin font (Wingdings) maps its private-use codes.
+        sym_codes: sym.as_deref().map_or_else(|| sym_codes(&family), sym_codes),
         sym,
         symbol_codes: symbol_codes(&family),
         symbol_font: family.trim().eq_ignore_ascii_case("symbol"),
