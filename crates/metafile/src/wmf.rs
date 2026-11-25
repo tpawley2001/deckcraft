@@ -53,6 +53,9 @@ pub(crate) fn parse(input: Bytes) -> Result<(Canvas, Option<Frame>), Error> {
     let mut cv = Canvas::new();
     if let Some((c, size)) = bounds {
         cv.play_into(Some([c[0], c[1], c[2] - c[0], c[3] - c[1]]), size);
+        // The player's viewport is the natural size in whole 96-dpi pixels, so viewport scales
+        // truncate to whole pixels (measured on PowerPoint). Unscaled drawing keeps the exact size.
+        cv.viewport_px = Some(PT_PER_PX);
         cv.set_clip_surface([0.0, 0.0, size.0, size.1]);
         cv.pattern_px = PT_PER_PX;
     } else {

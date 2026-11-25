@@ -426,6 +426,9 @@ pub(crate) struct Canvas {
     text: TextState,
     /// Device units per pattern-brush pixel: brushes are laid out in 96-dpi pixels.
     pub pattern_px: f64,
+    /// Device units per whole pixel of the player viewport, when the player keeps it in whole pixels
+    /// (a placeable WMF): ScaleViewportExt then truncates the scaled extent to whole pixels.
+    pub viewport_px: Option<f64>,
     pos: P,
     in_path: bool,
     path: Vec<Op>,
@@ -460,6 +463,7 @@ impl Canvas {
             mix_child: false,
             text: TextState { color: [0, 0, 0, 255], bk_color: [255, 255, 255, 255], bk_opaque: true, align: 0, font: None, advanced: false },
             pattern_px: 1.0,
+            viewport_px: None,
             pos: (0.0, 0.0),
             in_path: false,
             path: Vec::new(),
@@ -548,10 +552,15 @@ impl Canvas {
 
     /// ScaleViewportExt: multiplies the viewport extent by `num / den` per axis. A zero denominator
     /// leaves the mapping as it was. Only the extent changes: the viewport stays the player's.
+    /// In a whole-pixel viewport the result truncates toward zero to whole pixels on each axis; a
+    /// viewport the file set itself is already in whole device units.
     pub fn scale_viewport_ext(&mut self, num: P, den: P) {
-        if let Some(e) = scaled(self.map.ve, num, den) {
-            self.map.ve = e;
-        }
+        let Some(e) = scaled(self.map.ve, num, den) else { return };
+        self.map.ve = match self.viewport_px {
+            Some(px) if !self.viewport_set => (whole_px(self.map.ve.0, num.0, den.0, px), whole_px(self.map.ve.1, num.1, den.1, px)),
+            Some(_) => (whole_px(self.map.ve.0, num.0, den.0, 1.0), whole_px(self.map.ve.1, num.1, den.1, 1.0)),
+            None => e,
+        };
     }
 
     /// ScaleWindowExt: multiplies the window extent by `num / den` per axis. A zero denominator
@@ -1530,6 +1539,16 @@ fn scaled(e: P, num: P, den: P) -> Option<P> {
     }
     let r = (e.0 * num.0 / den.0, e.1 * num.1 / den.1);
     (r.0.is_finite() && r.1.is_finite()).then_some(r)
+}
+
+/// `ext * num / den` in whole pixels of `px` device units, truncated toward zero. `ext` is first
+/// taken down to whole pixels (the player's unscaled viewport is the exact picture size); the small
+/// allowance absorbs the float error of the unit conversion.
+fn whole_px(ext: f64, num: f64, den: f64, px: f64) -> f64 {
+    let n = ext / px;
+    let n = (n + n.signum() * 1e-6).trunc() as i64;
+    // num and den come from 16-bit fields; a zero den keeps the extent.
+    n.saturating_mul(num as i64).checked_div(den as i64).map_or(ext, |v| v as f64 * px)
 }
 
 /// `to / from` when it is a finite positive scale.
