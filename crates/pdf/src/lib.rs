@@ -1063,6 +1063,8 @@ mod tests;
 #[cfg(test)]
 mod tests_cropped_picture;
 #[cfg(test)]
+mod tests_cropped_picture_frame;
+#[cfg(test)]
 mod tests_cropped_picture_pixels;
 #[cfg(test)]
 mod tests_jpeg_adobe_rgb;

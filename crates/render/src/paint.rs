@@ -368,7 +368,22 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
     if fallback.is_some()
         && let Some(cut) = crate::crop_pixels(pf.crop, iw, ih)
     {
-        ctx.set_transform(m * Affine::translate(dest.origin().to_vec2()) * Affine::scale_non_uniform(dest.width() / iw, dest.height() / ih));
+        // The cut is whole pixels, but the crop need not be: stretch the cut over the visible
+        // crop window exactly, as PowerPoint's PDF export does. An edge that cuts nothing
+        // (padding) is the image's own edge and stays where the image grid puts it.
+        let [x0, y0, x1, y1] = cut.map(f64::from);
+        let [l, t, r, b] = pf.crop.map(|v| if v.is_finite() { v.clamp(-10.0, 0.99) } else { 0.0 });
+        let (sx, sy) = (dest.width() / iw, dest.height() / ih);
+        let left = if l > 0.0 { dest.x0 + l * dest.width() } else { dest.x0 + x0 * sx };
+        let top = if t > 0.0 { dest.y0 + t * dest.height() } else { dest.y0 + y0 * sy };
+        let right = if r > 0.0 { dest.x1 - r * dest.width() } else { dest.x0 + x1 * sx };
+        let bottom = if b > 0.0 { dest.y1 - b * dest.height() } else { dest.y0 + y1 * sy };
+        // `draw_image_cut` places the cut at its pixel origin on the whole image's grid.
+        ctx.set_transform(
+            m * Affine::translate((left, top))
+                * Affine::scale_non_uniform((right - left) / (x1 - x0), (bottom - top) / (y1 - y0))
+                * Affine::translate((-x0, -y0)),
+        );
         if ctx.draw_image_cut(&image, cut, alpha) {
             return;
         }

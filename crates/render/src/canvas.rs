@@ -132,7 +132,8 @@ pub trait Canvas {
     /// Draw a picture on its pixel grid under the current transform, faded by `alpha`.
     fn draw_image(&mut self, img: &CanvasImage, alpha: f64);
     /// Draw only the pixels `cut` (`[x0, y0, x1, y1]`, within `img`'s pixel grid) of a cropped
-    /// picture, where they fall on the whole picture's grid under the current transform. Vector
+    /// picture, at their pixel position on the whole picture's grid under the current transform
+    /// (which may stretch them to fill a crop window that is not whole pixels). Vector
     /// canvases embed just those pixels, as PowerPoint's PDF export does. `false`: not supported,
     /// draw the whole picture (under the caller's clip) instead.
     fn draw_image_cut(&mut self, _img: &CanvasImage, _cut: [u32; 4], _alpha: f64) -> bool {
