@@ -273,6 +273,8 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
         let mut fx = 0.0;
         let mut last_break: Option<usize> = None;
         let mut glue_until: Option<usize> = None;
+        // Cells placed by a tab aligned to the line's right edge ([`aligns_to_edge`]) never wrap.
+        let mut edge_until: Option<usize> = None;
         let mut i = start;
         let mut end = n;
         let mut next = n;
@@ -284,7 +286,11 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
                 break;
             }
             let adv = if c == '\t' {
-                tab_advance(x0 + x, tab_stops, default_tab, tab_segment(&p.cells, i), i == start)
+                if aligns_to_edge(x0 + x, tab_stops, i == start, lines.is_empty(), x0 + avail) {
+                    // The text up to the next tab or line end is placed to end at the edge.
+                    edge_until = Some((i + 1..n).find(|&j| p.cells.get(j).is_some_and(|c| matches!(c.ch, '\t'..='\u{b}'))).unwrap_or(n));
+                }
+                tab_advance(x0 + x, tab_stops, default_tab, tab_segment(&p.cells, i), i == start, lines.is_empty(), x0 + avail)
             } else {
                 p.cells.get(i).map(|c| c.adv).unwrap_or(0.0)
             };
@@ -316,7 +322,8 @@ pub(crate) fn break_lines(p: &ParaShaped, params: &BreakParams) -> Vec<RawLine> 
             }
             // At a break opportunity the line must come in under its width ([`FULL_EPS`]); a word
             // with nowhere to break only breaks mid-word once past the width plus [`FIT_SLACK`].
-            let over = if last_break.is_some_and(|b| b > start) { fit > avail - FULL_EPS } else { fit > avail + FIT_SLACK };
+            let over = edge_until.is_none_or(|e| i >= e)
+                && if last_break.is_some_and(|b| b > start) { fit > avail - FULL_EPS } else { fit > avail + FIT_SLACK };
             if wrap && glue_until.is_none_or(|g| i >= g) && over && !c.is_whitespace() && i > start {
                 // Break at the last opportunity, or force mid-word (between clusters).
                 let b = last_break
@@ -447,22 +454,44 @@ pub(crate) fn tab_segment(cells: &[Cell], i: usize) -> (f64, f64) {
     (w, dec.unwrap_or(w))
 }
 
+/// The stop a tab at `x` goes to ([`tab_advance`]), or `None` for the default-stop grid. The
+/// implicit `marL` stop belongs to the first line only: a later line already starts at `marL`, and
+/// negative character spacing that dips its cursor left of it does not bring the stop back.
+fn next_stop(x: f64, stops: &[Tab], at_line_start: bool, first_line: bool) -> Option<&Tab> {
+    if x.is_nan() {
+        // A NaN `x` (a NaN spacing upstream) skips the lookup and takes the finite default-stop path.
+        return None;
+    }
+    // `stops` is in position order (`tabs_of`): the next stop is the first past x (or at x, for a
+    // tab that starts its line).
+    let mut first = if at_line_start { stops.partition_point(|s| s.pos < x - 0.5) } else { stops.partition_point(|s| s.pos <= x + 0.5) };
+    while stops.get(first).is_some_and(|s| s.implicit && (!first_line || (at_line_start && s.pos <= x + 0.5))) {
+        first += 1;
+    }
+    stops.get(first)
+}
+
+/// Does a tab at `x` align the text after it to a stop past `right` (right, centre or decimal),
+/// which then acts as a stop at the line's edge? The text it places ends at the edge by
+/// construction, so it fits the line.
+pub(crate) fn aligns_to_edge(x: f64, stops: &[Tab], at_line_start: bool, first_line: bool, right: f64) -> bool {
+    right.is_finite() && next_stop(x, stops, at_line_start, first_line).is_some_and(|s| s.align != TabAlign::Left && s.pos > right)
+}
+
 /// Advance of a tab at `x` (from the start edge) to the next stop, placing the text after it
 /// (`seg`: its width, and its width before the decimal point) as the stop aligns it but never
 /// moving back, as PowerPoint does; past the last stop, to the next default stop. A tab that is
 /// the first cell of its line (`at_line_start`) also takes a stop at `x` itself (within 0.5 pt),
 /// so a stop at the line's start edge keeps the text there; the implicit `marL` stop is not taken
 /// at `x` (a wrapped line already starts at `marL`, and its tab goes on to the next stop).
-pub(crate) fn tab_advance(x: f64, stops: &[Tab], default_tab: f64, seg: (f64, f64), at_line_start: bool) -> f64 {
-    // `stops` is in position order (`tabs_of`): the next stop is the first past x (or at x, for a
-    // tab that starts its line).
-    // A NaN `x` (a NaN spacing upstream) skips the lookup and takes the finite default-stop path.
-    let mut first = if at_line_start { stops.partition_point(|s| s.pos < x - 0.5) } else { stops.partition_point(|s| s.pos <= x + 0.5) };
-    if at_line_start && stops.get(first).is_some_and(|s| s.implicit && s.pos <= x + 0.5) {
-        first += 1;
-    }
-    if let Some(s) = stops.get(first).filter(|_| !x.is_nan()) {
-        let to = s.pos - x;
+///
+/// `right` is the line's right edge in the same coordinate space as `x` (the text area's left
+/// edge plus the line's start offset and width): a stop set past that edge acts as one at the
+/// edge, as PowerPoint treats it (a right-aligned stop there ends the text at the margin).
+pub(crate) fn tab_advance(x: f64, stops: &[Tab], default_tab: f64, seg: (f64, f64), at_line_start: bool, first_line: bool, right: f64) -> f64 {
+    if let Some(s) = next_stop(x, stops, at_line_start, first_line) {
+        let pos = if right.is_finite() && right > 0.0 { s.pos.min(right) } else { s.pos };
+        let to = (pos - x).max(0.0);
         return match s.align {
             TabAlign::Left => to,
             TabAlign::Right => (to - seg.0).max(0.0),
@@ -482,26 +511,45 @@ mod tab_tests {
     #[test]
     fn a_nan_position_takes_the_finite_default_stop() {
         let stops = [Tab { pos: 100.0, align: TabAlign::Left, implicit: false }];
-        assert!(tab_advance(f64::NAN, &stops, 72.0, (0.0, 0.0), false).is_finite());
-        assert_eq!(tab_advance(10.0, &stops, 72.0, (0.0, 0.0), false), 90.0);
-        assert_eq!(tab_advance(100.0, &stops, 72.0, (0.0, 0.0), true), 0.0);
-        assert!(tab_advance(f64::NAN, &stops, 72.0, (0.0, 0.0), true).is_finite());
+        assert!(tab_advance(f64::NAN, &stops, 72.0, (0.0, 0.0), false, true, 600.0).is_finite());
+        assert_eq!(tab_advance(10.0, &stops, 72.0, (0.0, 0.0), false, true, 600.0), 90.0);
+        assert_eq!(tab_advance(100.0, &stops, 72.0, (0.0, 0.0), true, true, 600.0), 0.0);
+        assert!(tab_advance(f64::NAN, &stops, 72.0, (0.0, 0.0), true, true, 600.0).is_finite());
     }
 
     #[test]
     fn an_implicit_stop_at_the_line_start_is_skipped() {
         let implicit = [Tab { pos: 27.0, align: TabAlign::Left, implicit: true }];
-        assert_eq!(tab_advance(27.0, &implicit, 72.0, (0.0, 0.0), true), 45.0);
-        assert_eq!(tab_advance(0.0, &implicit, 72.0, (0.0, 0.0), true), 27.0);
+        assert_eq!(tab_advance(27.0, &implicit, 72.0, (0.0, 0.0), true, true, 600.0), 45.0);
+        assert_eq!(tab_advance(0.0, &implicit, 72.0, (0.0, 0.0), true, true, 600.0), 27.0);
         let explicit = [Tab { pos: 27.0, align: TabAlign::Left, implicit: false }];
-        assert_eq!(tab_advance(27.0, &explicit, 72.0, (0.0, 0.0), true), 0.0);
+        assert_eq!(tab_advance(27.0, &explicit, 72.0, (0.0, 0.0), true, true, 600.0), 0.0);
     }
 
     /// Row C: on the first line, a second tab past `marL` goes to the next default stop.
     #[test]
     fn a_later_tab_past_marl_takes_the_next_default_stop() {
         let stops = [Tab { pos: 27.0, align: TabAlign::Left, implicit: true }];
-        assert_eq!(tab_advance(40.0, &stops, 72.0, (0.0, 0.0), false), 32.0);
-        assert_eq!(tab_advance(100.0, &stops, 72.0, (0.0, 0.0), false), 44.0);
+        assert_eq!(tab_advance(40.0, &stops, 72.0, (0.0, 0.0), false, true, 600.0), 32.0);
+        assert_eq!(tab_advance(100.0, &stops, 72.0, (0.0, 0.0), false, true, 600.0), 44.0);
+    }
+
+    #[test]
+    fn a_stop_past_the_line_ends_at_its_edge() {
+        let stops = [Tab { pos: 700.0, align: TabAlign::Right, implicit: false }];
+        // Right-aligned text after the tab ends at the line's right edge, not 700.
+        assert_eq!(tab_advance(0.0, &stops, 72.0, (100.0, 100.0), false, true, 600.0), 500.0);
+        // A stop inside the line keeps its own position.
+        assert_eq!(tab_advance(0.0, &stops, 72.0, (100.0, 100.0), false, true, 800.0), 600.0);
+    }
+
+    #[test]
+    fn an_offset_line_clamps_to_its_absolute_right_edge() {
+        // The stop and the edge are absolute coordinates: a 100 pt start offset does not move the
+        // edge in to 500 pt, so an inside stop at 550 stays there and one past 600 ends at 600.
+        let inside = [Tab { pos: 550.0, align: TabAlign::Right, implicit: false }];
+        assert_eq!(tab_advance(100.0, &inside, 72.0, (100.0, 100.0), false, true, 600.0), 350.0);
+        let past = [Tab { pos: 700.0, align: TabAlign::Right, implicit: false }];
+        assert_eq!(tab_advance(100.0, &past, 72.0, (100.0, 100.0), false, true, 600.0), 400.0);
     }
 }
