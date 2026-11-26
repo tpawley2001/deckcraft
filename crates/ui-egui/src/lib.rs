@@ -15,6 +15,7 @@ pub mod dialogs;
 pub mod doc_window;
 pub mod eyedropper;
 pub mod flavor;
+pub mod framework;
 pub mod icons;
 pub mod media;
 pub mod menus;
@@ -258,8 +259,11 @@ pub struct SlideApp {
     synthetic_generation: u64,
     /// Document/slide/canvas identity the queued/injected batch belongs to.
     synthetic_target: Option<InputTarget>,
-    /// Focus identity the pending batch was injected with; a focus change retracts it.
+    /// Focus identity the pending batch was injected with (the document window counts as none); a focus change
+    /// retracts it.
     synthetic_focus: Option<egui::Id>,
+    /// The document window as a Tab stop, and when it takes the keyboard focus.
+    document_focus: app::DocumentFocus,
     /// `RawInput::time` of the pass the batch was injected into. A logic-only callback leaves
     /// `InputState` from the previous pass; comparing this value keeps retraction from draining
     /// an unrelated batch out of that stale input.
@@ -289,6 +293,11 @@ pub struct SlideApp {
     pub backstage: Option<backstage::Backstage>,
     pending_urls: Vec<String>,
     print_previews: app::files::PrintPreviews,
+    /// The framework dialogs, run once per pass after the
+    /// app's own UI.
+    pub framework_dialogs: craft_ui::dialog::DialogHost,
+    /// Who DeckCraft is to the framework's dialogs.
+    framework_host: std::sync::Arc<craft_host::Host>,
     /// Text for the system clipboard from a Copy or Cut command, handed over on the next frame.
     pending_copy: Option<String>,
     /// Bounded screenshot completion slots for the control channel (egui 0.37 callbacks).
@@ -442,6 +451,8 @@ mod animpane_tests;
 mod browsetheme_tests;
 #[cfg(test)]
 mod compare_tests;
+#[cfg(test)]
+mod document_focus_tests;
 #[cfg(test)]
 mod eyedropper_tests;
 #[cfg(test)]
