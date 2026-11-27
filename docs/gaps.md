@@ -258,6 +258,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 ### Font weights beyond Regular, Bold and Italic (#69)
 - **Evidence:** #69; the font database maps a family to four faces.
 - **Impact:** Light, Medium and Semibold headings (common in modern templates) render wrong.
+- **Progress:** an installed variable font's named instances answer to their Windows names ("Ubuntu Sans Medium") from the first lookup, as bundled ones do.
 - **Estimate:** 3–5 h. **Beta blocker.**
 
 ### Image paste fails on Windows (#1414)
@@ -518,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | minor | D0627: the installed-font scan catalogs each variable font's named instances (other than Regular, Italic, Bold, Bold Italic) under their Windows family ("Ubuntu Sans Medium"), so such a name finds the instance on its first lookup instead of Calibri's stand-in; names some file already uses resolve as before. Tests `crates/fonts/tests/variable_system_instances.rs`. Scores unchanged |
 | 2026-11-27 | trivial | SVG pictures (`asvg:svgBlip`) and SVG-only pictures survive .pptx open + save; rendering them is still open |
 | 2026-11-27 | trivial | D0625: a 3-D model PowerPoint 365 writes as a graphic frame (`am3d:model3d`) opens as one model shape and saves back with its `.glb`, camera, rotation, lights and rendered view kept, at its current frame, with the poster picture as fallback. Test `crates/pptx/tests/it/model3d_frame.rs`. Scores unchanged |
 | 2026-11-24 | trivial | D0617: Wingdings codes 0x42 (0.793 em), 0x43/0x44 thumbs (0.674 em) and arrows 0xE9/0xEA (0.891 em) advance by Wingdings' own widths when the font is absent; a run whose Latin font is an absent Wingdings (no `a:sym`) maps its private-use codes like an `a:sym` run. Tests `crates/text/src/tests_wingdings_hand_advances.rs`. Scores unchanged |
