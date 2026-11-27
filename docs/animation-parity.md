@@ -1,6 +1,6 @@
 # Transitions and animations: parity with PowerPoint
 
-> **Last updated:** 2026-11-27 · **Change:** trivial (D0630: by-paragraph builds of unmodelled presets keep each paragraph's own behaviours on PPTX save. Scores unchanged; earlier: D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text. Scores unchanged; earlier: D0165: PowerPoint 97–2003 `.ppt` build animations import. Scores unchanged; earlier: D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
+> **Last updated:** 2026-11-27 · **Change:** minor (D0636: 66 captured PowerPoint animation presets (#1506) join the catalog with their preset IDs, subtypes and default durations, so they import and save by name; they have no playback yet, so the pickers list only effects that play. Scores unchanged; earlier: trivial, D0630: by-paragraph builds of unmodelled presets keep each paragraph's own behaviours on PPTX save. Scores unchanged; earlier: D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text. Scores unchanged; earlier: D0165: PowerPoint 97–2003 `.ppt` build animations import. Scores unchanged; earlier: D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
 
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (text animated by word or letter plays unit by unit in the slide show and preview; earlier: layout and master transitions round-trip and supply slide defaults; scores unchanged; earlier: Microsoft 365)
 
@@ -54,13 +54,13 @@ perspective-correct subdivided meshes.
 | Morph: `!!` name forcing, pictures, 3-D models, ink | yes | names partly; no 3-D or ink |
 | Frame-by-frame comparison with PowerPoint | | done (Windows, 2026-10-13); headless frames: `deckcraft-cli render-transition` |
 
-## Animations: 64 of ~190 effects
+## Animations: 138 of ~190 effects catalogued, 54 play
 
 | Class | PowerPoint (gallery + More Effects) | DeckCraft | Missing (examples) |
 |---|---:|---:|---|
-| Entrance | ~50 | 24 | Plus, Wedge, Basic Zoom, Center Revolve, Compress, Stretch, Boomerang, Credits, Curve Up, Drop, Flip, Float, Pinwheel, Spiral In, Whip, Ascend, Descend, Unfold |
-| Emphasis | ~25 | 17 | Brush Color, Bold Reveal, Contrasting Color, Flicker, Grow With Color, Shimmer, Blink |
-| Exit | ~50 | 14 | Mirrors of the missing entrance effects, plus Blinds, Box, Checkerboard, Circle, Diamond, Peek Out, Strips as exits |
+| Entrance | ~50 | 57 catalogued, 19 play | Playback for Wheel, Random Bars, Blinds, Checkerboard, Dissolve In and the 29 captured presets (Crawl, Plus, Wedge, Basic Zoom, Center Revolve, Stretch, Boomerang, Credits, Flip, Float, Pinwheel, Spiral, Whip, Unfold, Fold…); Compress, Curve Up, Drop, Ascend, Descend not catalogued |
+| Emphasis | ~25 | 28 catalogued, 17 play | Playback for Change Font Size, Blast, Brush Color, Color Wave, Complementary Color 2, Contrasting Color, Grow With Color, Style Emphasis, Vertical Grow; Bold Reveal, Flicker, Blink not catalogued |
+| Exit | ~50 | 53 catalogued, 18 play | Playback for the exit mirrors of the entrance effects above; Circle as an exit not catalogued |
 | Motion paths | 64 presets + custom | 40 + Custom Path (Lines, Arcs, Turns, Loops, Basic shapes such as stars, heart, moon, teardrop; Lines & Curves such as zigzag, waves, S curves, spirals, bounces; Special such as figure 8, bean, peanut, neutron) | Remaining ~24 presets (some Basic shapes, Lines & Curves variants) |
 | Media (Play, Pause, Stop) | 3 (+ Seek) | 3 | Seek, bookmarks as triggers |
 
@@ -101,6 +101,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 54 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve, which play as fades, leave the pickers). Scores unchanged |
 | 2026-11-27 | trivial | D0630: by-paragraph builds of presets without a native model (e.g. scale/move/rotate tracks) keep each paragraph's own behaviours on PPTX save instead of a regenerated Fade; edits or a changed paragraph count regenerate them. Scores unchanged |
 | 2026-11-07 | minor | D0165: `.ppt` build animations (`AnimationInfoAtom`) import as entrance effects with their direction, start, delay, order, by-paragraph build and hide-after; the 2002+ extended timing tree is not read. Scores unchanged |
 | 2026-11-03 | minor | D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged |
