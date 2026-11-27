@@ -40,4 +40,5 @@ mod tags;
 mod transition_xml;
 mod trigger_steps;
 
+mod model3d_frame;
 mod picture_backing;
