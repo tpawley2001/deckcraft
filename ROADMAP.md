@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-20 · **Change:** minor (D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
+> **Last updated:** 2026-11-27 · **Change:** minor (D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-27 | D0637: a combo chart rebuilt from the model (after an edit, or created in the app) keeps its secondary value axis on .pptx save: series on it get their own plot groups and axis pair, with the axis' bounds, major unit, number format, direction and visibility. Tests `crates/pptx/tests/it/chart_combo_secondary_write.rs`. Scores unchanged. |
 | 2026-11-19 | D0547: WMF/EMF text in GDI's compatible mode under a non-uniform mapping keeps the font's own aspect (glyphs at the y scale on both axes, dx and reference point mapped), as PowerPoint draws chart pictures. Scores unchanged. |
 | 2026-11-16 | D0543: a single-spaced line that mixes fonts (Arial + Courier New) is 1.2 x its largest size tall, as PowerPoint spaces it, not the larger ascent plus the larger descent of different faces. Scores unchanged. |
 | 2026-11-16 | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
