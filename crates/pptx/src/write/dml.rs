@@ -104,7 +104,13 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     // An image that lives outside the package is a linked picture: `a:blip` names it through
     // `r:link`; `r:embed` may only reference a part inside the package.
     let linked = x.media(pf.media).is_some_and(|m| m.data.is_empty() && m.link.is_some());
-    let rid = x.media_rel(o, pf.media, "image").unwrap_or_else(|| x.placeholder_rel(o));
+    // An SVG rides in Office's SVG extension. Without a raster fallback the blip itself names no
+    // image, as PowerPoint writes it; a picture whose own image is an SVG is written the same way.
+    let svg_id = pf.svg.or_else(|| x.media(pf.media).filter(|m| m.content_type == "image/svg+xml").map(|_| pf.media));
+    let svg_rel = svg_id.and_then(|m| x.media_rel(o, m, "image"));
+    let svg_linked = svg_id.and_then(|m| x.media(m)).is_some_and(|m| m.data.is_empty() && m.link.is_some());
+    let svg_only = svg_rel.is_some() && svg_id == Some(pf.media);
+    let rid = if svg_only { None } else { Some(x.media_rel(o, pf.media, "image").unwrap_or_else(|| x.placeholder_rel(o))) };
     let mut fa = A::new();
     if let Some(dpi) = pf.dpi {
         fa = fa.a("dpi", dpi.to_string());
@@ -122,8 +128,13 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         || adj.alpha_inv
         || pf.artistic.is_some()
         || pf.img_layer.is_some()
-        || pf.use_local_dpi.is_some();
-    let mut a = if linked { A::new().a("r:link", &rid) } else { A::new().a("r:embed", &rid) };
+        || pf.use_local_dpi.is_some()
+        || svg_rel.is_some();
+    let mut a = match &rid {
+        None => A::new(),
+        Some(rid) if linked => A::new().a("r:link", rid),
+        Some(rid) => A::new().a("r:embed", rid),
+    };
     if let Some(c) = pf.compression.as_deref().filter(|c| matches!(*c, "email" | "screen" | "print" | "hqprint" | "none")) {
         a = a.a("cstate", c);
     }
@@ -176,15 +187,16 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
             "image"
         };
         let orig = original.and_then(|id| x.media_rel(o, id, kind));
+        let original_linked = original.and_then(|id| x.p.media(id)).is_some_and(|m| m.data.is_empty() && m.link.is_some());
         // One `a:extLst` holds every blip extension, in PowerPoint's order.
-        let has_ext = orig.is_some() || pf.use_local_dpi.is_some();
+        let has_ext = orig.is_some() || pf.use_local_dpi.is_some() || svg_rel.is_some();
         if has_ext {
             w.open0("a:extLst");
         }
         if let Some(orig) = orig {
             w.open("a:ext", A::new().a("uri", "{BEBA8EAE-BF5A-486C-A8C5-ECC9F3942E4B}"));
             w.open("a14:imgProps", A::new().a("xmlns:a14", crate::opc::NS_A14));
-            w.open("a14:imgLayer", A::new().a("r:embed", &orig));
+            w.open("a14:imgLayer", A::new().a(if original_linked { "r:link" } else { "r:embed" }, &orig));
             if let Some(layer) = &pf.img_layer {
                 for effect in &layer.effects {
                     if valid_effect_name(&effect.name) {
@@ -205,6 +217,12 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         if let Some(v) = pf.use_local_dpi {
             w.open("a:ext", A::new().a("uri", crate::opc::LOCAL_DPI_URI));
             w.empty("a14:useLocalDpi", A::new().a("xmlns:a14", crate::opc::NS_A14).a("val", if v { "1" } else { "0" }));
+            w.close("a:ext");
+        }
+        // The SVG extension follows `a14:useLocalDpi`, as PowerPoint writes it.
+        if let Some(svg) = &svg_rel {
+            w.open("a:ext", A::new().a("uri", "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"));
+            w.empty("asvg:svgBlip", A::new().a("xmlns:asvg", crate::opc::NS_ASVG).a(if svg_linked { "r:link" } else { "r:embed" }, svg));
             w.close("a:ext");
         }
         if has_ext {

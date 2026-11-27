@@ -30,6 +30,7 @@ pub const NS_A14: &str = "http://schemas.microsoft.com/office/drawing/2010/main"
 pub const NS_COMPAT: &str = "http://schemas.openxmlformats.org/drawingml/2006/compatibility";
 /// `a:ext` URI of the `a14:useLocalDpi` blip extension (MS-ODRAWXML).
 pub const LOCAL_DPI_URI: &str = "{28A0092B-C50C-407E-A947-70E740481C1C}";
+pub const NS_ASVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
 /// Modern (threaded) comments, Office 2018/8 schema.
 pub const NS_P188: &str = "http://schemas.microsoft.com/office/powerpoint/2018/8/main";
 /// Office 2016 drawing extensions (`a16:creationId`, `a16:rowId`, `a16:colId`).
