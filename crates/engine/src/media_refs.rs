@@ -40,6 +40,9 @@ macro_rules! walkers {
             if let Some(s) = &$($m)? p.svg {
                 f(s);
             }
+            if let Some(l) = &$($m)? p.link {
+                f(l);
+            }
         }
 
         pub fn fill(x: &$($m)? Fill, f: &mut F) {

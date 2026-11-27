@@ -133,7 +133,15 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     let mut a = match &rid {
         None => A::new(),
         Some(rid) if linked => A::new().a("r:link", rid),
-        Some(rid) => A::new().a("r:embed", rid),
+        Some(rid) => {
+            let a = A::new().a("r:embed", rid);
+            // "Insert and Link": the embedded copy's external source rides alongside it.
+            let link = pf.link.filter(|&l| x.media(l).is_some_and(|m| m.data.is_empty() && m.link.is_some()));
+            match link.and_then(|l| x.media_rel(o, l, "image")) {
+                Some(lr) => a.a("r:link", lr),
+                None => a,
+            }
+        }
     };
     if let Some(c) = pf.compression.as_deref().filter(|c| matches!(*c, "email" | "screen" | "print" | "hqprint" | "none")) {
         a = a.a("cstate", c);
