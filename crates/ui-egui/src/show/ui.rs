@@ -290,7 +290,7 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
                 Click::Show(a) => out.actions.push(a),
                 Click::Open(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
                 Click::Exit => out.keep = false,
-                Click::Animated | Click::None => {}
+                Click::Animated | Click::None | Click::Media(_) => {}
             }
         }
     }
