@@ -4,7 +4,7 @@
 //! rewrites them in place. It covers pictures (and their artistic-effect originals), picture fills
 //! wherever a fill can sit (shapes, lines, text runs, table cells and styles, chart series and
 //! points, backgrounds, theme format schemes), media clips and their posters, 3-D models, OLE and
-//! SmartArt previews and kept parts, SmartArt node pictures, picture bullets, hyperlink, transition and
+//! SmartArt previews and kept parts, SmartArt node pictures and kept data part pictures, picture bullets, hyperlink, transition and
 //! animation sounds, and embedded font faces. Adding a `MediaId` field to the model means adding
 //! it here; the shape kinds are matched exhaustively so a new kind can't be missed.
 
@@ -192,6 +192,11 @@ macro_rules! walkers {
                 for n in &$($m)? d.nodes {
                     if let Some(p) = &$($m)? n.picture {
                         f(p);
+                    }
+                }
+                for r in &$($m)? d.data_rels {
+                    if let deckcraft_model::DiagramRelTarget::Media { media } = &$($m)? r.target {
+                        f(media);
                     }
                 }
             }

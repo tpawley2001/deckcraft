@@ -620,6 +620,37 @@ pub struct Diagram {
     pub style_xml: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colors_xml: Option<String>,
+    /// The file's own data part (`dgm:dataModel`), written back in place of one generated from
+    /// `nodes` while the graphic is unedited and its outline is still the one this XML holds: it
+    /// carries what the outline doesn't model (node text and shape formatting, hyperlinks).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_xml: Option<String>,
+    /// The relationships of `data_xml`, under the ids its XML uses.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub data_rels: Vec<DiagramRel>,
+}
+
+/// One relationship of a SmartArt graphic's kept data part.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagramRel {
+    /// The id the data part's XML uses (`r:embed`, `r:id`, `r:link`).
+    pub id: String,
+    /// The full relationship type URI.
+    pub rel_type: String,
+    pub target: DiagramRelTarget,
+}
+
+/// What a kept SmartArt data part relationship reaches.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DiagramRelTarget {
+    /// A part of the package (a node picture), kept as a media item.
+    Media { media: MediaId },
+    /// An external target (a web link, a linked picture), never fetched.
+    External { url: String },
+    /// A slide of this presentation (a slide-jump hyperlink).
+    Slide { slide: SlideId },
 }
 
 /// One line of the Text Pane: its text and outline level (0 = top level).

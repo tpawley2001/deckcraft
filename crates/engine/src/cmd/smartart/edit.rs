@@ -64,6 +64,9 @@ fn edit_diagram<T>(s: &mut Session, p: &Value, cmd: &str, f: impl FnOnce(&mut Di
         let out = f(&mut d)?;
         normalize(&mut d.nodes);
         d.imported = false;
+        // The file's own data part holds the outline as read: an edited graphic is written from its nodes.
+        d.data_xml = None;
+        d.data_rels.clear();
         let kids = regenerate(cmd, doc, sel, &d, child)?;
         let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad(cmd, "no slide"))?;
         let sh = deckcraft_model::find_shape_mut(shapes, gid).ok_or_else(|| bad(cmd, "no such shape"))?;
