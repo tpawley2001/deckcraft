@@ -169,7 +169,7 @@ fn cnvpr(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
 
 fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
     let a = A::new().t("userDrawn", s.user_drawn).b("isPhoto", s.is_photo);
-    if s.ph.is_none() && s.tags.is_empty() && s.mod_id.is_none() {
+    if s.ph.is_none() && s.tags.is_empty() && s.mod_id.is_none() && s.wav_sound.is_none() {
         w.empty("p:nvPr", a);
         return;
     }
@@ -190,6 +190,7 @@ fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
                 .t("hasCustomPrompt", ph.has_custom_prompt),
         );
     }
+    wav_sound(w, x, o, s);
     super::cust_data(w, x, o, &s.tags);
     if let Some(m) = &s.mod_id {
         w.open0("p:extLst");
@@ -199,6 +200,16 @@ fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
         w.close("p:extLst");
     }
     w.close("p:nvPr");
+}
+
+/// `a:wavAudioFile` (after `p:ph`, before `p:custDataLst`): the shape's embedded sound.
+fn wav_sound(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
+    let Some(snd) = &s.wav_sound else { return };
+    if x.media(snd.media).is_none_or(|m| m.data.is_empty()) {
+        return;
+    }
+    let Some(rid) = x.media_rel(o, snd.media, "audio") else { return };
+    w.empty("a:wavAudioFile", A::new().a("r:embed", rid).a("name", &snd.name).b("builtIn", snd.built_in));
 }
 
 /// Locking attributes. Lock writes the full set PowerPoint writes for the element's kind (and

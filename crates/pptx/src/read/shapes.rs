@@ -277,6 +277,11 @@ fn base(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, nv: Option<&El>) -> Shape {
                 "nvPr" => {
                     s.user_drawn = e.bool("userDrawn").unwrap_or(false);
                     s.is_photo = e.bool("isPhoto");
+                    s.wav_sound = e.child("wavAudioFile").and_then(|f| {
+                        let media = dml::media_ref(imp, part, f)?;
+                        let name = f.attr("name").unwrap_or("").chars().take(256).collect();
+                        Some(deckcraft_model::WavSound { media, name, built_in: f.bool("builtIn") })
+                    });
                     if let Some(ph) = e.child("ph") {
                         s.ph = Some(Placeholder {
                             kind: ph.attr("type").map(PhType::from_xml).unwrap_or(PhType::Obj),
