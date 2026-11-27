@@ -656,6 +656,37 @@ fn write_model_part(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, rid
     w.close("p:contentPart");
 }
 
+const NS_AM3D: &str = "http://schemas.microsoft.com/office/drawing/2017/model3d";
+
+/// A kept `am3d:model3d` element with its relationship ids pointed at this slide's copies of its
+/// parts (`model_rid` for the model itself). `None` when it doesn't parse or a part is gone.
+fn kept_model3d(x: &mut Exp, o: &mut Out, k: &deckcraft_model::Model3dFrame, model_rid: &str) -> Option<crate::xml::El> {
+    let doc = crate::xml::parse(k.xml.as_bytes()).ok().filter(|d| d.root.is("model3d"))?;
+    let mut root = doc.root;
+    let old_model = root.attr("r:embed").filter(|v| !v.is_empty())?.to_string();
+    let mut ids = std::collections::HashMap::new();
+    for r in crate::read::rel_refs(&root) {
+        let new = if r == old_model {
+            model_rid.to_string()
+        } else {
+            let (_, kind, m) = k.parts.iter().find(|(id, ..)| *id == r)?;
+            x.media_rel(o, *m, kind)?
+        };
+        ids.insert(r, new);
+    }
+    set_rel_ids(&mut root, &ids, 0);
+    Some(root)
+}
+
+/// A 3-D model graphic frame at the shape's current place, holding the kept `am3d:model3d`.
+fn write_model_frame(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape, model: &crate::xml::El) {
+    frame_open(w, x, o, id, s);
+    w.open("a:graphicData", A::new().a("uri", NS_AM3D));
+    w.raw(&model.to_xml());
+    w.close("a:graphicData");
+    frame_close(w);
+}
+
 fn write_model(
     w: &mut W,
     x: &mut Exp,
@@ -671,14 +702,27 @@ fn write_model(
     };
     let id = cx.id_for(s);
     let poster = poster.filter(|p| x.media(*p).is_some_and(|m| !m.data.is_empty()));
+    let kept = s.model3d_frame.as_ref().and_then(|k| kept_model3d(x, o, k, &rid));
     let Some(poster) = poster else {
-        write_model_part(w, x, o, id, s, &rid);
+        match kept {
+            Some(el) => {
+                w.open("mc:AlternateContent", A::new().a("xmlns:mc", NS_MC));
+                w.open("mc:Choice", A::new().a("xmlns:am3d", NS_AM3D).a("Requires", "am3d"));
+                write_model_frame(w, x, o, id, s, &el);
+                w.close("mc:Choice");
+                w.close("mc:AlternateContent");
+            }
+            None => write_model_part(w, x, o, id, s, &rid),
+        }
         return;
     };
     // Older readers draw the fallback picture; readers that know `am3d` use the model.
     w.open("mc:AlternateContent", A::new().a("xmlns:mc", NS_MC));
-    w.open("mc:Choice", A::new().a("xmlns:am3d", "http://schemas.microsoft.com/office/drawing/2017/model3d").a("Requires", "am3d"));
-    write_model_part(w, x, o, id, s, &rid);
+    w.open("mc:Choice", A::new().a("xmlns:am3d", NS_AM3D).a("Requires", "am3d"));
+    match kept {
+        Some(el) => write_model_frame(w, x, o, id, s, &el),
+        None => write_model_part(w, x, o, id, s, &rid),
+    }
     w.close("mc:Choice");
     w.open0("mc:Fallback");
     let pic = Shape {

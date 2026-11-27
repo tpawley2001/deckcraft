@@ -508,6 +508,10 @@ pub struct Shape {
     /// are unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ink_source: Option<InkSource>,
+    /// On a 3-D model read from a graphic frame (`a:graphicData` of the 2017 model3d kind): its
+    /// `am3d:model3d` element as read, written back with the shape's current frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model3d_frame: Option<Model3dFrame>,
     /// `p:nvPr/@userDrawn` (ECMA-376 Part 1 §19.3.1.33): the user drew this shape on a layout or
     /// master, so re-applying the layout keeps it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -566,6 +570,18 @@ pub struct Zoom {
 pub struct InkSource {
     pub media: MediaId,
     pub fingerprint: u64,
+}
+
+/// A 3-D model's `am3d:model3d` element ([MS-ODRAWXML]) kept from a graphic frame: camera,
+/// rotation, lights and PowerPoint's pre-rendered view, which DeckCraft does not model.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Model3dFrame {
+    /// The element's XML as read.
+    pub xml: String,
+    /// The parts it points to: (relationship id used in `xml`, relationship type, the part).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<(String, String, MediaId)>,
 }
 
 /// A fingerprint of ink strokes (FNV-1a over their values), to tell whether they changed.
@@ -676,6 +692,7 @@ impl Default for Shape {
             diagram: None,
             zoom: None,
             ink_source: None,
+            model3d_frame: None,
             user_drawn: false,
             is_photo: None,
             bw_mode: None,
