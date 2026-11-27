@@ -35,6 +35,23 @@ fn manual_layout(layout: &El) -> Option<ManualLayout> {
     manual.is_valid().then_some(manual)
 }
 
+/// A data label's `c:manualLayout` (ECMA-376 Part 1, 21.2.2.95): in `factor` mode (the default)
+/// `x`/`y` move the label from its automatic position by a fraction of the chart frame. A missing
+/// coordinate is 0; `edge` mode, values outside -1..1 and a zero offset give `None`.
+fn label_offset(layout: &El) -> Option<[f64; 2]> {
+    for mode in ["xMode", "yMode"] {
+        if layout.child_val(mode).is_some_and(|m| m != "factor") {
+            return None;
+        }
+    }
+    let coord = |name: &str| match layout.child(name) {
+        None => Some(0.0),
+        Some(e) => e.f64("val").filter(|v| v.is_finite() && (-1.0..=1.0).contains(v)),
+    };
+    let (x, y) = (coord("x")?, coord("y")?);
+    (x != 0.0 || y != 0.0).then_some([x, y])
+}
+
 /// Colour, gradient and pattern fills of chart parts. Picture fills need the chart part's
 /// relationships and are read by [`area_pictures`].
 fn simple_fill(sp: Option<&El>) -> Option<Fill> {
@@ -759,7 +776,8 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
             let Some(i) = l.child("idx").and_then(|i| i.u32("val")) else { continue };
             let deleted = l.child("delete").map(|v| v.bool("val").unwrap_or(true)) == Some(true);
             let pos = l.child_val("dLblPos").and_then(label_pos);
-            ser.point_labels.push((i as usize, PointLabel { pos, deleted, offset: None }));
+            let offset = l.child("layout").and_then(|v| v.child("manualLayout")).and_then(label_offset);
+            ser.point_labels.push((i as usize, PointLabel { pos, deleted, offset }));
         }
     }
     for t in s.children_named("trendline").take(16) {

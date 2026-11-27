@@ -1017,7 +1017,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         let area = pie_label_room(c, area, w, manual_area.is_some());
         let legend_size = c.legend_text_size.filter(|v| v.is_finite() && *v > 0.0).map_or(base, |v| v.min(400.0));
         let area = pie_row_legend_room(c, area, h, manual_area.is_some(), title_size, legend_size);
-        draw_pie(ctx, rctx, c, m, area, base, text_col);
+        draw_pie(ctx, rctx, c, m, (area, (w, h)), base, text_col);
         return;
     }
     if matches!(c.kind, ChartType::Funnel | ChartType::Treemap | ChartType::Sunburst | ChartType::RegionMap) {
@@ -1216,6 +1216,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             to_axis: &to_axis,
             base,
             text_color: text_col,
+            frame: (w, h),
         },
     );
     // A stock chart's high-low lines and up/down bars (or close dashes) stand in for its series.
@@ -1240,6 +1241,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             base,
             text_color: text_col,
             error_marks: &mut err_marks,
+            frame: (w, h),
         },
     );
     // A category position (0-based, fractional) as a slot, the way `slot` places the bars.
@@ -3221,6 +3223,8 @@ struct BarDrawing<'a, 'ctx> {
     to_axis: &'a dyn Fn(bool, f64) -> f64,
     base: f64,
     text_color: Rgba,
+    /// The chart frame's width and height, for labels moved by hand ([`moved_label`]).
+    frame: (f64, f64),
 }
 
 struct LineDrawing<'a, 'ctx> {
@@ -3237,6 +3241,8 @@ struct LineDrawing<'a, 'ctx> {
     base: f64,
     text_color: Rgba,
     error_marks: &'a mut Vec<(f64, f64, f64, f64, bool)>,
+    /// The chart frame's width and height, for labels moved by hand ([`moved_label`]).
+    frame: (f64, f64),
 }
 
 /// The width, in points, of a series line that has no `a:ln w` of its own: PowerPoint draws row 2
@@ -3256,12 +3262,10 @@ fn line_value_labels(
     ctx: &mut dyn Canvas,
     rctx: &Ctx,
     m: Affine,
-    c: &Chart,
-    s: &deckcraft_model::chart::Series,
-    kind: ChartType,
-    pts: &[Point],
+    (c, s, kind): (&Chart, &deckcraft_model::chart::Series, ChartType),
+    (pts, index): (&[Point], &[usize]),
     values: &[f64],
-    base: f64,
+    (base, frame): (f64, (f64, f64)),
     text_color: Rgba,
 ) {
     // A line series that asks for value labels (`c:dLbls/c:showVal`) shows each point's value
@@ -3269,16 +3273,30 @@ fn line_value_labels(
     // area); scatter and bubble series place theirs by `c:dLblPos` ([`xy_point_labels`]).
     if matches!(kind, ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine) && c.series_data_labels(s) {
         let gap = base * 0.3 + 3.5;
-        for (q, v) in pts.iter().zip(values) {
+        for ((q, i), v) in pts.iter().zip(index).zip(values) {
             label(
                 ctx,
                 rctx,
                 m,
                 &c.data_label(s, *v),
-                Rect::new(q.x - 40.0, q.y - gap - base * 1.4, q.x + 40.0, q.y - gap),
+                moved_label(s, *i, Rect::new(q.x - 40.0, q.y - gap - base * 1.4, q.x + 40.0, q.y - gap), frame),
                 LabelStyle { size: base * 0.9, align: Align::Center, anchor: Anchor::Bottom, col: text_color, bold: false },
             );
         }
+    }
+}
+
+/// Data label box `r` of point `i` of series `s`, moved by the point's hand-placed offset
+/// (`c:dLbl/c:layout/c:manualLayout`, factor mode, ECMA-376 Part 1 §21.2.2.95): x times the chart
+/// frame's width right, y times its height down, from the automatic place. The label may leave
+/// the plot area, as in PowerPoint; an offset that is not finite is ignored.
+fn moved_label(s: &deckcraft_model::chart::Series, i: usize, r: Rect, (w, h): (f64, f64)) -> Rect {
+    let offset = s.point_labels.iter().find(|(k, _)| *k == i).and_then(|(_, l)| l.offset);
+    match offset {
+        Some([x, y]) if x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite() => {
+            r + kurbo::Vec2::new(x.clamp(-1.0, 1.0) * w, y.clamp(-1.0, 1.0) * h)
+        }
+        _ => r,
     }
 }
 
@@ -3294,10 +3312,10 @@ const XY_LABEL_VERTICAL_GAP: f64 = 11.5;
 fn xy_point_labels(
     c: &Chart,
     s: &deckcraft_model::chart::Series,
-    pts: &[Point],
-    index: &[usize],
+    (pts, index): (&[Point], &[usize]),
     values: &[f64],
     base: f64,
+    frame: (f64, f64),
 ) -> Vec<(String, Rect, Align, Anchor)> {
     use deckcraft_model::chart::LabelPos;
     if !c.series_data_labels(s) {
@@ -3334,7 +3352,7 @@ fn xy_point_labels(
             None if s.values.get(*i).copied().flatten().is_none() => c.point_data_label(s, *i, *v),
             None => continue,
         };
-        out.push((text, r, align, anchor));
+        out.push((text, moved_label(s, *i, r, frame), align, anchor));
     }
     out
 }
@@ -3424,7 +3442,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
             if kind.percent()
                 && let Some(text) = bar_data_label(c, kind, s, i)
             {
-                labels.push((text, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y)));
+                labels.push((text, moved_label(s, i, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y), draw.frame)));
             }
             values.push(own);
         }
@@ -3434,7 +3452,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         if kind == ChartType::Bubble {
             let points: Vec<(Point, usize)> = pts.iter().copied().zip(pt_index.iter().copied()).collect();
             bubbles.push((si, s, bubble_discs(c, s, plot, &points)));
-            bubble_labels.extend(xy_point_labels(c, s, &pts, &pt_index, &values, base));
+            bubble_labels.extend(xy_point_labels(c, s, (&pts, &pt_index), &values, base, draw.frame));
             continue;
         }
         let p = if s.smooth && !area_kind && pts.len() > 2 { smooth_path(&pts) } else { polyline(&pts) };
@@ -3463,10 +3481,10 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
             draw_series_markers(ctx, rctx, c, m, kind, (si, s, col), (&pts, &pt_index));
         }
         if kind == ChartType::Scatter {
-            let xy = xy_point_labels(c, s, &pts, &pt_index, &values, base);
+            let xy = xy_point_labels(c, s, (&pts, &pt_index), &values, base, draw.frame);
             draw_xy_labels(ctx, rctx, m, xy, base, draw.text_color);
         } else {
-            line_value_labels(ctx, rctx, m, c, s, kind, &pts, &values, base, draw.text_color);
+            line_value_labels(ctx, rctx, m, (c, s, kind), (&pts, &pt_index), &values, (base, draw.frame), draw.text_color);
         }
     }
     draw_bubble_series(ctx, rctx, c, m, bubbles);
@@ -3984,21 +4002,22 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
                 }
             }
             if let Some(t) = bar_data_label(c, bk, s, i) {
-                if stacked && !waterfall {
+                let (t, lr, align, anchor) = if stacked && !waterfall {
                     // Stacked segments carry their label in the middle, drawn once every
                     // segment is down so the next one up doesn't cover it.
-                    labels.push((t, r, Align::Center, Anchor::Middle));
+                    (t, r, Align::Center, Anchor::Middle)
                 } else if horiz && c.y_reversed {
                     // A reversed axis puts the bar's end on the other side.
-                    labels.push((t, Rect::new(r.x0 - 40.0 - extra, r.y0, r.x0 - 2.0 - extra, r.y1), Align::Right, Anchor::Middle));
+                    (t, Rect::new(r.x0 - 40.0 - extra, r.y0, r.x0 - 2.0 - extra, r.y1), Align::Right, Anchor::Middle)
                 } else if horiz {
-                    labels.push((t, Rect::new(r.x1 + 2.0 + extra, r.y0, r.x1 + 40.0 + extra, r.y1), Align::Left, Anchor::Middle));
+                    (t, Rect::new(r.x1 + 2.0 + extra, r.y0, r.x1 + 40.0 + extra, r.y1), Align::Left, Anchor::Middle)
                 } else if (if sec { c.y2_reversed } else { c.y_reversed }) != (waterfall && b < a && !c.subtotals.contains(&i)) {
                     // A waterfall's decrease ends at its lower edge: its label goes under it.
-                    labels.push((t, Rect::new(r.x0 - 10.0, r.y1 + extra, r.x1 + 10.0, r.y1 + extra + base * 1.4), Align::Center, Anchor::Top));
+                    (t, Rect::new(r.x0 - 10.0, r.y1 + extra, r.x1 + 10.0, r.y1 + extra + base * 1.4), Align::Center, Anchor::Top)
                 } else {
-                    labels.push((t, Rect::new(r.x0 - 10.0, r.y0 - extra - base * 1.4, r.x1 + 10.0, r.y0 - extra), Align::Center, Anchor::Bottom));
-                }
+                    (t, Rect::new(r.x0 - 10.0, r.y0 - extra - base * 1.4, r.x1 + 10.0, r.y0 - extra), Align::Center, Anchor::Bottom)
+                };
+                labels.push((t, moved_label(s, i, lr, draw.frame), align, anchor));
             }
         }
         for (t, lr, align, anchor) in labels {
@@ -4059,7 +4078,7 @@ fn pie_slice_border(rctx: &Ctx, c: &Chart, s: &deckcraft_model::chart::Series) -
     }
 }
 
-fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
+fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (area, frame): (Rect, (f64, f64)), base: f64, text_col: Rgba) {
     let Some(s) = c.series.first() else { return };
     let vals: Vec<f64> = s.values.iter().map(|v| v.unwrap_or(0.0).max(0.0)).collect();
     let total: f64 = vals.iter().sum();
@@ -4167,7 +4186,7 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
                 rctx,
                 m,
                 &text,
-                Rect::new(lp.x - 30.0, lp.y - h, lp.x + 30.0, lp.y + h),
+                moved_label(s, i, Rect::new(lp.x - 30.0, lp.y - h, lp.x + 30.0, lp.y + h), frame),
                 LabelStyle {
                     size: base,
                     align: Align::Center,

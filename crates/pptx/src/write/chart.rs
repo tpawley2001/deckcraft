@@ -736,6 +736,14 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser
             if l.deleted {
                 w.val("c:delete", 1);
             } else {
+                if let Some([x, y]) = l.offset.filter(|o| o.iter().all(|v| v.is_finite())) {
+                    w.open0("c:layout");
+                    w.open0("c:manualLayout");
+                    w.val("c:x", fmt_num(x));
+                    w.val("c:y", fmt_num(y));
+                    w.close("c:manualLayout");
+                    w.close("c:layout");
+                }
                 if let Some(pos) = l.pos {
                     w.val("c:dLblPos", label_pos_val(pos));
                 }
