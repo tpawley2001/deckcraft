@@ -454,6 +454,52 @@ fn content_part(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<S
     Some(s)
 }
 
+/// `a:graphicData` uri of a 3-D model graphic frame ([MS-ODRAWXML]).
+const URI_MODEL3D: &str = "http://schemas.microsoft.com/office/drawing/2017/model3d";
+
+/// The graphic frame in an `mc:Choice` that holds a 3-D model, and its `am3d:model3d`.
+fn model3d_frame(choice: &El) -> Option<(&El, &El)> {
+    choice.elements().filter(|f| f.is("graphicFrame")).find_map(|f| {
+        let gd = f.child("graphic")?.child("graphicData")?;
+        if gd.attr("uri") != Some(URI_MODEL3D) {
+            return None;
+        }
+        Some((f, gd.child("model3d")?))
+    })
+}
+
+/// A 3-D model as PowerPoint 365 writes it: a graphic frame whose `am3d:model3d` embeds the model
+/// part. The element is kept as read, with the parts it points to; without the model part there
+/// is no model shape.
+fn model3d_graphic(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, frame: &El, model: &El) -> Option<Shape> {
+    let rel = part.rels.get(model.attr("r:embed").filter(|s| !s.is_empty())?)?;
+    if !super::is_model3d(rel) {
+        return None;
+    }
+    let target = rel.target.clone();
+    let media = imp.media_for(&target).or_else(|| {
+        log::warn!("pptx: 3-D model part missing in {}", part.name);
+        None
+    })?;
+    // Every part the element points to (the model and its rendered view) must be kept for the
+    // element to be written back; otherwise the model saves in the content-part form.
+    let parts: Option<Vec<(String, String, deckcraft_model::MediaId)>> = super::rel_refs(model)
+        .into_iter()
+        .map(|id| {
+            let r = part.rels.get(&id).filter(|r| !r.external)?;
+            let (ty, target) = (r.ty.clone(), r.target.clone());
+            Some((id, ty, imp.media_for(&target)?))
+        })
+        .collect();
+    let mut s = base(imp, part, ctx, frame.child("nvGraphicFramePr"));
+    if let Some(x) = frame.child("xfrm") {
+        s.xfrm = Some(dml::xfrm(x).0);
+    }
+    s.kind = ShapeKind::Model3d { media, poster: None };
+    s.model3d_frame = parts.map(|parts| deckcraft_model::Model3dFrame { xml: model.to_xml(), parts });
+    Some(s)
+}
+
 /// Ink drawn in PowerPoint: the InkML part's traces as strokes in the content part's frame. The
 /// part is kept so an unchanged drawing saves back as itself.
 fn ink_part(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Shape> {
@@ -481,9 +527,9 @@ fn read_model_alternate(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> 
         read_zoom(imp, part, &mut s, kind, obj);
         return Some(s);
     }
-    if let Some(content) = e.children_named("Choice").find_map(find_content_part)
-        && let Some(mut s) = content_part(imp, part, ctx, content)
-    {
+    let model = e.children_named("Choice").find_map(model3d_frame).and_then(|(frame, model)| model3d_graphic(imp, part, ctx, frame, model));
+    let content = || e.children_named("Choice").find_map(find_content_part);
+    if let Some(mut s) = model.or_else(|| content().and_then(|c| content_part(imp, part, ctx, c))) {
         let poster = e.child("Fallback").and_then(|fb| {
             let mut pics = vec![];
             fb.find_all("blip", &mut pics);

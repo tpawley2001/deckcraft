@@ -334,6 +334,13 @@ fn choice_has_model3d(el: &El, rels: &Rels) -> bool {
         {
             return true;
         }
+        // PowerPoint 365's form: a graphic frame whose `am3d:model3d` embeds the model.
+        if el.is("model3d")
+            && let Some(id) = el.attr("r:embed").filter(|s| !s.is_empty())
+            && rels.get(id).is_some_and(is_model3d)
+        {
+            return true;
+        }
         el.elements().any(|c| rec(c, rels, depth + 1))
     }
     rec(el, rels, 0)

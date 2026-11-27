@@ -188,6 +188,11 @@ macro_rules! walkers {
             if let Some(i) = &$($m)? s.ink_source {
                 f(&$($m)? i.media);
             }
+            if let Some(k) = &$($m)? s.model3d_frame {
+                for (_, _, id) in &$($m)? k.parts {
+                    f(id);
+                }
+            }
             if let Some(d) = &$($m)? s.diagram {
                 for n in &$($m)? d.nodes {
                     if let Some(p) = &$($m)? n.picture {
