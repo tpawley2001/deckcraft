@@ -8,6 +8,7 @@ mod chart_combo_secondary_write;
 mod chart_embed;
 mod chart_line_markers;
 mod chart_tick_marks;
+mod chart_title_manual_layout;
 mod chart_vary_default;
 mod chart_x_gridlines;
 mod comments;
