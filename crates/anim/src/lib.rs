@@ -169,6 +169,12 @@ impl AnimState {
             tint: d.tint.or(self.tint),
         }
     }
+    /// Whether the shape-local point (`u`, `v`, both 0..1) lies in the drawn area of the reveal.
+    /// Ignores `visible` and `opacity`. (Stub: only the clip rectangle so far; the pattern
+    /// reveals of Blinds, Checkerboard, Random Bars and Wheel come next.)
+    pub fn reveals(&self, u: f64, v: f64) -> bool {
+        self.clip.is_none_or(|[l, t, r, b]| u >= l && u <= r && v >= t && v <= b)
+    }
     /// Replace any non-finite number with its neutral value and clamp opacity and clip.
     pub fn sanitized(mut self) -> AnimState {
         let f = |v: f64, d: f64| if v.is_finite() { v } else { d };
