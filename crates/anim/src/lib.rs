@@ -78,6 +78,12 @@ pub fn supports_animation_playback(effect: &str, class: deckcraft_model::AnimCla
                     | "expand"
                     | "rise"
                     | "spinner"
+                    // Drawn as fades until their own wipes exist; still offered, as before.
+                    | "wheel"
+                    | "randomBars"
+                    | "blinds"
+                    | "checkerboard"
+                    | "dissolve"
             )
         }
         AnimClass::Emphasis => matches!(

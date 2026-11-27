@@ -50,7 +50,7 @@ Calibration is the same as for the full number (see [Calibration](#calibration-h
   - The menu-bar dump `plan/powerpoint/menu-tree.txt` (491 lines, observed 2026-10-07, local and
     gitignored) and the ribbon/pane observations in `plan/powerpoint/01-observed-ui.md`.
 - **The code on `origin/main` at d556ff9:** 226 engine commands (`crates/engine/src/cmd/*`), 48
-  transitions and 138 catalogued entrance, emphasis and exit effects, 54 with playback (`crates/model/src/anim.rs`), 504 `#[test]` functions, the
+  transitions and 138 catalogued entrance, emphasis and exit effects, 64 with playback (`crates/model/src/anim.rs`), 504 `#[test]` functions, the
   PPTX reader/writer (`crates/pptx`, 9.0k lines), 27 dialogs and 10 ribbon tabs
   (`crates/ui-egui`).
 - **User reports:** 24 GitHub issues opened 2026-10-08 to 10-10 (16 still open), the best evidence
@@ -194,7 +194,7 @@ Features row of the dimension table keeps ~62% until the next full re-measure). 
 | Pictures | 7 | 60% | ~45% | 12–20 | SVG, EMF+ records, clipboard paste on Windows (#1414), remove background, artistic-effect and correction depth | [file-format-parity.md](file-format-parity.md) |
 | Media | 4 | 67% | ~60% | 8–14 | WMA/WMV decode, record audio/screen, 3-D models and stock content, playback options lost on PPTX round trip (#74) | [file-format-parity.md](file-format-parity.md) |
 | Transitions | 4 | 100% | ~80% | 4–8 | 3-D transitions approximated in 2-D | [animation-parity.md](animation-parity.md) |
-| Animations | 6 | 85% | ~65% | 10–16 | 138 of PowerPoint's ~190 effects catalogued, 54 play | [animation-parity.md](animation-parity.md) |
+| Animations | 6 | 85% | ~65% | 10–16 | 138 of PowerPoint's ~190 effects catalogued, 64 play | [animation-parity.md](animation-parity.md) |
 | Slide show and presenter view | 8 | 68% | ~60% | 10–16 | Second-display placement, laser from presenter view, recording, subtitles, ink depth | [slideshow-parity.md](slideshow-parity.md) |
 | Review | 3 | 70% | ~45% | 8–14 | Compare depth, version history, real spelling dictionaries | [file-format-parity.md](file-format-parity.md) |
 | Draw (ink) | 2 | 50% | ~30% | 5–9 | Pen tilt, ink to math, lasso, ink to shape/text depth | [hardware-parity.md](hardware-parity.md) |
@@ -237,7 +237,7 @@ Carried from the 2026-10-07 ROADMAP status and updated with what has landed sinc
 - **Editing:** select, marquee, move, resize, rotate, adjust; smart guides; nudge; duplicate;
   z-order; group/ungroup; align/distribute; Format Painter; Selection pane; clipboard.
 - **Transitions and animations:** 48 transitions including Morph (objects, words, characters,
-  geometry outlines), 138 catalogued entrance, emphasis and exit effects (54 play), plus motion paths and media,
+  geometry outlines), 138 catalogued entrance, emphasis and exit effects (64 play), plus motion paths and media,
   triggers, by-paragraph builds, Animation Painter, on a shared timeline engine.
 - **Slide show:** full screen, keyboard/mouse navigation, blank screens, go-to-slide (the typed
   number is shown), See All Slides, click-to-zoom, pen, laser pointer, presenter window (black,
@@ -293,7 +293,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 54 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve, which play as fades, leave the pickers). Scores unchanged |
+| 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 64 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve still play as fades). Scores unchanged |
 | 2026-11-24 | trivial | Charts: a scatter or bubble chart with automatic layout whose axes cross strictly inside each other's range (`c:crosses autoZero` or `c:crossesAt`) draws each axis' labels next to its line inside the plot and reserves no label band for it: the Y labels sit left of the Y axis and the plot's left edge moves to a 0.67 em inset; the X labels hang under the X axis and the plot's bottom keeps the half-label inset of its top. The axes are chosen once more for the larger plot (PowerPoint PDF export: gridlines 138.5..491.5 x 125.5..414 pt in a 480 x 320 pt frame). Test `crates/render/src/tests_chart_xy_inside_crossing.rs`. Scores unchanged |
 | 2026-11-24 | trivial | Charts: a vertical chart with automatic layout whose category labels sit at a crossing strictly inside the value range (reversed value axis, `c:crossesAt` between min and max) reserves no label band under the plot, flat or slanted: the plot's bottom keeps the same half-label inset as its top (PowerPoint PDF export: 125.3..413.3 pt in a 480 x 320 pt frame). Test `crates/render/src/tests_chart_mid_crossing_plot.rs`. Scores unchanged |
 | 2026-11-24 | trivial | Charts: a bubble chart's automatic axes fit the bubbles as drawn (sized in plot points, largest 0.26 × the plot's shorter side): the y axis takes each drawn circle (it may cross zero), 5 % headroom above and up to 12 intervals; the x axis widens by 0.12 × the diameter ratio × `c:bubbleScale`/100 of its span; both re-chosen until stable. Scatter axes and file-given limits unchanged. Scores unchanged |

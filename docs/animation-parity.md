@@ -54,7 +54,7 @@ perspective-correct subdivided meshes.
 | Morph: `!!` name forcing, pictures, 3-D models, ink | yes | names partly; no 3-D or ink |
 | Frame-by-frame comparison with PowerPoint | | done (Windows, 2026-10-13); headless frames: `deckcraft-cli render-transition` |
 
-## Animations: 138 of ~190 effects catalogued, 54 play
+## Animations: 138 of ~190 effects catalogued, 64 play
 
 | Class | PowerPoint (gallery + More Effects) | DeckCraft | Missing (examples) |
 |---|---:|---:|---|
@@ -101,7 +101,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 54 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve, which play as fades, leave the pickers). Scores unchanged |
+| 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 64 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve still play as fades). Scores unchanged |
 | 2026-11-27 | trivial | D0630: by-paragraph builds of presets without a native model (e.g. scale/move/rotate tracks) keep each paragraph's own behaviours on PPTX save instead of a regenerated Fade; edits or a changed paragraph count regenerate them. Scores unchanged |
 | 2026-11-07 | minor | D0165: `.ppt` build animations (`AnimationInfoAtom`) import as entrance effects with their direction, start, delay, order, by-paragraph build and hide-after; the 2002+ extended timing tree is not read. Scores unchanged |
 | 2026-11-03 | minor | D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged |
