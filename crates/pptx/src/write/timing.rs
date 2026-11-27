@@ -1028,6 +1028,26 @@ fn write_media_node(w: &mut W, ids: &mut Ids, spid: u32, clip: &deckcraft_model:
     w.open0("p:stCondLst");
     w.empty("p:cond", A::new().a("delay", if clip.autoplay { "0" } else { "indefinite" }));
     w.close("p:stCondLst");
+    // End conditions (ECMA-376 Part 1 §19.5.36) as PowerPoint writes them: a clip that stops on slide
+    // change ends on onNext/onPrev; every sound also ends on onStopAudio. Each targets the slide.
+    let mut ends: Vec<&str> = vec![];
+    if clip.end_on_slide_change {
+        ends.extend(["onNext", "onPrev"]);
+    }
+    if !clip.video {
+        ends.push("onStopAudio");
+    }
+    if !ends.is_empty() {
+        w.open0("p:endCondLst");
+        for evt in ends {
+            w.open("p:cond", A::new().a("evt", evt).a("delay", "0"));
+            w.open0("p:tgtEl");
+            w.empty0("p:sldTgt");
+            w.close("p:tgtEl");
+            w.close("p:cond");
+        }
+        w.close("p:endCondLst");
+    }
     w.close("p:cTn");
     w.open0("p:tgtEl");
     w.empty("p:spTgt", A::new().a("spid", spid));

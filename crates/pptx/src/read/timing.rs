@@ -348,6 +348,12 @@ pub fn media_settings(timing: &El, ctx: &IdCtx, shapes: &mut [Shape]) {
         if node.bool("fullScrn") == Some(true) {
             clip.full_screen = true;
         }
+        if cm
+            .path(&["cTn", "endCondLst"])
+            .is_some_and(|l| l.elements().any(|c| c.is("cond") && c.attr("evt") == Some("onNext") && c.path(&["tgtEl", "sldTgt"]).is_some()))
+        {
+            clip.end_on_slide_change = true;
+        }
     }
     let root_deferred = timing.path(&["tnLst", "par", "cTn", "stCondLst"]).is_some_and(defers_start);
     if !root_deferred && let Some(tn) = timing.child("tnLst") {
