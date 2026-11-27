@@ -177,7 +177,8 @@ impl Package {
     }
 }
 
-/// The relationships in a parsed rels part, with internal targets resolved against `part`'s folder.
+/// The relationships in a parsed rels part, with internal targets resolved against `part`'s folder
+/// (a fragment-only target such as `#_ftn1` is kept as written).
 fn rels_of(doc: &xml::Doc, part: &str) -> Rels {
     let base = dir_of(part);
     let mut out = Rels::default();
@@ -185,7 +186,8 @@ fn rels_of(doc: &xml::Doc, part: &str) -> Rels {
         let (Some(id), Some(ty), Some(target)) = (r.attr("Id"), r.attr("Type"), r.attr("Target")) else { continue };
         let external = r.attr("TargetMode").is_some_and(|m| m.eq_ignore_ascii_case("external"));
         let target_raw = target.to_string();
-        let target = if external { target_raw.clone() } else { resolve(&base, target) };
+        // A target that is only a fragment (`#_ftn1`) refers into the source document, not to a part.
+        let target = if external || target.starts_with('#') { target_raw.clone() } else { resolve(&base, target) };
         out.by_id.entry(id.to_string()).or_insert(out.items.len());
         out.items.push(Rel {
             id: id.to_string(),
@@ -219,7 +221,8 @@ pub struct Rel {
     pub ty: String,
     /// `Target` as written in the rels part (relative path or URL).
     pub target_raw: String,
-    /// Absolute part name for internal targets; the URL for external ones.
+    /// Absolute part name for internal targets; the URL for external ones; a fragment-only
+    /// internal target (`#name`) as written.
     pub target: String,
     pub external: bool,
 }

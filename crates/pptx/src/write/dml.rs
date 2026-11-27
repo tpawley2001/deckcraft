@@ -473,7 +473,8 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
             if url.is_empty() {
                 return;
             }
-            (o.rels.add("hyperlink", url, true), None)
+            // A same-document fragment (`#_ftn1`) is an internal target, written as it was read.
+            (o.rels.add("hyperlink", url, !url.starts_with('#')), None)
         }
         Action::Slide { slide } => match x.slide_parts.get(slide) {
             Some(target) => {
