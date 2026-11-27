@@ -416,6 +416,11 @@ pub struct KeptBehaviours {
     pub xml: String,
     /// The settings the behaviours encode, as read (see [`Animation::behaviour_settings`]).
     pub read: Box<Animation>,
+    /// For a by-paragraph build: the paragraphs it animated as read, each with these behaviours
+    /// (those of the first) aimed at its own paragraph range. They apply only while the build
+    /// still animates exactly these paragraphs. Empty for an effect on one target.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paragraphs: Vec<u32>,
 }
 
 impl Animation {

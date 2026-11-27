@@ -1,6 +1,6 @@
 # Transitions and animations: parity with PowerPoint
 
-> **Last updated:** 2026-11-08 · **Change:** minor (D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text. Scores unchanged; earlier: D0165: PowerPoint 97–2003 `.ppt` build animations import. Scores unchanged; earlier: D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
+> **Last updated:** 2026-11-27 · **Change:** trivial (D0630: by-paragraph builds of unmodelled presets keep each paragraph's own behaviours on PPTX save. Scores unchanged; earlier: D0176: `.ppt` builds keep their dim colour after the build and their by-word / by-letter text. Scores unchanged; earlier: D0165: PowerPoint 97–2003 `.ppt` build animations import. Scores unchanged; earlier: D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged)
 
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (text animated by word or letter plays unit by unit in the slide show and preview; earlier: layout and master transitions round-trip and supply slide defaults; scores unchanged; earlier: Microsoft 365)
 
@@ -83,7 +83,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Preview from the selected effect | yes | yes: with an effect selected the pane's button reads Play From and starts at that effect, earlier effects already played (`animpane_tests`) |
 | Motion path editing (edit points, reverse, lock) | yes | partly (no edit points) |
 | Multiple animations on one object | yes | yes |
-| Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`); an unedited effect writes back its own behaviours, so presets without a native model keep playing as authored instead of as a Fade (`anim_kept_behaviours.rs`, `anim_kept_edits.rs`). Paragraph builds read as one by-paragraph effect still regenerate. Chart and SmartArt builds (as one object, by series/category/element, by level) keep their `p:bldGraphic` and one shared `grpId` (`graphic_build_kept.rs`); they still play as one object in the show |
+| Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`); an unedited effect writes back its own behaviours, so presets without a native model keep playing as authored instead of as a Fade (`anim_kept_behaviours.rs`, `anim_kept_edits.rs`). A paragraph build read as one by-paragraph effect keeps its paragraphs' behaviours (aimed at each paragraph) while it animates the same paragraphs; paragraph effects whose behaviours differ beyond their paragraph stay separate effects (`anim_paragraph_build_kept.rs`). Chart and SmartArt builds (as one object, by series/category/element, by level) keep their `p:bldGraphic` and one shared `grpId` (`graphic_build_kept.rs`); they still play as one object in the show |
 | Build animations in PowerPoint 97–2003 `.ppt` files | yes | yes: each shape's `AnimationInfoAtom` becomes an entrance effect (direction, on click / after previous with delay, build order, by paragraph, by word / by letter, dim after the build, hide after); the 2002+ extended timing tree and build sounds are not read (D0165, D0176) |
 
 ## Estimates
@@ -101,6 +101,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | trivial | D0630: by-paragraph builds of presets without a native model (e.g. scale/move/rotate tracks) keep each paragraph's own behaviours on PPTX save instead of a regenerated Fade; edits or a changed paragraph count regenerate them. Scores unchanged |
 | 2026-11-07 | minor | D0165: `.ppt` build animations (`AnimationInfoAtom`) import as entrance effects with their direction, start, delay, order, by-paragraph build and hide-after; the 2002+ extended timing tree is not read. Scores unchanged |
 | 2026-11-03 | minor | D0105: paragraph build level, reverse, UI expansion and automatic background options survive rebuilt PPTX timing, including false and absence. Playback, rendering and scores unchanged |
 | 2026-10-30 | trivial | Animation Effect Options show readable, effect-aware labels for all gallery option codes; stored values and command parameters stay unchanged |
