@@ -523,6 +523,21 @@ pub struct Shape {
     /// resizing is relative to the picture's original size. `None`: not written. Kept as read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prefer_relative_resize: Option<bool>,
+    /// A sound attached to the shape (`p:nvPr/a:wavAudioFile`, ECMA-376 Part 1 §20.1.3.6), kept
+    /// for round trip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wav_sound: Option<WavSound>,
+}
+
+/// An embedded WAV sound on a shape (`a:wavAudioFile`): the sound part, its display name and the
+/// optional `builtIn` flag, as read.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WavSound {
+    pub media: MediaId,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub built_in: Option<bool>,
 }
 
 /// The ST_BlackWhiteMode tokens (ECMA-376 Part 1 §20.1.10.10).
@@ -680,6 +695,7 @@ impl Default for Shape {
             is_photo: None,
             bw_mode: None,
             prefer_relative_resize: None,
+            wav_sound: None,
         }
     }
 }
