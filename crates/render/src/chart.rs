@@ -974,12 +974,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
         // The title's own colour (its rich text or `c:txPr`), else the chart's text colour.
         let title_col = c.title_color.as_ref().map_or(text_col, |tc| rctx.color(tc, None));
-        // A title placed by hand (edge mode) starts at its corner, inside the title box's insets,
-        // left-aligned; the plot keeps its automatic layout below the title's band.
-        let (align, top) = match manual_title_corner(c, w, h) {
-            Some((x, y)) => (Align::Left, Rect::new(x, y, w.max(x), y)),
-            None => (Align::Center, Rect::new(0.0, title_top, w, title_top)),
-        };
+        let (align, top) = title_place(c, w, h, title_top);
         let style = LabelStyle { size: title_size, align, anchor: Anchor::Top, col: title_col, bold: title_bold };
         area.y0 += draw_title(ctx, rctx, m, (c, t), style, top);
     }
@@ -1955,6 +1950,16 @@ const PIE_EDGE_EM: f64 = 0.88;
 /// PDF export puts a hand-placed title's text 2.9 pt (18 pt title) and 3.1 pt (10.8 pt title) right
 /// of its box's left edge, which includes the first glyph's side bearing.
 const TITLE_BOX_INSET: f64 = 2.5;
+
+/// The title's alignment and the rectangle it is drawn from the top of: a title placed by hand
+/// (edge mode) starts at its corner, left-aligned; else centred across the frame at `auto_top`. The
+/// plot keeps its automatic layout below the title's band either way.
+fn title_place(c: &Chart, w: f64, h: f64, auto_top: f64) -> (Align, Rect) {
+    match manual_title_corner(c, w, h) {
+        Some((x, y)) => (Align::Left, Rect::new(x, y, w.max(x), y)),
+        None => (Align::Center, Rect::new(0.0, auto_top, w, auto_top)),
+    }
+}
 
 /// Where a hand-placed title's text starts in a `w` x `h` frame: its box's corner
 /// ([`Chart::title_position`], edge mode) moved in by [`TITLE_BOX_INSET`]. `None`: the automatic
