@@ -148,6 +148,8 @@ struct Eff<'a> {
     start: AnimStart,
     paragraph: Option<u32>,
     grp: u32,
+    /// A by-paragraph build's kept behaviours still match its paragraphs.
+    build_kept: bool,
 }
 
 struct Ids(u32);
@@ -499,9 +501,13 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
 /// whether they wrote the animation's sound.
 fn kept_behaviours(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff) -> Option<bool> {
     let a = e.a;
-    if e.paragraph != a.paragraph {
-        return None;
-    }
+    // A by-paragraph build's behaviours, kept from its first paragraph, are aimed at each paragraph.
+    let build_para = match a.kept.as_ref().is_some_and(|k| !k.paragraphs.is_empty()) {
+        true if e.build_kept => Some(e.paragraph?),
+        true => return None,
+        false if e.paragraph != a.paragraph => return None,
+        false => None,
+    };
     let xml = a.unedited_behaviours()?;
     let doc = crate::xml::parse(xml.as_bytes()).ok()?;
     let mut root = doc.root;
@@ -519,6 +525,9 @@ fn kept_behaviours(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff) 
     let new: Vec<u32> = old.iter().map(|_| ids.next()).collect();
     let mut next = 0;
     renumber(&mut root, &old, &new, &mut next, e.spid, sound.as_deref(), 0);
+    if let Some(p) = build_para {
+        set_paragraph(&mut root, &p.to_string(), 0);
+    }
     // The slide root binds `p`, `a` and `r`; other prefixes keep their declarations.
     let decls: Vec<(String, String)> = root
         .attrs
@@ -571,6 +580,20 @@ fn sub_sound(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, effect_id: u32,
     w.close("p:cMediaNode");
     w.close("p:audio");
     w.close("p:subTnLst");
+}
+
+/// Aim every paragraph range (`p:pRg`, ECMA-376 Part 1 §19.5.63) in `e` at paragraph `p` alone.
+fn set_paragraph(e: &mut El, p: &str, depth: usize) {
+    if depth > crate::xml::MAX_DEPTH {
+        return;
+    }
+    if e.local() == "pRg" {
+        e.set_attr("st", p);
+        e.set_attr("end", p);
+    }
+    for c in e.elements_mut() {
+        set_paragraph(c, p, depth + 1);
+    }
 }
 
 fn renumber(e: &mut El, old: &[String], new: &[u32], next: &mut usize, spid: u32, sound: Option<&str>, depth: usize) {
@@ -869,10 +892,16 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
                 if effects_full(effect_count + effs.len(), &mut warned) {
                     break;
                 }
-                effs.push(Eff { a, spid, start, paragraph: Some(pi), grp });
+                effs.push(Eff { a, spid, start, paragraph: Some(pi), grp, build_kept: false });
+            }
+            // A build read with kept behaviours keeps them while it animates the same paragraphs.
+            let same =
+                a.kept.as_ref().is_some_and(|k| !k.paragraphs.is_empty() && k.paragraphs.iter().copied().eq(effs.iter().filter_map(|e| e.paragraph)));
+            for e in &mut effs {
+                e.build_kept = same;
             }
         } else {
-            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp });
+            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp, build_kept: false });
         }
         effect_count += effs.len();
         if text_sp && !joins && graphic.is_none() {

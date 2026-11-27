@@ -487,7 +487,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         a.sound = sub_sound(imp, part, c);
         if let Some((xml, sound)) = kept_behaviours(imp, part, c, file_id) {
             a.sound = sound.or(a.sound);
-            a.kept = Some(KeptBehaviours { xml, read: Box::new(a.behaviour_settings()) });
+            a.kept = Some(KeptBehaviours { xml, read: Box::new(a.behaviour_settings()), paragraphs: vec![] });
         }
         let build = paragraph.is_some() && bld_p.get(&(file_id, grp.clone())) != Some(&false);
         out.push((a, file_id, grp, build, f.group, f.offset));
@@ -508,11 +508,20 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         let explicit_bld = run.first().is_some_and(|r| bld_p.get(&(r.1, r.2.clone())) == Some(&true));
         let same_click_group = run.first().is_some_and(|first| first.0.start == AnimStart::OnClick || run.iter().all(|r| r.4 == first.4));
         let text = effects.first().and_then(|a| find_shape(shapes, a.shape)).and_then(|s| s.text.as_ref());
-        match (effects.first(), text) {
+        let folded = match (effects.first(), text) {
             (Some(first), Some(text)) if build && (explicit_bld || same_click_group) && plays_as_build(&effects, &offsets, text, explicit_bld) => {
-                anims.push(Animation { text_build: TextBuild::ByParagraph, paragraph: None, kept: None, ..(*first).clone() });
+                let mut folded = Animation { text_build: TextBuild::ByParagraph, paragraph: None, kept: None, ..(*first).clone() };
+                // Effects whose kept behaviours differ beyond their paragraph stay separate, so none is lost.
+                build_kept(&effects, &folded).map(|kept| {
+                    folded.kept = kept;
+                    folded
+                })
             }
-            _ => anims.extend(effects.into_iter().cloned()),
+            _ => None,
+        };
+        match folded {
+            Some(f) => anims.push(f),
+            None => anims.extend(effects.into_iter().cloned()),
         }
     }
     anims
@@ -593,6 +602,68 @@ fn kept_behaviours(imp: &mut Imp, part: &Part, c: &El, file_id: u32) -> Option<(
     Some((part.keep(lst), sound))
 }
 
+/// The kept behaviours of `folded`, the by-paragraph build of `effects`: `Some(None)` when none of
+/// them kept any, the first one's (applied to every paragraph by the writer) when they're all the
+/// same apart from their paragraph range and time node ids, and `None` otherwise.
+fn build_kept(effects: &[&Animation], folded: &Animation) -> Option<Option<KeptBehaviours>> {
+    if effects.iter().all(|a| a.kept.is_none()) {
+        return Some(None);
+    }
+    let mut template = None;
+    let mut paragraphs = Vec::with_capacity(effects.len());
+    for a in effects {
+        let p = a.paragraph?;
+        let t = paragraph_template(a.unedited_behaviours()?, p)?;
+        match &template {
+            None => template = Some(t),
+            Some(first) if *first == t => {}
+            Some(_) => return None,
+        }
+        paragraphs.push(p);
+    }
+    let xml = effects.first()?.kept.as_ref()?.xml.clone();
+    Some(Some(KeptBehaviours { xml, read: Box::new(folded.behaviour_settings()), paragraphs }))
+}
+
+/// The behaviour list `xml` of paragraph `para`'s effect with the paragraph and the time node ids
+/// taken out: `None` when it targets a paragraph range other than `para` alone (ECMA-376 Part 1
+/// §19.5.63 `p:pRg`) or doesn't parse.
+fn paragraph_template(xml: &str, para: u32) -> Option<String> {
+    fn walk(e: &mut El, ids: &[String], next: &mut usize, para: &str, depth: usize) -> Option<()> {
+        if depth > crate::xml::MAX_DEPTH {
+            return None;
+        }
+        match e.local() {
+            "cTn" => {
+                e.set_attr("id", &next.to_string());
+                *next += 1;
+            }
+            "tn" => {
+                let i = e.attr("val").and_then(|v| ids.iter().position(|o| o == v))?;
+                e.set_attr("val", &i.to_string());
+            }
+            "pRg" => {
+                if e.attr("st") != Some(para) || e.attr("end") != Some(para) {
+                    return None;
+                }
+                e.set_attr("st", "");
+                e.set_attr("end", "");
+            }
+            _ => {}
+        }
+        for c in e.elements_mut() {
+            walk(c, ids, next, para, depth + 1)?;
+        }
+        Some(())
+    }
+    let mut root = crate::xml::parse(xml.as_bytes()).ok()?.root;
+    let mut ctns = vec![];
+    root.find_all("cTn", &mut ctns);
+    let ids: Vec<String> = ctns.iter().map(|t| t.attr("id").unwrap_or_default().to_string()).collect();
+    walk(&mut root, &ids, &mut 0, &para.to_string(), 0)?;
+    Some(root.to_xml())
+}
+
 /// Are `effects` (paragraph effects of one shape, in file order) what a by-paragraph build of the
 /// first one plays: one effect per paragraph the build animates, in paragraph order, later top
 /// paragraphs on click (after previous when the build doesn't start on click), deeper ones with
@@ -637,6 +708,20 @@ fn plays_as_build(effects: &[&Animation], offsets: &[u32], text: &TextBody, expl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paragraph_templates_ignore_only_the_paragraph_and_ids() {
+        let list = |id: u32, st: u32, end: u32, attr: &str| {
+            format!(
+                r#"<p:childTnLst xmlns:p="p"><p:set><p:cBhvr><p:cTn id="{id}"/><p:tgtEl><p:spTgt spid="4"><p:txEl><p:pRg st="{st}" end="{end}"/></p:txEl></p:spTgt></p:tgtEl><p:attrNameLst><p:attrName>{attr}</p:attrName></p:attrNameLst></p:cBhvr></p:set></p:childTnLst>"#
+            )
+        };
+        let t = |x: String, p| paragraph_template(&x, p);
+        assert!(t(list(7, 0, 0, "ppt_x"), 0).is_some());
+        assert_eq!(t(list(7, 0, 0, "ppt_x"), 0), t(list(12, 1, 1, "ppt_x"), 1));
+        assert_ne!(t(list(7, 0, 0, "ppt_x"), 0), t(list(12, 1, 1, "ppt_y"), 1));
+        assert_eq!(t(list(7, 0, 1, "ppt_x"), 0), None, "a range of paragraphs isn't one paragraph's");
+    }
 
     fn read(xml: &str) -> Option<(u32, GraphicBuild)> {
         let d = crate::xml::parse(xml.as_bytes()).expect("xml");
