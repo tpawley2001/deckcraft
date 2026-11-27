@@ -759,7 +759,7 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
             let Some(i) = l.child("idx").and_then(|i| i.u32("val")) else { continue };
             let deleted = l.child("delete").map(|v| v.bool("val").unwrap_or(true)) == Some(true);
             let pos = l.child_val("dLblPos").and_then(label_pos);
-            ser.point_labels.push((i as usize, PointLabel { pos, deleted }));
+            ser.point_labels.push((i as usize, PointLabel { pos, deleted, offset: None }));
         }
     }
     for t in s.children_named("trendline").take(16) {

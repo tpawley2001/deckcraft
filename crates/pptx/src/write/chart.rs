@@ -2028,7 +2028,10 @@ mod tests {
         c.raw = None;
         c.series[0].data_labels = Some(true);
         c.series[0].label_pos = Some(LabelPos::Left);
-        let labels = vec![(0, PointLabel { pos: Some(LabelPos::Top), deleted: false }), (1, PointLabel { pos: None, deleted: true })];
+        let labels = vec![
+            (0, PointLabel { pos: Some(LabelPos::Top), deleted: false, offset: None }),
+            (1, PointLabel { pos: None, deleted: true, offset: None }),
+        ];
         c.series[0].point_labels = labels.clone();
         let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
         assert_eq!(back.series[0].label_pos, Some(LabelPos::Left));
