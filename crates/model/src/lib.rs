@@ -308,6 +308,9 @@ pub struct MediaClip {
     pub loop_play: bool,
     pub rewind: bool,
     pub play_across_slides: bool,
+    /// Playback stops when the show moves to another slide (`onNext`/`onPrev` end conditions on the
+    /// media timing node, ECMA-376 Part 1 §19.5.36).
+    pub end_on_slide_change: bool,
     pub hide_while_not_playing: bool,
     pub full_screen: bool,
     /// Bookmarks (name, ms).
