@@ -514,8 +514,8 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
         Action::LastViewed => (String::new(), Some("ppaction://hlinkshowjump?jump=lastslideviewed".into())),
         Action::CustomShow { name, returns } => {
             let id = x.p.custom_shows.iter().position(|c| c.name == *name).unwrap_or(0);
-            let ret = if *returns { "true" } else { "false" };
-            (String::new(), Some(format!("ppaction://customshow?id={id}&return={ret}")))
+            let ret = if *returns { "&return=true" } else { "" };
+            (String::new(), Some(format!("ppaction://customshow?id={id}{ret}")))
         }
         Action::Program { path } => {
             if path.is_empty() {
@@ -533,7 +533,7 @@ pub fn hyperlink(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, h: &Hyperlink) 
             if let Some(i) = slide_index {
                 action.push_str(&format!("slideindex={i}&"));
             }
-            action.push_str(&format!("slidetitle={}", percent_encode(slide_title)));
+            action.push_str(&format!("slidetitle={}", escape_slide_title(slide_title)));
             (o.rels.add("hyperlink", path, true), Some(action))
         }
         Action::OleVerb { verb } => (String::new(), Some(format!("ppaction://ole?verb={verb}"))),
@@ -566,6 +566,20 @@ fn percent_encode(s: &str) -> String {
             out.push(b as char);
         } else {
             out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The `slidetitle` query value as PowerPoint writes it: spaces and other letters stay as they
+/// are; only `%`, `&`, `=`, `#` and control characters, which would break the query, become `%XX`.
+fn escape_slide_title(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(c, '%' | '&' | '=' | '#') || c.is_ascii_control() {
+            out.push_str(&format!("%{:02X}", c as u32));
+        } else {
+            out.push(c);
         }
     }
     out

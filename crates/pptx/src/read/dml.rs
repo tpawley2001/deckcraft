@@ -549,7 +549,8 @@ pub fn hyperlink(imp: &mut Imp, part: &Part, h: &El) -> Option<Hyperlink> {
         Action::Slide { slide }
     } else if let Some(q) = action.strip_prefix("ppaction://customshow?") {
         let id = q.split('&').find_map(|kv| kv.strip_prefix("id=")).unwrap_or("0");
-        let returns = !matches!(q.split('&').find_map(|kv| kv.strip_prefix("return=")), Some("false" | "0"));
+        // "Show and return" is on only when the query says so; PowerPoint omits the key when it is off.
+        let returns = matches!(q.split('&').find_map(|kv| kv.strip_prefix("return=")), Some("true" | "1"));
         Action::CustomShow { name: imp.custom_show_names.get(id).cloned().unwrap_or_else(|| id.to_string()), returns }
     } else if action.starts_with("ppaction://program") {
         Action::Program { path: rel.map(|r| r.target.clone()).unwrap_or_default() }
