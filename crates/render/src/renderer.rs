@@ -470,11 +470,20 @@ impl Renderer {
         if let Some(a) = camera_turn(rctx, s, x.w, x.h) {
             m *= a;
         }
-        let layered = st.opacity < 0.999 || st.clip.is_some();
+        // A pattern reveal (Blinds, Checkerboard, ...) clips inside the reveal rectangle.
+        let pattern = st.reveal.map(|r| reveal_path(&r, x.w, x.h));
+        if pattern.as_ref().is_some_and(|p| p.elements().is_empty()) {
+            return;
+        }
+        let clip = st.clip.map(|[l, t, r, b]| Rect::new(l * x.w, t * x.h, r * x.w, b * x.h).to_path(0.1));
+        let both = clip.is_some() && pattern.is_some();
+        let layered = st.opacity < 0.999 || clip.is_some() || pattern.is_some();
         if layered {
             ctx.set_transform(m);
-            let clip = st.clip.map(|[l, t, r, b]| Rect::new(l * x.w, t * x.h, r * x.w, b * x.h).to_path(0.1));
-            ctx.push_layer(clip.as_ref(), Some(st.opacity.clamp(0.0, 1.0) as f32));
+            if both && let Some(c) = &clip {
+                ctx.push_clip_layer(c);
+            }
+            ctx.push_layer(pattern.as_ref().or(clip.as_ref()), Some(st.opacity.clamp(0.0, 1.0) as f32));
         }
         match &s.kind {
             ShapeKind::Group { children, child } => {
@@ -602,6 +611,9 @@ impl Renderer {
         }
         if layered {
             ctx.pop_layer();
+            if both {
+                ctx.pop_layer();
+            }
         }
     }
 
@@ -1656,4 +1668,18 @@ fn preview_crop(xml: &str) -> [f64; 4] {
         }
     }
     crop
+}
+
+/// The shown area of a pattern reveal as a path over a `w` × `h` shape box.
+fn reveal_path(r: &deckcraft_anim::Reveal, w: f64, h: f64) -> BezPath {
+    let mut path = BezPath::new();
+    for poly in r.polygons() {
+        let mut pts = poly.into_iter().map(|(u, v)| Point::new(u * w, v * h));
+        if let Some(first) = pts.next() {
+            path.move_to(first);
+            pts.for_each(|p| path.line_to(p));
+            path.close_path();
+        }
+    }
+    path
 }

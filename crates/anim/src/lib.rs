@@ -20,6 +20,7 @@ mod interact;
 mod mesh;
 mod morph;
 mod path;
+mod reveal;
 mod show;
 mod timeline;
 mod transition;
@@ -45,6 +46,7 @@ pub use interact::{Click, HitShape, Target};
 pub use mesh::{MeshVertex, layer_mesh};
 pub use morph::{MorphFrame, MorphPath, MorphText, morph_crop, morph_frame, morph_pairs, morph_xfrm};
 pub use path::{MotionPath, default_path};
+pub use reveal::{BLINDS_SLATS, CHECKER_CELLS, RANDOM_BAR_LINES, Reveal};
 pub use show::{LinkJump, ShowAction, ShowState, safe_url, show_order};
 pub use timeline::{EffectTiming, Sequence, StepStamp, TextUnit, Timeline, TriggerPlay};
 pub use transition::{DEFAULT_ASPECT, Layer, Source, transition_frame, transition_layers, uses_slide_parts};
@@ -83,7 +85,7 @@ pub fn supports_animation_playback(effect: &str, class: deckcraft_model::AnimCla
                     | "crawl"
                     | "spiral"
                     | "easeIn"
-                    // Drawn as fades until their own wipes exist; still offered, as before.
+                    // Revealed through their patterns (Dissolve still fades).
                     | "wheel"
                     | "randomBars"
                     | "blinds"
@@ -119,8 +121,8 @@ pub fn supports_animation_playback(effect: &str, class: deckcraft_model::AnimCla
 /// Animation state of one shape (or one paragraph of a shape's text) at one moment of the show.
 ///
 /// Same meaning as the renderer's `ShapeState`: translation in points, scale and rotation (degrees)
-/// around the shape's centre, a reveal clip in shape-local unit space `[l, t, r, b]`, and a fill
-/// colour override.
+/// around the shape's centre, a reveal clip in shape-local unit space `[l, t, r, b]`, a pattern
+/// reveal, and a fill colour override.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AnimState {
     pub visible: bool,
@@ -132,11 +134,26 @@ pub struct AnimState {
     pub rotate: f64,
     pub clip: Option<[f64; 4]>,
     pub tint: Option<Rgba>,
+    /// Pattern the shape is revealed through (Blinds, Checkerboard, Random Bars, Wheel), on top of
+    /// `clip`.
+    #[serde(default)]
+    pub reveal: Option<Reveal>,
 }
 
 impl Default for AnimState {
     fn default() -> Self {
-        AnimState { visible: true, opacity: 1.0, offset_x: 0.0, offset_y: 0.0, scale_x: 1.0, scale_y: 1.0, rotate: 0.0, clip: None, tint: None }
+        AnimState {
+            visible: true,
+            opacity: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            rotate: 0.0,
+            clip: None,
+            tint: None,
+            reveal: None,
+        }
     }
 }
 
@@ -150,7 +167,7 @@ impl AnimState {
         *self == AnimState::default()
     }
     /// Apply `d` on top of `self`: opacities and scales multiply, offsets and rotations add, clips
-    /// intersect, a tint replaces.
+    /// intersect, a tint and a pattern reveal replace (the later effect's pattern is drawn).
     pub fn compose(&self, d: &AnimState) -> AnimState {
         let clip = match (self.clip, d.clip) {
             (Some(a), Some(b)) => Some([a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]),
@@ -167,13 +184,14 @@ impl AnimState {
             rotate: self.rotate + d.rotate,
             clip,
             tint: d.tint.or(self.tint),
+            reveal: d.reveal.or(self.reveal),
         }
     }
     /// Whether the shape-local point (`u`, `v`, both 0..1) lies in the drawn area of the reveal.
-    /// Ignores `visible` and `opacity`. (Stub: only the clip rectangle so far; the pattern
-    /// reveals of Blinds, Checkerboard, Random Bars and Wheel come next.)
+    /// Inside both the clip rectangle and the pattern reveal, when set. Ignores `visible` and
+    /// `opacity`.
     pub fn reveals(&self, u: f64, v: f64) -> bool {
-        self.clip.is_none_or(|[l, t, r, b]| u >= l && u <= r && v >= t && v <= b)
+        self.clip.is_none_or(|[l, t, r, b]| u >= l && u <= r && v >= t && v <= b) && self.reveal.is_none_or(|r| r.contains(u, v))
     }
     /// Replace any non-finite number with its neutral value and clamp opacity and clip.
     pub fn sanitized(mut self) -> AnimState {
@@ -191,6 +209,7 @@ impl AnimState {
             let b = f(c[3], 1.0).clamp(0.0, 1.0);
             [l, t, r.max(l), b.max(t)]
         });
+        self.reveal = self.reveal.map(Reveal::sanitized);
         self
     }
 }

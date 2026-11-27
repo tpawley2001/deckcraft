@@ -4007,3 +4007,29 @@ fn metafile_scaled_viewport_places_each_sub_picture_in_its_half() {
     assert!(blue(img.get_pixel(150, 50)), "blue circle in the right half: {:?}", img.get_pixel(150, 50));
     assert!(img.get_pixel(100, 50)[3] < 128, "the circles don't meet in the middle: {:?}", img.get_pixel(100, 50));
 }
+
+#[test]
+fn blinds_halfway_draw_some_rows_of_the_shape_and_leave_others_clear() {
+    let mut p = Presentation::default();
+    let red = deckcraft_model::Fill::solid(ColorRef::rgb(deckcraft_color::Rgba::rgb(255, 0, 0)));
+    let sh = Shape { id: ShapeId(1), xfrm: Some(Xfrm::new(100.0, 100.0, 100.0, 100.0)), fill: Some(red), ..Default::default() };
+    std::sync::Arc::make_mut(&mut p.slides[0]).shapes = vec![sh];
+    let blinds = |_: ShapeId| ShapeState { reveal: Some(deckcraft_anim::Reveal::Blinds { vertical: false, f: 0.5 }), ..Default::default() };
+    let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, state: Some(&blinds), ..Default::default() });
+    let is_red = |y: u32| {
+        let px = img.pixel(150, y);
+        px[0] > 200 && px[1] < 60
+    };
+    let bg = img.pixel(50, 50);
+    let (mut shown, mut clear) = (0, 0);
+    for y in 101..199 {
+        if is_red(y) {
+            shown += 1;
+        } else if img.pixel(150, y)[..3] == bg[..3] {
+            clear += 1;
+        }
+    }
+    assert!(shown > 20 && clear > 20, "rows shown {shown}, rows at the background {clear}");
+    // The shape's top row of each slat shows; the row just above the next slat does not.
+    assert!(is_red(102) && !is_red(114));
+}

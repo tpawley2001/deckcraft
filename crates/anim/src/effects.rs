@@ -4,9 +4,9 @@ use std::f64::consts::PI;
 
 use deckcraft_model::{AnimClass, Rgba, Xfrm};
 
-use crate::AnimState;
 use crate::easing::{bounce_out, ease, smooth};
 use crate::path::{MotionPath, default_path};
+use crate::{AnimState, Reveal};
 
 /// Everything an effect needs besides its progress.
 #[derive(Clone, Debug)]
@@ -135,7 +135,15 @@ impl EffectSpec {
         };
         match self.effect.as_str() {
             "appear" => st.visible = p > 0.0,
-            "fade" | "dissolve" | "randomBars" | "blinds" | "checkerboard" | "wheel" => st.opacity = e,
+            "fade" | "dissolve" => st.opacity = e,
+            // Shown through their pattern at full opacity; exits run the entrance backwards.
+            "blinds" => st.reveal = Some(Reveal::Blinds { vertical: o == "vert", f: e }),
+            "checkerboard" => st.reveal = Some(Reveal::Checker { down: o == "down", f: e }),
+            "randomBars" => st.reveal = Some(Reveal::RandomBars { vertical: o == "vert", f: e }),
+            "wheel" => {
+                let spokes = o.parse::<u32>().ok().filter(|n| *n > 0).unwrap_or(1);
+                st.reveal = Some(Reveal::Wheel { spokes, f: e });
+            }
             "fly" => {
                 let o = if o.is_empty() { "b" } else { o };
                 if o.contains('l') {

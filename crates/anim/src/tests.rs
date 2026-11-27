@@ -205,6 +205,7 @@ fn picker_support_only_effects_with_playback() {
     assert!(!supports_animation_playback("credits", AnimClass::Entrance));
     assert!(!supports_animation_playback("changeFontSize", AnimClass::Emphasis));
     assert!(!supports_animation_playback("media", AnimClass::Media));
+    // These play through their own patterns; Dissolve still plays as a fade but stays offered.
     for (entrance, exit) in [
         ("wheel", "wheelOut"),
         ("randomBars", "randomBarsOut"),
@@ -212,7 +213,6 @@ fn picker_support_only_effects_with_playback() {
         ("checkerboard", "checkerboardOut"),
         ("dissolve", "dissolveOut"),
     ] {
-        // These play (as fades until their patterns are drawn), so the pickers keep them.
         assert!(supports_animation_playback(entrance, AnimClass::Entrance), "{entrance}");
         assert!(supports_animation_playback(exit, AnimClass::Exit), "{exit}");
     }
