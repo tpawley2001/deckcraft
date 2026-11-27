@@ -693,10 +693,12 @@ const OUTLINE_TABLES: [&[u8; 4]; 4] = [b"glyf", b"CFF ", b"CFF2", b"VARC"];
 
 /// (family, style) of every face in the font file at `path`, reading only its table directories
 /// and `name` tables: a scan opens hundreds of font files, many of them megabytes long. A
-/// variable font is cataloged under its default style; its named instances appear once it loads.
+/// variable font is cataloged under its default style, and under the Windows family of each named
+/// instance ([`instance_legacy_names`]; the `bool` marks those); the instances' faces appear once
+/// it loads.
 /// Faces with none of the [`OUTLINE_TABLES`] are left out.
 #[cfg(not(target_arch = "wasm32"))]
-fn file_face_names(path: &std::path::Path) -> Vec<(String, String)> {
+fn file_face_names(path: &std::path::Path) -> Vec<(String, String, bool)> {
     use std::io::{Read, Seek, SeekFrom};
     /// Caps on what a (possibly damaged) file can make the scan read.
     const MAX_FACES: u32 = 256;
@@ -726,28 +728,56 @@ fn file_face_names(path: &std::path::Path) -> Vec<(String, String)> {
             if !records.as_chunks::<16>().0.iter().any(|r| OUTLINE_TABLES.iter().any(|t| r.starts_with(*t))) {
                 return None;
             }
-            let rec = records.as_chunks::<16>().0.iter().find(|r| r.starts_with(b"name"))?;
-            let (offset, len) = (be32(rec, 8)?, be32(rec, 12)?);
-            if len > MAX_NAME_TABLE {
-                return None;
-            }
-            let table = read_at(offset.into(), len as usize)?;
-            // A one-table font holding just the `name` table, to read it as the font itself would.
-            let mut font = Vec::with_capacity(28 + table.len());
+            let mut table = |tag: &[u8; 4]| -> Option<Vec<u8>> {
+                let rec = records.as_chunks::<16>().0.iter().find(|r| r.starts_with(tag))?;
+                let (offset, len) = (be32(rec, 8)?, be32(rec, 12)?);
+                if len > MAX_NAME_TABLE {
+                    return None;
+                }
+                read_at(offset.into(), len as usize)
+            };
+            let name_table = table(b"name")?;
+            // A variable font's `fvar` lists its named instances.
+            let fvar = table(b"fvar");
+            // A font holding just those tables (in tag order), to read them as the font itself would.
+            let tables: Vec<(&[u8; 4], &[u8])> =
+                fvar.as_deref().map(|t| (b"fvar", t)).into_iter().chain([(b"name", name_table.as_slice())]).collect();
+            let mut font = Vec::new();
             font.extend_from_slice(&0x0001_0000_u32.to_be_bytes());
-            font.extend_from_slice(&[0, 1, 0, 16, 0, 0, 0, 0]);
-            font.extend_from_slice(b"name");
-            for v in [0, 28, len] {
-                font.extend_from_slice(&u32::to_be_bytes(v));
+            font.extend_from_slice(&u16::try_from(tables.len()).ok()?.to_be_bytes());
+            font.extend_from_slice(&[0, 16, 0, 0, 0, 0]);
+            let mut offset = 12 + 16 * tables.len();
+            for (tag, data) in &tables {
+                font.extend_from_slice(*tag);
+                for v in [0, offset, data.len()] {
+                    font.extend_from_slice(&u32::try_from(v).ok()?.to_be_bytes());
+                }
+                offset += data.len().next_multiple_of(4);
             }
-            font.extend_from_slice(&table);
+            for (_, data) in &tables {
+                font.extend_from_slice(data);
+                font.resize(font.len().next_multiple_of(4), 0);
+            }
             let f = skrifa::FontRef::new(&font).ok()?;
             let (family, style) = face_names(&f)?;
             // Cataloged under its Windows family too, so "Segoe UI Semibold" finds the file.
             let legacy = legacy_names(&f, &family);
-            Some(std::iter::once((family, style)).chain(legacy))
+            // A variable font's named instances under their Windows families ("Ubuntu Sans
+            // Medium"), so the first lookup by such a name finds the file.
+            let mut seen = std::collections::HashSet::new();
+            let instances = f.named_instances();
+            let named: Vec<(String, String, bool)> = instances
+                .iter()
+                .take(capped_named_instance_count(instances.len()))
+                .filter_map(|ni| name(&f, &[ni.subfamily_name_id()]))
+                .filter(|s| seen.insert(s.to_ascii_lowercase()))
+                .filter_map(|s| instance_legacy_names(&family, &s))
+                .map(|(fam, sty)| (fam, sty, true))
+                .collect();
+            Some(std::iter::once((family, style, false)).chain(legacy.map(|(fam, sty)| (fam, sty, false))).chain(named))
         })
         .flatten()
+        .take(MAX_ENUMERATED_FACES)
         .collect()
 }
 
@@ -1364,6 +1394,7 @@ impl FontDb {
     #[cfg(not(target_arch = "wasm32"))]
     fn scan_font_dirs(&self) -> usize {
         let mut found = Vec::new();
+        let mut instances = Vec::new();
         let mut stack: Vec<(std::path::PathBuf, usize)> = self.font_dirs.iter().map(|d| (d.clone(), 0)).collect();
         // Each folder once, however links lead back to it.
         let mut visited = std::collections::HashSet::new();
@@ -1399,11 +1430,16 @@ impl FontDb {
                 if !font_file_ok(&meta) {
                     continue;
                 }
-                for (family, style) in file_face_names(&p) {
-                    found.push(CatalogEntry { family, style, path: p.clone() });
+                for (family, style, instance) in file_face_names(&p) {
+                    let entry = CatalogEntry { family, style, path: p.clone() };
+                    if instance { instances.push(entry) } else { found.push(entry) }
                 }
             }
         }
+        // A variable font's instance names only add families: a family some file names itself
+        // keeps resolving to that file alone.
+        let named: std::collections::HashSet<String> = found.iter().map(|c| c.family.to_lowercase()).collect();
+        found.extend(instances.into_iter().filter(|c| !named.contains(&c.family.to_lowercase())));
         let n = found.len();
         log::debug!("cataloged {n} system font faces");
         *self.catalog.write().unwrap_or_else(std::sync::PoisonError::into_inner) = found;
