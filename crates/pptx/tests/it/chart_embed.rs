@@ -355,3 +355,91 @@ fn a_chart_past_the_point_budget_is_saved_whole() {
         .expect("chart xml");
     assert!(xml.contains("externalData") && xml.contains("c:pie"), "{xml}");
 }
+
+const NS_CX_DECL: &str =
+    r#"xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+const STYLE_XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cs:chartStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle" id="201"/>"#;
+const COLORS_XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cs:colorStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle" meth="cycle" id="10"/>"#;
+
+/// The chart part of `src` declares the (unused) chartex and WordprocessingML namespaces on its
+/// `c:chartSpace` root, as some producers write it; with `styles`, it also relates a chart style
+/// and a chart colour style part.
+fn declaring_cx(src: &[u8], styles: bool) -> Vec<u8> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(src)).expect("zip");
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default();
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).expect("entry");
+        let name = f.name().to_string();
+        let mut data = vec![];
+        f.read_to_end(&mut data).expect("read");
+        let text = String::from_utf8(data.clone()).unwrap_or_default();
+        if name.starts_with("ppt/charts/chart") && name.ends_with(".xml") && !name.contains("_rels") {
+            assert!(text.contains("<c:chartSpace "), "{text}");
+            data = text.replacen("<c:chartSpace ", &format!("<c:chartSpace {NS_CX_DECL} "), 1).into_bytes();
+        } else if styles && name.starts_with("ppt/charts/_rels/") {
+            data = text
+                .replacen(
+                    "</Relationships>",
+                    r#"<Relationship Id="rId7" Type="http://schemas.microsoft.com/office/2011/relationships/chartStyle" Target="style1.xml"/><Relationship Id="rId8" Type="http://schemas.microsoft.com/office/2011/relationships/chartColorStyle" Target="colors1.xml"/></Relationships>"#,
+                    1,
+                )
+                .into_bytes();
+        } else if styles && name == "[Content_Types].xml" {
+            data = text
+                .replacen(
+                    "</Types>",
+                    r#"<Override PartName="/ppt/charts/style1.xml" ContentType="application/vnd.ms-office.chartstyle+xml"/><Override PartName="/ppt/charts/colors1.xml" ContentType="application/vnd.ms-office.chartcolorstyle+xml"/></Types>"#,
+                    1,
+                )
+                .into_bytes();
+        }
+        out.start_file(&name, opts).expect("start");
+        out.write_all(&data).expect("write");
+    }
+    if styles {
+        out.start_file("ppt/charts/style1.xml", opts).expect("style");
+        out.write_all(STYLE_XML.as_bytes()).expect("style bytes");
+        out.start_file("ppt/charts/colors1.xml", opts).expect("colors");
+        out.write_all(COLORS_XML.as_bytes()).expect("colors bytes");
+    }
+    out.finish().expect("finish").into_inner()
+}
+
+fn chart_rels_of(saved: &[(String, Vec<u8>)]) -> String {
+    saved
+        .iter()
+        .find(|(n, _)| n.starts_with("ppt/charts/_rels/chart") && n.ends_with(".xml.rels"))
+        .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+        .expect("chart relationships")
+}
+
+#[test]
+fn an_unchanged_chart_declaring_the_chartex_namespace_keeps_its_workbook() {
+    let src = declaring_cx(&with_workbook(&chart_pptx()), false);
+    let saved = deckcraft_pptx::export(&deckcraft_pptx::import(&src).expect("import")).expect("export");
+    let saved_parts = parts(&saved);
+    let workbook = saved_parts.iter().find(|(n, _)| n == "ppt/embeddings/kept1.xlsx").map(|(_, d)| d.as_slice());
+    assert_eq!(workbook, Some(WORKBOOK), "an unused xmlns:cx declaration must not drop the embedded workbook");
+    let rels = chart_rels_of(&saved_parts);
+    assert!(rels.contains("../embeddings/kept1.xlsx") && rels.contains("/relationships/package"), "{rels}");
+    let xml = saved_parts
+        .iter()
+        .find(|(n, _)| n.starts_with("ppt/charts/chart") && n.ends_with(".xml"))
+        .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+        .expect("chart xml");
+    assert!(xml.contains("c:chartSpace") && xml.contains("externalData"), "{xml}");
+}
+
+#[test]
+fn an_unchanged_chart_declaring_the_chartex_namespace_keeps_its_style_parts() {
+    let src = declaring_cx(&with_workbook(&chart_pptx()), true);
+    let saved = deckcraft_pptx::export(&deckcraft_pptx::import(&src).expect("import")).expect("export");
+    let saved_parts = parts(&saved);
+    let rels = chart_rels_of(&saved_parts);
+    for (ty, body) in [("relationships/chartStyle\"", STYLE_XML), ("relationships/chartColorStyle\"", COLORS_XML)] {
+        assert!(rels.contains(ty), "{ty} relationship dropped: {rels}");
+        assert!(saved_parts.iter().any(|(n, d)| n.starts_with("ppt/charts/") && d.as_slice() == body.as_bytes()), "{ty} part dropped on save");
+    }
+    assert!(saved_parts.iter().any(|(n, d)| n == "ppt/embeddings/kept1.xlsx" && d.as_slice() == WORKBOOK), "workbook dropped");
+}

@@ -467,7 +467,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
                 w.open0("mc:Fallback");
             }
             let mut plain = (**c).clone();
-            plain.raw = plain.raw.filter(|r| !r.contains(super::chart::NS_CX));
+            plain.raw = plain.raw.filter(|r| !super::chart::is_chartex_xml(r));
             if ex.is_some() {
                 // The kept workbook belongs to the `chartEx` part; the fallback has none.
                 plain.kept = Default::default();

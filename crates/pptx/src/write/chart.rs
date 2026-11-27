@@ -1254,6 +1254,22 @@ fn plot_layout_xml(w: &mut W, c: &Chart) {
     w.close("c:layout");
 }
 
+/// Whether `root` is in the chartex namespace (a `cx:chartSpace` part). Judged from the namespace
+/// the root's own prefix binds to, so a plain chart that merely declares the chartex namespace is
+/// not mistaken for one.
+pub(crate) fn is_chartex_root(root: &crate::xml::El) -> bool {
+    let key = match root.prefix() {
+        "" => "xmlns".to_string(),
+        p => format!("xmlns:{p}"),
+    };
+    root.attrs.iter().any(|(k, v)| *k == key && v == NS_CX)
+}
+
+/// Whether the raw chart XML `raw` is a chartex part (see [`is_chartex_root`]).
+pub(crate) fn is_chartex_xml(raw: &str) -> bool {
+    crate::xml::parse(raw.as_bytes()).is_ok_and(|d| is_chartex_root(&d.root))
+}
+
 /// The chart part XML, and whether it is the original part (so its relationships still apply).
 #[cfg(test)]
 pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
@@ -1276,9 +1292,9 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     }
     // Reuse the kept part when the chart is unchanged since it was read.
     if let Some(raw) = &c.raw
-        && !raw.contains(NS_CX)
         && let Ok(doc) = crate::xml::parse(raw.as_bytes())
         && doc.root.is("chartSpace")
+        && !is_chartex_root(&doc.root)
     {
         let mut root = doc.root.clone();
         crate::read::resolve_mc(&mut root, 0);
