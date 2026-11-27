@@ -1406,6 +1406,27 @@ pub struct Properties {
     pub modified: String,
     pub last_modified_by: String,
     pub revision: u32,
+    /// `cp:lastPrinted`: when the file was last printed (W3CDTF text, as written).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub last_printed: String,
+    /// `dc:language`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub language: String,
+    /// `cp:contentStatus` (for example "Draft" or "Final").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub content_status: String,
+    /// `cp:version`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    /// `dc:identifier`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub identifier: String,
+    /// `Manager` in the extended properties.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub manager: String,
+    /// `HyperlinkBase` in the extended properties: the base for relative hyperlinks.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hyperlink_base: String,
 }
 
 /// One typeface embedded in the presentation (`p:embeddedFont`). Each slot is a font file in

@@ -1658,6 +1658,10 @@ fn core_xml(p: &Presentation) -> Vec<u8> {
         ("dc:description", &pr.comments),
         ("cp:category", &pr.category),
         ("cp:lastModifiedBy", &pr.last_modified_by),
+        ("dc:identifier", &pr.identifier),
+        ("dc:language", &pr.language),
+        ("cp:contentStatus", &pr.content_status),
+        ("cp:version", &pr.version),
     ] {
         if !v.is_empty() {
             w.elt(tag, v);
@@ -1665,6 +1669,10 @@ fn core_xml(p: &Presentation) -> Vec<u8> {
     }
     if pr.revision > 0 {
         w.elt("cp:revision", &pr.revision.to_string());
+    }
+    // Plain text, unlike created/modified (no xsi:type), as PowerPoint writes it.
+    if valid_date(&pr.last_printed) {
+        w.elt("cp:lastPrinted", &pr.last_printed);
     }
     for (tag, v) in [("dcterms:created", &pr.created), ("dcterms:modified", &pr.modified)] {
         if valid_date(v) {
@@ -1689,8 +1697,11 @@ fn app_xml(p: &Presentation) -> Vec<u8> {
     w.elt("Slides", &p.slides.len().to_string());
     w.elt("Notes", &p.slides.iter().filter(|s| !s.notes.is_empty() || s.has_notes_slide).count().to_string());
     w.elt("HiddenSlides", &p.slides.iter().filter(|s| s.hidden).count().to_string());
-    if !p.props.company.is_empty() {
-        w.elt("Company", &p.props.company);
+    // CT_Properties sequence: Manager, Company, ..., HyperlinkBase.
+    for (tag, v) in [("Manager", &p.props.manager), ("Company", &p.props.company), ("HyperlinkBase", &p.props.hyperlink_base)] {
+        if !v.is_empty() {
+            w.elt(tag, v);
+        }
     }
     w.close("Properties");
     w.finish()
