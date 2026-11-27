@@ -53,6 +53,10 @@ pub(crate) fn exit_base(effect: &str) -> &str {
         "sinkDown" => "rise",
         "spinnerOut" => "spinner",
         "contract" => "expand",
+        "stretchOut" => "stretch",
+        "crawlOut" => "crawl",
+        "spiralOut" => "spiral",
+        "easeInOut" => "easeIn",
         other => other,
     }
 }
@@ -245,7 +249,10 @@ impl EffectSpec {
                 st.scale_y = 0.5 + 0.5 * e;
                 st.opacity = e;
             }
-            _ => st.opacity = e,
+            _ => match crate::effects_captured::captured_entrance(&self.effect, o, e, self.xf, sw, sh) {
+                Some(captured) => st = captured,
+                None => st.opacity = e,
+            },
         }
         st
     }

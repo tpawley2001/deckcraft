@@ -15,6 +15,7 @@
 
 mod easing;
 mod effects;
+mod effects_captured;
 mod interact;
 mod mesh;
 mod morph;
@@ -78,6 +79,10 @@ pub fn supports_animation_playback(effect: &str, class: deckcraft_model::AnimCla
                     | "expand"
                     | "rise"
                     | "spinner"
+                    | "stretch"
+                    | "crawl"
+                    | "spiral"
+                    | "easeIn"
                     // Drawn as fades until their own wipes exist; still offered, as before.
                     | "wheel"
                     | "randomBars"

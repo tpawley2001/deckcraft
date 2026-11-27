@@ -606,7 +606,7 @@ mod tests {
         let gallery = s.execute("animation.list", &json!({})).unwrap();
         let effects = gallery.as_array().unwrap();
         assert!(effects.iter().any(|a| a["id"] == "fade"));
-        assert!(!effects.iter().any(|a| a["id"] == "crawl"));
+        assert!(!effects.iter().any(|a| a["id"] == "credits"));
         assert!(!effects.iter().any(|a| a["id"] == "changeFontSize"));
     }
 

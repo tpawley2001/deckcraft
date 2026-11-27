@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0636: 66 captured PowerPoint animation presets (#1506) join the catalog with their preset IDs, subtypes and default durations, so they import and save by name; they have no playback yet, so the pickers list only effects that play. Scores unchanged; earlier: minor, D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
+> **Last updated:** 2026-11-27 · **Change:** minor (D0640: Stretch, Crawl, Spiral and Ease In play; row #9 now 72 effects with playback. Scores unchanged; earlier: D0636: 66 captured PowerPoint animation presets (#1506) join the catalog with their preset IDs, subtypes and default durations, so they import and save by name; they have no playback yet, so the pickers list only effects that play. Scores unchanged; earlier: minor, D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
 
 
 
@@ -37,7 +37,7 @@ revision history.
 | 6 | Fonts: only Regular, Bold and Italic faces (#69) | Feature | B | 3–5 | [ui-parity.md](ui-parity.md) |
 | 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
 | 8 | Presenter view isn't placed on the second display | Hardware | B | 3–5 | [slideshow-parity.md](slideshow-parity.md) |
-| 9 | Animation Pane: 138 of ~190 effects catalogued, 64 with playback, effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
+| 9 | Animation Pane: 138 of ~190 effects catalogued, 72 with playback, effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
 | 10 | Charts: data grid editing, elements, `chartex` types | Feature | B (data, elements) | 12–20 | [parity-checklist.md](parity-checklist.md) |
 | 11 | Format Shape pane thinner than PowerPoint's | UI/UX | B | 6–10 | [ui-parity.md](ui-parity.md) |
 | 12 | No native macOS menu bar | UI/UX | B | 3–5 | [ui-parity.md](ui-parity.md) |
@@ -507,6 +507,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |
 | 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 64 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve still play as fades). Scores unchanged |
 | 2026-11-27 | trivial | D0632: document properties survive .pptx open + save: a Strict file's extended properties (Company; relationship type `.../extendedProperties`), Manager and HyperlinkBase, and core lastPrinted, language, contentStatus, version and identifier. Tests `crates/pptx/tests/doc_properties_kept.rs`. Scores unchanged |
 | 2026-11-27 | minor | D0628: closed two fixed gaps. Close and Ctrl+W ask before closing a presentation with unsaved changes (#60, closed 2026-11-06; `crates/ui-egui/src/app/files.rs`, tests in `crates/ui-egui/src/backstage/tests.rs`). Media playback options (trim, fades, bookmarks, volume, mute, autoplay, loop, rewind, play across slides, hide while not playing, full screen) round-trip, checked on 14 real media decks; only a fractional-ms `p14:trim` is rounded (fixed here; issue #74 still open upstream). Stability row now 4–8 h; ranked rows renumbered to 13. Scores unchanged |

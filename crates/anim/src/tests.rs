@@ -202,7 +202,7 @@ fn picker_support_only_effects_with_playback() {
     assert!(supports_animation_playback("flyOut", AnimClass::Exit));
     assert!(supports_animation_playback("spin", AnimClass::Emphasis));
     assert!(supports_animation_playback("lines", AnimClass::Path));
-    assert!(!supports_animation_playback("crawl", AnimClass::Entrance));
+    assert!(!supports_animation_playback("credits", AnimClass::Entrance));
     assert!(!supports_animation_playback("changeFontSize", AnimClass::Emphasis));
     assert!(!supports_animation_playback("media", AnimClass::Media));
     for (entrance, exit) in [
