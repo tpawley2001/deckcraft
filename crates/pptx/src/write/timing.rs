@@ -230,11 +230,12 @@ fn anim_prop(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, attr: &str, from: &str
 
 fn filter_for(effect: &str, option: &str) -> &'static str {
     match effect {
+        // The filter names the side the wipe comes from (From Right = `wipe(right)`).
         "wipe" | "wipeOut" => match option {
-            "t" => "wipe(down)",
-            "l" => "wipe(right)",
-            "r" => "wipe(left)",
-            _ => "wipe(up)",
+            "t" => "wipe(up)",
+            "l" => "wipe(left)",
+            "r" => "wipe(right)",
+            _ => "wipe(down)",
         },
         "split" | "splitOut" => match option {
             "horzOut" => "barn(outHorizontal)",
