@@ -974,8 +974,14 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
         // The title's own colour (its rich text or `c:txPr`), else the chart's text colour.
         let title_col = c.title_color.as_ref().map_or(text_col, |tc| rctx.color(tc, None));
-        let style = LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: title_col, bold: title_bold };
-        area.y0 += draw_title(ctx, rctx, m, (c, t), style, Rect::new(0.0, title_top, w, title_top));
+        // A title placed by hand (edge mode) starts at its corner, inside the title box's insets,
+        // left-aligned; the plot keeps its automatic layout below the title's band.
+        let (align, top) = match manual_title_corner(c, w, h) {
+            Some((x, y)) => (Align::Left, Rect::new(x, y, w.max(x), y)),
+            None => (Align::Center, Rect::new(0.0, title_top, w, title_top)),
+        };
+        let style = LabelStyle { size: title_size, align, anchor: Anchor::Top, col: title_col, bold: title_bold };
+        area.y0 += draw_title(ctx, rctx, m, (c, t), style, top);
     }
     // A chart (or the view drawn for it) with no series: PowerPoint draws only the chart area's
     // own fill, outline and an explicit title; no plot area, axes, gridlines, legend or data table.
@@ -1944,6 +1950,20 @@ fn pie_row_legend_room(c: &Chart, area: Rect, h: f64, manual: bool, title: f64, 
 /// [`pie_row_legend_room`]): this many points plus [`PIE_EDGE_EM`] times that text's size.
 const PIE_EDGE_PT: f64 = 26.6;
 const PIE_EDGE_EM: f64 = 0.88;
+
+/// The inset of a chart title's text from its box's left and top edges, in points. PowerPoint's
+/// PDF export puts a hand-placed title's text 2.9 pt (18 pt title) and 3.1 pt (10.8 pt title) right
+/// of its box's left edge, which includes the first glyph's side bearing.
+const TITLE_BOX_INSET: f64 = 2.5;
+
+/// Where a hand-placed title's text starts in a `w` x `h` frame: its box's corner
+/// ([`Chart::title_position`], edge mode) moved in by [`TITLE_BOX_INSET`]. `None`: the automatic
+/// position.
+fn manual_title_corner(c: &Chart, w: f64, h: f64) -> Option<(f64, f64)> {
+    let (x, y) = c.title_position.filter(|(x, y)| x.is_finite() && y.is_finite())?;
+    let corner = (x.clamp(0.0, 1.0) * w + TITLE_BOX_INSET, y.clamp(0.0, 1.0) * h + TITLE_BOX_INSET);
+    (corner.0.is_finite() && corner.1.is_finite()).then_some(corner)
+}
 
 /// How far below the top of its band an automatically placed flat chart's title is drawn, as a
 /// fraction of the title's size (measured on PowerPoint's PDF export). 3-D and chartex charts keep

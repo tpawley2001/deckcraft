@@ -52,6 +52,19 @@ fn label_offset(layout: &El) -> Option<[f64; 2]> {
     (x != 0.0 || y != 0.0).then_some([x, y])
 }
 
+/// A chart title's `c:layout/c:manualLayout` (ECMA-376 Part 1, 21.2.2.95) when both `xMode` and
+/// `yMode` are `edge`: its `x`/`y` as fractions of the frame, clamped to 0..1. Factor mode (the
+/// default) offsets the automatic position and is not kept; non-finite values give `None`.
+fn title_position(title: &El) -> Option<(f64, f64)> {
+    let layout = title.child("layout")?.child("manualLayout")?;
+    if layout.child_val("xMode") != Some("edge") || layout.child_val("yMode") != Some("edge") {
+        return None;
+    }
+    let x = layout.child("x")?.f64("val")?;
+    let y = layout.child("y")?.f64("val")?;
+    (x.is_finite() && y.is_finite()).then(|| (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)))
+}
+
 /// Colour, gradient and pattern fills of chart parts. Picture fills need the chart part's
 /// relationships and are read by [`area_pictures`].
 fn simple_fill(sp: Option<&El>) -> Option<Fill> {
@@ -379,6 +392,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     let mut auto_title = false;
     if let Some(t) = ch.child("title") {
         auto_title = t.child("tx").is_none();
+        c.title_position = title_position(t);
         c.title = Some(rich_text(t).unwrap_or_else(|| "Chart Title".into()));
     }
     if ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(true) {

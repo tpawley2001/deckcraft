@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged; earlier: D0640: Stretch, Crawl, Spiral and Ease In play; row #9 now 72 effects with playback. Scores unchanged)
+> **Last updated:** 2026-11-27 · **Change:** minor (D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged; earlier: D0640: Stretch, Crawl, Spiral and Ease In play; row #9 now 72 effects with playback. Scores unchanged)
 
 
 
@@ -300,6 +300,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - A manual plot-area layout (`c:manualLayout`, edge mode) places the plot: an inner target bounds the
   plot inside its axes, an outer one includes the tick labels; a pie is fitted in it. Factor-mode
   positions (offsets from the automatic layout) still fall back to the automatic layout (D0537).
+- A chart title placed by hand (`c:title` `c:manualLayout`, edge mode) draws its text from that corner and keeps the layout through saves; factor-mode title positions stay automatic (D0638).
 - Line series with no line draw markers only; marker fill/outline and per-point hiding or restyling survive PPTX rebuilds (D0095).
 - Chart markers draw their symbols and point sizes; automatic series begin diamond, square,
   triangle. Sizes survive chart rebuilds. Picture marker artwork remains unsupported.

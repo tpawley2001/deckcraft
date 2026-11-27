@@ -595,6 +595,11 @@ pub struct Chart {
     /// chart frame; `None`: the automatic layout.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manual_layout: Option<ManualLayout>,
+    /// `c:title/c:layout/c:manualLayout` in edge mode: the title box's left and top as fractions of
+    /// the chart frame's width and height (the box keeps its automatic size); `None`: the automatic
+    /// position.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_position: Option<(f64, f64)>,
     /// `c:legend/c:legendEntry`: entries whose text has its own size, weight or colour, over
     /// the legend's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1078,6 +1083,7 @@ impl Default for Chart {
             legend: Some("b".into()),
             legend_overlay: false,
             manual_layout: None,
+            title_position: None,
             legend_entries: vec![],
             text_size: None,
             cat_label_text: AxisLabelText::default(),
