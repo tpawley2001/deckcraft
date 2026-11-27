@@ -223,6 +223,10 @@ pub struct PictureFill {
     /// way. When the file has no raster fallback, `media` is this SVG too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub svg: Option<MediaId>,
+    /// The external source of a picture that also embeds a copy (`a:blip` with both `r:embed`
+    /// and `r:link`, PowerPoint's "Insert and Link"). `media` is the embedded copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<MediaId>,
 }
 
 /// Original image and ordered corrections retained without decoding or rendering them.

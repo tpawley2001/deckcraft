@@ -139,7 +139,9 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
     // the blip's own `r:embed`.
     let svg = blip.and_then(|b| b.child("extLst")).and_then(|x| x.find("svgBlip")).and_then(|s| media_ref(imp, part, s));
     let media = blip.and_then(|b| media_ref(imp, part, b)).or(svg)?;
-    let mut pf = PictureFill { media, svg, upright: !bf.bool("rotWithShape").unwrap_or(true), ..Default::default() };
+    // "Insert and Link": the blip embeds a copy and also names its external source.
+    let link = blip.and_then(|b| embedded_link(imp, part, b, media));
+    let mut pf = PictureFill { media, svg, link, upright: !bf.bool("rotWithShape").unwrap_or(true), ..Default::default() };
     if let Some(layer) = blip.and_then(|b| b.child("extLst")).and_then(|x| x.find("imgLayer"))
         && let Some(original) = media_ref(imp, part, layer)
     {
@@ -217,6 +219,21 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
         pf.mode = PictureMode::Stretch { fill_rect: [g("l"), g("t"), g("r"), g("b")] };
     }
     Some(pf)
+}
+
+/// The external source named by `r:link` on a blip whose `r:embed` resolved to an internal part
+/// (`media`). `None` when the link is absent, internal, or already the picture itself.
+fn embedded_link(imp: &mut Imp, part: &Part, b: &El, media: deckcraft_model::MediaId) -> Option<deckcraft_model::MediaId> {
+    let embed = part.rels.get(b.attr("r:embed").filter(|s| !s.is_empty())?)?;
+    if embed.external || imp.media_for(&embed.target.clone()) != Some(media) {
+        return None;
+    }
+    let r = part.rels.get(b.attr("r:link").filter(|s| !s.is_empty())?)?;
+    if !r.external {
+        return None;
+    }
+    let t = r.target.clone();
+    Some(imp.media_link(&t))
 }
 
 /// Media for an element with `r:embed` (or `r:link`).

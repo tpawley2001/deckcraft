@@ -73,6 +73,8 @@ pub(super) fn picture_change(s: &mut Session, p: &Value) -> Result<Value> {
             fill.artistic = None;
             fill.img_layer = None;
             fill.svg = None;
+            // The old source no longer describes the new image.
+            fill.link = None;
         }
         Ok(())
     })

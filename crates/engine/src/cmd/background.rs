@@ -176,6 +176,7 @@ fn remove_background(s: &mut Session, p: &Value) -> Result<Value> {
             {
                 fill.media = media;
                 fill.svg = None;
+                fill.link = None;
             }
         }
         Ok(())
