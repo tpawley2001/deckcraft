@@ -212,8 +212,9 @@ fn picker_support_only_effects_with_playback() {
         ("checkerboard", "checkerboardOut"),
         ("dissolve", "dissolveOut"),
     ] {
-        assert!(!supports_animation_playback(entrance, AnimClass::Entrance), "{entrance}");
-        assert!(!supports_animation_playback(exit, AnimClass::Exit), "{exit}");
+        // These play (as fades until their patterns are drawn), so the pickers keep them.
+        assert!(supports_animation_playback(entrance, AnimClass::Entrance), "{entrance}");
+        assert!(supports_animation_playback(exit, AnimClass::Exit), "{exit}");
     }
 }
 
