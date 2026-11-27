@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-20 · **Change:** minor (D0555: `.ppt` texture and picture fills on shapes keep `fillOpacity` ([MS-ODRAW] 0x0182) as `PictureFill.alpha`; backgrounds remain unchanged. Tests `crates/ppt/src/tests_fill_picture_opacity.rs`. Scores unchanged; earlier: D0554: missing Lucida Handwriting, Lucida Calligraphy, Brush Script, Script MT Bold and Mistral draw in an italic stand-in, like Monotype Corsiva; Script MT Bold stays bold. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0550: missing Tahoma, Verdana, Comic Sans MS, Garamond, Book Antiqua, Impact and Arial Narrow stand-ins use the requested family's PowerPoint baseline split; real installed faces and unlisted families keep their own metrics. Scores unchanged; earlier: D0548: mirrored focus on diagonal `.ppt` shaded fills swaps the edge and centre colours, matching PowerPoint; earlier: D0545: `.ppt` import takes the final hardening from storytold/deckcraft#1137: an object listed again is converted once, formatting runs are found by binary search, decoded pictures share a 2 GiB budget, a damaged Current User or broken edit chain is recovered from the edits in the stream, and slides whose objects are missing are reported as lost (`import_checked`), as damaged `.pptx` slides are. Tests `crates/ppt/src/tests_upstream_1137.rs`. Scores unchanged)
+> **Last updated:** 2026-11-27 · **Change:** minor (D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
 
 
 
@@ -25,31 +25,25 @@ tests (calibration in [target-app-parity.md](target-app-parity.md#calibration-ho
 When a gap closes, delete its entry, update the parity doc it points to, and add a line to the
 revision history.
 
-## Ranked: the top 14
+## Ranked: the top 13
 
 | # | Gap | Category | Beta | Hours | Doc |
 |---|---|---|:-:|---|---|
 | 1 | PPTX corpus is only decks we author (no PowerPoint reference renders) | File format | B | 20–35 | [file-format-parity.md](file-format-parity.md) |
-| 2 | Data loss and crashes on common paths (#60, #40, #59) | Stability | B | 6–12 | this file |
-| 3 | PPTX round trip drops media playback options (#74) | File format | B | 2–4 | [file-format-parity.md](file-format-parity.md) |
-| 4 | SVG pictures don't render (EMF/WMF do) | File format | B | 4–8 | [file-format-parity.md](file-format-parity.md) |
-| 5 | No localization: English only | Localization | B (infra + 5 languages) | 55–90 | [localization-parity.md](localization-parity.md) |
-| 6 | No printing | Feature | B | 5–8 | [file-format-parity.md](file-format-parity.md) |
-| 7 | Fonts: only Regular, Bold and Italic faces (#69) | Feature | B | 3–5 | [ui-parity.md](ui-parity.md) |
-| 8 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
-| 9 | Presenter view isn't placed on the second display | Hardware | B | 3–5 | [slideshow-parity.md](slideshow-parity.md) |
-| 10 | Animation Pane: 64 of ~190 effects, effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
-| 11 | Charts: data grid editing, elements, `chartex` types | Feature | B (data, elements) | 12–20 | [parity-checklist.md](parity-checklist.md) |
-| 12 | Format Shape pane thinner than PowerPoint's | UI/UX | B | 6–10 | [ui-parity.md](ui-parity.md) |
-| 13 | No native macOS menu bar | UI/UX | B | 3–5 | [ui-parity.md](ui-parity.md) |
-| 14 | Slides rasterize on the CPU; no performance baseline | Performance / hardware | | 15–30 | [hardware-parity.md](hardware-parity.md) |
+| 2 | Startup crashes on some Windows GPUs (#40, #59) | Stability | B | 4–8 | this file |
+| 3 | SVG pictures don't render (EMF/WMF do) | File format | B | 4–8 | [file-format-parity.md](file-format-parity.md) |
+| 4 | No localization: English only | Localization | B (infra + 5 languages) | 55–90 | [localization-parity.md](localization-parity.md) |
+| 5 | No printing | Feature | B | 5–8 | [file-format-parity.md](file-format-parity.md) |
+| 6 | Fonts: only Regular, Bold and Italic faces (#69) | Feature | B | 3–5 | [ui-parity.md](ui-parity.md) |
+| 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
+| 8 | Presenter view isn't placed on the second display | Hardware | B | 3–5 | [slideshow-parity.md](slideshow-parity.md) |
+| 9 | Animation Pane: 64 of ~190 effects, effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
+| 10 | Charts: data grid editing, elements, `chartex` types | Feature | B (data, elements) | 12–20 | [parity-checklist.md](parity-checklist.md) |
+| 11 | Format Shape pane thinner than PowerPoint's | UI/UX | B | 6–10 | [ui-parity.md](ui-parity.md) |
+| 12 | No native macOS menu bar | UI/UX | B | 3–5 | [ui-parity.md](ui-parity.md) |
+| 13 | Slides rasterize on the CPU; no performance baseline | Performance / hardware | | 15–30 | [hardware-parity.md](hardware-parity.md) |
 
 ## Stability
-
-### Close discards an edited presentation without asking (#60)
-- **Evidence:** issue #60 is open; quitting prompts, `file.close` doesn't. PR #75 was closed without merging.
-- **Impact:** silent data loss on a common path. The worst kind of bug for a presentation app.
-- **Estimate:** 0.5–1 h (a new prompt and its tests, since #75 was not merged). **Beta blocker.**
 
 ### Startup crashes on some Windows GPUs (#40, #59)
 - **Evidence:** #59 (Intel UHD, access violation in `igvk64.dll` during Vulkan enumeration), #40
@@ -111,7 +105,7 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   repeat, bounce end and triggers). Losses these checks found are fixed: notes- and handout-master
   text, authored field IDs and relationship-free field-local paragraph properties (D0123), paragraph default run properties (`defRPr`, including a link), action sounds, a run's
   inner shadow, reflection and soft edge, a bevel preset with no kept `sp3d`, and text Mouse Over
-  actions. Explicit text effect lists, including empty lists, replace inherited effects and survive saving. Still open: media options (#74) and a corpus of decks from
+  actions. Explicit text effect lists, including empty lists, replace inherited effects and survive saving. Media playback options are kept (a `p14:trim` with a fractional millisecond is rounded to whole ms). Still open: a corpus of decks from
   outside this repo. Missing-image pictures now retain their kind and formatting, draw a black
   device hairline and save without a fabricated image relationship. Shape lock flags now survive saving;
   enforcing partial locks such as noSelect and noTextEdit in the editor remains separate work.
@@ -119,18 +113,12 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   resizing and rotation keep them. Adjustment-handle editing remains unimplemented (D0064).
   inner shadow, reflection and soft edge, a bevel preset with no kept `sp3d`, text Mouse Over
   actions, and the Run macro, Other presentation, OLE verb and No action settings (kept, never
-  run). Still open: media options (#74) and a corpus of decks from
+  run). Still open: a corpus of decks from
   outside this repo.
 - **Impact:** the main reason to switch is "open my PowerPoint decks". Fidelity on real decks
   (corporate templates, SmartArt, `chartex` charts, embedded fonts, EMF) is still mostly unknown.
 - **Estimate:** 20–35 h: grow the owned corpus in `storytold/photocraft-corpus` style, add render checks, have the owner open outputs in PowerPoint, fix
   what breaks. **Beta blocker.**
-
-### Round trip loses media playback options (#74)
-- **Evidence:** issue #74 (filed 2026-10-10 by an automated reviewer) is open: media playback options aren't written back. Animation rewind (#77) is fixed (PR #83 merged). Comment threads left with #70: the writer now emits
-  the `p188` modern part next to the legacy one.
-- **Impact:** a deck opened and saved silently loses show behaviour.
-- **Estimate:** 2–4 h. **Beta blocker.**
 
 ### SVG pictures don't render
 - **Evidence:** `crates/render/src/images.rs` decodes through `image` 0.25 (PNG, JPEG, WebP, GIF,
@@ -517,6 +505,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | minor | D0628: closed two fixed gaps. Close and Ctrl+W ask before closing a presentation with unsaved changes (#60, closed 2026-11-06; `crates/ui-egui/src/app/files.rs`, tests in `crates/ui-egui/src/backstage/tests.rs`). Media playback options (trim, fades, bookmarks, volume, mute, autoplay, loop, rewind, play across slides, hide while not playing, full screen) round-trip, checked on 14 real media decks; only a fractional-ms `p14:trim` is rounded (fixed here; issue #74 still open upstream). Stability row now 4–8 h; ranked rows renumbered to 13. Scores unchanged |
 | 2026-11-24 | trivial | D0617: Wingdings codes 0x42 (0.793 em), 0x43/0x44 thumbs (0.674 em) and arrows 0xE9/0xEA (0.891 em) advance by Wingdings' own widths when the font is absent; a run whose Latin font is an absent Wingdings (no `a:sym`) maps its private-use codes like an `a:sym` run. Tests `crates/text/src/tests_wingdings_hand_advances.rs`. Scores unchanged |
 | 2026-11-24 | trivial | D0613: a chart title whose runs differ in weight, slant or size (`c:title/c:tx/c:rich`) keeps each run's own style: each paragraph is drawn as one centred line of its runs, a smaller second paragraph as a smaller line; read and written back (`Chart::title_runs`). A mixed line wider than the chart falls back to the single-style title. Scores unchanged |
 | 2026-11-24 | trivial | D0610: a chart title is drawn in its own text colour (its first run, else its paragraph defaults, else its `c:txPr`), not the axes' or the chart's; read and written |
