@@ -51,6 +51,9 @@ pub(super) fn picture_reset(s: &mut Session, p: &Value) -> Result<Value> {
             fill.img_layer = None;
             if let Some(a) = fill.artistic.take() {
                 fill.media = a.original;
+                if a.svg.is_some() {
+                    fill.svg = a.svg;
+                }
             }
         }
         sh.effects = None;
@@ -69,6 +72,7 @@ pub(super) fn picture_change(s: &mut Session, p: &Value) -> Result<Value> {
             fill.crop = [0.0; 4];
             fill.artistic = None;
             fill.img_layer = None;
+            fill.svg = None;
         }
         Ok(())
     })

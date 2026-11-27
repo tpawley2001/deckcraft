@@ -138,7 +138,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   pattern and hatch brushes, bitmaps and text; rectangle clip regions are applied except WMF META_INTERSECTCLIPRECT;
   shapes drawn with the XOR / black mask / XOR mix-mode idiom are clipped to the mask; EMF+ only
   pictures play their EMF+ records; substituted Webdings filled-circle markers use one-em discs).
-  Nothing reads SVG; PowerPoint's Insert Icons stores SVG with a PNG fallback.
+  Nothing reads SVG; PowerPoint's Insert Icons stores SVG with a PNG fallback. The SVG part and its
+  `asvg:svgBlip` extension are kept through open + save (from storytold/deckcraft#1195).
 - **Impact:** SVG icons show only their raster fallback, and SVG files can't be inserted.
 - **Estimate:** 4–8 h (an SVG renderer through `resvg`-style crates).
 
@@ -517,6 +518,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | trivial | SVG pictures (`asvg:svgBlip`) and SVG-only pictures survive .pptx open + save; rendering them is still open |
 | 2026-11-27 | trivial | D0625: a 3-D model PowerPoint 365 writes as a graphic frame (`am3d:model3d`) opens as one model shape and saves back with its `.glb`, camera, rotation, lights and rendered view kept, at its current frame, with the poster picture as fallback. Test `crates/pptx/tests/it/model3d_frame.rs`. Scores unchanged |
 | 2026-11-24 | trivial | D0617: Wingdings codes 0x42 (0.793 em), 0x43/0x44 thumbs (0.674 em) and arrows 0xE9/0xEA (0.891 em) advance by Wingdings' own widths when the font is absent; a run whose Latin font is an absent Wingdings (no `a:sym`) maps its private-use codes like an `a:sym` run. Tests `crates/text/src/tests_wingdings_hand_advances.rs`. Scores unchanged |
 | 2026-11-24 | trivial | D0613: a chart title whose runs differ in weight, slant or size (`c:title/c:tx/c:rich`) keeps each run's own style: each paragraph is drawn as one centred line of its runs, a smaller second paragraph as a smaller line; read and written back (`Chart::title_runs`). A mixed line wider than the chart falls back to the single-style title. Scores unchanged |

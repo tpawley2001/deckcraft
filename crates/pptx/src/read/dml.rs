@@ -135,9 +135,11 @@ pub fn gradient(f: &El) -> Gradient {
 /// `blipFill` (either `a:` or `p:`) → picture fill, registering the image as media.
 pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
     let blip = bf.child("blip");
-    let media = blip.and_then(|b| media_ref(imp, part, b));
-    let media = media?;
-    let mut pf = PictureFill { media, upright: !bf.bool("rotWithShape").unwrap_or(true), ..Default::default() };
+    // Office's SVG extension carries the vector picture, with or without a raster fallback in
+    // the blip's own `r:embed`.
+    let svg = blip.and_then(|b| b.child("extLst")).and_then(|x| x.find("svgBlip")).and_then(|s| media_ref(imp, part, s));
+    let media = blip.and_then(|b| media_ref(imp, part, b)).or(svg)?;
+    let mut pf = PictureFill { media, svg, upright: !bf.bool("rotWithShape").unwrap_or(true), ..Default::default() };
     if let Some(layer) = blip.and_then(|b| b.child("extLst")).and_then(|x| x.find("imgLayer"))
         && let Some(original) = media_ref(imp, part, layer)
     {
@@ -148,7 +150,7 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
             .map(|e| deckcraft_model::style::ImgEffect { name: e.local().to_string(), attrs: e.attrs.clone() })
             .collect();
         if let Some(effect) = effects.iter().find(|e| e.name.starts_with("artistic")) {
-            pf.artistic = Some(deckcraft_model::style::Artistic { effect: effect.name.clone(), original });
+            pf.artistic = Some(deckcraft_model::style::Artistic { effect: effect.name.clone(), original, svg: None });
         }
         pf.img_layer = Some(deckcraft_model::style::ImgLayer { original, effects });
     }
