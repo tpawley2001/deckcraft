@@ -157,6 +157,9 @@ pub(crate) fn mime_for(name: &str) -> &'static str {
 mod tests_hier_branch;
 
 #[cfg(test)]
+mod tests_smartart_data_keep;
+
+#[cfg(test)]
 mod import_theme_tests {
     use std::io::{Read, Write};
 

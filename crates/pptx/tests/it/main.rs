@@ -34,6 +34,7 @@ mod placeholders;
 mod roundtrip;
 mod sample;
 mod smartart;
+mod smartart_data_keep;
 mod sniff;
 mod svg_pictures;
 mod table_styles;

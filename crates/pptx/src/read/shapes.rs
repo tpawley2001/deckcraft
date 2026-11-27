@@ -1010,8 +1010,50 @@ fn smartart(imp: &mut Imp, part: &Part, gd: &El, frame: &Shape, depth: usize) ->
                 n.picture = media;
             }
         }
+        keep_data(imp, &dm.target, &data.root, d);
     }
     Some(g)
+}
+
+/// Keep the data part's own XML and the relationships it uses on `d`, so an unedited graphic is
+/// saved with what its outline doesn't model. Nothing is kept when the part is over the diagram
+/// budget, isn't UTF-8, or uses a relationship that can't be carried (missing, a part other than a
+/// picture, a slide not in this presentation): the writer then generates the part from the outline.
+fn keep_data(imp: &mut Imp, target: &str, root: &El, d: &mut deckcraft_model::Diagram) {
+    use deckcraft_model::{DiagramRel, DiagramRelTarget};
+    let pkg = imp.pkg;
+    let Some(bytes) = pkg.get(target) else { return };
+    let len = bytes.len();
+    if len > MAX_DIAGRAM_PART_BYTES || imp.diagram_xml_bytes.saturating_add(len) > MAX_DIAGRAM_XML_BYTES {
+        return;
+    }
+    let Ok(xml) = std::str::from_utf8(bytes) else { return };
+    let rels = pkg.rels(target);
+    let mark = imp.mark();
+    let mut kept = vec![];
+    for id in super::rel_refs(root) {
+        let Some(r) = rels.get(&id) else {
+            imp.rollback(&mark);
+            return;
+        };
+        let to = if r.external {
+            super::chart::safe_rel(&r.id, &r.ty, &r.target_raw).then(|| DiagramRelTarget::External { url: r.target_raw.clone() })
+        } else if let Some(slide) = imp.slide_by_part.get(&crate::opc::norm(&r.target)) {
+            Some(DiagramRelTarget::Slide { slide: *slide })
+        } else if r.kind == "image" {
+            imp.media_for(&r.target).map(|media| DiagramRelTarget::Media { media })
+        } else {
+            None
+        };
+        let Some(to) = to else {
+            imp.rollback(&mark);
+            return;
+        };
+        kept.push(DiagramRel { id: r.id.clone(), rel_type: r.ty.clone(), target: to });
+    }
+    imp.diagram_xml_bytes += len;
+    d.data_xml = Some(xml.to_string());
+    d.data_rels = kept;
 }
 
 /// The drawing part of a SmartArt frame and the shapes it holds: its name, its `spTree`, the id
@@ -1220,6 +1262,9 @@ fn diagram_outline(imp: &mut Imp, part: &Part, rel_ids: &El, data: &El) -> Optio
         layout_xml,
         style_xml,
         colors_xml,
+        // Kept by `keep_data` once its relationships are read.
+        data_xml: None,
+        data_rels: vec![],
     })
 }
 

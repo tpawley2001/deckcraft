@@ -818,12 +818,17 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &dec
     let rel = |o: &mut Out, kind: &str, part: &str| o.rels.add_new(kind, &crate::opc::relative(&o.name, part), false);
     let drawing_rel = rel(o, dgm::RT_DRAWING, &dname);
     let data = name("data");
-    // Node pictures: on the data model's presentation points, through the data part's rels.
-    let mut mout = Out::new(&data);
-    let pics: Vec<(usize, String)> =
-        d.nodes.iter().enumerate().filter_map(|(k, n)| n.picture.and_then(|m| x.media_rel(&mut mout, m, "image")).map(|r| (k, r))).collect();
-    x.pkg.xml_part(&data, dgm::CT_DATA, dgm::data_xml(d, s.id.0, &drawing_rel, &pics));
-    x.pkg.rels(&data, &mout.rels);
+    if let Some((xml, rels)) = kept_data(x, &data, d, &drawing_rel) {
+        x.pkg.xml_part(&data, dgm::CT_DATA, xml);
+        x.pkg.rels(&data, &rels);
+    } else {
+        // Node pictures: on the data model's presentation points, through the data part's rels.
+        let mut mout = Out::new(&data);
+        let pics: Vec<(usize, String)> =
+            d.nodes.iter().enumerate().filter_map(|(k, n)| n.picture.and_then(|m| x.media_rel(&mut mout, m, "image")).map(|r| (k, r))).collect();
+        x.pkg.xml_part(&data, dgm::CT_DATA, dgm::data_xml(d, s.id.0, &drawing_rel, &pics));
+        x.pkg.rels(&data, &mout.rels);
+    }
     let dm = rel(o, "diagramData", &data);
     let layout = name("layout");
     let lo_xml = d.layout_xml.clone().map(String::into_bytes).unwrap_or_else(|| dgm::layout_xml(&d.kind));
@@ -842,6 +847,53 @@ fn diagram(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, d: &dec
     w.empty("dgm:relIds", A::new().a("xmlns:dgm", dgm::NS_DGM).a("r:dm", dm).a("r:lo", lo).a("r:qs", qs).a("r:cs", cs));
     w.close("a:graphicData");
     frame_close(w);
+}
+
+/// The file's own data part of an unedited SmartArt graphic, with its relationships under the ids
+/// its XML uses, when its outline is still the diagram's: `dsp:dataModelExt@relId` names the
+/// drawing relationship (`drawing_rel`) this save wrote. `None` (generate the part from the
+/// outline) when nothing is kept, the outline, style or colours differ, or a relationship's target
+/// is no longer in the presentation.
+fn kept_data(x: &mut Exp, part: &str, d: &deckcraft_model::Diagram, drawing_rel: &str) -> Option<(Vec<u8>, crate::opc::RelsOut)> {
+    use crate::dgm;
+    use deckcraft_model::DiagramRelTarget;
+    let xml = d.data_xml.as_deref().filter(|_| d.imported)?;
+    let doc = crate::xml::parse(xml.as_bytes()).ok()?;
+    let mut nodes = dgm::outline(&doc.root);
+    for (k, rid) in dgm::node_pictures(&doc.root) {
+        let media = d.data_rels.iter().find(|r| r.id == rid).and_then(|r| match r.target {
+            DiagramRelTarget::Media { media } => Some(media),
+            _ => None,
+        });
+        if let Some(n) = nodes.get_mut(k) {
+            n.picture = media;
+        }
+    }
+    let pr = doc.root.path(&["ptLst"]).and_then(|l| l.children_named("pt").find(|p| p.attr("type") == Some("doc"))).and_then(|p| p.child("prSet"));
+    let style = dgm::style_for(pr.and_then(|p| p.attr("qsTypeId")).unwrap_or(""));
+    let colors = dgm::colors_for(pr.and_then(|p| p.attr("csTypeId")).unwrap_or(""));
+    if nodes != d.nodes || style != d.style || colors != d.colors {
+        return None;
+    }
+    // Every target is checked before any media part is written for it.
+    let reachable = d.data_rels.iter().all(|r| match &r.target {
+        DiagramRelTarget::Media { media } => x.media(*media).is_some_and(|m| !m.data.is_empty()),
+        DiagramRelTarget::External { url } => !url.is_empty(),
+        DiagramRelTarget::Slide { slide } => x.slide_parts.contains_key(slide),
+    });
+    if !reachable {
+        return None;
+    }
+    let mut rels = crate::opc::RelsOut::default();
+    for r in &d.data_rels {
+        let (target, external) = match &r.target {
+            DiagramRelTarget::Media { media } => (crate::opc::relative(part, &x.media_part(*media)?), false),
+            DiagramRelTarget::External { url } => (url.clone(), true),
+            DiagramRelTarget::Slide { slide } => (crate::opc::relative(part, x.slide_parts.get(slide)?), false),
+        };
+        rels.items.push((r.id.clone(), r.rel_type.clone(), target, external));
+    }
+    Some((dgm::with_drawing_rel(xml, drawing_rel).into_bytes(), rels))
 }
 
 fn ink_shape(st: &deckcraft_model::InkStroke, i: usize) -> Option<Shape> {

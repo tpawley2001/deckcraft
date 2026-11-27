@@ -403,6 +403,34 @@ pub fn data_xml(d: &Diagram, seed: u32, drawing_rel: &str, pics: &[(usize, Strin
     w.finish()
 }
 
+/// A kept data part's XML with `relId` of its `dsp:dataModelExt` (the drawing extension) set to
+/// `rel`, the slide's relationship id of the drawing written with it. XML without the extension is
+/// returned as it is.
+pub fn with_drawing_rel(xml: &str, rel: &str) -> String {
+    let Some(at) = xml.find(":dataModelExt").or_else(|| xml.find("<dataModelExt")) else { return xml.to_string() };
+    let Some(end) = xml.get(at..).and_then(|t| t.find('>')).map(|e| at + e) else { return xml.to_string() };
+    let tag = xml.get(at..end).unwrap_or("");
+    let found = tag.match_indices("relId").find(|(i, _)| tag.get(..*i).and_then(|b| b.chars().last()).is_some_and(char::is_whitespace));
+    let value = found.and_then(|(i, _)| {
+        let rest = tag.get(i + 5..)?;
+        let eq = rest.find(|c: char| !c.is_whitespace())?;
+        let rest = rest.get(eq..)?.strip_prefix('=')?;
+        let q_at = rest.find(|c: char| !c.is_whitespace())?;
+        let q = rest.get(q_at..)?.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let start = at + i + 5 + eq + 1 + q_at + 1;
+        let len = xml.get(start..)?.find(q)?;
+        Some((start, start + len))
+    });
+    match value {
+        Some((a, b)) => format!("{}{rel}{}", xml.get(..a).unwrap_or(""), xml.get(b..).unwrap_or("")),
+        None => {
+            // No relId: add one before the tag closes.
+            let close = if xml.get(..end).is_some_and(|h| h.ends_with('/')) { end - 1 } else { end };
+            format!("{} relId=\"{rel}\"{}", xml.get(..close).unwrap_or(""), xml.get(close..).unwrap_or(""))
+        }
+    }
+}
+
 /// The outline of a data part: the `parOf` tree under the document point, depth first, or the data points in `ptLst` order when no `parOf` connections exist.
 pub fn outline(data: &El) -> Vec<DiagramNode> {
     outline_ids(data).into_iter().map(|(_, n)| n).collect()
