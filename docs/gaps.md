@@ -507,6 +507,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | trivial | D0632: document properties survive .pptx open + save: a Strict file's extended properties (Company; relationship type `.../extendedProperties`), Manager and HyperlinkBase, and core lastPrinted, language, contentStatus, version and identifier. Tests `crates/pptx/tests/doc_properties_kept.rs`. Scores unchanged |
 | 2026-11-27 | minor | D0628: closed two fixed gaps. Close and Ctrl+W ask before closing a presentation with unsaved changes (#60, closed 2026-11-06; `crates/ui-egui/src/app/files.rs`, tests in `crates/ui-egui/src/backstage/tests.rs`). Media playback options (trim, fades, bookmarks, volume, mute, autoplay, loop, rewind, play across slides, hide while not playing, full screen) round-trip, checked on 14 real media decks; only a fractional-ms `p14:trim` is rounded (fixed here; issue #74 still open upstream). Stability row now 4–8 h; ranked rows renumbered to 13. Scores unchanged |
 | 2026-11-27 | minor | D0627: the installed-font scan catalogs each variable font's named instances (other than Regular, Italic, Bold, Bold Italic) under their Windows family ("Ubuntu Sans Medium"), so such a name finds the instance on its first lookup instead of Calibri's stand-in; names some file already uses resolve as before. Tests `crates/fonts/tests/variable_system_instances.rs`. Scores unchanged |
 | 2026-11-27 | trivial | SVG pictures (`asvg:svgBlip`) and SVG-only pictures survive .pptx open + save; rendering them is still open |

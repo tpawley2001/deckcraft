@@ -1403,6 +1403,20 @@ pub struct Properties {
     pub modified: String,
     pub last_modified_by: String,
     pub revision: u32,
+    /// `cp:lastPrinted`: when the file was last printed (W3CDTF text, as written).
+    pub last_printed: String,
+    /// `dc:language`.
+    pub language: String,
+    /// `cp:contentStatus` (for example "Draft" or "Final").
+    pub content_status: String,
+    /// `cp:version`.
+    pub version: String,
+    /// `dc:identifier`.
+    pub identifier: String,
+    /// `Manager` in the extended properties.
+    pub manager: String,
+    /// `HyperlinkBase` in the extended properties: the base for relative hyperlinks.
+    pub hyperlink_base: String,
 }
 
 /// One typeface embedded in the presentation (`p:embeddedFont`). Each slot is a font file in

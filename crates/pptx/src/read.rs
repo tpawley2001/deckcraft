@@ -1275,10 +1275,18 @@ fn read_document_properties(p: &mut Presentation, pkg: &Package, root_rels: &Rel
     {
         read_core(&d.root, &mut p.props);
     }
-    if let Some(r) = root_rels.first_of("extended-properties")
+    // Transitional files name the part `.../extended-properties`, Strict ones `.../extendedProperties`.
+    if let Some(r) = root_rels.first_of("extended-properties").or_else(|| root_rels.first_of("extendedProperties"))
         && let Some(d) = pkg.xml(&r.target)
     {
-        p.props.company = d.root.child("Company").map(|c| c.text()).unwrap_or_default();
+        for e in d.root.elements() {
+            match e.local() {
+                "Company" => p.props.company = e.text(),
+                "Manager" => p.props.manager = e.text(),
+                "HyperlinkBase" => p.props.hyperlink_base = e.text(),
+                _ => {}
+            }
+        }
     }
 }
 
@@ -1946,6 +1954,11 @@ fn read_core(root: &El, p: &mut Properties) {
             "revision" => p.revision = t.trim().parse().unwrap_or(0),
             "created" => p.created = t,
             "modified" => p.modified = t,
+            "lastPrinted" => p.last_printed = t,
+            "language" => p.language = t,
+            "contentStatus" => p.content_status = t,
+            "version" => p.version = t,
+            "identifier" => p.identifier = t,
             _ => {}
         }
     }
