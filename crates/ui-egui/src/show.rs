@@ -115,10 +115,21 @@ pub struct Show {
     media_cues: Vec<(ShapeId, String)>,
     /// Animation sounds (Effect Options > Sound) set off and not yet played.
     sound_cues: Vec<MediaId>,
+    /// What clicked actions did to the show's sound, not yet carried out.
+    action_sounds: Vec<ActionSound>,
     /// Hidden-logic time anchor: the last visible egui time and the monotonic instant of that
     /// visible frame. `run_logic` does not refresh `InputState::time`, so this lets a hidden show
     /// keep playing from wall time without a draw.
     hidden_anchor: Option<(f64, web_time::Instant)>,
+}
+
+/// A clicked action's effect on the show's sound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ActionSound {
+    /// `a:snd`: play this sound in place of the action sound playing.
+    Play(MediaId),
+    /// Stop Previous Sound (`endSnd`).
+    Stop,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -272,6 +283,7 @@ impl Show {
             media_clock: None,
             media_cues: vec![],
             sound_cues: vec![],
+            action_sounds: vec![],
             hidden_anchor: None,
         }
     }

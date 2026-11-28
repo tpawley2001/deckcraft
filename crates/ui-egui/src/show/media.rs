@@ -1,5 +1,5 @@
 use super::render::fit;
-use super::{Click, HitShape, Hyperlink, PlacedShape, Presentation, Rect, ShapeId, Show, SlideApp, Ui, pos2, vec2};
+use super::{ActionSound, Click, HitShape, Hyperlink, PlacedShape, Presentation, Rect, ShapeId, Show, SlideApp, Ui, pos2, vec2};
 use deckcraft_anim::AnimState;
 
 /// The media-host voice for slide transition sounds (no shape has this id).
@@ -7,6 +7,10 @@ pub(crate) const TRANSITION_SOUND: ShapeId = ShapeId(u32::MAX);
 
 /// The media-host voice for animation sounds (Effect Options > Sound; no shape has this id).
 pub(crate) const EFFECT_SOUND: ShapeId = ShapeId(u32::MAX - 1);
+
+/// The media-host voice for the sounds of clicked actions (Action Settings > Play Sound; no shape
+/// has this id). One voice: a new action sound replaces the one playing.
+pub(crate) const ACTION_SOUND: ShapeId = ShapeId(u32::MAX - 2);
 
 /// Slack around a shape's outline for a click, in screen pixels (converted to slide points).
 const HIT_TOLERANCE: f64 = 3.0;
@@ -32,6 +36,8 @@ pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc:
             .filter(|id| app.media.clip(*id).is_some_and(|c| crate::media::carries_over(c, doc, *id, i)))
             // A transition sound plays to its end, as in PowerPoint, unless the new slide has its own.
             .chain((sound.is_none() && !stop_previous).then_some(TRANSITION_SOUND).filter(|id| app.media.is_playing(*id)))
+            // So does a clicked action's sound, which a transition sound of the new slide replaces.
+            .chain((sound.is_none() && !stop_previous).then_some(ACTION_SOUND).filter(|id| app.media.is_playing(*id)))
             .collect(),
         None => vec![],
     };
@@ -75,6 +81,31 @@ pub(super) fn run_sound_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, 
     for media in std::mem::take(&mut show.sound_cues) {
         let clip = deckcraft_model::MediaClip { media, volume: 1.0, loop_play: false, ..Default::default() };
         app.media.play(doc_uid, doc, EFFECT_SOUND, &clip, Some(0.0), crate::media::Owner::Show);
+    }
+}
+
+/// Carry out the sounds of clicked actions: Stop Previous Sound, then the action's own sound.
+/// Runs before the new slide's media, so a transition sound of the slide the click moved to
+/// replaces the action's sound.
+pub(super) fn run_action_sounds(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
+    for cue in std::mem::take(&mut show.action_sounds) {
+        match cue {
+            // `endSnd` stops the sounds that are playing (ECMA-376 Part 1, 21.1.2.3.5): the show's
+            // sound voices and its audio clips. Videos keep playing.
+            ActionSound::Stop => {
+                for id in app.media.ids() {
+                    let voice = [TRANSITION_SOUND, EFFECT_SOUND, ACTION_SOUND].contains(&id);
+                    let audio = app.media.clip(id).is_some_and(|c| !c.video) && app.media.owner(id) == Some(crate::media::Owner::Show);
+                    if voice || audio {
+                        app.media.stop(id);
+                    }
+                }
+            }
+            ActionSound::Play(media) => {
+                let clip = deckcraft_model::MediaClip { media, volume: 1.0, loop_play: false, ..Default::default() };
+                app.media.play(doc_uid, doc, ACTION_SOUND, &clip, Some(0.0), crate::media::Owner::Show);
+            }
+        }
     }
 }
 
@@ -260,9 +291,24 @@ impl Show {
     pub(super) fn click_slide(&mut self, doc: &Presentation, under: &Under, now: f64) -> Click {
         self.timeline(doc);
         let last = self.last_viewed;
-        match &self.timeline {
-            Some((_, tl)) => self.state.click(doc, tl, &under.shapes, &|id| under.visible(id), now, last),
-            None => Click::None,
+        let Some((_, tl)) = &self.timeline else { return Click::None };
+        // The sound goes with the clicked shape's action, whatever the action does.
+        let target = self.state.target(doc, tl, &under.shapes, &|id| under.visible(id));
+        let link = target.and_then(|t| self.links.as_ref()?.2.iter().find(|s| s.id == t.shape)?.link.clone());
+        let click = self.state.click(doc, tl, &under.shapes, &|id| under.visible(id), now, last);
+        if let Some(l) = link {
+            self.cue_link_sound(&l);
+        }
+        click
+    }
+
+    /// Queue what a followed link or action does to the show's sound.
+    pub(super) fn cue_link_sound(&mut self, link: &Hyperlink) {
+        if link.stop_sound {
+            self.action_sounds.push(ActionSound::Stop);
+        }
+        if let Some(media) = link.sound {
+            self.action_sounds.push(ActionSound::Play(media));
         }
     }
 }

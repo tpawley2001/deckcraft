@@ -1,7 +1,7 @@
 use super::keys::{handle_keys, keyboard};
 use super::media::{
-    Pick, Under, gif_hit, media_bar_target, media_hit, on_screen, pointer_on_media_bar, run_media_cues, run_sound_cues, shapes_under_pointer,
-    show_media,
+    Pick, Under, gif_hit, media_bar_target, media_hit, on_screen, pointer_on_media_bar, run_action_sounds, run_media_cues, run_sound_cues,
+    shapes_under_pointer, show_media,
 };
 use super::presenter::{PresenterTimer, format_elapsed, presenter_window};
 use super::render::{below_playing_video, fit, part_textures, quad_mesh, render_frame, render_overlay, render_threads, start_prefetch};
@@ -10,8 +10,8 @@ use super::zoom::{
     wheel_zoom_lines,
 };
 use super::{
-    Align2, BackKey, Click, Color32, CornerRadius, Key, Layer, LinkJump, Pos2, Rect, RenderOpts, Sense, ShapeId, ShapeState, Show, ShowAction,
-    ShowState, SlideApp, Source, Stroke, TextureHandle, Ui, json, pos2, show_fills_screen, state_for, theme, vec2, viewport_visible,
+    Align2, BackKey, Click, Color32, CornerRadius, Hyperlink, Key, Layer, LinkJump, Pos2, Rect, RenderOpts, Sense, ShapeId, ShapeState, Show,
+    ShowAction, ShowState, SlideApp, Source, Stroke, TextureHandle, Ui, json, pos2, show_fills_screen, state_for, theme, vec2, viewport_visible,
 };
 use deckcraft_anim::{StepStamp, TriggerPlay};
 use deckcraft_model::Presentation;
@@ -248,8 +248,13 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
     if let Some(id) = gif_click {
         let _ = app.run("media.gifPlay", json!({"id": id}));
     } else if let Some((id, clip)) = media_click {
+        // The clip's own action is not followed here, but its sound goes with the click.
+        if let Some(l) = clicked_shape_link(doc, show.state.slide, id) {
+            show.cue_link_sound(&l);
+        }
         app.media.toggle(doc_uid, doc, id, &clip, crate::media::Owner::Show);
     } else if clicked && let Some(Pick::Text(l)) = under.as_ref().and_then(|u| u.pick.clone()) {
+        show.cue_link_sound(&l);
         let last = show.last_viewed;
         match show.state.follow_link(doc, &l, last) {
             LinkJump::Show(a) => out.actions.push(a),
@@ -290,7 +295,9 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
                 Click::Show(a) => out.actions.push(a),
                 Click::Open(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
                 Click::Exit => out.keep = false,
-                Click::Animated | Click::None | Click::Media(_) => {}
+                // Started like a Play effect: from the beginning unless it is already playing.
+                Click::Media(id) => show.media_cues.push((id, "play".into())),
+                Click::Animated | Click::None => {}
             }
         }
     }
@@ -354,9 +361,22 @@ fn advance(app: &mut SlideApp, show: &mut Show, f: &Fr, out: &mut Out) {
         let step = show.state.step;
         show.cue_media(doc, step, now - show.step_start);
     }
+    run_action_sounds(app, show, doc_uid, doc);
     show_media(app, show, doc_uid, doc);
     run_media_cues(app, show, doc_uid, doc);
     run_sound_cues(app, show, doc_uid, doc);
+}
+
+/// The action (Insert ▸ Action) of shape `id` on slide `slide`, inside groups too.
+fn clicked_shape_link(doc: &Presentation, slide: usize, id: ShapeId) -> Option<Hyperlink> {
+    fn walk(shapes: &[deckcraft_model::Shape], id: ShapeId) -> Option<Hyperlink> {
+        shapes.iter().find_map(|s| match &s.kind {
+            _ if s.id == id => s.click.clone(),
+            deckcraft_model::ShapeKind::Group { children, .. } => walk(children, id),
+            _ => None,
+        })
+    }
+    walk(&doc.slides.get(slide)?.shapes, id)
 }
 
 fn begin_slide(app: &mut SlideApp, show: &Show, f: &Fr, size: (u32, u32)) -> Sl {

@@ -252,6 +252,8 @@ impl ShowState {
             }
         }
         match t.link {
+            // The clip is the clicked shape's own, which `follow` does not know.
+            Some(Action::PlayMedia) => Click::Media(t.shape),
             // The link is followed at once, whatever the animation still has to play.
             Some(a) => self.follow(pres, &a, last_viewed).into(),
             None if animated => Click::Animated,
