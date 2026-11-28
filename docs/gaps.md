@@ -419,8 +419,10 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   numbered lists (`* `, `1. `) as you type, each automatic change its own undo step: Undo right
   after a correction puts back what was typed, as PowerPoint does. Automatic lists start
   independently of Replace text as you type, and Backspace right after one puts the typed lead
-  back, which PowerPoint does not.
-- **Estimate:** 1–2 h (bundle openly licensed dictionaries; under 1 h for the AutoFormat option).
+  back, which PowerPoint does not. A web or email address typed before a space or tab becomes a
+  hyperlink (AutoFormat's "Internet and network paths with hyperlinks"); network paths
+  (`\\server\share`) are not linked.
+- **Estimate:** 1–2 h (bundle openly licensed dictionaries).
 
 ### Equations
 - **Evidence:** checklist row missing; PR #55 (OMML editor, +10.5k lines) is open.
@@ -513,6 +515,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | D0656: Proofing: typed web and email addresses become hyperlinks as you type (AutoFormat option, its own undo step); network paths are not linked |
 | 2026-11-27 | trivial | D0643: laser pointer from the presenter window removed from the smaller missing rows (Presenter View has a Laser button and points the audience dot) |
 | 2026-11-27 | minor | D0642 (from #1209): Interactive decks: media actions play clips, also in groups; action sounds play with their action and Stop Previous Sound stops sounds and audio clips. The two game decks were not run again, so the entry stays open with hover sounds and audio-started triggers |
 | 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |

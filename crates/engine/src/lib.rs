@@ -353,6 +353,8 @@ pub struct Prefs {
     pub ac_fractions: bool,
     pub ac_ordinals: bool,
     pub ac_lists: bool,
+    /// AutoFormat: a typed web or email address becomes a hyperlink when a space follows it.
+    pub ac_hyperlinks: bool,
     /// Your own "replace … with …" entries; they win over the built-in list.
     pub ac_entries: Vec<(String, String)>,
     /// Built-in entries you deleted.
@@ -382,6 +384,7 @@ impl Default for Prefs {
             ac_fractions: true,
             ac_ordinals: true,
             ac_lists: true,
+            ac_hyperlinks: true,
             ac_entries: Vec::new(),
             ac_removed: Vec::new(),
             author: "Presenter".into(),
