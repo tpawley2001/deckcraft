@@ -11,6 +11,8 @@ pub struct ShapeState {
     pub rotate: f64,
     /// Reveal clip in shape-local unit space (0..1): l, t, r, b.
     pub clip: Option<[f64; 4]>,
+    /// Pattern reveal (Blinds, Checkerboard, Random Bars, Wheel), drawn inside `clip`.
+    pub reveal: Option<deckcraft_anim::Reveal>,
     /// Colour override for emphasis effects (fill).
     pub tint: Option<Rgba>,
     /// Per-paragraph states of by-paragraph text builds (paragraph index, state).
@@ -30,6 +32,7 @@ impl Default for ShapeState {
             scale: (1.0, 1.0),
             rotate: 0.0,
             clip: None,
+            reveal: None,
             tint: None,
             paras: vec![],
             units: vec![],
