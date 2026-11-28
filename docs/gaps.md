@@ -361,7 +361,9 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   when clicked, and those decks have not been run again, so why is not known. What the show does
   now (`crates/ui-egui/src/show/`): a media action plays its clip also inside a group, an
   action's sound (`a:snd`) plays with the action, and Stop Previous Sound stops the sounds and
-  audio clips that are playing. Still open: hover sounds do not play; triggers that start on
+  audio clips that are playing. A shape's Mouse Over action (`a:hlinkHover`) plays its sound and runs
+  once each time the pointer moves onto the shape (pen, laser and open menus hold it); hover
+  links on text runs do not run yet. Still open: triggers that start on
   `onStopAudio` or `begin` conditions are not read as triggers. Slide-show click targets follow each shape's geometry (preset or custom
   path, after rotation, flips and group transforms; a shape without a fill still takes clicks
   inside its outline; lines take clicks within their stroke), not its bounding box, and follow

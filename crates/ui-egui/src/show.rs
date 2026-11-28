@@ -112,6 +112,9 @@ pub struct Show {
     /// Click areas on slide `.0`, in slide points: hyperlinks and shape actions, and the slide's
     /// shapes in drawing order.
     links: Option<(usize, Vec<PlacedLink>, Vec<PlacedShape>)>,
+    /// The shape whose Mouse Over action last ran, on slide `.0`, while the pointer is still on it:
+    /// the action runs again only after the pointer leaves it (or the slide changes) and comes back.
+    hover_shape: Option<(usize, ShapeId)>,
     /// The main step whose media effects are being set off, and how far into it they have been.
     media_clock: Option<(usize, f64)>,
     /// Media effects set off and not yet carried out: (shape, effect id).
@@ -284,6 +287,7 @@ impl Show {
             media_slide: None,
             last_viewed: None,
             links: None,
+            hover_shape: None,
             media_clock: None,
             media_cues: vec![],
             sound_cues: vec![],
@@ -646,5 +650,7 @@ fn show_fills_screen(reading: bool, show_type: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_hover_action;
 #[cfg(test)]
 mod tests_presenter_laser;

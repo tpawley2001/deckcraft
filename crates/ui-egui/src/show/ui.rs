@@ -245,6 +245,15 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
     let media_click = if clicked && on_slide && gif_click.is_none() { media_hit(ctx, ui, show, doc) } else { None };
     let under = if on_slide && gif_click.is_none() && media_click.is_none() { shapes_under_pointer(ctx, ui, show, doc, now) } else { None };
     let pointing = under.as_ref().is_some_and(|u| u.pick.is_some());
+    // A Mouse Over action runs when the pointer moves onto its shape, with no click. Pen and laser
+    // (see `on_slide`) and an open menu or dialog hold it.
+    if !clicked
+        && let Some(u) = under.as_ref()
+        && !app.overlay_open(ctx)
+        && let Some(l) = show.hover_slide(doc, u)
+    {
+        follow_link(ctx, doc, show, &l, out);
+    }
     if let Some(id) = gif_click {
         let _ = app.run("media.gifPlay", json!({"id": id}));
     } else if let Some((id, clip)) = media_click {
@@ -254,14 +263,7 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
         }
         app.media.toggle(doc_uid, doc, id, &clip, crate::media::Owner::Show);
     } else if clicked && let Some(Pick::Text(l)) = under.as_ref().and_then(|u| u.pick.clone()) {
-        show.cue_link_sound(&l);
-        let last = show.last_viewed;
-        match show.state.follow_link(doc, &l, last) {
-            LinkJump::Show(a) => out.actions.push(a),
-            LinkJump::Open(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
-            LinkJump::Exit => out.keep = false,
-            LinkJump::None => {}
-        }
+        follow_link(ctx, doc, show, &l, out);
     } else if show.grid && clicked {
         let aspect = slide_aspect(doc);
         if let Some(p) = pointer
@@ -365,6 +367,18 @@ fn advance(app: &mut SlideApp, show: &mut Show, f: &Fr, out: &mut Out) {
     show_media(app, show, doc_uid, doc);
     run_media_cues(app, show, doc_uid, doc);
     run_sound_cues(app, show, doc_uid, doc);
+}
+
+/// Follow a text hyperlink or a Mouse Over action: its sound, then what it does.
+fn follow_link(ctx: &egui::Context, doc: &Presentation, show: &mut Show, l: &Hyperlink, out: &mut Out) {
+    show.cue_link_sound(l);
+    let last = show.last_viewed;
+    match show.state.follow_link(doc, l, last) {
+        LinkJump::Show(a) => out.actions.push(a),
+        LinkJump::Open(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
+        LinkJump::Exit => out.keep = false,
+        LinkJump::None => {}
+    }
 }
 
 /// The action (Insert ▸ Action) of shape `id` on slide `slide`, inside groups too.

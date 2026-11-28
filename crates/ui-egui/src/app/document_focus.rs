@@ -66,7 +66,7 @@ impl SlideApp {
     }
 
     /// Whether a dialog ([`Self::dialog_open`]), or an egui menu or popup, is up.
-    fn overlay_open(&self, ctx: &egui::Context) -> bool {
+    pub(crate) fn overlay_open(&self, ctx: &egui::Context) -> bool {
         self.dialog_open(ctx) || ctx.any_popup_open() || egui::Popup::is_any_open(ctx)
     }
 
