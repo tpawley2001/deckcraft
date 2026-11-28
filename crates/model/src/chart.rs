@@ -322,6 +322,10 @@ pub struct Series {
     /// Per-point data label overrides (`c:dLbls/c:dLbl`, §21.2.2.47), by point index.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub point_labels: Vec<(usize, PointLabel)>,
+    /// The data labels' own text properties (`c:dLbls/c:txPr`, ECMA-376 Part 1 §21.2.2.216): the
+    /// series' `c:dLbls`, else the plot group's. Default: the chart's automatic label text.
+    #[serde(skip_serializing_if = "AxisLabelText::is_default")]
+    pub label_text: AxisLabelText,
     /// Per-point marker overrides (`c:dPt/c:marker`), by point index.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub point_markers: Vec<(usize, PointMarker)>,
