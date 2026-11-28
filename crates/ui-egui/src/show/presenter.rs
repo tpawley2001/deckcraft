@@ -142,6 +142,7 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
     // The presenter clock only moves when this window is drawn again.
     ctx.request_repaint_after(std::time::Duration::from_millis(500));
     let mut actions = vec![];
+    let audience = ctx.viewport_id();
     // The presenter window is dark; default buttons draw dark text on it (#221).
     let button = |ui: &mut Ui, s: &str| {
         ui.add(egui::Button::new(egui::RichText::new(s).size(15.0).color(Color32::WHITE)).fill(Color32::from_gray(60)).min_size(vec2(0.0, 30.0)))
@@ -198,11 +199,15 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                     if button(ui, show.zoom_label()).clicked() {
                         show.zoom_key();
                     }
+                    if button(ui, if show.laser { "Laser on" } else { "Laser" }).clicked() {
+                        show.set_laser(!show.laser);
+                    }
                 });
                 ui.add_space(8.0);
                 let avail = ui.available_rect_before_wrap();
                 if show.presenter_grid {
                     // The grid fills this window; the audience keeps seeing the current slide.
+                    set_laser_at(ctx, audience, show, None);
                     paint_grid(ui.painter(), ui.ctx(), show, doc, avail);
                     let hit = ui.interact(avail, ui.scope_id().with("presenter_grid"), Sense::click());
                     if hit.clicked()
@@ -244,6 +249,18 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                 if let Some(c) = show.blank {
                     ui.painter().rect_filled(cr, CornerRadius::ZERO, c);
                 }
+                // With the laser on, pointing at the current slide moves the audience's dot.
+                let pointed = ui
+                    .ctx()
+                    .pointer_hover_pos()
+                    .filter(|_| show.laser && !show.ended && cr.width() > 1.0 && cr.height() > 1.0 && ui.rect_contains_pointer(cr));
+                let at = pointed.map(|p| (((p.x - cr.min.x) / cr.width()).clamp(0.0, 1.0), ((p.y - cr.min.y) / cr.height()).clamp(0.0, 1.0)));
+                set_laser_at(ctx, audience, show, at);
+                if let Some(p) = pointed {
+                    let c = theme::to_color32(doc.show.laser_color);
+                    ui.painter().circle_filled(p, 16.0, Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 70));
+                    ui.painter().circle_filled(p, 5.5, c);
+                }
                 let nr = next_rect(right, doc);
                 ui.painter().text(right.min, Align2::LEFT_TOP, "Next", theme::font(13.0), Color32::from_gray(170));
                 match &next_tex {
@@ -278,6 +295,7 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
             });
             if ui.input(|i| i.viewport().close_requested()) {
                 show.presenter = false;
+                show.laser_at = None;
                 // A grid left open in the closed window would hold auto-advance for the rest of the show.
                 show.presenter_grid = false;
             }
@@ -287,6 +305,14 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
         if !show.apply(a, doc, now) {
             *keep = false;
         }
+    }
+}
+
+/// Moves the Presenter View's laser point, repainting the audience window when it changes so the dot follows.
+fn set_laser_at(ctx: &egui::Context, audience: egui::ViewportId, show: &mut Show, at: Option<(f32, f32)>) {
+    if show.laser_at != at {
+        show.laser_at = at;
+        ctx.request_repaint_of(audience);
     }
 }
 

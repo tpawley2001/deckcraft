@@ -430,6 +430,7 @@ impl Show {
         self.pen = on;
         if on {
             self.laser = false;
+            self.laser_at = None;
         }
     }
 
@@ -437,6 +438,8 @@ impl Show {
         self.laser = on;
         if on {
             self.pen = false;
+        } else {
+            self.laser_at = None;
         }
     }
 
@@ -444,6 +447,7 @@ impl Show {
     fn arrow(&mut self) {
         self.pen = false;
         self.laser = false;
+        self.laser_at = None;
     }
 
     /// The backdrop for `key`: kept from earlier, waited for if it is being rendered ahead of
