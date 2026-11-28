@@ -8,7 +8,7 @@ use deckcraft_model::style::Fill;
 use deckcraft_model::{AnimClass, AnimStart, Animation, ColorScheme, MediaId, Rgba, SchemeSlot, Shape, ShapeId, Slide, TextBody, Xfrm};
 
 use crate::AnimState;
-use crate::effects::{EffectSpec, exit_base, motion_path};
+use crate::effects::{EffectSpec, exit_base, has_native_playback, motion_path};
 
 /// Delay between paragraphs of a by-paragraph build that isn't on click (seconds).
 pub const PARAGRAPH_STAGGER: f64 = 0.5;
@@ -780,7 +780,7 @@ fn shape_index(shapes: &[Shape]) -> HashMap<ShapeId, &Shape> {
 fn build_spec(a: &Animation, xf: Xfrm, sw: f64, sh: f64, resolve: &dyn Fn(&deckcraft_model::ColorRef) -> Rgba) -> EffectSpec {
     let effect = if a.class == AnimClass::Exit { exit_base(&a.effect).to_string() } else { a.effect.clone() };
     let path = if a.class == AnimClass::Path { Some(motion_path(&a.effect, &a.option, a.path.as_deref())) } else { None };
-    EffectSpec {
+    let mut spec = EffectSpec {
         class: a.class,
         effect,
         // Sink Down is Rise Up played backwards, leaving downward.
@@ -791,8 +791,16 @@ fn build_spec(a: &Animation, xf: Xfrm, sw: f64, sh: f64, resolve: &dyn Fn(&deckc
         amount: a.amount,
         color: a.color.as_ref().map(resolve),
         path,
+        kept: None,
         xf,
         slide_w: sw,
         slide_h: sh,
+    };
+    // Effects without native playback play from the behaviours kept from their file, parsed here once.
+    if !has_native_playback(&spec.effect, a.class)
+        && let Some(k) = &a.kept
+    {
+        spec.kept = crate::kept::KeptPlay::parse(&k.xml, &spec).map(Arc::new);
     }
+    spec
 }
