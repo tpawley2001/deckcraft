@@ -18,6 +18,33 @@ pub(super) fn scale_shapes(shapes: &mut [Shape], sx: f64, sy: f64, k: f64, ox: f
                 }
             });
         }
+        if let deckcraft_model::ShapeKind::Table(table) = &mut sh.kind {
+            for col in &mut table.cols {
+                *col *= sx;
+            }
+            for row in &mut table.rows {
+                row.height *= sy;
+                for cell in &mut row.cells {
+                    if k != 1.0 {
+                        let margins = cell.margins.unwrap_or([7.2, 7.2, 3.6, 3.6]);
+                        cell.margins = Some(margins.map(|margin| margin * k));
+                    }
+                    for paragraph in &mut cell.text.paragraphs {
+                        if let Some(size) = paragraph.def_props.size.as_mut() {
+                            *size = (*size * k).max(1.0);
+                        }
+                        for run in &mut paragraph.runs {
+                            if let Some(size) = run.props.size.as_mut() {
+                                *size = (*size * k).max(1.0);
+                            } else if paragraph.def_props.size.is_none() && k != 1.0 {
+                                // Table cells without explicit sizes use the 18 pt model default.
+                                run.props.size = Some((18.0 * k).max(1.0));
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -56,11 +83,13 @@ pub(super) fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
         };
         // Masters and layouts stretch to the new size; slides scale by mode.
         let (msx, msy) = (size.width / old.width.max(1.0), size.height / old.height.max(1.0));
+        // Without scaling, master and layout text keeps its size.
+        let mk = if mode == "none" { 1.0 } else { msx.min(msy) };
         for m in &mut doc.masters {
             let m = Arc::make_mut(m);
-            scale_shapes(&mut m.shapes, msx, msy, 1.0, 0.0, 0.0);
+            scale_shapes(&mut m.shapes, msx, msy, mk, 0.0, 0.0);
             for l in &mut m.layouts {
-                scale_shapes(&mut l.shapes, msx, msy, 1.0, 0.0, 0.0);
+                scale_shapes(&mut l.shapes, msx, msy, mk, 0.0, 0.0);
             }
         }
         for sl in &mut doc.slides {
