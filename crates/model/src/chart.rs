@@ -275,6 +275,10 @@ pub struct PointLabel {
     /// `c:delete val="1"`: this point has no label.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    /// `c:layout/c:manualLayout` x, y in factor mode: the label's offset from its automatic
+    /// position as a fraction of the chart frame's width and height (ECMA-376 Part 1, 21.2.2.95).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

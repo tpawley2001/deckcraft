@@ -188,7 +188,10 @@ fn scatter_labels_bottom_and_centre() {
 
 #[test]
 fn a_point_override_moves_or_deletes_one_label() {
-    let points = vec![(0, PointLabel { pos: Some(LabelPos::Bottom), deleted: false }), (2, PointLabel { pos: None, deleted: true })];
+    let points = vec![
+        (0, PointLabel { pos: Some(LabelPos::Bottom), deleted: false, offset: None }),
+        (2, PointLabel { pos: None, deleted: true, offset: None }),
+    ];
     let (ctr, ink) = label_ink(&chart(ChartType::Scatter, true, Some(LabelPos::Right), points));
     assert_bottom(ctr[0], &ink[0]);
     assert_right(ctr[1], &ink[1]);

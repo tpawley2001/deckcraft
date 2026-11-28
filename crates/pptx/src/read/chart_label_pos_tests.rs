@@ -66,5 +66,11 @@ fn point_overrides_read_by_index() {
     assert_eq!(s.label_pos, Some(LabelPos::Right));
     let mut got = s.point_labels.clone();
     got.sort_by_key(|(i, _)| *i);
-    assert_eq!(got, vec![(1, PointLabel { pos: Some(LabelPos::Center), deleted: false }), (2, PointLabel { pos: None, deleted: true })]);
+    assert_eq!(
+        got,
+        vec![
+            (1, PointLabel { pos: Some(LabelPos::Center), deleted: false, offset: None }),
+            (2, PointLabel { pos: None, deleted: true, offset: None })
+        ]
+    );
 }

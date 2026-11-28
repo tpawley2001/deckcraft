@@ -736,6 +736,14 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser
             if l.deleted {
                 w.val("c:delete", 1);
             } else {
+                if let Some([x, y]) = l.offset.filter(|o| o.iter().all(|v| v.is_finite())) {
+                    w.open0("c:layout");
+                    w.open0("c:manualLayout");
+                    w.val("c:x", fmt_num(x));
+                    w.val("c:y", fmt_num(y));
+                    w.close("c:manualLayout");
+                    w.close("c:layout");
+                }
                 if let Some(pos) = l.pos {
                     w.val("c:dLblPos", label_pos_val(pos));
                 }
@@ -2028,7 +2036,10 @@ mod tests {
         c.raw = None;
         c.series[0].data_labels = Some(true);
         c.series[0].label_pos = Some(LabelPos::Left);
-        let labels = vec![(0, PointLabel { pos: Some(LabelPos::Top), deleted: false }), (1, PointLabel { pos: None, deleted: true })];
+        let labels = vec![
+            (0, PointLabel { pos: Some(LabelPos::Top), deleted: false, offset: None }),
+            (1, PointLabel { pos: None, deleted: true, offset: None }),
+        ];
         c.series[0].point_labels = labels.clone();
         let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
         assert_eq!(back.series[0].label_pos, Some(LabelPos::Left));
