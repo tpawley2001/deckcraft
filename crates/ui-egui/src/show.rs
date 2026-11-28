@@ -647,4 +647,6 @@ fn show_fills_screen(reading: bool, show_type: &str) -> bool {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_hover_action;
+#[cfg(test)]
 mod tests_presenter_laser;
