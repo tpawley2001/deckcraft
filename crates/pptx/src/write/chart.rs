@@ -283,13 +283,22 @@ fn rich(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: 
 
 /// An axis title in the chart's text colour.
 fn title(w: &mut W, text: &str, c: &Chart) {
-    title_sized(w, text, text_color(c).as_ref(), None, (None, None));
+    title_sized(w, text, text_color(c).as_ref(), None, (None, None), None);
 }
 
-/// A title in `color`, at `size` and weight `bold` when set (the chart's own title).
-fn title_sized(w: &mut W, text: &str, color: Option<&deckcraft_model::ColorRef>, size: Option<f64>, style: (Option<bool>, Option<bool>)) {
+/// A title in `color`, at `size` and weight `bold` when set, placed at `position` when given (the
+/// chart's own title).
+fn title_sized(
+    w: &mut W,
+    text: &str,
+    color: Option<&deckcraft_model::ColorRef>,
+    size: Option<f64>,
+    style: (Option<bool>, Option<bool>),
+    position: Option<(f64, f64)>,
+) {
     w.open0("c:title");
     rich(w, text, color, size, style);
+    title_layout_xml(w, position);
     w.val("c:overlay", 0);
     w.close("c:title");
 }
@@ -339,6 +348,7 @@ fn title_runs(w: &mut W, c: &Chart, color: Option<&deckcraft_model::ColorRef>) {
     }
     w.close("c:rich");
     w.close("c:tx");
+    title_layout_xml(w, c.title_position);
     w.val("c:overlay", 0);
     if c.title_size.is_some() || c.title_bold.is_some() || c.title_italic.is_some() {
         w.open0("c:txPr");
@@ -353,6 +363,20 @@ fn title_runs(w: &mut W, c: &Chart, color: Option<&deckcraft_model::ColorRef>) {
         w.close("c:txPr");
     }
     w.close("c:title");
+}
+
+/// A chart title's `c:layout` when it is placed by hand: its left and top in edge mode as fractions
+/// of the chart frame (ECMA-376 Part 1, 21.2.2.95); nothing for an automatic title.
+fn title_layout_xml(w: &mut W, position: Option<(f64, f64)>) {
+    let Some((x, y)) = position.filter(|(x, y)| x.is_finite() && y.is_finite()) else { return };
+    w.open0("c:layout");
+    w.open0("c:manualLayout");
+    w.val("c:xMode", "edge");
+    w.val("c:yMode", "edge");
+    w.val("c:x", fmt_num(x.clamp(0.0, 1.0)));
+    w.val("c:y", fmt_num(y.clamp(0.0, 1.0)));
+    w.close("c:manualLayout");
+    w.close("c:layout");
 }
 
 /// Points one cache writes. Excel and PowerPoint hold 32,000 points per series, so this is far
@@ -1318,6 +1342,21 @@ fn plot_layout_xml(w: &mut W, c: &Chart) {
     w.close("c:layout");
 }
 
+/// The legend's hand-placed box as `c:layout/c:manualLayout` in edge mode, its width and height
+/// as sizes (ECMA-376 Part 1, 21.2.2.95); nothing for an automatically placed legend.
+fn legend_layout_xml(w: &mut W, c: &Chart) {
+    let Some(layout) = c.legend_layout.filter(|l| l.is_valid()) else { return };
+    w.open0("c:layout");
+    w.open0("c:manualLayout");
+    w.val("c:xMode", "edge");
+    w.val("c:yMode", "edge");
+    for (tag, value) in [("c:x", layout.x), ("c:y", layout.y), ("c:w", layout.width), ("c:h", layout.height)] {
+        w.val(tag, fmt_num(value));
+    }
+    w.close("c:manualLayout");
+    w.close("c:layout");
+}
+
 /// Whether `root` is in the chartex namespace (a `cx:chartSpace` part). Judged from the namespace
 /// the root's own prefix binds to, so a plain chart that merely declares the chartex namespace is
 /// not mistaken for one.
@@ -1404,7 +1443,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
             // The title's own colour, else the chart's text colour.
             let color = c.title_color.clone().or_else(|| text_color(c));
             if c.title_runs.is_empty() {
-                title_sized(&mut w, t, color.as_ref(), c.title_size, (c.title_bold, c.title_italic));
+                title_sized(&mut w, t, color.as_ref(), c.title_size, (c.title_bold, c.title_italic), c.title_position);
             } else {
                 title_runs(&mut w, c, color.as_ref());
             }
@@ -1497,6 +1536,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         for e in &c.legend_entries {
             legend_entry(&mut w, e);
         }
+        legend_layout_xml(&mut w, c);
         w.val("c:overlay", u8::from(c.legend_overlay));
         tx_pr_sized(&mut w, c, c.legend_text_size);
         w.close("c:legend");

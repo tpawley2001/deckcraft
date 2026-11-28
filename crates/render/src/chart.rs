@@ -974,8 +974,9 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
         let title_top = area.y0 + title_size * auto_title_drop(c, chart_ex);
         // The title's own colour (its rich text or `c:txPr`), else the chart's text colour.
         let title_col = c.title_color.as_ref().map_or(text_col, |tc| rctx.color(tc, None));
-        let style = LabelStyle { size: title_size, align: Align::Center, anchor: Anchor::Top, col: title_col, bold: title_bold };
-        area.y0 += draw_title(ctx, rctx, m, (c, t), style, Rect::new(0.0, title_top, w, title_top));
+        let (align, top) = title_place(c, w, h, title_top);
+        let style = LabelStyle { size: title_size, align, anchor: Anchor::Top, col: title_col, bold: title_bold };
+        area.y0 += draw_title(ctx, rctx, m, (c, t), style, top);
     }
     // A chart (or the view drawn for it) with no series: PowerPoint draws only the chart area's
     // own fill, outline and an explicit title; no plot area, axes, gridlines, legend or data table.
@@ -997,6 +998,7 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
             base: c.legend_text_size.filter(|v| v.is_finite() && *v > 0.0).map_or(base, |v| v.min(400.0)),
             text_color: text_col,
             width: w,
+            height: h,
             // A flat pie whose text size comes from the file sizes its legend from the measured text
             // too: PowerPoint ends the widest entry's text at the chart's inner margin and leaves
             // the plot the gap beside it (measured with 18 pt Calibri entries, style 18 or 2).
@@ -1806,7 +1808,7 @@ fn xy_inside_plot(plot: Rect, area: Rect, base: f64, inside: XyInside) -> Rect {
 
 /// A 3-D pie whose legend PowerPoint places automatically on the right (not overlaid).
 fn is_pie3d_right(c: &Chart) -> bool {
-    c.kind == ChartType::Pie && c.view3d.is_some() && c.legend.as_deref() == Some("r") && !c.legend_overlay
+    c.kind == ChartType::Pie && c.view3d.is_some() && c.legend.as_deref() == Some("r") && !c.legend_overlay && manual_legend_box(c).is_none()
 }
 
 /// The box a 3-D pie beside an automatic right legend (`on`; otherwise `area` itself) is centred
@@ -1923,7 +1925,14 @@ fn pie_label_room(c: &Chart, area: Rect, chart_width: f64, manual: bool) -> Rect
 fn pie_row_legend_room(c: &Chart, area: Rect, h: f64, manual: bool, title: f64, legend: f64) -> Rect {
     let labelled = c.series.first().is_some_and(|s| (0..s.values.len()).any(|i| c.pie_label_text(0, i).is_some()));
     let pos = c.legend.as_deref();
-    if manual || labelled || c.legend_overlay || !is_flat_pie(c) || !matches!(pos, Some("t" | "b")) || !h.is_finite() {
+    if manual
+        || labelled
+        || c.legend_overlay
+        || manual_legend_box(c).is_some()
+        || !is_flat_pie(c)
+        || !matches!(pos, Some("t" | "b"))
+        || !h.is_finite()
+    {
         return area;
     }
     let edge = |size: f64| PIE_EDGE_PT + PIE_EDGE_EM * size;
@@ -1945,6 +1954,30 @@ fn pie_row_legend_room(c: &Chart, area: Rect, h: f64, manual: bool, title: f64, 
 const PIE_EDGE_PT: f64 = 26.6;
 const PIE_EDGE_EM: f64 = 0.88;
 
+/// The inset of a chart title's text from its box's left and top edges, in points. PowerPoint's
+/// PDF export puts a hand-placed title's text 2.9 pt (18 pt title) and 3.1 pt (10.8 pt title) right
+/// of its box's left edge, which includes the first glyph's side bearing.
+const TITLE_BOX_INSET: f64 = 2.5;
+
+/// The title's alignment and the rectangle it is drawn from the top of: a title placed by hand
+/// (edge mode) starts at its corner, left-aligned; else centred across the frame at `auto_top`. The
+/// plot keeps its automatic layout below the title's band either way.
+fn title_place(c: &Chart, w: f64, h: f64, auto_top: f64) -> (Align, Rect) {
+    match manual_title_corner(c, w, h) {
+        Some((x, y)) => (Align::Left, Rect::new(x, y, w.max(x), y)),
+        None => (Align::Center, Rect::new(0.0, auto_top, w, auto_top)),
+    }
+}
+
+/// Where a hand-placed title's text starts in a `w` x `h` frame: its box's corner
+/// ([`Chart::title_position`], edge mode) moved in by [`TITLE_BOX_INSET`]. `None`: the automatic
+/// position.
+fn manual_title_corner(c: &Chart, w: f64, h: f64) -> Option<(f64, f64)> {
+    let (x, y) = c.title_position.filter(|(x, y)| x.is_finite() && y.is_finite())?;
+    let corner = (x.clamp(0.0, 1.0) * w + TITLE_BOX_INSET, y.clamp(0.0, 1.0) * h + TITLE_BOX_INSET);
+    (corner.0.is_finite() && corner.1.is_finite()).then_some(corner)
+}
+
 /// How far below the top of its band an automatically placed flat chart's title is drawn, as a
 /// fraction of the title's size (measured on PowerPoint's PDF export). 3-D and chartex charts keep
 /// their own measured title positions.
@@ -1964,7 +1997,7 @@ fn title_band(flat_pie: bool) -> f64 {
 
 /// A radar chart in `area` (`auto`: PowerPoint's automatic layout; `legend`: a legend is drawn).
 fn draw_radar(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (mut area, auto, legend): (Rect, bool, bool), base: f64, text_col: Rgba) {
-    if auto && legend && !c.legend_overlay && c.legend.as_deref() == Some("r") {
+    if auto && legend && !c.legend_overlay && manual_legend_box(c).is_none() && c.legend.as_deref() == Some("r") {
         // PowerPoint centres an automatically laid out web closer to a right legend than the
         // gap it leaves beside other charts' plots.
         area.x1 += base * (LEGEND_GAP - RADAR_LEGEND_GAP);
@@ -2386,6 +2419,8 @@ struct LegendDraw<'a, 'ctx> {
     base: f64,
     text_color: Rgba,
     width: f64,
+    /// The chart frame's height (a hand-placed legend box is a fraction of it).
+    height: f64,
     /// Size the legend from its measured text and set it apart by PowerPoint's gap (automatic
     /// layout); otherwise from an estimate of its text.
     measured: bool,
@@ -2508,7 +2543,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     // PowerPoint's: one value for every entry of the row, growing with the entries' mean text width
     // and (up to six) with their count. Least-squares fit to PowerPoint's PDF export of 12 bottom
     // legends (9-12 pt Calibri and Aptos, 2-8 entries, 24-41 pt texts), within 0.26 pt of each.
-    let row_gap = if draw.measured && !vertical && !text_ws.is_empty() {
+    let any_row_gap = if draw.measured && !text_ws.is_empty() {
         let mean_w = text_ws.iter().sum::<f64>() / text_ws.len() as f64;
         let count = text_ws.len().min(LEGEND_ROW_GAP_MAX_COUNT) as f64;
         let g = base * (LEGEND_ROW_GAP_EM + LEGEND_ROW_GAP_PER_ENTRY_EM * count) + LEGEND_ROW_GAP_TEXT_SHARE * mean_w;
@@ -2516,6 +2551,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     } else {
         None
     };
+    let row_gap = any_row_gap.filter(|_| !vertical);
     // The block is sized and centred with 0.6 x size after each entry: PowerPoint keeps the first
     // entry there and the wider row gap only moves the later entries right (measured on its PDF
     // export: the first text within 0.2 pt of that place, the later ones a whole gap further).
@@ -2528,6 +2564,13 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     } else {
         ((item_ws.iter().sum::<f64>() - trail).min(width * 0.9), tallest * 1.4)
     };
+    if let Some(manual) = manual_legend_box(c) {
+        let frame = Rect::new(manual.x * width, manual.y * draw.height, (manual.x + manual.width) * width, (manual.y + manual.height) * draw.height);
+        let (origin, vertical, row_gap) = manual_legend_origin(frame, &item_ws, base, &styles, any_row_gap);
+        draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
+        // A hand-placed legend leaves the plot where it was, as an overlaid one does.
+        return area;
+    }
     let mut gap = base * if draw.measured { LEGEND_GAP } else { 0.5 };
     // The plot's place beside a side legend was fitted to PowerPoint (LEGEND_GAP, 3-D margins) when
     // square keys took a 1.0 x size slot (0.7 key, 0.3 gap). PowerPoint's own slot is smaller and its
@@ -2581,6 +2624,35 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     }
     draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
     plot_area
+}
+
+/// The legend's hand-placed box (`c:legend/c:layout/c:manualLayout`, edge mode) when it is usable.
+fn manual_legend_box(c: &Chart) -> Option<deckcraft_model::chart::ManualLayout> {
+    c.legend_layout.filter(|l| l.is_valid())
+}
+
+/// Where a legend in the hand-placed box `frame` starts, whether its entries run in a column, and
+/// the space after each entry of a row. The entries form one row when they fit side by side in the
+/// box's width (with the spacing a bottom legend's row uses), else one column; the block is centred
+/// in the box both ways and may overflow it. `item_ws` holds each entry's width plus 0.6 x `base`
+/// (see [`draw_legend`]); `row_gap` is the measured row spacing, if any.
+fn manual_legend_origin(frame: Rect, item_ws: &[f64], base: f64, styles: &[(f64, bool, Rgba)], row_gap: Option<f64>) -> (Point, bool, Option<f64>) {
+    let spare = base * 0.6;
+    let n = item_ws.len();
+    // An entry's own extent and what follows it in a row.
+    let entry = |i: usize| item_ws.get(i).copied().unwrap_or(0.0) - spare;
+    let after = |i: usize| row_gap.unwrap_or_else(|| styles.get(i).map_or(base, |s| s.0) * 0.6);
+    let row_w = (0..n).map(entry).sum::<f64>() + (0..n.saturating_sub(1)).map(after).sum::<f64>();
+    let tallest = styles.iter().map(|s| s.0).fold(base, f64::max);
+    let (cx, cy) = ((frame.x0 + frame.x1) / 2.0, (frame.y0 + frame.y1) / 2.0);
+    if row_w.is_finite() && row_w <= frame.width() {
+        return (Point::new(cx - row_w / 2.0, cy - tallest * 0.65), false, row_gap);
+    }
+    // A column: whole row pitches between entries, the last entry's own line height at the end.
+    let col_w = (0..n).map(entry).fold(0.0, f64::max);
+    let pitches = styles.iter().rev().skip(1).map(|s| legend_row_pitch(s.0)).sum::<f64>();
+    let col_h = pitches + styles.last().map_or(base, |s| s.0.max(base)) * 1.3;
+    (Point::new(cx - col_w / 2.0, cy - col_h / 2.0), true, None)
 }
 
 fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: Point, styles: &[(f64, bool, Rgba)], layout: LegendKeyLayout) {
