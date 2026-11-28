@@ -451,6 +451,12 @@ fn axis_label_size(axis: &deckcraft_model::chart::AxisLabelText, base: f64) -> f
     axis.size.filter(|v| v.is_finite()).map_or(base, |v| v.clamp(1.0, 400.0))
 }
 
+/// The text properties series `s`'s data labels are drawn with (`c:dLbls/c:txPr`): its own size,
+/// weight, slant, colour and typeface; the rotation is kept in the model but not drawn.
+pub(crate) fn data_label_text(s: &deckcraft_model::chart::Series) -> deckcraft_model::chart::AxisLabelText {
+    deckcraft_model::chart::AxisLabelText { rotation: None, ..s.label_text.clone() }
+}
+
 fn label_angle(axis: &deckcraft_model::chart::AxisLabelText) -> f64 {
     axis.rotation.filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-90.0, 90.0)
 }
@@ -3345,14 +3351,16 @@ fn line_value_labels(
     // area); scatter and bubble series place theirs by `c:dLblPos` ([`xy_point_labels`]).
     if matches!(kind, ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine) && c.series_data_labels(s) {
         let gap = base * 0.3 + 3.5;
+        let text = data_label_text(s);
         for ((q, i), v) in pts.iter().zip(index).zip(values) {
-            label(
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
                 &c.data_label(s, *v),
                 moved_label(s, *i, Rect::new(q.x - 40.0, q.y - gap - base * 1.4, q.x + 40.0, q.y - gap), frame),
                 LabelStyle { size: base * 0.9, align: Align::Center, anchor: Anchor::Bottom, col: text_color, bold: false },
+                &text,
             );
         }
     }
@@ -3388,7 +3396,7 @@ fn xy_point_labels(
     values: &[f64],
     base: f64,
     frame: (f64, f64),
-) -> Vec<(String, Rect, Align, Anchor)> {
+) -> Vec<XyLabel> {
     use deckcraft_model::chart::LabelPos;
     if !c.series_data_labels(s) {
         return Vec::new();
@@ -3424,14 +3432,17 @@ fn xy_point_labels(
             None if s.values.get(*i).copied().flatten().is_none() => c.point_data_label(s, *i, *v),
             None => continue,
         };
-        out.push((text, moved_label(s, *i, r, frame), align, anchor));
+        out.push((text, moved_label(s, *i, r, frame), align, anchor, data_label_text(s)));
     }
     out
 }
 
-fn draw_xy_labels(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, labels: Vec<(String, Rect, Align, Anchor)>, base: f64, col: Rgba) {
-    for (text, r, align, anchor) in labels {
-        label(ctx, rctx, m, &text, r, LabelStyle { size: base * 0.9, align, anchor, col, bold: false });
+/// A scatter or bubble data label: its text, box, alignment, anchor and text properties.
+type XyLabel = (String, Rect, Align, Anchor, deckcraft_model::chart::AxisLabelText);
+
+fn draw_xy_labels(ctx: &mut dyn Canvas, rctx: &Ctx, m: Affine, labels: Vec<XyLabel>, base: f64, col: Rgba) {
+    for (text, r, align, anchor, props) in labels {
+        label_with_axis(ctx, rctx, m, &text, r, LabelStyle { size: base * 0.9, align, anchor, col, bold: false }, &props);
     }
 }
 
@@ -3514,7 +3525,7 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
             if kind.percent()
                 && let Some(text) = bar_data_label(c, kind, s, i)
             {
-                labels.push((text, moved_label(s, i, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y), draw.frame)));
+                labels.push((text, moved_label(s, i, Rect::new(x - band * 0.5, y - base * 1.4, x + band * 0.5, y), draw.frame), data_label_text(s)));
             }
             values.push(own);
         }
@@ -3561,14 +3572,15 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
     }
     draw_bubble_series(ctx, rctx, c, m, bubbles);
     draw_xy_labels(ctx, rctx, m, bubble_labels, base, draw.text_color);
-    for (text, rect) in labels {
-        label(
+    for (text, rect, props) in labels {
+        label_with_axis(
             ctx,
             rctx,
             m,
             &text,
             rect,
             LabelStyle { size: base * 0.85, align: Align::Center, anchor: Anchor::Bottom, col: draw.text_color, bold: false },
+            &props,
         );
     }
 }
@@ -3985,11 +3997,8 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
         let upward = horiz && bk == ChartType::Bar && !waterfall && !c.cat_reversed;
         // Error bars need each series' mean and spread: worked out once, not per point.
         let stats: Vec<deckcraft_model::chart::SeriesStats> = bars.iter().map(|(_, s)| deckcraft_model::chart::SeriesStats::of(&s.values)).collect();
-        let mut labels: Vec<(String, Rect, Align, Anchor)> = vec![];
+        let mut labels: Vec<(String, Rect, Align, Anchor, deckcraft_model::chart::AxisLabelText)> = vec![];
         let size = c.style_text_sizes.data_label.filter(|_| c.text_size.is_none()).unwrap_or(base * 0.9);
-        // PowerPoint pads an outside-end label's box away from the bar's end by about
-        // 0.215 em more than our 2 pt (measured at 18 pt from its PDF export).
-        let extra = 0.215 * size;
         // Every bar's box first (category, bar, value, start and end), so a style's shadow goes
         // under all of them before any bar is drawn.
         let mut boxes: Vec<(usize, usize, f64, f64, f64, Rect)> = vec![];
@@ -4074,6 +4083,10 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
                 }
             }
             if let Some(t) = bar_data_label(c, bk, s, i) {
+                let props = data_label_text(s);
+                // PowerPoint pads an outside-end label's box away from the bar's end by about
+                // 0.215 em more than our 2 pt (measured at 18 pt from its PDF export).
+                let extra = 0.215 * axis_label_size(&props, size);
                 let (t, lr, align, anchor) = if stacked && !waterfall {
                     // Stacked segments carry their label in the middle, drawn once every
                     // segment is down so the next one up doesn't cover it.
@@ -4089,11 +4102,11 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
                 } else {
                     (t, Rect::new(r.x0 - 10.0, r.y0 - extra - base * 1.4, r.x1 + 10.0, r.y0 - extra), Align::Center, Anchor::Bottom)
                 };
-                labels.push((t, moved_label(s, i, lr, draw.frame), align, anchor));
+                labels.push((t, moved_label(s, i, lr, draw.frame), align, anchor, props));
             }
         }
-        for (t, lr, align, anchor) in labels {
-            label(ctx, rctx, m, &t, lr, LabelStyle { size, align, anchor, col: text_col, bold: false });
+        for (t, lr, align, anchor, props) in labels {
+            label_with_axis(ctx, rctx, m, &t, lr, LabelStyle { size, align, anchor, col: text_col, bold: false }, &props);
         }
     }
     err_marks
@@ -4252,8 +4265,9 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (area, frame
         }
         if let Some(text) = c.pie_label_text(0, i) {
             let lp = at(r * 0.65, mid);
-            let h = pie_label_half_height(&text, base);
-            label(
+            let props = data_label_text(s);
+            let h = pie_label_half_height(&text, axis_label_size(&props, base));
+            label_with_axis(
                 ctx,
                 rctx,
                 m,
@@ -4268,6 +4282,7 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (area, frame
                     col: text_col,
                     bold: false,
                 },
+                &props,
             );
         }
     }

@@ -186,6 +186,12 @@ fn axis_tx_pr(w: &mut W, c: &Chart, text: &deckcraft_model::chart::AxisLabelText
         tx_pr(w, c);
         return;
     }
+    text_tx_pr(w, c, text, c.text_size);
+}
+
+/// `c:txPr` from `text`, with `base_size` (points) when `text` has no size and the chart's text
+/// colour when it has no colour.
+fn text_tx_pr(w: &mut W, c: &Chart, text: &deckcraft_model::chart::AxisLabelText, base_size: Option<f64>) {
     w.open0("c:txPr");
     let mut a = A::new();
     if let Some(rot) = text.rotation.filter(|v| v.is_finite()) {
@@ -202,7 +208,7 @@ fn axis_tx_pr(w: &mut W, c: &Chart, text: &deckcraft_model::chart::AxisLabelText
     if let Some(v) = text.italic {
         a = a.a("i", u8::from(v));
     }
-    if let Some(v) = text.size.or(c.text_size).filter(|v| v.is_finite()) {
+    if let Some(v) = text.size.or(base_size).filter(|v| v.is_finite()) {
         a = a.a("sz", (v.clamp(1.0, 400.0) * 100.0).round() as u32);
     }
     w.open("a:defRPr", a);
@@ -653,7 +659,11 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
     point_fills(w, s, g);
     if let Some(d) = s.data_labels {
         data_labels(w, c, d, s.label_parts.as_ref(), Some(s));
-    } else if (s.label_parts.is_some() && s.label_parts != c.label_parts) || s.label_pos.is_some() || !s.point_labels.is_empty() {
+    } else if (s.label_parts.is_some() && s.label_parts != c.label_parts)
+        || s.label_pos.is_some()
+        || !s.point_labels.is_empty()
+        || s.label_text != deckcraft_model::chart::AxisLabelText::default()
+    {
         data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref(), Some(s));
     }
     // After labels, before the category and value caches (ECMA-376 series content order).
@@ -776,7 +786,11 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser
             w.close("c:dLbl");
         }
     }
-    tx_pr(w, c);
+    match ser.map(|s| &s.label_text).filter(|t| **t != deckcraft_model::chart::AxisLabelText::default()) {
+        // The labels' own text properties, before the position and flags (CT_DLbls order).
+        Some(text) => text_tx_pr(w, c, text, None),
+        None => tx_pr(w, c),
+    }
     if let Some(pos) = ser.and_then(|s| s.label_pos) {
         w.val("c:dLblPos", label_pos_val(pos));
     }

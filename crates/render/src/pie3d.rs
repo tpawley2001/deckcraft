@@ -11,7 +11,7 @@ use deckcraft_model::resolve::Ctx;
 use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect};
 
-use crate::chart::{LabelStyle, label, pie_explosion, pie_slice_color};
+use crate::chart::{LabelStyle, pie_explosion, pie_slice_color};
 use crate::chart3d::shade;
 use crate::color;
 
@@ -149,8 +149,9 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area:
         let mid = a0 + sweep / 2.0;
         let lp = Point::new(sc.x + r * 0.65 * mid.cos(), sc.y + ry * 0.65 * mid.sin());
         let Some(text) = c.pie_label_text(0, i) else { continue };
-        let h = crate::chart::pie_label_half_height(&text, base);
-        label(
+        let props = c.series.first().map(crate::chart::data_label_text).unwrap_or_default();
+        let h = crate::chart::pie_label_half_height(&text, props.size.filter(|v| v.is_finite()).map_or(base, |v| v.clamp(1.0, 400.0)));
+        crate::chart::label_with_axis(
             ctx,
             rctx,
             m,
@@ -163,6 +164,7 @@ pub(crate) fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area:
                 col: if c.text_color.is_some() { text_col } else { Rgba::WHITE },
                 bold: false,
             },
+            &props,
         );
     }
 }
