@@ -3353,11 +3353,12 @@ fn line_value_labels(
         let gap = base * 0.3 + 3.5;
         let text = data_label_text(s);
         for ((q, i), v) in pts.iter().zip(index).zip(values) {
+            let auto = c.data_label(s, *v);
             label_with_axis(
                 ctx,
                 rctx,
                 m,
-                &c.data_label(s, *v),
+                &c.own_label_text(s, *i, &auto).unwrap_or(auto),
                 moved_label(s, *i, Rect::new(q.x - 40.0, q.y - gap - base * 1.4, q.x + 40.0, q.y - gap), frame),
                 LabelStyle { size: base * 0.9, align: Align::Center, anchor: Anchor::Bottom, col: text_color, bold: false },
                 &text,
@@ -3429,7 +3430,10 @@ fn xy_point_labels(
         // series holds none for the point.
         let text = match c.xy_label_text(s, *i) {
             Some(t) => t,
-            None if s.values.get(*i).copied().flatten().is_none() => c.point_data_label(s, *i, *v),
+            None if s.values.get(*i).copied().flatten().is_none() => {
+                let auto = c.point_data_label(s, *i, *v);
+                c.own_label_text(s, *i, &auto).unwrap_or(auto)
+            }
             None => continue,
         };
         out.push((text, moved_label(s, *i, r, frame), align, anchor, data_label_text(s)));
@@ -4119,11 +4123,14 @@ pub(crate) fn bar_data_label(c: &Chart, bk: ChartType, s: &deckcraft_model::char
         return None;
     }
     let value = s.values.get(i).copied().flatten()?;
-    if bk.percent() {
+    let auto = if bk.percent() {
         let code = s.number_format.as_deref().unwrap_or("General");
-        return Some(deckcraft_model::numfmt::format(code, value, c.number_lang()));
-    }
-    Some(c.point_data_label(s, i, value))
+        deckcraft_model::numfmt::format(code, value, c.number_lang())
+    } else {
+        c.point_data_label(s, i, value)
+    };
+    // The point's own text (`c:dLbl/c:tx`), its value field showing the automatic label.
+    Some(c.own_label_text(s, i, &auto).unwrap_or(auto))
 }
 
 #[cfg(test)]

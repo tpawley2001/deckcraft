@@ -3,7 +3,7 @@
 
 use deckcraft_color::Rgba;
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPos, Series, Trendline, TrendlineType, View3d,
+    AxisCrossing, AxisTicks, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPiece, LabelPos, Series, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -778,6 +778,7 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser
                     w.close("c:manualLayout");
                     w.close("c:layout");
                 }
+                label_own_text(w, *i, &l.text);
                 if let Some(pos) = l.pos {
                     w.val("c:dLblPos", label_pos_val(pos));
                 }
@@ -796,6 +797,46 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser
     }
     label_flags(w, show, p);
     w.close("c:dLbls");
+}
+
+/// A point label's own text, `c:tx/c:rich` (ECMA-376 Part 1 §21.2.2.215): one `a:p` per
+/// paragraph, `a:r` per text piece and `a:fld` per field. Nothing when `text` is empty.
+fn label_own_text(w: &mut W, point: usize, text: &[LabelPiece]) {
+    if text.is_empty() {
+        return;
+    }
+    w.open0("c:tx");
+    w.open0("c:rich");
+    w.empty0("a:bodyPr");
+    w.empty0("a:lstStyle");
+    w.open0("a:p");
+    for (n, piece) in text.iter().enumerate() {
+        match piece {
+            LabelPiece::Text(t) => {
+                for (k, line) in t.split('\n').enumerate() {
+                    if k > 0 {
+                        w.close("a:p");
+                        w.open0("a:p");
+                    }
+                    if !line.is_empty() {
+                        w.open0("a:r");
+                        w.elt("a:t", line);
+                        w.close("a:r");
+                    }
+                }
+            }
+            LabelPiece::Field { kind, cached } => {
+                // A stable id per field, from the point and piece index.
+                let id = format!("{{6C1D0B2A-{:04X}-4000-8000-{:012X}}}", n & 0xFFFF, point as u64 & 0xFFFF_FFFF_FFFF);
+                w.open("a:fld", A::new().a("id", id).a("type", kind));
+                w.elt("a:t", cached);
+                w.close("a:fld");
+            }
+        }
+    }
+    w.close("a:p");
+    w.close("c:rich");
+    w.close("c:tx");
 }
 
 /// The show flags of a `c:dLbls` or `c:dLbl`, then its separator.
@@ -2148,8 +2189,8 @@ mod tests {
         c.series[0].data_labels = Some(true);
         c.series[0].label_pos = Some(LabelPos::Left);
         let labels = vec![
-            (0, PointLabel { pos: Some(LabelPos::Top), deleted: false, offset: None }),
-            (1, PointLabel { pos: None, deleted: true, offset: None }),
+            (0, PointLabel { pos: Some(LabelPos::Top), deleted: false, ..Default::default() }),
+            (1, PointLabel { pos: None, deleted: true, ..Default::default() }),
         ];
         c.series[0].point_labels = labels.clone();
         let back = crate::read::chart::read_chart_xml(&super::chart_xml(&c).0).unwrap();
