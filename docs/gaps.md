@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged; earlier: D0640: Stretch, Crawl, Spiral and Ease In play; row #9 now 72 effects with playback. Scores unchanged)
+> **Last updated:** 2026-11-27 · **Change:** minor (D0642: media actions and action sounds play in the show; earlier: D0640: Stretch, Crawl, Spiral and Ease In play; row #9 now 72 effects with playback. Scores unchanged; earlier: D0636: 66 captured PowerPoint animation presets (#1506) join the catalog with their preset IDs, subtypes and default durations, so they import and save by name; they have no playback yet, so the pickers list only effects that play. Scores unchanged)
 
 
 
@@ -355,9 +355,13 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 - **Evidence:** the slide show plays click-triggered animations, keeps each slide's state across
   visits and ignores shapes an animation has hidden (`crates/anim/src/interact.rs`). Still open,
   found by running three classroom game decks (Jeopardy-style boards, hide-and-reveal, score
-  counters): a click on a shape whose action is "play sound" (`ppaction://media`, 126 and 486
-  shapes in two decks) does nothing; triggers that start on `onStopAudio` or `begin` conditions are
-  not read as triggers. Slide-show click targets follow each shape's geometry (preset or custom
+  counters): two decks have 126 and 486 shapes whose action plays their clip
+  (`ppaction://media`) and were seen doing nothing. A clip directly on the slide already played
+  when clicked, and those decks have not been run again, so why is not known. What the show does
+  now (`crates/ui-egui/src/show/`): a media action plays its clip also inside a group, an
+  action's sound (`a:snd`) plays with the action, and Stop Previous Sound stops the sounds and
+  audio clips that are playing. Still open: hover sounds do not play; triggers that start on
+  `onStopAudio` or `begin` conditions are not read as triggers. Slide-show click targets follow each shape's geometry (preset or custom
   path, after rotation, flips and group transforms; a shape without a fill still takes clicks
   inside its outline; lines take clicks within their stroke), not its bounding box, and follow
   animated translations and scales, including text links.
@@ -508,6 +512,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-27 | minor | D0642 (from #1209): Interactive decks: media actions play clips, also in groups; action sounds play with their action and Stop Previous Sound stops sounds and audio clips. The two game decks were not run again, so the entry stays open with hover sounds and audio-started triggers |
 | 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |
 | 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 64 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve still play as fades). Scores unchanged |
 | 2026-11-27 | trivial | D0632: document properties survive .pptx open + save: a Strict file's extended properties (Company; relationship type `.../extendedProperties`), Manager and HyperlinkBase, and core lastPrinted, language, contentStatus, version and identifier. Tests `crates/pptx/tests/doc_properties_kept.rs`. Scores unchanged |
