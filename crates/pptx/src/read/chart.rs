@@ -770,6 +770,10 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
         // The group's parts, kept on the series so another group of a combo chart can't change them.
         ser.label_parts = stored_parts(p);
     }
+    // The series' own label text properties, else the group's (ECMA-376 Part 1 §21.2.2.216).
+    if let Some(tx) = s.child("dLbls").and_then(|d| d.child("txPr")).or_else(|| g.child("dLbls").and_then(|d| d.child("txPr"))) {
+        ser.label_text = axis_label_text(Some(tx));
+    }
     if let Some(d) = s.child("dLbls") {
         ser.label_pos = d.child_val("dLblPos").and_then(label_pos);
         for l in d.children_named("dLbl").take(MAX_POINT_LABELS) {

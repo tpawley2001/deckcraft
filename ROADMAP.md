@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-27 | D0646: chart data labels take their own text properties (`c:dLbls/c:txPr`): size, bold, italic, colour and typeface are read (series, else plot group), drawn on every data label and written back when a chart is rebuilt. Scores unchanged. |
 | 2026-11-27 | D0637: a combo chart rebuilt from the model (after an edit, or created in the app) keeps its secondary value axis on .pptx save: series on it get their own plot groups and axis pair, with the axis' bounds, major unit, number format, direction and visibility. Tests `crates/pptx/tests/it/chart_combo_secondary_write.rs`. Scores unchanged. |
 | 2026-11-27 | D0636: 66 captured PowerPoint entrance, emphasis and exit presets join the animation catalog with their preset IDs, subtypes and default durations, so decks using them import and save them by name (from #1506); without playback they stay out of the pickers |
 | 2026-11-19 | D0547: WMF/EMF text in GDI's compatible mode under a non-uniform mapping keeps the font's own aspect (glyphs at the y scale on both axes, dx and reference point mapped), as PowerPoint draws chart pictures. Scores unchanged. |
