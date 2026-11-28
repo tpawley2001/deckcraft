@@ -3927,9 +3927,6 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
         let stats: Vec<deckcraft_model::chart::SeriesStats> = bars.iter().map(|(_, s)| deckcraft_model::chart::SeriesStats::of(&s.values)).collect();
         let mut labels: Vec<(String, Rect, Align, Anchor, deckcraft_model::chart::AxisLabelText)> = vec![];
         let size = c.style_text_sizes.data_label.filter(|_| c.text_size.is_none()).unwrap_or(base * 0.9);
-        // PowerPoint pads an outside-end label's box away from the bar's end by about
-        // 0.215 em more than our 2 pt (measured at 18 pt from its PDF export).
-        let auto_extra = 0.215 * size;
         // Every bar's box first (category, bar, value, start and end), so a style's shadow goes
         // under all of them before any bar is drawn.
         let mut boxes: Vec<(usize, usize, f64, f64, f64, Rect)> = vec![];
@@ -4015,7 +4012,9 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
             }
             if let Some(t) = bar_data_label(c, bk, s, i) {
                 let props = data_label_text(s);
-                let extra = if props.size.is_some() { 0.215 * axis_label_size(&props, size) } else { auto_extra };
+                // PowerPoint pads an outside-end label's box away from the bar's end by about
+                // 0.215 em more than our 2 pt (measured at 18 pt from its PDF export).
+                let extra = 0.215 * axis_label_size(&props, size);
                 let (t, lr, align, anchor) = if stacked && !waterfall {
                     // Stacked segments carry their label in the middle, drawn once every
                     // segment is down so the next one up doesn't cover it.
