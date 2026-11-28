@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (D0650: imported effects without native playback play from their kept behaviours; row #9 updated. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
 
 
 
@@ -37,7 +37,7 @@ revision history.
 | 6 | Fonts: only Regular, Bold and Italic faces (#69) | Feature | B | 3–5 | [ui-parity.md](ui-parity.md) |
 | 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
 | 8 | Presenter view isn't placed on the second display | Hardware | B | 3–5 | [slideshow-parity.md](slideshow-parity.md) |
-| 9 | Animation Pane: 138 of ~190 effects catalogued, 72 with playback, effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
+| 9 | Animation Pane: 138 of ~190 effects catalogued, 72 with native playback (imported ones without it play from their kept behaviours), effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
 | 10 | Charts: data grid editing, elements, `chartex` types | Feature | B (data, elements) | 12–20 | [parity-checklist.md](parity-checklist.md) |
 | 11 | Format Shape pane thinner than PowerPoint's | UI/UX | B | 6–10 | [ui-parity.md](ui-parity.md) |
 | 12 | No native macOS menu bar | UI/UX | B | 3–5 | [ui-parity.md](ui-parity.md) |
@@ -513,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | D0650: imported effects without native playback (Basic Zoom, Boomerang and the other captured presets) play from the behaviours kept from their file instead of fading; row #9 counts 72 effects with native playback. Scores unchanged |
 | 2026-11-27 | trivial | D0643: laser pointer from the presenter window removed from the smaller missing rows (Presenter View has a Laser button and points the audience dot) |
 | 2026-11-27 | minor | D0642 (from #1209): Interactive decks: media actions play clips, also in groups; action sounds play with their action and Stop Previous Sound stops sounds and audio clips. The two game decks were not run again, so the entry stays open with hover sounds and audio-started triggers |
 | 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |

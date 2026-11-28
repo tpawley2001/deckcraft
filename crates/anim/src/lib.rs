@@ -17,6 +17,8 @@ mod easing;
 mod effects;
 mod effects_captured;
 mod interact;
+mod kept;
+mod kept_fmla;
 mod mesh;
 mod morph;
 mod path;
