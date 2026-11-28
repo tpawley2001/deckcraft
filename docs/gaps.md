@@ -256,7 +256,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 
 ### Charts: data grid, elements and the newer chart types
 
-- D0593: scatter and bubble series draw their data labels (the Y value), placed by `c:dLblPos` (r default, l, t, b, ctr; 11 / 11.5 pt from the point centre as PowerPoint's PDF export places 18 pt labels) with per-point `c:dLbl` positions and deletions; position and overrides round-trip. With `c:showCatName` a label shows the point's X value first ("82, 8.5", D0604). Custom label text, per-label fonts and manual label layout remain open.
+- D0593: scatter and bubble series draw their data labels (the Y value), placed by `c:dLblPos` (r default, l, t, b, ctr; 11 / 11.5 pt from the point centre as PowerPoint's PDF export places 18 pt labels) with per-point `c:dLbl` positions and deletions; position and overrides round-trip. With `c:showCatName` a label shows the point's X value first ("82, 8.5", D0604). A point label's own text (`c:dLbl/c:tx/c:rich`, with `VALUE`, `CATEGORYNAME`, `SERIESNAME` and `PERCENTAGE` fields resolved) is drawn on bar, line, scatter, bubble and pie labels and written back (D0645). Cell-linked label text (`c:tx/c:strRef`), per-label fonts and manual label layout remain open.
 - D0513: hidden 3-D series-axis labels (`tickLblPos="none"` or `delete="1"`) now import, save and render without depth labels or their width reservation.
 - 3-D column and bar primary value axes omit 5% headroom, rounding the data maximum to the
   major unit while keeping its existing automatic choice; 2-D charts and secondary axes
@@ -516,6 +516,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-28 | minor | D0650: imported effects without native playback (Basic Zoom, Boomerang and the other captured presets) play from the behaviours kept from their file instead of fading; row #9 counts 72 effects with native playback. Scores unchanged |
+| 2026-11-28 | trivial | D0645: a data label's own text (`c:dLbl/c:tx/c:rich`) is read, drawn instead of the automatic label (fields show the live value, category, series name or percentage) and written when the chart is rebuilt. Tests `crates/pptx/tests/chart_label_own_text.rs`, `crates/render/tests/chart_label_own_text.rs`. Scores unchanged |
 | 2026-11-27 | trivial | D0643: laser pointer from the presenter window removed from the smaller missing rows (Presenter View has a Laser button and points the audience dot) |
 | 2026-11-27 | minor | D0642 (from #1209): Interactive decks: media actions play clips, also in groups; action sounds play with their action and Stop Previous Sound stops sounds and audio clips. The two game decks were not run again, so the entry stays open with hover sounds and audio-started triggers |
 | 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |
