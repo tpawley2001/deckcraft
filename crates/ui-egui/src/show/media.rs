@@ -302,6 +302,30 @@ impl Show {
         click
     }
 
+    /// The Mouse Over action (`a:hlinkHover`) to run now: the shape a click would act on, tested
+    /// the same way but with the shapes' hover actions, when the pointer has just moved onto it.
+    /// `None` while the pointer stays on the same shape, so the action runs once per entry.
+    pub(super) fn hover_slide(&mut self, doc: &Presentation, under: &Under) -> Option<Hyperlink> {
+        let slide = self.state.slide;
+        let hovers = slide_hover_links(doc, slide);
+        let found = if hovers.is_empty() {
+            None
+        } else {
+            self.timeline(doc);
+            let (_, tl) = self.timeline.as_ref()?;
+            let hover_of = |id: ShapeId| hovers.iter().find(|(s, _)| *s == id).map(|(_, l)| l);
+            let hits: Vec<HitShape> = under.shapes.iter().map(|h| HitShape { link: hover_of(h.id).map(|l| l.action.clone()), ..h.clone() }).collect();
+            let target = self.state.target(doc, tl, &hits, &|id| under.visible(id));
+            target.and_then(|t| Some((t.shape, hover_of(t.shape)?.clone())))
+        };
+        let key = found.as_ref().map(|(id, _)| (slide, *id));
+        if key == self.hover_shape {
+            return None;
+        }
+        self.hover_shape = key;
+        found.map(|(_, l)| l)
+    }
+
     /// Queue what a followed link or action does to the show's sound.
     pub(super) fn cue_link_sound(&mut self, link: &Hyperlink) {
         if link.stop_sound {
@@ -311,6 +335,25 @@ impl Show {
             self.action_sounds.push(ActionSound::Play(media));
         }
     }
+}
+
+/// The Mouse Over actions of the shapes on slide `slide`, groups' children included.
+fn slide_hover_links(doc: &Presentation, slide: usize) -> Vec<(ShapeId, Hyperlink)> {
+    fn walk(shapes: &[deckcraft_model::Shape], out: &mut Vec<(ShapeId, Hyperlink)>) {
+        for s in shapes {
+            if let Some(l) = &s.hover {
+                out.push((s.id, l.clone()));
+            }
+            if let deckcraft_model::ShapeKind::Group { children, .. } = &s.kind {
+                walk(children, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(s) = doc.slides.get(slide) {
+        walk(&s.shapes, &mut out);
+    }
+    out
 }
 
 /// A slide-space box on screen, the slide being drawn in `srect` at `k` pixels per point.

@@ -120,3 +120,22 @@ fn a_click_action_does_nothing_on_hover() {
     assert_eq!(shown_slide(&harness), Some(0), "a click action waits for a click");
     assert!(!action_sound_playing(&harness));
 }
+
+#[test]
+fn staying_on_the_shape_does_not_run_the_hover_action_again() {
+    let mut doc = two_slides();
+    let buzz = doc.add_media("buzz.wav", "audio/wav", wav(30.0)).unwrap();
+    let b = button(9001, &doc, None, Some(link(Action::NoAction, Some(buzz))));
+    std::sync::Arc::make_mut(&mut doc.slides[0]).shapes.push(b);
+    let mut harness = show_harness(doc);
+    point_at_middle(&mut harness);
+    assert!(action_sound_playing(&harness));
+    harness.state_mut().media.stop(super::media::ACTION_SOUND);
+    harness.hover_at(pos2(510.0, 355.0));
+    harness.run_steps(3);
+    assert!(!action_sound_playing(&harness), "moving inside the shape does not run it again");
+    harness.hover_at(pos2(20.0, 20.0));
+    harness.run_steps(2);
+    point_at_middle(&mut harness);
+    assert!(action_sound_playing(&harness), "leaving and coming back runs it again");
+}
