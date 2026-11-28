@@ -352,7 +352,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 [animation-parity.md](animation-parity.md). 7–13 h; the pane is a
 **beta blocker**.
 
-### Interactive decks: media-action links, audio-triggered effects and click boxes
+### Interactive decks: media-action links, hover sounds and media-event triggers other than clip start
 - **Evidence:** the slide show plays click-triggered animations, keeps each slide's state across
   visits and ignores shapes an animation has hidden (`crates/anim/src/interact.rs`). Still open,
   found by running three classroom game decks (Jeopardy-style boards, hide-and-reveal, score
@@ -363,8 +363,10 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   action's sound (`a:snd`) plays with the action, and Stop Previous Sound stops the sounds and
   audio clips that are playing. A shape's Mouse Over action (`a:hlinkHover`) plays its sound and runs
   once each time the pointer moves onto the shape (pen, laser and open menus hold it); hover
-  links on text runs do not run yet. Still open: triggers that start on
-  `onStopAudio` or `begin` conditions are not read as triggers. Slide-show click targets follow each shape's geometry (preset or custom
+  links on text runs do not run yet. A sequence's trigger event
+  (`p:cond@evt`) is read and saved; sequences started by a clip starting (`onBegin`) play when the show
+  starts the clip, but those started by `onStopAudio`, `onEnd`, double-click or hover only round-trip
+  (`crates/pptx/tests/it/trigger_events.rs`). Slide-show click targets follow each shape's geometry (preset or custom
   path, after rotation, flips and group transforms; a shape without a fill still takes clicks
   inside its outline; lines take clicks within their stroke), not its bounding box, and follow
   animated translations and scales, including text links.
@@ -516,6 +518,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-11-28 | minor | D0650: imported effects without native playback (Basic Zoom, Boomerang and the other captured presets) play from the behaviours kept from their file instead of fading; row #9 counts 72 effects with native playback. Scores unchanged |
+| 2026-11-28 | minor | D0648: Interactive decks: triggered sequences keep their start event (`onBegin`, `onStopAudio`, …) on read and save instead of becoming click triggers; clip-start sequences play when the show starts the clip. Stop-audio, end, double-click and hover triggers stay open |
 | 2026-11-27 | trivial | D0643: laser pointer from the presenter window removed from the smaller missing rows (Presenter View has a Laser button and points the audience dot) |
 | 2026-11-27 | minor | D0642 (from #1209): Interactive decks: media actions play clips, also in groups; action sounds play with their action and Stop Previous Sound stops sounds and audio clips. The two game decks were not run again, so the entry stays open with hover sounds and audio-started triggers |
 | 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |

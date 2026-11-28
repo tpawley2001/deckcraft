@@ -398,6 +398,33 @@ impl TriggerEvent {
     pub fn is_click(&self) -> bool {
         *self == TriggerEvent::Click
     }
+
+    /// The event for a PPTX `evt` value; `None` for a value that isn't a trigger-shape event.
+    pub fn from_evt(evt: &str) -> Option<Self> {
+        Some(match evt {
+            "onClick" => TriggerEvent::Click,
+            "onBegin" => TriggerEvent::MediaBegin,
+            "onEnd" => TriggerEvent::MediaEnd,
+            "onStopAudio" => TriggerEvent::StopAudio,
+            "onDblClick" => TriggerEvent::DoubleClick,
+            "onMouseOver" => TriggerEvent::MouseOver,
+            "onMouseOut" => TriggerEvent::MouseOut,
+            _ => return None,
+        })
+    }
+
+    /// The PPTX `evt` value of this event.
+    pub fn evt(self) -> &'static str {
+        match self {
+            TriggerEvent::Click => "onClick",
+            TriggerEvent::MediaBegin => "onBegin",
+            TriggerEvent::MediaEnd => "onEnd",
+            TriggerEvent::StopAudio => "onStopAudio",
+            TriggerEvent::DoubleClick => "onDblClick",
+            TriggerEvent::MouseOver => "onMouseOver",
+            TriggerEvent::MouseOut => "onMouseOut",
+        }
+    }
 }
 
 /// A graphic frame (chart, diagram, table…) animated as one object or element by element (PPTX:

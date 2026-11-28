@@ -261,7 +261,12 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
         if let Some(l) = clicked_shape_link(doc, show.state.slide, id) {
             show.cue_link_sound(&l);
         }
+        // A clip that starts (not one that resumes after a pause) sets off what its start triggers.
+        let resumes = app.media.is_playing(id) || app.media.status(id).is_some_and(|s| s.state == deckcraft_media::PlayState::Paused);
         app.media.toggle(doc_uid, doc, id, &clip, crate::media::Owner::Show);
+        if !resumes && app.media.is_playing(id) {
+            show.media_started(doc, id, now);
+        }
     } else if clicked && let Some(Pick::Text(l)) = under.as_ref().and_then(|u| u.pick.clone()) {
         follow_link(ctx, doc, show, &l, out);
     } else if show.grid && clicked {
@@ -364,8 +369,8 @@ fn advance(app: &mut SlideApp, show: &mut Show, f: &Fr, out: &mut Out) {
         show.cue_media(doc, step, now - show.step_start);
     }
     run_action_sounds(app, show, doc_uid, doc);
-    show_media(app, show, doc_uid, doc);
-    run_media_cues(app, show, doc_uid, doc);
+    show_media(app, show, doc_uid, doc, now);
+    run_media_cues(app, show, doc_uid, doc, now);
     run_sound_cues(app, show, doc_uid, doc);
 }
 
@@ -677,7 +682,13 @@ fn draw_media_controls(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr,
             };
             let pos = app.media.status(id).map(|s| s.position).unwrap_or(0.0);
             match action {
-                Some(crate::media::BarAction::Toggle) => app.media.toggle(doc_uid, doc, id, &clip, crate::media::Owner::Show),
+                Some(crate::media::BarAction::Toggle) => {
+                    let resumes = app.media.is_playing(id) || app.media.status(id).is_some_and(|s| s.state == deckcraft_media::PlayState::Paused);
+                    app.media.toggle(doc_uid, doc, id, &clip, crate::media::Owner::Show);
+                    if !resumes && app.media.is_playing(id) {
+                        show.media_started(doc, id, now);
+                    }
+                }
                 Some(crate::media::BarAction::Seek(t)) => app.media.seek(doc_uid, doc, id, &clip, t, crate::media::Owner::Show),
                 Some(crate::media::BarAction::Nudge(dt)) => app.media.seek(doc_uid, doc, id, &clip, (pos + dt).max(0.0), crate::media::Owner::Show),
                 None => {}
