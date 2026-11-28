@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
 
 
 
@@ -380,7 +380,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   override the master and added notes text shapes print too. PDF handouts print the handout master's.
   Notes Master view previews the slide in its slide-image placeholder. PDF pages lay master text
   out with the text engine (wrapping, mixed formatting), and the Notes Page view draws the same
-  layout. Left: the view draws it in the interface font (sizes, colours and weights kept).
+  layout with the slide renderer, in each run's own typeface, weight and colour.
 - **Estimate:** done for beta.
 
 ### Edit points, text warp, 3-D
@@ -513,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | D0649: Notes and Handout masters: the Notes Page view draws the header, date, footer, page number and extra notes-page text with the slide renderer (own typeface, weight, colour), not the interface font |
 | 2026-11-27 | trivial | D0643: laser pointer from the presenter window removed from the smaller missing rows (Presenter View has a Laser button and points the audience dot) |
 | 2026-11-27 | minor | D0642 (from #1209): Interactive decks: media actions play clips, also in groups; action sounds play with their action and Stop Previous Sound stops sounds and audio clips. The two game decks were not run again, so the entry stays open with hover sounds and audio-started triggers |
 | 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |

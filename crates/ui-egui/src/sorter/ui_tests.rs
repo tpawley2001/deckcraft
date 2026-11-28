@@ -284,3 +284,45 @@ fn the_outline_view_leaves_footer_date_and_slide_number_out() {
     assert!(with_footer.shapes.iter().any(|x| x.ph_type().is_some_and(|k| k.is_footer_kind())), "the footers are on the slide");
     assert_eq!(super::outline_estimate(&with_footer), plain);
 }
+
+/// The Notes Page view draws the notes master's footer with the slide renderer (in its own
+/// typeface), not as interface-font egui text.
+#[test]
+fn notes_page_footer_is_not_drawn_as_interface_text() {
+    use deckcraft_model::text::TextBody;
+    use deckcraft_model::{Master, PhType, Placeholder, Shape, Xfrm};
+    let mut s = Session::with_new();
+    let footer = Shape {
+        ph: Some(Placeholder { kind: PhType::Footer, ..Default::default() }),
+        text: Some(TextBody::from_text("Notes footer mark")),
+        xfrm: Some(Xfrm::new(30.0, 680.0, 300.0, 30.0)),
+        ..Default::default()
+    };
+    std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).notes_master =
+        Some(std::sync::Arc::new(Master { shapes: vec![footer], ..Default::default() }));
+    let mut app = SlideApp::new(s, Services::default());
+    app.ui.view = crate::ViewMode::NotesPage;
+    let mut h = Harness::builder()
+        .with_context_setup(crate::framework::install_headless)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut SlideApp| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(3);
+    let mut stack: Vec<egui::Shape> = h.output().shapes.iter().map(|c| c.shape.clone()).collect();
+    let mut texts = vec![];
+    while let Some(shape) = stack.pop() {
+        match shape {
+            egui::Shape::Vec(v) => stack.extend(v),
+            egui::Shape::Text(t) => texts.push(t.galley.job.text.clone()),
+            _ => {}
+        }
+    }
+    assert!(!texts.is_empty(), "the view paints interface text");
+    assert!(!texts.iter().any(|t| t.contains("Notes footer mark")), "the footer is not egui text: {texts:?}");
+}
