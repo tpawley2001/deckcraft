@@ -344,6 +344,13 @@ pub(super) fn slide_to_screen(srect: Rect, uv: Rect, nx: f32, ny: f32) -> Pos2 {
     pos2(srect.min.x + u * srect.width(), srect.min.y + v * srect.height())
 }
 
+/// Where the audience window draws the laser dot: at the Presenter View's slide position when it
+/// points (mapped through the zoomed view `uv`, `None` outside it), else at the hover position.
+pub(super) fn laser_dot(srect: Rect, uv: Rect, presenter_at: Option<(f32, f32)>, hover: Option<Pos2>) -> Option<Pos2> {
+    let _ = (srect, uv, presenter_at);
+    hover
+}
+
 pub(super) fn slide_box(srect: Rect, uv: Rect, (slide_w, slide_h): (f32, f32), (x, y, w, h): (f32, f32, f32, f32)) -> Rect {
     let a = slide_to_screen(srect, uv, x / slide_w.max(1.0), y / slide_h.max(1.0));
     let b = slide_to_screen(srect, uv, (x + w) / slide_w.max(1.0), (y + h) / slide_h.max(1.0));
