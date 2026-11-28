@@ -818,6 +818,9 @@ fn cat_gridlines(w: &mut W, c: &Chart) {
 const AX_CAT: u32 = 50_001;
 const AX_VAL: u32 = 50_002;
 const AX_SER: u32 = 50_003;
+/// The secondary axis pair of a combo chart.
+const AX_CAT2: u32 = 50_004;
+const AX_VAL2: u32 = 50_005;
 
 /// The 3-D view the chart is written with: a chart of column, bar or area series alone, or a pie,
 /// that has one.
@@ -906,7 +909,9 @@ fn tick_marks(w: &mut W, ticks: Option<AxisTicks>, major: &str) {
     }
 }
 
-fn axes(w: &mut W, c: &Chart, g: Group) {
+/// The primary axis pair for group `g`. With `bare_format`, a value axis without a number format of
+/// its own writes no `c:numFmt` (it is optional in CT_ValAx), so that it reads back without one.
+fn axes(w: &mut W, c: &Chart, g: Group, bare_format: bool) {
     let horizontal = c.kind.horizontal() && g == Group::Bar;
     let (cat_pos, val_pos) = if horizontal { ("l", "b") } else { ("b", "l") };
     if g == Group::Scatter || g == Group::Bubble {
@@ -989,6 +994,7 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     }
     match c.y_format.as_deref().filter(|f| !f.is_empty()) {
         Some(f) => w.empty("c:numFmt", A::new().a("formatCode", f).a("sourceLinked", 0)),
+        None if bare_format => {}
         None => w.empty("c:numFmt", A::new().a("formatCode", if c.kind.percent() { "0%" } else { "General" }).a("sourceLinked", 1)),
     }
     tick_marks(w, c.val_ticks, "none");
@@ -1000,6 +1006,55 @@ fn axes(w: &mut W, c: &Chart, g: Group) {
     let mid = g == Group::Area || g == Group::Scatter || (c.cat_cross_mid && g != Group::Bubble);
     w.val("c:crossBetween", if mid { "midCat" } else { "between" });
     w.close("c:valAx");
+}
+
+/// A combo chart's secondary axes: a value axis on the right crossing at the maximum, and the
+/// deleted category axis it crosses (CT_ValAx §21.2.2.226, CT_CatAx §21.2.2.25).
+fn secondary_axes(w: &mut W, c: &Chart) {
+    w.open0("c:valAx");
+    w.val("c:axId", AX_VAL2);
+    w.open0("c:scaling");
+    w.val("c:orientation", if c.y2_reversed { "maxMin" } else { "minMax" });
+    if let Some(m) = c.y2_max.filter(|v| v.is_finite()) {
+        w.val("c:max", fmt_num(m));
+    }
+    if let Some(m) = c.y2_min.filter(|v| v.is_finite()) {
+        w.val("c:min", fmt_num(m));
+    }
+    w.close("c:scaling");
+    w.val("c:delete", u8::from(c.y2_hidden));
+    w.val("c:axPos", "r");
+    match c.y2_format.as_deref().filter(|f| !f.is_empty()) {
+        Some(f) => w.empty("c:numFmt", A::new().a("formatCode", f).a("sourceLinked", 0)),
+        None => w.empty("c:numFmt", A::new().a("formatCode", "General").a("sourceLinked", 1)),
+    }
+    tick_marks(w, None, "out");
+    w.val("c:tickLblPos", if c.y2_hidden { "none" } else { "nextTo" });
+    sp_pr(w, None, chart_line(c, c.val_axis_line.as_ref(), None).as_ref());
+    axis_tx_pr(w, c, &c.val_label_text);
+    w.val("c:crossAx", AX_CAT2);
+    crosses(w, AxisCrossing::Max);
+    w.val("c:crossBetween", "between");
+    if let Some(m) = c.y2_major.filter(|v| v.is_finite() && *v > 0.0) {
+        w.val("c:majorUnit", fmt_num(m));
+    }
+    w.close("c:valAx");
+    w.open0("c:catAx");
+    w.val("c:axId", AX_CAT2);
+    w.open0("c:scaling");
+    w.val("c:orientation", "minMax");
+    w.close("c:scaling");
+    w.val("c:delete", 1);
+    w.val("c:axPos", "b");
+    tick_marks(w, None, "out");
+    w.val("c:tickLblPos", "nextTo");
+    w.val("c:crossAx", AX_VAL2);
+    w.val("c:crosses", "autoZero");
+    w.val("c:auto", 1);
+    w.val("c:lblAlgn", "ctr");
+    w.val("c:lblOffset", 100);
+    w.val("c:noMultiLvlLbl", 0);
+    w.close("c:catAx");
 }
 
 /// Points `series` writes into its caches for group `g`, synthesized vectors included.
@@ -1020,7 +1075,8 @@ fn series_points(c: &Chart, s: &Series, g: Group) -> usize {
     }
 }
 
-fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) {
+/// A plot group of `list`'s series of type `kind`, on the axis pair `ax` (category, value).
+fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], ax: (u32, u32)) {
     let g = group_of(kind);
     let v3 = match g {
         _ if c.kind == ChartType::Combo => None,
@@ -1092,8 +1148,8 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)]) 
     }
     group_settings(w, c, kind, g, v3);
     if !matches!(g, Group::Pie | Group::Doughnut) {
-        w.val("c:axId", AX_CAT);
-        w.val("c:axId", AX_VAL);
+        w.val("c:axId", ax.0);
+        w.val("c:axId", ax.1);
         if v3.is_some() && series_rows(c) {
             w.val("c:axId", AX_SER);
         }
@@ -1367,29 +1423,30 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         k => k,
     };
     if c.kind == ChartType::Combo {
-        // One plot group per series type, sharing the axes.
-        let mut kinds: Vec<ChartType> = vec![];
-        for s in &c.series {
+        // One plot group per series type and axis pair; the primary groups share the primary axes.
+        let combo_kind = |s: &Series| {
             let k = s.kind.unwrap_or(main);
-            let k = if matches!(group_of(k), Group::Pie | Group::Doughnut | Group::Scatter | Group::Bubble) { ChartType::Column } else { k };
-            if !kinds.contains(&k) {
-                kinds.push(k);
+            if matches!(group_of(k), Group::Pie | Group::Doughnut | Group::Scatter | Group::Bubble) { ChartType::Column } else { k }
+        };
+        let mut groups: Vec<(ChartType, bool)> = vec![];
+        for s in &c.series {
+            let key = (combo_kind(s), s.secondary_axis);
+            if !groups.contains(&key) {
+                groups.push(key);
             }
         }
-        for k in kinds {
-            let list: Vec<(usize, &Series)> = indexed
-                .iter()
-                .filter(|(_, s)| {
-                    let sk = s.kind.unwrap_or(main);
-                    let sk =
-                        if matches!(group_of(sk), Group::Pie | Group::Doughnut | Group::Scatter | Group::Bubble) { ChartType::Column } else { sk };
-                    sk == k
-                })
-                .copied()
-                .collect();
-            plot_group(&mut w, c, k, &list);
+        for (k, secondary) in groups.iter().copied() {
+            let list: Vec<(usize, &Series)> = indexed.iter().filter(|(_, s)| combo_kind(s) == k && s.secondary_axis == secondary).copied().collect();
+            let ax = if secondary { (AX_CAT2, AX_VAL2) } else { (AX_CAT, AX_VAL) };
+            plot_group(&mut w, c, k, &list, ax);
         }
-        axes(&mut w, c, Group::Bar);
+        // With a secondary axis, an unformatted primary axis writes no number format, so that it
+        // reads back unformatted rather than as `General`.
+        let has_secondary = groups.iter().any(|(_, secondary)| *secondary);
+        axes(&mut w, c, Group::Bar, has_secondary);
+        if has_secondary {
+            secondary_axes(&mut w, c);
+        }
     } else {
         if !matches!(
             c.kind,
@@ -1417,10 +1474,10 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         ) {
             log::warn!("pptx: {} chart written as a column chart", c.kind.label());
         }
-        plot_group(&mut w, c, main, &indexed);
+        plot_group(&mut w, c, main, &indexed, (AX_CAT, AX_VAL));
         let g = group_of(main);
         if !matches!(g, Group::Pie | Group::Doughnut) {
-            axes(&mut w, c, g);
+            axes(&mut w, c, g, false);
         }
         if series_rows(c) {
             series_axis(&mut w, c);
