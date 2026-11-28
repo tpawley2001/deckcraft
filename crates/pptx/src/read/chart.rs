@@ -65,6 +65,26 @@ fn title_position(title: &El) -> Option<(f64, f64)> {
     (x.is_finite() && y.is_finite()).then(|| (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)))
 }
 
+/// The legend's `c:layout/c:manualLayout` (ECMA-376 Part 1, 21.2.2.95) when both `xMode` and
+/// `yMode` are `edge` (absent means `factor`, an offset from the automatic place, which stays
+/// automatic): its box as fractions of the frame. `w`/`h` are sizes, or the right and bottom edges
+/// in `wMode`/`hMode` `edge`. A missing value or an empty or out-of-frame box gives `None`.
+fn legend_layout(legend: &El) -> Option<ManualLayout> {
+    let layout = legend.child("layout")?.child("manualLayout")?;
+    let mode = |name: &str| layout.child_val(name).unwrap_or("factor");
+    if mode("xMode") != "edge" || mode("yMode") != "edge" {
+        return None;
+    }
+    let x = layout.child("x")?.f64("val")?;
+    let y = layout.child("y")?.f64("val")?;
+    let w = layout.child("w")?.f64("val")?;
+    let h = layout.child("h")?.f64("val")?;
+    let width = if mode("wMode") == "edge" { w - x } else { w };
+    let height = if mode("hMode") == "edge" { h - y } else { h };
+    let manual = ManualLayout { x, y, width, height, target: ManualLayoutTarget::Outer };
+    (manual.is_valid() && width > 0.0 && height > 0.0).then_some(manual)
+}
+
 /// Colour, gradient and pattern fills of chart parts. Picture fills need the chart part's
 /// relationships and are read by [`area_pictures`].
 fn simple_fill(sp: Option<&El>) -> Option<Fill> {
@@ -401,6 +421,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         c.title_runs = title_runs(t);
     }
     c.legend = ch.child("legend").map(|l| l.child_val("legendPos").unwrap_or("r").to_string());
+    c.legend_layout = ch.child("legend").and_then(legend_layout);
     // An explicit `c:overlay` wins; without one, a legend that also has no `c:legendPos` is drawn
     // over the plot (PowerPoint), while a positioned legend makes room.
     c.legend_overlay = ch.child("legend").is_some_and(|l| match l.child("overlay") {

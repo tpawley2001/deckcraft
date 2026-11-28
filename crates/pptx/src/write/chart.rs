@@ -1342,6 +1342,21 @@ fn plot_layout_xml(w: &mut W, c: &Chart) {
     w.close("c:layout");
 }
 
+/// The legend's hand-placed box as `c:layout/c:manualLayout` in edge mode, its width and height
+/// as sizes (ECMA-376 Part 1, 21.2.2.95); nothing for an automatically placed legend.
+fn legend_layout_xml(w: &mut W, c: &Chart) {
+    let Some(layout) = c.legend_layout.filter(|l| l.is_valid()) else { return };
+    w.open0("c:layout");
+    w.open0("c:manualLayout");
+    w.val("c:xMode", "edge");
+    w.val("c:yMode", "edge");
+    for (tag, value) in [("c:x", layout.x), ("c:y", layout.y), ("c:w", layout.width), ("c:h", layout.height)] {
+        w.val(tag, fmt_num(value));
+    }
+    w.close("c:manualLayout");
+    w.close("c:layout");
+}
+
 /// Whether `root` is in the chartex namespace (a `cx:chartSpace` part). Judged from the namespace
 /// the root's own prefix binds to, so a plain chart that merely declares the chartex namespace is
 /// not mistaken for one.
@@ -1521,6 +1536,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         for e in &c.legend_entries {
             legend_entry(&mut w, e);
         }
+        legend_layout_xml(&mut w, c);
         w.val("c:overlay", u8::from(c.legend_overlay));
         tx_pr_sized(&mut w, c, c.legend_text_size);
         w.close("c:legend");

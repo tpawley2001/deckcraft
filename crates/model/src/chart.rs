@@ -632,6 +632,10 @@ pub struct Chart {
     /// `None`: the legend sets none and is drawn at [`Chart::text_size`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legend_text_size: Option<f64>,
+    /// `c:legend/c:layout/c:manualLayout` in edge mode (ECMA-376 Part 1 §21.2.2.95): the legend's
+    /// box as fractions of the chart frame (`target` unused); `None`: the automatic place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legend_layout: Option<ManualLayout>,
     pub data_labels: bool,
     /// The parts the plot group's `c:dLbls` shows and their separator; `None`: the value only,
     /// when [`Chart::data_labels`] is on.
@@ -1093,6 +1097,7 @@ impl Default for Chart {
             title_bold: None,
             title_italic: None,
             legend_text_size: None,
+            legend_layout: None,
             data_labels: false,
             label_parts: None,
             gridlines: true,
