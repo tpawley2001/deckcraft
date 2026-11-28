@@ -40,7 +40,7 @@ pub fn bars(count: usize, effects: &[EffectTiming]) -> Vec<Option<Bar>> {
         let span = if e.span.is_finite() { e.span.max(0.0) } else { 0.0 };
         let step = match e.sequence {
             Sequence::Main => Some(e.step),
-            Sequence::Trigger(_) => None,
+            Sequence::Trigger(..) => None,
         };
         *slot = Some(Bar { anim: e.anim, step, start, span });
     }

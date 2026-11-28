@@ -2,7 +2,7 @@
 
 use deckcraft_model::anim::{
     AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, IterateDelay, IterateUnit, ParagraphBuild, TextBuild, Transition,
-    build_filled, paragraph_build_roles,
+    TriggerEvent, build_filled, paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeId, ShapeKind};
 
@@ -813,7 +813,7 @@ fn effects_full(count: usize, warned: &mut bool) -> bool {
 pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
     let mut main: Vec<Eff> = vec![];
-    let mut triggered: Vec<(u32, Vec<Eff>)> = vec![];
+    let mut triggered: Vec<((u32, TriggerEvent), Vec<Eff>)> = vec![];
     let mut bld: Vec<(u32, u32, Bld)> = vec![];
     // Graphic builds written so far: (shape, file group key) to the written `grpId`.
     let mut graphic_grp: std::collections::HashMap<(u32, &str), u32> = Default::default();
@@ -909,9 +909,9 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
             bld.push((spid, grp, Bld::Text(by_para || para_effect, paragraph_build)));
         }
         match a.trigger.and_then(|t| idmap.get(t)) {
-            Some(t) => match triggered.iter_mut().find(|(s, _)| *s == t) {
+            Some(t) => match triggered.iter_mut().find(|(s, _)| *s == (t, a.trigger_event)) {
                 Some((_, v)) => v.extend(effs),
-                None => triggered.push((t, effs)),
+                None => triggered.push(((t, a.trigger_event), effs)),
             },
             None => main.extend(effs),
         }
@@ -963,14 +963,15 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     for (spid, clip) in &media {
         write_media_node(w, &mut ids, *spid, clip);
     }
-    for (trig, effs) in triggered {
+    for ((trig, event), effs) in triggered {
         // The first step starts with the button's click. Later On Click effects must remain
         // separate steps; With/After Previous effects still belong to their preceding step.
         let effs: Vec<Eff> =
             effs.into_iter().enumerate().map(|(i, e)| Eff { start: if i == 0 { AnimStart::OnClick } else { e.start }, ..e }).collect();
         let clicks = group(effs);
+        let steps = clicks.len();
         let trig_cond = |w: &mut W| {
-            w.open("p:cond", A::new().a("evt", "onClick").a("delay", 0));
+            w.open("p:cond", A::new().a("evt", event.evt()).a("delay", 0));
             w.open0("p:tgtEl");
             w.empty("p:spTgt", A::new().a("spid", trig));
             w.close("p:tgtEl");
@@ -996,9 +997,13 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         click_pars(w, x, o, &mut ids, &clicks, true);
         w.close("p:childTnLst");
         w.close("p:cTn");
-        w.open0("p:nextCondLst");
-        trig_cond(w);
-        w.close("p:nextCondLst");
+        // The event again moves the sequence on to its next step; a one-step sequence starts over
+        // by its start condition (`restart="whenNotActive"`) and needs no next condition.
+        if steps > 1 {
+            w.open0("p:nextCondLst");
+            trig_cond(w);
+            w.close("p:nextCondLst");
+        }
         w.close("p:seq");
     }
     w.close("p:childTnLst");

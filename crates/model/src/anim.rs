@@ -354,6 +354,9 @@ pub struct Animation {
     pub path: Option<String>,
     /// Triggered by a click on another shape.
     pub trigger: Option<ShapeId>,
+    /// What happens to `trigger` that starts this effect's sequence (PPTX `p:cond@evt`).
+    #[serde(default, skip_serializing_if = "TriggerEvent::is_click")]
+    pub trigger_event: TriggerEvent,
     /// Emphasis amount: spin degrees, grow/shrink scale (1.5 = 150%), transparency…
     pub amount: Option<f64>,
     /// Emphasis colour (fill/line/font colour change).
@@ -374,6 +377,54 @@ pub struct Animation {
     /// The chart or diagram build this effect belongs to, as read from a file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graphic_build: Option<GraphicBuild>,
+}
+
+/// The event on an animation's trigger shape that starts its sequence (PPTX `p:cond@evt` on an
+/// interactive sequence, ECMA-376 Part 1 §19.5.25, ST_TLTriggerEvent).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TriggerEvent {
+    #[default]
+    Click,
+    MediaBegin,
+    MediaEnd,
+    StopAudio,
+    DoubleClick,
+    MouseOver,
+    MouseOut,
+}
+
+impl TriggerEvent {
+    pub fn is_click(&self) -> bool {
+        *self == TriggerEvent::Click
+    }
+
+    /// The event for a PPTX `evt` value; `None` for a value that isn't a trigger-shape event.
+    pub fn from_evt(evt: &str) -> Option<Self> {
+        Some(match evt {
+            "onClick" => TriggerEvent::Click,
+            "onBegin" => TriggerEvent::MediaBegin,
+            "onEnd" => TriggerEvent::MediaEnd,
+            "onStopAudio" => TriggerEvent::StopAudio,
+            "onDblClick" => TriggerEvent::DoubleClick,
+            "onMouseOver" => TriggerEvent::MouseOver,
+            "onMouseOut" => TriggerEvent::MouseOut,
+            _ => return None,
+        })
+    }
+
+    /// The PPTX `evt` value of this event.
+    pub fn evt(self) -> &'static str {
+        match self {
+            TriggerEvent::Click => "onClick",
+            TriggerEvent::MediaBegin => "onBegin",
+            TriggerEvent::MediaEnd => "onEnd",
+            TriggerEvent::StopAudio => "onStopAudio",
+            TriggerEvent::DoubleClick => "onDblClick",
+            TriggerEvent::MouseOver => "onMouseOver",
+            TriggerEvent::MouseOut => "onMouseOut",
+        }
+    }
 }
 
 /// A graphic frame (chart, diagram, table…) animated as one object or element by element (PPTX:
@@ -433,6 +484,7 @@ impl Animation {
             repeat: 1,
             rewind: false,
             trigger: None,
+            trigger_event: TriggerEvent::Click,
             after: None,
             smooth_start: 0.0,
             smooth_end: 0.0,
@@ -470,6 +522,7 @@ impl Default for Animation {
             paragraph: None,
             path: None,
             trigger: None,
+            trigger_event: TriggerEvent::Click,
             amount: None,
             color: None,
             preset_id: None,

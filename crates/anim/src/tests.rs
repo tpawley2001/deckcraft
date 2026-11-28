@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use deckcraft_model::anim::{ANIMATIONS, TRANSITIONS, TextBuild};
+use deckcraft_model::anim::{ANIMATIONS, TRANSITIONS, TextBuild, TriggerEvent};
 use deckcraft_model::{
     AnimClass, AnimStart, Animation, ColorRef, CustomShow, Presentation, Rgba, Shape, ShapeId, Slide, SlideId, TextBody, Transition, Xfrm,
 };
@@ -282,7 +282,7 @@ fn triggered_sequences() {
     assert_eq!(tl.trigger_steps(ShapeId(3)), 1);
     // Not played: hidden even after the main sequence.
     assert!(!tl.state(ShapeId(1), None, 1, 0.0).visible);
-    let tp = [TriggerPlay { trigger: ShapeId(3), step: 1, t: 0.0 }];
+    let tp = [TriggerPlay { trigger: ShapeId(3), event: TriggerEvent::Click, step: 1, t: 0.0 }];
     assert!(tl.state_with(ShapeId(1), None, 0, 0.0, &tp).visible);
 }
 

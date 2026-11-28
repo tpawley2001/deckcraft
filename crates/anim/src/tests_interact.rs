@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use deckcraft_model::anim::TriggerEvent;
 use deckcraft_model::text::Action;
 use deckcraft_model::{AnimClass, AnimStart, Animation, Presentation, Shape, ShapeId, Slide, SlideId, Transition, Xfrm};
 
@@ -391,4 +392,45 @@ fn clocks_and_pointers_with_hostile_numbers_are_harmless() {
         HitShape { id: ShapeId(2), parent: Some(2), is_group: false, link: None, under_pointer: true },
     ];
     assert_eq!(r.show.target(&r.pres, &tl, &bad, &|_| true), None);
+}
+
+/// Slide 1: a media shape (2) without a link and a text box (3) that a sequence on the media shape
+/// hides; `event` is what on the media shape starts the sequence.
+fn media_trigger(event: TriggerEvent) -> Run {
+    let a = Animation { trigger_event: event, ..exit_on_click(2, 3, 0) };
+    let s1 = slide(1000, vec![shape(3), shape(2)], vec![a], false);
+    let pres = Presentation { slides: vec![s1, slide(1001, vec![], vec![], false)], ..Default::default() };
+    Run::new(pres, vec![vec![hit(3, None), hit(2, None)], vec![]])
+}
+
+#[test]
+fn a_click_on_the_trigger_starts_a_click_sequence() {
+    let mut r = media_trigger(TriggerEvent::Click);
+    assert_eq!(r.target().map(|t| t.shape), Some(ShapeId(2)));
+    assert_eq!(r.click(), Click::Animated);
+    assert!(!r.visible(ShapeId(3)));
+}
+
+#[test]
+fn a_click_does_not_start_a_sequence_triggered_by_the_clip_starting() {
+    let mut r = media_trigger(TriggerEvent::MediaBegin);
+    assert_eq!(r.target(), None, "the shape is no click target for its clip-start sequence");
+    assert_eq!(r.click(), Click::None);
+    assert!(r.visible(ShapeId(3)));
+}
+
+#[test]
+fn starting_the_clip_starts_its_sequence() {
+    let mut r = media_trigger(TriggerEvent::MediaBegin);
+    let tl = r.tl();
+    assert_eq!(r.show.media_started(&r.pres, &tl, ShapeId(2), r.now), Click::Animated);
+    assert!(!r.visible(ShapeId(3)));
+    // Another shape's clip starting, or a sequence started by another event, does not count.
+    let mut other = media_trigger(TriggerEvent::StopAudio);
+    let tl = other.tl();
+    assert_eq!(other.show.media_started(&other.pres, &tl, ShapeId(2), other.now), Click::None);
+    assert_eq!(other.click(), Click::None);
+    assert!(other.visible(ShapeId(3)));
+    let tl = r.tl();
+    assert_eq!(r.show.media_started(&r.pres, &tl, ShapeId(3), r.now), Click::None);
 }
