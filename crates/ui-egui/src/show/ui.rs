@@ -369,7 +369,6 @@ fn advance(app: &mut SlideApp, show: &mut Show, f: &Fr, out: &mut Out) {
     run_sound_cues(app, show, doc_uid, doc);
 }
 
-/// The action (Insert ▸ Action) of shape `id` on slide `slide`, inside groups too.
 /// Follow a text hyperlink or a Mouse Over action: its sound, then what it does.
 fn follow_link(ctx: &egui::Context, doc: &Presentation, show: &mut Show, l: &Hyperlink, out: &mut Out) {
     show.cue_link_sound(l);
@@ -382,6 +381,7 @@ fn follow_link(ctx: &egui::Context, doc: &Presentation, show: &mut Show, l: &Hyp
     }
 }
 
+/// The action (Insert ▸ Action) of shape `id` on slide `slide`, inside groups too.
 fn clicked_shape_link(doc: &Presentation, slide: usize, id: ShapeId) -> Option<Hyperlink> {
     fn walk(shapes: &[deckcraft_model::Shape], id: ShapeId) -> Option<Hyperlink> {
         shapes.iter().find_map(|s| match &s.kind {
