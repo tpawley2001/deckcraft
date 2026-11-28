@@ -43,6 +43,7 @@ mod svg_pictures;
 mod table_styles;
 mod tags;
 mod transition_xml;
+mod trigger_events;
 mod trigger_steps;
 
 mod model3d_frame;
