@@ -87,6 +87,9 @@ pub struct Show {
     pen: bool,
     /// A dot that follows the pointer and leaves no ink (`Cmd/Ctrl+L`).
     laser: bool,
+    /// Where the Presenter View points the laser, in whole-slide 0..1 coordinates; `None` when the
+    /// presenter is not pointing at its current-slide preview.
+    laser_at: Option<(f32, f32)>,
     strokes: Vec<Vec<Pos2>>,
     /// Digits typed for Go to Slide, shown until Enter, Esc, or a short pause.
     goto: String,
@@ -266,6 +269,7 @@ impl Show {
             thumbs: vec![],
             pen: false,
             laser: false,
+            laser_at: None,
             strokes: vec![],
             goto: String::new(),
             goto_at: 0.0,
@@ -438,6 +442,7 @@ impl Show {
         self.pen = on;
         if on {
             self.laser = false;
+            self.laser_at = None;
         }
     }
 
@@ -445,6 +450,8 @@ impl Show {
         self.laser = on;
         if on {
             self.pen = false;
+        } else {
+            self.laser_at = None;
         }
     }
 
@@ -452,6 +459,7 @@ impl Show {
     fn arrow(&mut self) {
         self.pen = false;
         self.laser = false;
+        self.laser_at = None;
     }
 
     /// The backdrop for `key`: kept from earlier, waited for if it is being rendered ahead of
@@ -638,3 +646,5 @@ fn show_fills_screen(reading: bool, show_type: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_presenter_laser;
