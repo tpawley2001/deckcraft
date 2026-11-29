@@ -32,7 +32,17 @@ use thesaurus::thesaurus;
 
 pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let Some(pane) = app.ui.pane.clone() else { return };
+    let Some(mut pane) = app.ui.pane.clone() else { return };
+    // An open format pane follows the canvas selection: Format Shape while a shape is selected,
+    // Format Background when none is.
+    if pane == "format" || pane == "background" {
+        let has_shape = app.session.active().is_some_and(|d| !d.selected_shapes().is_empty());
+        let follow = if has_shape { "format" } else { "background" };
+        if pane != follow {
+            pane = follow.to_string();
+            app.ui.pane = Some(pane.clone());
+        }
+    }
     egui::Panel::right("task_pane")
         .resizable(true)
         .default_size(app.ui.pane_width)
