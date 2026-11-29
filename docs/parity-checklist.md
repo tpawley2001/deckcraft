@@ -277,6 +277,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | trivial | D0686: bevelled shapes draw no soft edge, and `rotWithShape="0"` reflections mirror below the shape's page bounding box, as PowerPoint draws them; row stays P |
 | 2026-11-15 | minor | D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged. |
 | 2026-11-15 | minor | D0513: hidden 3-D series-axis labels are preserved and omitted from rendering; chart elements remain P. |
 | 2026-11-15 | minor | D0512: missing Impact prefers installed Anton for its heavy condensed design; measured advances and fallback substitutes (Arial Black included) stay unchanged. Scores unchanged. Tests `crates/fonts/tests/impact_look_alike.rs`; text formatting remains P. |

@@ -752,7 +752,10 @@ impl Renderer {
     fn geometry_art(&mut self, ctx: &mut dyn Canvas, d: &ShapeDraw) {
         let m = d.m;
         self.cast_effects(ctx, d);
-        let soft = d.effects.as_ref().and_then(|e| e.soft_edge).filter(|r| *r > 0.0);
+        // PowerPoint ignores a soft edge on a shape with a 3-D bevel: the shape, its bevel and its
+        // outline stay crisp (the soft edge stays in the model).
+        let bevelled = d.effects.as_ref().and_then(|e| e.raw3d.as_deref()).and_then(bevel::from_raw).is_some();
+        let soft = d.effects.as_ref().and_then(|e| e.soft_edge).filter(|r| *r > 0.0 && !bevelled);
         let soft = soft.filter(|_| ctx.raster().is_some());
         if soft.is_some()
             && let Some(px) = ctx.raster()
@@ -1503,8 +1506,15 @@ impl Renderer {
             ctx.pop_layer();
         }
         if let Some(rf) = &e.reflection {
-            // Mirror below the shape, fading out.
-            let mm = m * Affine::translate((0.0, 2.0 * h + rf.dist)) * Affine::scale_non_uniform(1.0, -1.0);
+            // Mirror below the shape, fading out. With `rotWithShape="0"` PowerPoint mirrors the
+            // shape as drawn on the slide (turned and flipped) about the bottom of its page-space
+            // bounding box, and fades it down the page over that box's height; otherwise the
+            // mirror is built in the shape's own frame.
+            let page = (rf.rotate_with_shape == Some(false)).then(|| m.transform_rect_bbox(Rect::new(0.0, 0.0, w, h)));
+            let mm = match page {
+                Some(b) => Affine::translate((0.0, 2.0 * b.y1 + rf.dist * k)) * Affine::scale_non_uniform(1.0, -1.0) * m,
+                None => m * Affine::translate((0.0, 2.0 * h + rf.dist)) * Affine::scale_non_uniform(1.0, -1.0),
+            };
             ctx.set_transform(Affine::IDENTITY);
             ctx.push_layer(None, None, None, None, Some(blur(rf.blur * 0.5 * k)));
             ctx.set_transform(mm);
@@ -1544,11 +1554,20 @@ impl Renderer {
                     }
                 }
             }
-            ctx.set_transform(mm);
             // Fade mask: `start_alpha` on the mirror axis down to `end_alpha` at `end_pos` of the
             // shape's height, nothing past it.
             ctx.push_layer(None, Some(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestIn)), None, None, None);
             let a = |v: f64| peniko::Color::from_rgba8(0, 0, 0, (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+            // The mask's frame: the mirror's own, or the page with the mirror's top at y = 0.
+            let (frame, h, area) = match page {
+                Some(b) => {
+                    let top = b.y1 + rf.dist * k;
+                    let frame = Affine::translate((b.x0, top + b.height())) * Affine::scale_non_uniform(1.0, -1.0);
+                    (frame, b.height(), Rect::new(0.0, 0.0, b.width(), b.height()))
+                }
+                None => (mm, h, Rect::new(0.0, 0.0, w, h)),
+            };
+            ctx.set_transform(frame);
             let pad = 4.0;
             let end = h * rf.end_pos.clamp(0.01, 1.0);
             let t = if h + pad > 0.0 { (end / (h + pad)).clamp(0.0, 1.0) } else { 1.0 };
@@ -1556,7 +1575,7 @@ impl Renderer {
             let grad = peniko::Gradient::new_linear(Point::new(0.0, h), Point::new(0.0, -pad))
                 .with_stops([(0.0, a(rf.start_alpha)), (t as f32, a(rf.end_alpha)), (cut as f32, a(0.0)), (1.0, a(0.0))].as_slice());
             ctx.set_paint(grad);
-            ctx.fill_rect(&Rect::new(0.0, 0.0, w, h).inflate(pad, pad));
+            ctx.fill_rect(&area.inflate(pad, pad));
             ctx.pop_layer();
             ctx.pop_layer();
         }
