@@ -405,11 +405,11 @@ impl PackageOut {
     pub fn raw(&mut self, name: &str, data: Vec<u8>) {
         self.files.push((name.to_string(), data, true));
     }
-    /// Add a binary part; its extension gets a Default content type.
     /// Whether a part named `name` has been added.
     pub fn has(&self, name: &str) -> bool {
         self.files.iter().any(|(n, ..)| n == name)
     }
+    /// Add a binary part; its extension gets a Default content type.
     pub fn binary(&mut self, name: &str, content_type: &str, data: Vec<u8>) {
         let ext = name.rsplit('.').next().unwrap_or("bin").to_ascii_lowercase();
         if !self.defaults.iter().any(|(e, _)| *e == ext) {
