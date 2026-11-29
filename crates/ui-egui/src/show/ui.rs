@@ -408,10 +408,12 @@ fn begin_slide(app: &mut SlideApp, show: &Show, f: &Fr, size: (u32, u32)) -> Sl 
     let plays = show.state.trigger_plays();
     let stamps = show.state.trigger_stamps();
     let media = crate::media::slide_media(doc, idx);
-    let hidden: Vec<ShapeId> = media
-        .iter()
-        .filter(|(id, _, clip)| clip.hidden_during_show(app.media.status(*id).is_some_and(|s| s.state != deckcraft_media::PlayState::Ended)))
-        .map(|m| m.0)
+    let hidden: Vec<ShapeId> = crate::media::hide_during_show(doc, idx)
+        .into_iter()
+        .filter(|id| {
+            let playing = app.media.status(*id).is_some_and(|s| s.state != deckcraft_media::PlayState::Ended);
+            crate::media::clip_on(doc, idx, *id).is_none_or(|clip| clip.hidden_during_show(playing))
+        })
         .collect();
     let gifs = app.media.gifs(doc_uid, doc, idx, now, &app.session.gif_paused);
     let times: Vec<_> = gifs.iter().map(|g| (g.id, g.t)).collect();
