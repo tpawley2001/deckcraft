@@ -291,6 +291,16 @@ fn on_param(p: &Value, current: Option<bool>) -> bool {
 
 /// The effective run props at the selection (first selected run).
 fn current_run(s: &Session) -> RunProps {
+    current_run_with(s, false)
+}
+
+/// What the text styles alone give the selection's run for its effects: the effective run props
+/// with the run's own effect list left out.
+fn style_run_effects(s: &Session) -> RunProps {
+    current_run_with(s, true)
+}
+
+fn current_run_with(s: &Session, without_own_effects: bool) -> RunProps {
     let Ok(st) = s.doc() else { return RunProps::default() };
     let ctx = super::text::ctx_for(&st.doc, &st.selection);
     let (shape, para, run) = match &st.selection.text {
@@ -316,6 +326,15 @@ fn current_run(s: &Session) -> RunProps {
             (sh, para, rp)
         }
     };
+    let mut run = run;
+    if without_own_effects {
+        run.effects_own = None;
+        run.shadow = None;
+        run.inner_shadow = None;
+        run.glow = None;
+        run.reflection = None;
+        run.soft_edge = None;
+    }
     match ctx {
         Some(c) => resolve::run(&c, &shape, &para, &run),
         None => run,

@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-29 | D0676: Format Shape ▸ Text Options: a text shadow inherited from the layout or master text styles can be turned off or replaced; the Text shadow checkbox is enabled and ticked while the effective shadow is on, `format.textShadow` toggles the effective state, turning an inherited shadow off writes an empty `a:effectLst` on the run (kept on save), and `format.state` reports `textShadow`. Tests `crates/engine/tests/inherited_text_shadow.rs`. Scores unchanged. |
 | 2026-11-28 | D0663: Home > Paragraph gains Right-to-Left and Left-to-Right Text Direction toggle buttons after Justify (running `format.rtl`), and `format.state` reports the first paragraph's `rtl` (from #1428). Scores unchanged. |
 | 2026-11-28 | D0664: in the slide show, "Hide During Show" clips inside groups are hidden until they play (from #1665), and a transition's clock starts after its first frame, so a slow render of the new slide no longer skips the transition (from #1390). Scores unchanged. |
 | 2026-11-28 | D0662: Ctrl+= subscripts and Ctrl+Shift+= superscripts the selected text or shapes instead of zooming, as in PowerPoint; egui's keyboard zoom is off and Ctrl+= zooms only with nothing selected (from #1930). Tests `crates/ui-egui/tests/autocraft_regression_1926.rs`. |

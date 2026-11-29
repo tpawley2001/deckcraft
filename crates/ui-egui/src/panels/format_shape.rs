@@ -80,6 +80,10 @@ pub(crate) fn resolved_text_effects(app: &SlideApp, sh: &deckcraft_model::Shape)
                 fx.inner_shadow = Some(s.clone());
                 return (fx, false);
             }
+            // The run's own effect list (an empty one included) hides any shadow of the text styles.
+            if r.props.effects_own == Some(true) {
+                return (fx, false);
+            }
         }
         if let Some(d) = app.session.active()
             && let Some(slide) = d.current_slide()
@@ -208,7 +212,9 @@ fn text_effects_section(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::S
         }
     });
     let shadow = fx.inner_shadow.as_ref().or(fx.outer_shadow.as_ref());
-    ui.add_enabled_ui(!from_style, |ui| {
+    // An inherited shadow stays editable: switching it off writes an empty effect list on the run,
+    // leaving the layout and master untouched.
+    ui.scope(|ui| {
         let mut on = shadow.is_some();
         if ui.checkbox(&mut on, "Text shadow").changed() {
             run(app, "format.textShadow", json!({"on": on}));
