@@ -366,16 +366,25 @@ impl SlideApp {
         }
     }
 
-    /// Home › New Slide › Reuse Slides…: pick a presentation and insert all its slides after the
-    /// current one (desktop only: the browser picker opens what it picks as a document).
-    pub(super) fn pick_and_reuse(&mut self, keep: bool) {
+    /// Home › New Slide › Reuse Slides…: open the Reuse Slides pane, its "Use source formatting"
+    /// set to `keep`. Nothing is picked or read until the pane's Browse.
+    pub(super) fn open_reuse_pane(&mut self, keep: bool) {
+        self.ui.pane = Some("reuse".into());
+        self.reuse_keep = keep;
+        if self.services.pick_open.is_none() {
+            self.set_status("Reuse Slides needs the desktop app".to_string());
+        }
+    }
+
+    /// The Reuse Slides pane's Browse: pick a presentation and list its slides in the pane.
+    pub(crate) fn browse_reuse(&mut self) {
         let Some(pick) = self.services.pick_open.as_mut() else {
             self.set_status("Reuse Slides needs the desktop app".to_string());
             return;
         };
         let Some(path) = pick("open") else { return };
         // Read the file once: the list shown, the thumbnails and the slides inserted all come from
-        // the same bytes, even if the file changes while the dialog is open.
+        // the same bytes, even if the file changes while the pane is open.
         let (name, bytes) = match self.read_picked(&path) {
             Ok(read) => read,
             Err(e) => {
@@ -384,40 +393,30 @@ impl SlideApp {
             }
         };
         let source = json!({"name": name, "data": deckcraft_engine::cmd::base64_encode(&bytes)});
-        // Offer the file's slides to choose from; all of them are ticked to begin with.
         match self.session.execute("slide.reuseList", &source) {
             Ok(list) => {
-                let mut d = dialogs::Dialog::new("reuseSlides");
-                d.params = json!({"path": path, "source": source, "keep": keep, "slides": list["slides"]});
-                self.reuse_target = Some(self.capture_file_target());
                 // The thumbnails' copy of the file, parsed only once the file has proved to list.
-                self.reuse_preview = Some(dialogs::ReusePreview::new(&name, &bytes));
-                self.dialog = Some(d);
+                self.reuse_preview = Some(crate::panels::ReusePreview::new(&name, &bytes));
+                self.reuse_list = Some(crate::panels::ReuseList::new(name, source, &list));
             }
             Err(e) => self.set_status(e.to_string()),
         }
     }
 
     /// Insert the slides `picked` (indices) of `source` (the `name` + `data`, or `path`, that
-    /// `slide.reuseList` listed) after the slide that was current when the picker opened, in that
-    /// presentation, even if another one is active now; if it is closed or the slide is gone,
-    /// nothing is inserted. Returns whether they were inserted.
+    /// `slide.reuseList` listed) after the current slide of the active presentation; the last one
+    /// inserted becomes current. Returns whether they were inserted.
     pub fn reuse_slides(&mut self, source: &Value, keep: bool, picked: &[usize]) -> bool {
         let mut args = if source.is_object() { source.clone() } else { json!({}) };
         args["keepFormatting"] = json!(keep);
         args["slides"] = json!(picked);
-        let result = match self.reuse_target {
-            Some(target) if !self.viewing_target(&target) => self.execute_on_target(&target, "Reuse Slides", "slide.reuse", &args),
-            _ => self.session.execute("slide.reuse", &args).map(|_| ()).map_err(|e| e.to_string()),
-        };
-        match result {
-            Ok(()) => {
-                self.reuse_target = None;
-                self.set_status(format!("Inserted {} slides", picked.len()));
+        match self.session.execute("slide.reuse", &args) {
+            Ok(_) => {
+                self.set_status(if picked.len() == 1 { "Inserted 1 slide".to_string() } else { format!("Inserted {} slides", picked.len()) });
                 true
             }
             Err(e) => {
-                self.set_status(e);
+                self.set_status(e.to_string());
                 false
             }
         }

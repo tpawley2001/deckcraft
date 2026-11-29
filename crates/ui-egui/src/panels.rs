@@ -1,5 +1,5 @@
-//! Task panes on the right: Format Shape, Format Background, Animation, Selection, Comments and
-//! Design Ideas.
+//! Task panes on the right: Format Shape, Format Background, Animation, Selection, Comments,
+//! Design Ideas and Reuse Slides.
 
 use deckcraft_model::{AnimClass, AnimStart, Fill, ShapeKind};
 use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -16,6 +16,7 @@ mod comments;
 mod designer;
 mod effect_presets;
 mod format_shape;
+mod reuse;
 mod smartart;
 mod thesaurus;
 
@@ -27,6 +28,8 @@ use format_shape::format_shape;
 #[cfg(test)]
 use format_shape::{fill_transparency_to_apply, solid_fill_transparency_percent};
 pub(crate) use format_shape::{first_run_props, text_transparency_slider};
+use reuse::reuse;
+pub use reuse::{REUSE_THUMBS, ReuseList, ReusePreview, TITLE_W as REUSE_TITLE_W};
 use smartart::smartart;
 use thesaurus::thesaurus;
 
@@ -60,6 +63,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
                 "smartart" => "Text Pane",
                 "thesaurus" => "Thesaurus",
                 "revisions" => "Revisions",
+                "reuse" => "Reuse Slides",
                 _ => "Pane",
             };
             ui.horizontal(|ui| {
@@ -86,9 +90,19 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
                 "smartart" => smartart(app, ui),
                 "thesaurus" => thesaurus(app, ui),
                 "revisions" => revisions(app, ui),
+                "reuse" => reuse(app, ui),
                 _ => {}
             });
         });
+}
+
+/// The Reuse Slides pane's browsed file and thumbnails live only while that pane is open, however
+/// it went away: its close button, another pane, or `ui.pane` from a script.
+pub fn release_closed(app: &mut SlideApp) {
+    if app.ui.pane.as_deref() != Some("reuse") {
+        app.reuse_list = None;
+        app.reuse_preview = None;
+    }
 }
 
 fn run(app: &mut SlideApp, id: &str, p: Value) {

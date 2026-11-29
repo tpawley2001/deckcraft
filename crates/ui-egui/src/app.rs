@@ -53,7 +53,8 @@ impl SlideApp {
             thesaurus_query: String::new(),
             show: None,
             anim_preview: None,
-            reuse_target: None,
+            reuse_list: None,
+            reuse_keep: false,
             reuse_preview: None,
             media: media::MediaHost::new(audio_out),
             status: None,
@@ -338,6 +339,7 @@ impl SlideApp {
         toast::note_missing_fonts(self);
         toast::show(self, &ctx);
         dialogs::show(self, &ctx);
+        panes::release_closed(self);
         self.framework_dialogs.run(ui);
         menus::palette(self, &ctx);
         for url in std::mem::take(&mut self.pending_urls) {

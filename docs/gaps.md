@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-28 · **Change:** minor (D0669: the Reuse Slides picker shows each slide's thumbnail; the smaller row keeps only a docked pane; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged)
+> **Last updated:** 2026-11-29 · **Change:** minor (D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
 
 
 
@@ -434,8 +434,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 
 ### Smaller missing rows
 Zoom: live thumbnails, the zoom-in animation and the native `p166:sldZm` element (3–5 h;
-`insert.zoom` makes linked pictures with Return to Zoom), Reuse Slides as a docked pane
-(1 h; the picker shows thumbnails and `slide.reuseList` picks which slides of a file to insert, #1103; reused content now fits the destination size),
+`insert.zoom` makes linked pictures with Return to Zoom),
 artistic effects (3–6 h for the other 15 of 22; 7 approximated; all imported imgLayer effects and opaque originals round-tripped), remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
 audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each revision, or all (#850; per-object accept and reject, markers on the slide: 2–4 h), password protection (4–6 h, ECMA-376
@@ -520,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | D0679: Home › New Slide › Reuse Slides opens a docked task pane (Browse; click a slide to insert it after the current slide; right-click Insert Slide / Insert All Slides; Use source formatting); the pane stays open. Dropped from the smaller rows. Scores unchanged |
 | 2026-11-28 | trivial | D0671 (from #808): Home › Font list draws each family name in its own typeface in a wider list (280 pt; field 160 pt); long names end in "…". Scores unchanged |
 | 2026-11-28 | trivial | D0669: Reuse Slides picker shows each slide's thumbnail (from #1485); the smaller row keeps only a docked pane |
 | 2026-11-28 | minor | D0651 (from #1448): Format Shape › Text Options: Text Fill (none, solid, gradient), Text Outline (colour, width, dash), Text direction and Do not rotate text (`a:bodyPr upright`); row #11 notes Text Effects still missing. Scores unchanged |
