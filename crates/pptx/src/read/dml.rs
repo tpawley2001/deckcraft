@@ -151,10 +151,19 @@ pub fn blip_fill(imp: &mut Imp, part: &Part, bf: &El) -> Option<PictureFill> {
             .flat_map(|e| e.elements())
             .map(|e| deckcraft_model::style::ImgEffect { name: e.local().to_string(), attrs: e.attrs.clone() })
             .collect();
+        // Colour saturation ([MS-ODRAWXML] 2.3.17): the model keeps it in `adjust`, and the
+        // writer puts it back in this layer, so the layer's own copy is not kept twice.
+        if let Some(sat) = layer.elements().filter(|e| e.local() == "imgEffect").flat_map(|e| e.elements()).find(|e| e.local() == "saturation") {
+            pf.adjust.saturation = Some(pct(sat, "sat").unwrap_or(1.0).clamp(0.0, 4.0));
+        }
+        let effects: Vec<_> = effects.into_iter().filter(|e| e.name != "saturation").collect();
         if let Some(effect) = effects.iter().find(|e| e.name.starts_with("artistic")) {
             pf.artistic = Some(deckcraft_model::style::Artistic { effect: effect.name.clone(), original, svg: None });
         }
-        pf.img_layer = Some(deckcraft_model::style::ImgLayer { original, effects });
+        // A layer over the picture's own image that only held the saturation has nothing else to keep.
+        if !(effects.is_empty() && original == media) {
+            pf.img_layer = Some(deckcraft_model::style::ImgLayer { original, effects });
+        }
     }
     pf.dpi = bf.attr("dpi").and_then(|v| v.trim().parse().ok());
     pf.compression =

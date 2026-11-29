@@ -33,6 +33,7 @@ mod notes;
 mod ole;
 mod ole_vml;
 mod parent_delays;
+mod picture_saturation;
 mod placeholders;
 mod roundtrip;
 mod sample;

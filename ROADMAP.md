@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-28 · **Change:** minor (Format Painter onto text in another box, #1216; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (picture saturation round-trips through PPTX as `a14:saturation`. Scores unchanged; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0657: PPTX: a picture's saturation from Format Picture is written and read as `a14:saturation` in the blip's `a14:imgLayer` ([MS-ODRAWXML] 2.3.17), beside an artistic effect when there is one, so it is still there after reopening (from storytold/deckcraft#1990) |
 | 2026-11-28 | D0651 (from #1448): Format Shape ▸ Text Options: Text Fill (No fill, Solid, Gradient with its angle), Text Outline (No line, Solid line, colour, width, dash type), Text direction and Do not rotate text; `format.textFill`, `format.upright`, and `format.textOutline` takes `dash` and keeps the parts it is not given. Dashed text outlines draw, and upright text counters the shape's rotation as PowerPoint draws it. Scores unchanged. |
 | 2026-11-28 | D0656: a web or email address typed before a space or tab becomes a hyperlink (AutoFormat option "Internet and network paths with hyperlinks", on by default, `text.autocorrect` `hyperlinks`), as its own undo step. Tests `crates/engine/tests/autoformat_hyperlinks.rs`. Scores unchanged. |
 | 2026-11-28 | D0654: the Size and Position dialog shows and takes Height, Width, Horizontal and Vertical in the Preferences unit (cm, in, pt), with the unit in each label; inches stay the default (from #2011). Test `crates/ui-egui/tests/autocraft_regression_2010.rs`. Scores unchanged. |

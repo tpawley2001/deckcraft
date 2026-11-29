@@ -128,6 +128,7 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
         || adj.alpha_inv
         || pf.artistic.is_some()
         || pf.img_layer.is_some()
+        || layer_saturation(x, pf).is_some()
         || pf.use_local_dpi.is_some()
         || svg_rel.is_some();
     let mut a = match &rid {
@@ -216,6 +217,18 @@ pub fn blip_fill(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, pf: &PictureFil
     w.close(tag);
 }
 
+/// The picture's saturation when it has to be written: `a:blip` has no child for it, so
+/// PowerPoint keeps it as `a14:saturation` in an `a14:imgLayer` ([MS-ODRAWXML] 2.3.17). 100 %
+/// is the default. A layer without an imported or artistic original points at the picture's own
+/// image part, so a linked or SVG-only picture has none to write it in.
+fn layer_saturation(x: &Exp, pf: &PictureFill) -> Option<f64> {
+    let sat = pf.adjust.saturation.filter(|s| s.is_finite() && (s - 1.0).abs() > 1e-6)?.clamp(0.0, 4.0);
+    let has_original =
+        pf.img_layer.is_some() || pf.artistic.as_ref().is_some_and(|a| a.effect.starts_with("artistic") && valid_effect_name(&a.effect));
+    let own_part = x.media(pf.media).is_some_and(|m| !m.data.is_empty() && m.content_type != "image/svg+xml");
+    (has_original || own_part).then_some(sat)
+}
+
 /// The blip's `a:extLst`: artistic-effect layer, `a14:useLocalDpi`, then the SVG, in PowerPoint's order.
 fn blip_ext_list(w: &mut W, x: &mut Exp, o: &mut Out, pf: &PictureFill, svg_rel: Option<&str>, svg_linked: bool) {
     // Imported layers retain every effect; command-created artistic effects use the
@@ -224,7 +237,9 @@ fn blip_ext_list(w: &mut W, x: &mut Exp, o: &mut Out, pf: &PictureFill, svg_rel:
         .img_layer
         .as_ref()
         .map(|l| l.original)
-        .or_else(|| pf.artistic.as_ref().filter(|a| a.effect.starts_with("artistic") && valid_effect_name(&a.effect)).map(|a| a.original));
+        .or_else(|| pf.artistic.as_ref().filter(|a| a.effect.starts_with("artistic") && valid_effect_name(&a.effect)).map(|a| a.original))
+        .or_else(|| layer_saturation(x, pf).map(|_| pf.media));
+    let saturation = layer_saturation(x, pf);
     let kind = if original.and_then(|id| x.p.media(id)).is_some_and(|m| m.content_type == "image/vnd.ms-photo") {
         "http://schemas.microsoft.com/office/2007/relationships/hdphoto"
     } else {
@@ -243,7 +258,8 @@ fn blip_ext_list(w: &mut W, x: &mut Exp, o: &mut Out, pf: &PictureFill, svg_rel:
         w.open("a14:imgLayer", A::new().a(if original_linked { "r:link" } else { "r:embed" }, &orig));
         if let Some(layer) = &pf.img_layer {
             for effect in &layer.effects {
-                if valid_effect_name(&effect.name) {
+                // Saturation is written from `adjust` below, which may have changed since reading.
+                if valid_effect_name(&effect.name) && effect.name != "saturation" {
                     w.open0("a14:imgEffect");
                     w.empty_attrs(&format!("a14:{}", effect.name), &effect.attrs);
                     w.close("a14:imgEffect");
@@ -252,6 +268,11 @@ fn blip_ext_list(w: &mut W, x: &mut Exp, o: &mut Out, pf: &PictureFill, svg_rel:
         } else if let Some(art) = &pf.artistic {
             w.open0("a14:imgEffect");
             w.empty0(&format!("a14:{}", art.effect));
+            w.close("a14:imgEffect");
+        }
+        if let Some(sat) = saturation {
+            w.open0("a14:imgEffect");
+            w.empty("a14:saturation", A::new().a("sat", pct(sat)));
             w.close("a14:imgEffect");
         }
         w.close("a14:imgLayer");
