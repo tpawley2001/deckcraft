@@ -90,7 +90,8 @@ fn norm_deg(r: f64) -> f64 {
 
 /// Width wins when both sides are set with the aspect locked, matching `shape.resize`.
 fn apply_size(x: &mut deckcraft_geom::Xfrm, spec: SizeSpec) {
-    let ar = if x.h > 0.0 { x.w / x.h } else { 1.0 };
+    let (width_set, height_set) = (spec.width_set(), spec.height_set());
+    let resize_aspect = spec.lock == Some(true) && x.w > 0.0 && x.h > 0.0 && (width_set || height_set);
     let mut nw = x.w;
     let mut nh = x.h;
     if let Some(p) = spec.scale_w {
@@ -105,15 +106,21 @@ fn apply_size(x: &mut deckcraft_geom::Xfrm, spec: SizeSpec) {
     if let Some(h) = spec.h {
         nh = h;
     }
-    if spec.lock == Some(true) && (spec.width_set() || spec.height_set()) {
-        if spec.width_set() {
+    if resize_aspect {
+        let ar = x.w / x.h;
+        if width_set {
             nh = if ar > 0.0 { nw / ar } else { nh };
         } else {
             nw = nh * ar;
         }
     }
-    x.w = nw.clamp(MIN_PT, MAX_PT);
-    x.h = nh.clamp(MIN_PT, MAX_PT);
+    // An axis-aligned line can have a zero side. Translating or scaling it keeps that side zero.
+    if (width_set || resize_aspect) && (nw != 0.0 || x.w != 0.0) {
+        x.w = nw.clamp(MIN_PT, MAX_PT);
+    }
+    if (height_set || resize_aspect) && (nh != 0.0 || x.h != 0.0) {
+        x.h = nh.clamp(MIN_PT, MAX_PT);
+    }
     if let Some(px) = spec.x {
         x.x = px;
     }
@@ -247,6 +254,27 @@ mod size_position_tests {
         assert_eq!(s.doc().unwrap().history.undo.last().unwrap().label, "Size and Position…");
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(geom(&mut s, id), (40.0, 50.0, 200.0, 100.0, 0.0));
+    }
+
+    #[test]
+    fn straight_lines_keep_their_zero_side() {
+        let (mut s, _) = deck();
+        let line = |s: &mut Session, rect: [f64; 4]| {
+            s.execute("shape.insert", &json!({"preset": "line", "rect": rect})).unwrap()["id"].as_u64().unwrap() as u32
+        };
+        let flat = line(&mut s, [40.0, 50.0, 200.0, 0.0]);
+        s.execute("shape.sizePosition", &json!({"id": flat, "x": 144.0})).unwrap();
+        assert_eq!(geom(&mut s, flat).3, 0.0);
+        s.execute("shape.sizePosition", &json!({"id": flat, "w": 288.0, "lockAspect": true})).unwrap();
+        let (_, _, w, h, _) = geom(&mut s, flat);
+        assert!(w > 200.0 && h == 0.0, "{w} x {h}");
+        s.execute("shape.sizePosition", &json!({"id": flat, "scaleH": 200.0})).unwrap();
+        assert_eq!(geom(&mut s, flat).3, 0.0);
+
+        let upright = line(&mut s, [300.0, 50.0, 0.0, 120.0]);
+        s.execute("shape.sizePosition", &json!({"id": upright, "x": 320.0})).unwrap();
+        let (x, _, w, h, _) = geom(&mut s, upright);
+        assert!(x > 300.0 && w == 0.0 && h > 0.0, "{x} {w} {h}");
     }
 
     #[test]
