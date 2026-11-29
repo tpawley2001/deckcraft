@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0663: Home > Paragraph gains Right-to-Left and Left-to-Right Text Direction toggle buttons after Justify (running `format.rtl`), and `format.state` reports the first paragraph's `rtl` (from #1428). Scores unchanged. |
 | 2026-11-27 | D0646: chart data labels take their own text properties (`c:dLbls/c:txPr`): size, bold, italic, colour and typeface are read (series, else plot group), drawn on every data label and written back when a chart is rebuilt. Scores unchanged. |
 | 2026-11-27 | D0638: a chart title placed by hand (`c:title` `c:manualLayout`, edge mode) draws from its corner, text ~3 pt in as PowerPoint places it, and keeps the layout when an edited chart is saved. Tests `crates/pptx/tests/it/chart_title_manual_layout.rs`. Scores unchanged. |
 | 2026-11-27 | D0637: a combo chart rebuilt from the model (after an edit, or created in the app) keeps its secondary value axis on .pptx save: series on it get their own plot groups and axis pair, with the axis' bounds, major unit, number format, direction and visibility. Tests `crates/pptx/tests/it/chart_combo_secondary_write.rs`. Scores unchanged. |

@@ -363,6 +363,14 @@ fn paragraph_group(app: &mut SlideApp, ui: &mut Ui, st: &Value) {
                 toggle(app, ui, Icon::AlignCenter, "Center", "format.alignCenter", al == "ctr");
                 toggle(app, ui, Icon::AlignRight, "Align Right", "format.alignRight", al == "r");
                 toggle(app, ui, Icon::Justify, "Justify", "format.justify", al == "just");
+                let rtl = st.get("rtl").and_then(Value::as_bool).unwrap_or(false);
+                let en_dir = enabled(app, "format.rtl");
+                if paragraph_direction_button(ui, "¶←", "Right-to-Left Text Direction", rtl, en_dir).clicked() {
+                    run(app, "format.rtl", json!({"on": true}));
+                }
+                if paragraph_direction_button(ui, "→¶", "Left-to-Right Text Direction", !rtl, en_dir).clicked() {
+                    run(app, "format.rtl", json!({"on": false}));
+                }
                 let r = icon_toggle(ui, Icon::TextDirection, "Text Direction", en, false);
                 egui::Popup::menu(&r).show(|ui| {
                     for (l, d) in [
@@ -392,6 +400,13 @@ fn paragraph_group(app: &mut SlideApp, ui: &mut Ui, st: &Value) {
             });
         });
     });
+}
+
+/// A paragraph-direction toggle (a:pPr/@rtl), drawn as a small text glyph next to the alignment buttons.
+fn paragraph_direction_button(ui: &mut Ui, glyph: &str, label: &'static str, selected: bool, enabled: bool) -> egui::Response {
+    let response = ui.add_enabled(enabled, egui::Button::new(glyph).selected(selected).min_size(vec2(26.0, 22.0)));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, label));
+    response.on_hover_text(label)
 }
 
 /// Render drawing controls for shapes, text, arrange, quick styles, fill, and outline.
