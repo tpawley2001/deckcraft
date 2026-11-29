@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-29 · **Change:** minor (D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show; the Zoom row narrows to Change Image and Zoom Background. Scores unchanged; earlier: D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
+> **Last updated:** 2026-11-29 · **Change:** minor (D0687: text runs' Mouse Over actions run in the slide show, and Action Settings on selected text sets them on the runs; earlier: minor, D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show; the Zoom row narrows to Change Image and Zoom Background. Scores unchanged; earlier: D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
 
 
 
@@ -357,8 +357,10 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   now (`crates/ui-egui/src/show/`): a media action plays its clip also inside a group, an
   action's sound (`a:snd`) plays with the action, and Stop Previous Sound stops the sounds and
   audio clips that are playing. A shape's Mouse Over action (`a:hlinkHover`) plays its sound and runs
-  once each time the pointer moves onto the shape (pen, laser and open menus hold it); hover
-  links on text runs do not run yet. A sequence's trigger event
+  once each time the pointer moves onto the shape (pen, laser and open menus hold it); a text
+  run's Mouse Over action (`a:hlinkMouseOver`) runs the same way when the pointer moves onto that
+  text, ahead of its shape's own, and Insert › Action (`shape.action`) on selected text sets the
+  runs' Mouse Over or Mouse Click action. A sequence's trigger event
   (`p:cond@evt`) is read and saved; sequences started by a clip starting (`onBegin`) play when the show
   starts the clip, but those started by `onStopAudio`, `onEnd`, double-click or hover only round-trip
   (`crates/pptx/tests/it/trigger_events.rs`). Slide-show click targets follow each shape's geometry (preset or custom
@@ -513,7 +515,10 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | D0687: Interactive decks: pointing at text with a Mouse Over action (`a:hlinkMouseOver`) runs it once per entry in the show, ahead of its shape's own; `shape.action` on selected text sets the runs' hover or click action. Scores unchanged |
 | 2026-11-29 | minor | D0685 (from #2063): PPTX chart animations built by series, category or element keep their `a:chart` targets and `p:bldGraphic` group on save. Scores unchanged |
+| 2026-11-29 | minor | Compare lists each object's change on a changed slide (`shapes`), accepted or rejected on its own (`review.accept`/`review.reject {index, shape}`), with a marker on each changed object; the #850 entry now keeps text-run revisions and comment merging. Scores unchanged |
+| 2026-11-29 | minor | Insert › Object (`insert.object`): a Word, Excel or PowerPoint file embedded (`/ppt/embeddings/`) or linked as an OLE object shown as an icon; dialogs 42 → 43, Print is the dialog still named missing. No OLE Package for other file types |
 | 2026-11-28 | trivial | D0671 (from #808): Home › Font list draws each family name in its own typeface in a wider list (280 pt; field 160 pt); long names end in "…". Scores unchanged |
 | 2026-11-28 | trivial | D0669: Reuse Slides picker shows each slide's thumbnail (from #1485); the smaller row keeps only a docked pane |
 | 2026-11-28 | minor | D0651 (from #1448): Format Shape › Text Options: Text Fill (none, solid, gradient), Text Outline (colour, width, dash), Text direction and Do not rotate text (`a:bodyPr upright`); row #11 notes Text Effects still missing. Scores unchanged |

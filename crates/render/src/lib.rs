@@ -65,8 +65,8 @@ pub use morph_text::TextMorph;
 pub use notes_page::render_notes_page_text;
 pub use pattern::{is_fg as pattern_is_fg, presets as pattern_presets, tile as pattern_tile};
 pub use placed::{
-    Placed, PlacedLink, PlacedShape, PlacedText, notes_page_text_shapes, place_master_texts, place_notes_page_texts, place_slide, place_slide_with,
-    text_outline,
+    Placed, PlacedHover, PlacedLink, PlacedShape, PlacedText, notes_page_text_shapes, place_master_texts, place_notes_page_texts, place_slide,
+    place_slide_with, text_outline,
 };
 pub use table::cell_body as table_cell_body;
 pub use table::cell_rects as table_cell_rects;
@@ -301,6 +301,8 @@ mod tests_radar_ppt_geometry;
 mod tests_stealth_notch;
 #[cfg(test)]
 mod tests_table_bg_shadow;
+#[cfg(test)]
+mod tests_text_hover_placed;
 #[cfg(test)]
 mod tests_wingdings3_pentagon_bullet;
 #[cfg(test)]
