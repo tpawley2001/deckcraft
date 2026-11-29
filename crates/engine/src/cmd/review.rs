@@ -58,14 +58,14 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text,
             insert_synonym
         ),
-        cmd!(noundo "review.compare", "Compare", ["Review", "Compare"], None, "{path} | {name, data: base64} — compare the open deck with another file → {name, changes: [{kind, slide, number, onlyIn?, revised, details}]}; each change is described from the open deck: `onlyIn: \"deck\"` is in the deck and not in the file, `onlyIn: \"file\"` is in the file and not in the deck, `changed` is in both and differs; `slide` is 0-based, `number` the editor's slide number; review.accept takes the FILE's side, so it deletes what is only in the deck (Accept All keeps the deck's last remaining slide rather than deleting it)", has_doc, compare),
-        cmd!(query "review.revisions", "Revisions", [], None, "{} → {name, changes: [{kind: inserted|deleted|changed, slide (0-based), number (editor's), onlyIn?: deck|file, revised, details}]}; `onlyIn: deck` = only in the open deck, `file` = only in the compared file; accepting takes the file's side", has_doc, revisions),
+        cmd!(noundo "review.compare", "Compare", ["Review", "Compare"], None, "{path} | {name, data: base64} — compare the open deck with another file → {name, changes: [{kind, slide, number, onlyIn?, revised, details, shapes?: [{kind, onlyIn?, id?, revisedId?, label, details}]}]}; a changed slide lists each top-level object's change in `shapes` (`id` the open deck's shape, `revisedId` the file's), each accepted or rejected on its own with `shape`; each change is described from the open deck: `onlyIn: \"deck\"` is in the deck and not in the file, `onlyIn: \"file\"` is in the file and not in the deck, `changed` is in both and differs; `slide` is 0-based, `number` the editor's slide number; review.accept takes the FILE's side, so it deletes what is only in the deck (Accept All keeps the deck's last remaining slide rather than deleting it)", has_doc, compare),
+        cmd!(query "review.revisions", "Revisions", [], None, "{} → {name, changes: [{kind: inserted|deleted|changed, slide (0-based), number (editor's), onlyIn?: deck|file, revised, details, shapes?: [{kind: inserted|deleted|changed, onlyIn?: deck|file, id? (open deck's shape), revisedId? (file's shape), label, details}]}]}; `onlyIn: deck` = only in the open deck, `file` = only in the compared file; accepting takes the file's side; a changed slide whose object changes are all settled and that differs in nothing else is no longer listed", has_doc, revisions),
         cmd!(
             "review.accept",
             "Accept Revision",
             ["Review", "Compare"],
             None,
-            "{index} | {all: true} — accept the compared file's side of a change (or all): what is only in the file is added, what is only in the open deck is deleted (all: true leaves the deck's last remaining slide in place), a changed slide becomes the file's",
+            "{index, shape?} | {all: true} → {accepted} — accept the compared file's side of a change (or all): what is only in the file is added, what is only in the open deck is deleted (all: true leaves the deck's last remaining slide in place), a changed slide becomes the file's; with `shape` (an index into that change's `shapes`) only that object's change: a changed object becomes the file's, an object only in the file is added, one only in the deck is removed, and the slide's other objects stay",
             comparing,
             accept
         ),
@@ -74,7 +74,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reject Revision",
             ["Review", "Compare"],
             None,
-            "{index} | {all: true} → {rejected} (drop revisions without applying them: the open deck stays as it is; not an undo step)",
+            "{index, shape?} | {all: true} → {rejected} (drop revisions without applying them: the open deck stays as it is; not an undo step; with `shape`, only that object's change of a changed slide, which stays rejected while others are accepted)",
             comparing,
             reject
         ),
@@ -729,6 +729,19 @@ fn accept(s: &mut Session, p: &Value) -> Result<Value> {
     if !all && index.is_none() {
         return Err(bad("review.accept", "give `index` or `all`"));
     }
+    let shape = super::opt_usize_param(p, "shape", "review.accept")?;
+    if let (false, Some(i), Some(k)) = (all, index, shape) {
+        return s.edit(|doc, sel| {
+            let changes = crate::compare::pending(doc, &cmp);
+            let c = changes.into_iter().nth(i).ok_or_else(|| bad("review.accept", "no such revision"))?;
+            let sc = c.shapes.get(k).cloned().ok_or_else(|| bad("review.accept", "no such revision"))?;
+            let (at, id) = crate::compare::accept_shape(doc, &rev, &c, &sc)?.ok_or_else(|| bad("review.accept", "no such revision"))?;
+            sel.slide = at;
+            sel.shapes = id.into_iter().collect();
+            sel.text = None;
+            Ok(json!({"accepted": 1}))
+        });
+    }
     s.edit(|doc, sel| {
         let mut accepted = 0usize;
         // Each accept shifts indices, so the list is recomputed; bounded by the slide counts.
@@ -763,10 +776,17 @@ fn reject(s: &mut Session, p: &Value) -> Result<Value> {
     if !all && index.is_none() {
         return Err(bad("review.reject", "give `index` or `all`"));
     }
+    let shape = super::opt_usize_param(p, "shape", "review.reject")?;
     let st = s.doc_mut()?;
     let doc = st.doc.clone();
     let c = st.compare.as_mut().ok_or_else(|| bad("review.reject", "not comparing"))?;
     let pending = crate::compare::pending(&doc, c);
+    if let (false, Some(i), Some(k)) = (all, index, shape) {
+        let ch = pending.get(i).ok_or_else(|| bad("review.reject", "no such revision"))?;
+        let sc = ch.shapes.get(k).ok_or_else(|| bad("review.reject", "no such revision"))?;
+        c.rejected.insert(crate::compare::ChangeKey::of_shape(&doc, ch, sc));
+        return Ok(json!({"rejected": 1}));
+    }
     let picked: Vec<_> = if all { pending } else { pending.into_iter().nth(index.unwrap_or(0)).into_iter().collect() };
     if picked.is_empty() {
         return Err(bad("review.reject", "no such revision"));
