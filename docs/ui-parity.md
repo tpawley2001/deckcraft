@@ -171,6 +171,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | trivial | Round Dot (`sysDot`, round cap) and Square Dot (`sysDash`, flat cap) mean the same in the Home Shape Outline Dashes menu and the Format Shape Line list, and a PowerPoint deck's `sysDot` line shows as Round Dot; scores unchanged |
 | 2026-11-28 | minor | Format Shape Line: the Dash type list offers every dash style (Round Dot and Square Dot are the dot dash with a round or square cap, as PowerPoint saves them), and each arrowhead has separate Width and Length sizes (`shape.line` headWidth, headLength, tailWidth, tailLength; from #1436) |
 | 2026-11-28 | trivial | Format Painter: a drag, double-click or triple-click on the text of another box paints just that text; the frame paints the box whole (#1216) |
 | 2026-11-28 | trivial | Format Shape › Text Options: Text Fill, Text Outline with dash, Text direction and Do not rotate text (from #1448); scores unchanged |

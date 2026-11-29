@@ -1,5 +1,6 @@
 use super::effect_presets;
 use super::{Fill, Icon, ShapeKind, SlideApp, Tokens, Ui, color_button, cref_param, json, run, scheme, theme, vec2, widgets};
+use deckcraft_model::style::{Dash, LineCap};
 use deckcraft_model::text::TextDir;
 use serde_json::Value;
 
@@ -599,14 +600,8 @@ pub(super) fn format_shape(app: &mut SlideApp, ui: &mut Ui) {
                     run(app, "shape.line", json!({"width": v.max(0.0)}));
                 }
             });
-            use deckcraft_model::style::{Dash, LineCap};
             let l = sh.line.clone().unwrap_or_default();
-            let dash = match (&l.dash, l.cap) {
-                (Some(Dash::Preset { name }), Some(LineCap::Round)) if name == "dot" => "roundDot",
-                (Some(Dash::Preset { name }), Some(LineCap::Square)) if name == "dot" => "squareDot",
-                (Some(Dash::Preset { name }), _) => name.as_str(),
-                _ => "solid",
-            };
+            let dash = dash_choice(l.dash.as_ref(), l.cap);
             line_choice_with(app, ui, "Dash type", "dash", dash, &DASH_TYPES, dash_params);
             line_details(app, ui, &sh);
         }
@@ -753,8 +748,9 @@ fn text_outline_options(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::S
     );
 }
 
-/// Dash types, in the order of PowerPoint's list. Round Dot and Square Dot are the `dot` dash with
-/// a round or square cap, as PowerPoint saves them.
+/// Dash types, in the order of PowerPoint's list. Round Dot is the `sysDot` dash with a round cap
+/// and Square Dot the `sysDash` dash with a flat cap, as PowerPoint saves them (ECMA-376
+/// 20.1.10.49, 20.1.2.2.24).
 const DASH_TYPES: [(&str, &str); 13] = [
     ("Solid", "solid"),
     ("Round Dot", "roundDot"),
@@ -774,10 +770,24 @@ const DASH_TYPES: [(&str, &str); 13] = [
 /// The `shape.line` parameters for a `DASH_TYPES` value.
 pub(super) fn dash_params(v: &str) -> Value {
     match v {
-        "roundDot" => json!({"dash": "dot", "cap": "round"}),
-        "squareDot" => json!({"dash": "dot", "cap": "square"}),
-        // Every other entry has a flat cap, so plain Dot does not stay Round Dot or Square Dot.
+        "roundDot" => json!({"dash": "sysDot", "cap": "round"}),
+        "squareDot" => json!({"dash": "sysDash", "cap": "flat"}),
+        // Every other entry has a flat cap, so System Dot does not show as Round Dot.
         v => json!({"dash": v, "cap": "flat"}),
+    }
+}
+
+/// The `DASH_TYPES` value a line's dash and cap show as. A `sysDot` line without a cap (as a
+/// PowerPoint deck saves it) is Round Dot, a `sysDash` line without a cap Square Dot; `dot` with a
+/// round or square cap is read as Round Dot or Square Dot too, for files saved that way.
+pub(super) fn dash_choice(dash: Option<&Dash>, cap: Option<LineCap>) -> &str {
+    let Some(Dash::Preset { name }) = dash else { return "solid" };
+    match (name.as_str(), cap) {
+        ("sysDot", None | Some(LineCap::Round)) => "roundDot",
+        ("sysDash", None | Some(LineCap::Flat)) => "squareDot",
+        ("dot", Some(LineCap::Round)) => "roundDot",
+        ("dot", Some(LineCap::Square)) => "squareDot",
+        (n, _) => n,
     }
 }
 

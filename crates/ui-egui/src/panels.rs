@@ -155,10 +155,46 @@ mod tests {
     #[test]
     fn dash_types_set_the_dash_and_the_cap_that_shows_them() {
         use super::format_shape::dash_params;
-        assert_eq!(dash_params("roundDot"), json!({"dash": "dot", "cap": "round"}));
-        assert_eq!(dash_params("squareDot"), json!({"dash": "dot", "cap": "square"}));
+        assert_eq!(dash_params("roundDot"), json!({"dash": "sysDot", "cap": "round"}));
+        assert_eq!(dash_params("squareDot"), json!({"dash": "sysDash", "cap": "flat"}));
         assert_eq!(dash_params("dot"), json!({"dash": "dot", "cap": "flat"}));
         assert_eq!(dash_params("lgDash"), json!({"dash": "lgDash", "cap": "flat"}));
+    }
+
+    #[test]
+    fn dash_choice_shows_powerpoint_dotted_lines_by_their_list_names() {
+        use super::format_shape::dash_choice;
+        use deckcraft_model::style::{Dash, LineCap};
+        let p = |n: &str| Dash::Preset { name: n.into() };
+        assert_eq!(dash_choice(Some(&p("sysDot")), None), "roundDot");
+        assert_eq!(dash_choice(Some(&p("sysDot")), Some(LineCap::Round)), "roundDot");
+        assert_eq!(dash_choice(Some(&p("sysDot")), Some(LineCap::Flat)), "sysDot");
+        assert_eq!(dash_choice(Some(&p("sysDot")), Some(LineCap::Square)), "sysDot");
+        assert_eq!(dash_choice(Some(&p("sysDash")), None), "squareDot");
+        assert_eq!(dash_choice(Some(&p("sysDash")), Some(LineCap::Flat)), "squareDot");
+        assert_eq!(dash_choice(Some(&p("sysDash")), Some(LineCap::Round)), "sysDash");
+        assert_eq!(dash_choice(Some(&p("sysDash")), Some(LineCap::Square)), "sysDash");
+        assert_eq!(dash_choice(Some(&p("dot")), Some(LineCap::Round)), "roundDot");
+        assert_eq!(dash_choice(Some(&p("dot")), Some(LineCap::Square)), "squareDot");
+        assert_eq!(dash_choice(Some(&p("dot")), Some(LineCap::Flat)), "dot");
+        assert_eq!(dash_choice(Some(&p("lgDash")), Some(LineCap::Round)), "lgDash");
+        assert_eq!(dash_choice(None, Some(LineCap::Round)), "solid");
+    }
+
+    #[test]
+    fn dash_choice_reads_back_what_dash_params_writes() {
+        use super::format_shape::{dash_choice, dash_params};
+        use deckcraft_model::style::{Dash, LineCap};
+        for v in ["roundDot", "squareDot"] {
+            let p = dash_params(v);
+            let dash = Dash::Preset { name: p["dash"].as_str().unwrap_or_default().into() };
+            let cap = match p["cap"].as_str() {
+                Some("round") => LineCap::Round,
+                Some("square") => LineCap::Square,
+                _ => LineCap::Flat,
+            };
+            assert_eq!(dash_choice(Some(&dash), Some(cap)), v);
+        }
     }
 
     #[test]
