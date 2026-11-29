@@ -440,6 +440,10 @@ fn report_damage(s: &mut Session, damaged: &Damage) -> Result<()> {
 pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
     match format {
         f @ ("pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm") => {
+            // Live zooms save a picture of their target slide as it is now, for readers that
+            // show the fallback picture.
+            let fresh = super::zoom::refresh_pictures(doc);
+            let doc = fresh.as_ref().unwrap_or(doc);
             deckcraft_pptx::export_with_thumbnail(doc, f, crate::thumbnail::jpeg(doc)).map_err(|e| EngineError::Other(e.to_string()))
         }
         "outline" | "txt" => Ok(deckcraft_format::slides_to_outline(doc).into_bytes()),

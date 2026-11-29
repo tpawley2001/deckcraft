@@ -306,9 +306,12 @@ impl Show {
         let last = self.last_viewed;
         let Some((_, tl)) = &self.timeline else { return Click::None };
         // The sound goes with the clicked shape's action, whatever the action does.
+        let from = self.state.slide;
         let target = self.state.target(doc, tl, &under.shapes, &|id| under.visible(id));
+        let shape = target.as_ref().map(|t| t.shape);
         let link = target.and_then(|t| self.links.as_ref()?.2.iter().find(|s| s.id == t.shape)?.link.clone());
         let click = self.state.click(doc, tl, &under.shapes, &|id| under.visible(id), now, last);
+        self.arm_zoom(doc, from, shape, &click);
         if let Some(l) = link {
             self.cue_link_sound(&l);
         }
