@@ -124,9 +124,9 @@ fn services(native_wayland: bool) -> Services {
                 "video" => d.add_filter("Video", &["mp4", "m4v", "mov", "webm", "mkv", "wmv"]),
                 "theme" => d.add_filter("Themes and presentations", &["thmx", "pptx", "potx", "ppsx"]).add_filter("Office Theme", &["thmx"]),
                 _ => d
-                    .add_filter("Presentations", &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm", "ppt", "pot", "pps"])
-                    .add_filter("Broadside (DeckCraft format)", &["deckcraft"])
+                    .add_filter("Presentations", &["pptx", "deckcraft", "potx", "ppsx", "pptm", "potm", "ppsm", "ppt", "pot", "pps"])
                     .add_filter("PowerPoint", &["pptx", "potx", "ppsx", "pptm", "potm", "ppsm"])
+                    .add_filter("Broadside (DeckCraft format)", &["deckcraft"])
                     .add_filter("PowerPoint 97-2003", &["ppt", "pot", "pps"])
                     .add_filter("Outline", &["txt", "md"]),
             };
