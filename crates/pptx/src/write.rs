@@ -185,6 +185,32 @@ impl<'a> Exp<'a> {
         let part = self.media_part(id)?;
         Some(o.rels.add(kind, &opc::relative(&o.name, &part), false))
     }
+    /// A relationship from `o` to an embedded file (an OLE object's `package` part), written once
+    /// under `/ppt/embeddings/` with its own extension and bytes unchanged.
+    pub fn embedding_rel(&mut self, o: &mut Out, id: MediaId, kind: &str) -> Option<String> {
+        let m = self.media(id)?;
+        if m.data.is_empty() {
+            return self.media_rel(o, id, kind);
+        }
+        let part = match self.media_parts.get(&id) {
+            Some(p) => p.clone(),
+            None => {
+                let ext = ext_for(&m.content_type, &m.name, &m.data);
+                let ct = if m.content_type.contains('/') { m.content_type.clone() } else { crate::mime_for(&format!("x.{ext}")).to_string() };
+                let base = match ext.as_str() {
+                    "docx" | "docm" => "Microsoft_Word_Document",
+                    "xlsx" | "xlsm" => "Microsoft_Excel_Worksheet",
+                    "pptx" | "pptm" => "Microsoft_PowerPoint_Presentation",
+                    _ => "package",
+                };
+                let name = (1u32..).map(|n| format!("ppt/embeddings/{base}{n}.{ext}")).find(|n| !self.pkg.has(n))?;
+                self.pkg.binary(&name, &ct, m.data.as_ref().clone());
+                self.media_parts.insert(id, name.clone());
+                name
+            }
+        };
+        Some(o.rels.add(kind, &opc::relative(&o.name, &part), false))
+    }
     pub fn media_rel_new(&mut self, o: &mut Out, id: MediaId, kind: &str) -> Option<String> {
         let m = self.media(id)?;
         if m.data.is_empty() {

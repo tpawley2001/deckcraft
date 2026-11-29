@@ -59,6 +59,7 @@ fn title(id: &str) -> &'static str {
         "replaceFonts" => "Replace Font",
         "equation" => "Equation",
         "dateTime" => "Date and Time",
+        "insertObject" => "Insert Object",
         "spelling" => "Spelling",
         "pasteSpecial" => "Paste Special",
         "find" => "Find and Replace",
@@ -223,6 +224,7 @@ mod find;
 mod font;
 mod grid_options;
 mod hyperlink;
+mod insert_object;
 mod language;
 mod paragraph;
 mod photo_album;
@@ -325,6 +327,9 @@ mod theme_colors_tests;
 
 #[cfg(test)]
 mod theme_fonts_tests;
+
+#[cfg(test)]
+mod insert_object_tests;
 
 #[cfg(test)]
 mod tests;

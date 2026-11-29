@@ -456,13 +456,12 @@ Detail in [ui-parity.md](ui-parity.md).
 - **Window chrome** (#71 macOS controls misaligned, #26 GNOME title bar, #41 system light/dark).
   2–4 h.
 - **Icon consistency across Craft apps** (#73, #56). 2–4 h.
-- **Dialogs**: 42 dialogs vs PowerPoint's ~60. In since the d556ff9 count of 27: Font, Paragraph
+- **Dialogs**: 43 dialogs vs PowerPoint's ~60. In since the d556ff9 count of 27: Font, Paragraph
   and Tabs, Columns, Bullets and Numbering, Find and Replace, Replace Fonts, Action Settings, Size and
-  Position, Date and Time, Photo Album (Edit Photo Album reopens it), Create New Theme Colors and
+  Position, Date and Time, Insert Object (Create from file only: Word, Excel and PowerPoint files, shown as an icon), Photo Album (Edit Photo Album reopens it), Create New Theme Colors and
   Create New Theme Fonts (each edits the open master's scheme, not a saved library; theme fonts
   are latin only), Grid Options, AutoCorrect and Paste Special. Format Background picture options
-  are pane controls on `design.background`, not another dialog. Still missing: Print, Insert
-  Object…. 4–8 h.
+  are pane controls on `design.background`, not another dialog. Still missing: Print…. 4–8 h.
 
 ## Hardware
 
@@ -520,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | Insert › Object (`insert.object`): a Word, Excel or PowerPoint file embedded (`/ppt/embeddings/`) or linked as an OLE object shown as an icon; dialogs 42 → 43, Print is the dialog still named missing. No OLE Package for other file types |
 | 2026-11-28 | trivial | D0671 (from #808): Home › Font list draws each family name in its own typeface in a wider list (280 pt; field 160 pt); long names end in "…". Scores unchanged |
 | 2026-11-28 | trivial | D0669: Reuse Slides picker shows each slide's thumbnail (from #1485); the smaller row keeps only a docked pane |
 | 2026-11-28 | minor | D0651 (from #1448): Format Shape › Text Options: Text Fill (none, solid, gradient), Text Outline (colour, width, dash), Text direction and Do not rotate text (`a:bodyPr upright`); row #11 notes Text Effects still missing. Scores unchanged |

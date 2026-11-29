@@ -8,6 +8,7 @@ use super::find::find_dialog;
 use super::font::font_dialog;
 use super::grid_options::grid_options;
 use super::hyperlink::{hyperlink_command, hyperlink_seed_of, hyperlink_should_apply};
+use super::insert_object::insert_object_dialog;
 use super::language::selected_language;
 use super::paragraph::paragraph_dialog;
 use super::photo_album::photo_album_dialog;
@@ -65,6 +66,7 @@ pub(super) fn body(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         "themeColors" => theme_colors_dialog(app, ui, d),
         "themeFonts" => theme_fonts_dialog(app, ui, d),
         "dateTime" => date_time_dialog(app, ui, d),
+        "insertObject" => insert_object_dialog(app, ui, d),
         _ => {
             ui.label(format!("“{}” is not available yet.", d.id));
             let (ok, cancel) = buttons(ui, "OK");

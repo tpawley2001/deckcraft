@@ -250,6 +250,7 @@ pub fn menu_tree() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
                 ("Decorative Text", "insert.wordArt"),
                 ("Date and Time", "insert.dateTime"),
                 ("Slide Number", "insert.slideNumber"),
+                ("Object…", "insert.object"),
                 ("-", ""),
                 ("Table…", "insert.table"),
                 ("Chart", "insert.chart"),
