@@ -225,10 +225,16 @@ fn text_tx_pr(w: &mut W, c: &Chart, text: &deckcraft_model::chart::AxisLabelText
     w.close("c:txPr");
 }
 
-/// `c:legendEntry` with the entry's own text size, weight and colour.
+/// `c:legendEntry` with the entry's own text size, weight and colour, or its deletion (the
+/// schema takes `c:delete` or `c:txPr`, not both: a deleted entry has no text).
 fn legend_entry(w: &mut W, e: &deckcraft_model::chart::LegendEntry) {
     w.open0("c:legendEntry");
     w.val("c:idx", e.idx);
+    if e.deleted {
+        w.val("c:delete", 1);
+        w.close("c:legendEntry");
+        return;
+    }
     w.open0("c:txPr");
     w.empty0("a:bodyPr");
     w.empty0("a:lstStyle");
@@ -2107,6 +2113,44 @@ mod tests {
         assert_eq!(back.title.as_deref(), Some("Units"));
     }
 
+    /// A legend entry the file deletes (`c:legendEntry/c:delete`, ECMA-376 Part 1 §21.2.2.40: a
+    /// bare element means true) is read, and a rebuilt part writes it back deleted, with no `c:txPr`
+    /// (the schema takes one or the other). `val="0"` with no text of its own is not kept.
+    #[test]
+    fn a_deleted_legend_entry_is_read_and_written_back() {
+        let xml = |entries: &str| {
+            format!(
+                r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:lineChart><c:grouping val="standard"/><c:ser><c:idx val="0"/><c:val><c:numRef><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:ser><c:idx val="1"/><c:val><c:numRef><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>2</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:lineChart><c:catAx><c:axId val="1"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:crossAx val="1"/></c:valAx></c:plotArea><c:legend><c:legendPos val="r"/>{entries}<c:overlay val="0"/></c:legend></c:chart></c:chartSpace>"#
+            )
+        };
+        let deleted = |idx: u32| deckcraft_model::chart::LegendEntry { idx, deleted: true, ..Default::default() };
+        let read = |entries: &str| crate::read::chart::read_chart_xml(xml(entries).as_bytes()).unwrap().legend_entries;
+        assert_eq!(read(r#"<c:legendEntry><c:idx val="1"/><c:delete val="1"/></c:legendEntry>"#), vec![deleted(1)]);
+        assert_eq!(read(r#"<c:legendEntry><c:idx val="1"/><c:delete val="true"/></c:legendEntry>"#), vec![deleted(1)]);
+        assert_eq!(read(r#"<c:legendEntry><c:idx val="1"/><c:delete/></c:legendEntry>"#), vec![deleted(1)], "a bare c:delete");
+        assert!(read(r#"<c:legendEntry><c:idx val="1"/><c:delete val="0"/></c:legendEntry>"#).iter().all(|e| !e.deleted));
+        let both = r#"<c:legendEntry><c:idx val="0"/><c:delete val="1"/><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="2000"/></a:pPr></a:p></c:txPr></c:legendEntry><c:legendEntry><c:idx val="1"/><c:delete val="1"/></c:legendEntry>"#;
+        let c = crate::read::chart::read_chart_xml(xml(both).as_bytes()).unwrap();
+        assert_eq!(c.legend_entries, vec![deleted(0), deleted(1)], "an entry's own text does not undo its deletion");
+
+        // A rebuilt part writes each deleted entry as idx then delete, with no text.
+        let mut e = c.clone();
+        e.title = Some("Units".into());
+        e.raw = None;
+        let (out, kept) = super::chart_xml(&e);
+        assert!(!kept);
+        let s = String::from_utf8(out.clone()).unwrap();
+        for idx in [0, 1] {
+            assert!(s.contains(&format!(r#"<c:legendEntry><c:idx val="{idx}"/><c:delete val="1"/></c:legendEntry>"#)), "{s}");
+        }
+        assert_eq!(crate::read::chart::read_chart_xml(&out).unwrap().legend_entries, c.legend_entries, "and reads back deleted");
+
+        // The model's JSON gains no key for an entry that is not deleted.
+        let json = serde_json::to_string(&deckcraft_model::chart::LegendEntry { idx: 0, size: Some(12.0), ..Default::default() }).unwrap();
+        assert!(!json.contains("deleted"), "{json}");
+        assert!(serde_json::to_string(&deleted(1)).unwrap().contains(r#""deleted":true"#));
+    }
+
     /// #2067: a legend entry's own text (`c:legendEntry/c:txPr`: size, bold, colour) is read, and
     /// an edit that rebuilds the part writes it back, in schema order before `c:overlay`.
     #[test]
@@ -2124,6 +2168,7 @@ mod tests {
         let c = crate::read::chart::read_chart_xml(xml.as_bytes()).unwrap();
         let want = |idx: u32, rgb: (u8, u8, u8)| deckcraft_model::chart::LegendEntry {
             idx,
+            deleted: false,
             size: Some(20.0),
             bold: Some(true),
             color: Some(ColorRef::rgb(Rgba::rgb(rgb.0, rgb.1, rgb.2))),
@@ -2158,7 +2203,7 @@ mod tests {
         for (size, back) in [(20.5, 20.5), (400.0, 400.0), (500.0, 400.0)] {
             let mut e = c.clone();
             e.raw = None;
-            e.legend_entries = vec![deckcraft_model::chart::LegendEntry { idx: 0, size: Some(size), bold: None, color: None }];
+            e.legend_entries = vec![deckcraft_model::chart::LegendEntry { idx: 0, deleted: false, size: Some(size), bold: None, color: None }];
             let written = super::chart_xml(&e).0;
             let sz = format!(r#"sz="{}""#, (back * 100.0) as u32);
             assert!(String::from_utf8_lossy(&written).contains(&sz), "{size} pt is written as {sz}");

@@ -264,6 +264,8 @@ mod tests_chart_ex_auto_pad;
 #[cfg(test)]
 mod tests_chart_hidden_axis_plot;
 #[cfg(test)]
+mod tests_chart_legend_delete;
+#[cfg(test)]
 mod tests_chart_no_series;
 #[cfg(test)]
 mod tests_chart_placed_text;

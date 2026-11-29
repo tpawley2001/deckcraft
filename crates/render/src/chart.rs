@@ -2407,6 +2407,7 @@ const LEGEND_ROW_GAP_PER_ENTRY_EM: f64 = 0.045;
 const LEGEND_ROW_GAP_MAX_COUNT: usize = 6;
 const LEGEND_ROW_GAP_TEXT_SHARE: f64 = 0.163;
 
+#[derive(Clone)]
 struct LegendItem {
     name: String,
     paint: Paint,
@@ -2503,22 +2504,36 @@ struct LegendKeyLayout {
 fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> Rect {
     let rctx = draw.rctx;
     let c = draw.chart;
-    let legend_items = draw.items;
     let base = draw.base;
     let text_col = draw.text_color;
+    // Each entry's text: its own size, weight and colour (`c:legendEntry`) over the legend's.
+    let own = |i: usize| c.legend_entries.iter().find(|e| usize::try_from(e.idx).ok() == Some(i));
+    // An entry the file deletes (`c:legendEntry/c:delete`) is left out and the others close up;
+    // its series is still plotted. With every entry deleted no legend is drawn.
+    let mut shown: Vec<LegendItem> = Vec::with_capacity(draw.items.len());
+    let mut styles: Vec<(f64, bool, Rgba)> = Vec::with_capacity(draw.items.len());
+    for (i, item) in draw.items.iter().enumerate() {
+        let e = own(i);
+        if e.is_some_and(|e| e.deleted) {
+            continue;
+        }
+        let size = e.and_then(|e| e.size).filter(|v| v.is_finite() && *v > 0.0).map_or(base, |v| v.min(400.0));
+        let col = e.and_then(|e| e.color.as_ref()).map_or(text_col, |cr| rctx.color(cr, None));
+        shown.push(item.clone());
+        styles.push((size, e.and_then(|e| e.bold).unwrap_or(false), col));
+    }
+    draw_shown_legend(ctx, &LegendDraw { items: &shown, ..*draw }, area, &styles)
+}
+
+/// Lays out and draws the legend's shown entries (`draw.items`), each in its own text style.
+fn draw_shown_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect, styles: &[(f64, bool, Rgba)]) -> Rect {
+    let rctx = draw.rctx;
+    let c = draw.chart;
+    let legend_items = draw.items;
+    let base = draw.base;
     let width = draw.width;
     let Some(pos) = c.legend.as_ref().filter(|_| !legend_items.is_empty()) else { return area };
     let vertical = matches!(pos.as_str(), "l" | "r" | "tr");
-    // Each entry's text: its own size, weight and colour (`c:legendEntry`) over the legend's.
-    let own = |i: usize| c.legend_entries.iter().find(|e| usize::try_from(e.idx).ok() == Some(i));
-    let styles: Vec<(f64, bool, Rgba)> = (0..legend_items.len())
-        .map(|i| {
-            let e = own(i);
-            let size = e.and_then(|e| e.size).filter(|v| v.is_finite() && *v > 0.0).map_or(base, |v| v.min(400.0));
-            let col = e.and_then(|e| e.color.as_ref()).map_or(text_col, |cr| rctx.color(cr, None));
-            (size, e.and_then(|e| e.bold).unwrap_or(false), col)
-        })
-        .collect();
     // A filled series' square key (bar, column, area, pie): PowerPoint draws it 0.5493 x the legend
     // text size (9.89 pt at 18 pt, 4.94 pt at 9 pt, on its PDF export) and starts the text 0.25 x
     // the size after it. A bubble series' round dot keeps its own slot.
@@ -2533,7 +2548,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     let key_gap = |item: &LegendItem| legend_key_gap(item, has_stroked_line, base);
     let text_ws: Vec<f64> = legend_items
         .iter()
-        .zip(&styles)
+        .zip(styles)
         .map(|(item, &(sz, bold, _))| {
             if draw.measured {
                 let text = deckcraft_model::chart::AxisLabelText { bold: bold.then_some(true), ..Default::default() };
@@ -2572,8 +2587,8 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     };
     if let Some(manual) = manual_legend_box(c) {
         let frame = Rect::new(manual.x * width, manual.y * draw.height, (manual.x + manual.width) * width, (manual.y + manual.height) * draw.height);
-        let (origin, vertical, row_gap) = manual_legend_origin(frame, &item_ws, base, &styles, any_row_gap);
-        draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
+        let (origin, vertical, row_gap) = manual_legend_origin(frame, &item_ws, base, styles, any_row_gap);
+        draw_legend_entries(ctx, draw, origin, styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
         // A hand-placed legend leaves the plot where it was, as an overlaid one does.
         return area;
     }
@@ -2600,7 +2615,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
         // margin. Never left of where the block already sits (a legend capped at 40 % keeps its place).
         let widest = legend_items
             .iter()
-            .zip(&styles)
+            .zip(styles)
             .map(|(item, &(sz, bold, _))| {
                 let text = deckcraft_model::chart::AxisLabelText { bold: bold.then_some(true), ..Default::default() };
                 axis_label_extent(rctx, &item.name, sz, &text).0 + key_width(item) + key_gap(item)
@@ -2628,7 +2643,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
             }
         }
     }
-    draw_legend_entries(ctx, draw, origin, &styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
+    draw_legend_entries(ctx, draw, origin, styles, LegendKeyLayout { vertical, line_keys, has_stroked_line, mixed_key_slot, row_gap });
     plot_area
 }
 
@@ -3795,6 +3810,7 @@ fn draw_bubbles(
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct MarkerPaint {
     fill: Paint,
     outline: Option<(Paint, f64)>,
