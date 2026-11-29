@@ -818,6 +818,28 @@ fn effects_full(count: usize, warned: &mut bool) -> bool {
     true
 }
 
+/// The chart element `a` animates: only on a chart (the Animation Painter can copy an effect
+/// elsewhere, where it animates the whole shape) and not for a paragraph effect.
+fn chart_target(a: &Animation, shape: &Shape) -> Option<ChartTarget> {
+    a.chart_target.filter(|_| matches!(shape.kind, ShapeKind::Chart(_)) && a.paragraph.is_none() && a.text_build != TextBuild::ByParagraph)
+}
+
+/// The graphic build `a` belongs to; a chart build only on a chart.
+fn graphic_build<'a>(a: &'a Animation, shape: &Shape) -> Option<&'a GraphicBuild> {
+    a.graphic_build.as_ref().filter(|g| matches!(shape.kind, ShapeKind::Chart(_)) || !matches!(g.kind, GraphicBuildKind::Chart { .. }))
+}
+
+/// For an effect of graphic build `g` on shape `spid`: the `grpId` already written for its build,
+/// else the `grpId` it was read with when no other build of the shape took it.
+fn graphic_group(written: &std::collections::HashMap<(u32, &str), u32>, spid: u32, g: Option<&GraphicBuild>) -> (Option<u32>, Option<u32>) {
+    let Some(g) = g else { return (None, None) };
+    if let Some(&w) = written.get(&(spid, g.group.as_str())) {
+        return (Some(w), None);
+    }
+    let read = g.group.trim().parse::<u32>().ok().filter(|r| !written.iter().any(|((s, _), w)| *s == spid && w == r));
+    (None, read)
+}
+
 /// The next `grpId` for a new build on shape `spid`, skipping those graphic builds keep.
 fn new_group(spid: u32, next: &mut std::collections::HashMap<u32, u32>, reserved: &std::collections::HashSet<(u32, u32)>) -> u32 {
     let n = next.entry(spid).or_insert(0);
@@ -859,10 +881,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         let Some(&shape) = by_id.get(&a.shape) else { continue };
         let text_sp = matches!(shape.kind, ShapeKind::Shape) && shape.text.is_some();
         let is_text_sp = matches!(shape.kind, ShapeKind::Shape) && shape.text.as_ref().is_some_and(|t| !t.is_empty());
-        // A chart element target only means something on a chart (the Animation Painter can copy
-        // an effect elsewhere); there the effect animates the whole shape.
-        let chart_sp = matches!(shape.kind, ShapeKind::Chart(_));
-        let chart_target = a.chart_target.filter(|_| chart_sp && a.paragraph.is_none() && a.text_build != TextBuild::ByParagraph);
+        let chart_target = chart_target(a, shape);
         let text = shape.text.as_ref().filter(|_| a.text_build == TextBuild::ByParagraph && is_text_sp);
         let no_roles = Vec::new();
         let roles = match text {
@@ -878,14 +897,11 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         let source_group = paragraph_build.map(|b| b.group.as_str());
         let joins = para_effect && prev_para.is_some_and(|(s, c, t, _, g)| s == a.shape && c == a.class && t == a.trigger && g == source_group);
         // Every effect of a chart or diagram build shares the build's one `grpId`.
-        let graphic =
-            a.graphic_build.as_ref().filter(|g| !para_effect && !by_para && (chart_sp || !matches!(g.kind, GraphicBuildKind::Chart { .. })));
-        let shared = graphic.and_then(|g| graphic_grp.get(&(spid, g.group.as_str())).copied());
-        let read_grp = graphic.and_then(|g| g.group.trim().parse::<u32>().ok());
-        let grp = match (prev_para, shared, read_grp) {
-            (Some((_, _, _, g, _)), ..) if joins => g,
-            (_, Some(g), _) => g,
-            (_, None, Some(g)) if !graphic_grp.iter().any(|((s, _), &w)| *s == spid && w == g) => g,
+        let graphic = graphic_build(a, shape).filter(|_| !para_effect && !by_para);
+        let (shared, read_grp) = graphic_group(&graphic_grp, spid, graphic);
+        let grp = match (prev_para, shared.or(read_grp)) {
+            (Some((_, _, _, g, _)), _) if joins => g,
+            (_, Some(g)) => g,
             _ => new_group(spid, &mut grp_count, &reserved),
         };
         if let Some(g) = graphic
