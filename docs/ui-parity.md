@@ -1,6 +1,6 @@
 # UI parity with PowerPoint
 
-> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-10 · **Change:** trivial (File › Export › Change File Type and Save As export every slide as PNG or JPEG, #2019; scores unchanged; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged; earlier: Microsoft 365; earlier: locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-28 · **Change:** trivial (Home › Font Size is a field that takes a typed size, with the list on its arrow, #1863; scores unchanged; earlier: File › Export › Change File Type and Save As export every slide as PNG or JPEG, #2019; scores unchanged; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged; earlier: Microsoft 365; earlier: locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 How DeckCraft looks and feels next to PowerPoint: the shell, the ribbon, menus, panes, dialogs,
 direct manipulation, keyboard and precision. Observations of PowerPoint are kept locally in
@@ -104,6 +104,7 @@ menu colours taken from the theme tokens (menu `chrome`, page `card`).
 | Slide Sorter sections: a bar per section, add, rename in place, collapse, drag the whole section (its slides move with it) | yes | yes |
 | Image paste from the clipboard | yes | macOS pastes a picture when the paste carries no text (TIFF), and rich text copies and pastes as HTML (bold, italic, underline). Windows image paste stays open (#1414) |
 | Font menu: every installed family with its faces | yes | families yes; only Regular/Bold/Italic faces (#69) |
+| Home › Font Size takes a typed size (37, 10.5, 18pt) | yes | Enter, Tab or a click elsewhere applies; Escape drops the typed text; text that is not a size changes nothing and the status bar says so (#1863) |
 
 ## Keyboard shortcuts
 
@@ -169,6 +170,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | trivial | Home › Font Size takes a typed size (37, 10.5) as well as a pick from its list (#1863); scores unchanged |
 | 2026-11-10 | trivial | Change File Type and Save As export every slide as PNG or JPEG (#2019); scores unchanged |
 | 2026-11-02 | trivial | File › About replaces Account; product links, credits and appearance retained |
 | 2026-10-31 | trivial | No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged |
