@@ -729,4 +729,6 @@ mod tests_hover_action;
 #[cfg(test)]
 mod tests_presenter_laser;
 #[cfg(test)]
+mod tests_text_hover_action;
+#[cfg(test)]
 mod tests_zoom_anim;
