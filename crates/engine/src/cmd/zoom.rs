@@ -198,3 +198,52 @@ fn zoom(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(json!({"kind": kind, "ids": ids, "returnToZoom": back, "slide": sel.slide}))
     })
 }
+
+/// The presentation with every live zoom's picture (see [`Zoom::live`]) replaced by a picture of
+/// its target slide as it is now, for formats that save the picture (the .pptx fallback). `None`
+/// when there is no such zoom.
+pub fn refresh_pictures(doc: &deckcraft_model::Presentation) -> Option<deckcraft_model::Presentation> {
+    let mut targets: Vec<SlideId> = vec![];
+    for sl in &doc.slides {
+        deckcraft_model::walk(&sl.shapes, &mut |s, _| {
+            if let (ShapeKind::Picture { .. }, Some(z)) = (&s.kind, &s.zoom)
+                && z.live()
+                && doc.slide_index(z.target).is_some()
+                && !targets.contains(&z.target)
+            {
+                targets.push(z.target);
+            }
+        });
+    }
+    if targets.is_empty() {
+        return None;
+    }
+    let scale = (480.0 / doc.slide_size.width.max(1.0)).clamp(0.05, 4.0);
+    let mut out = doc.clone();
+    let mut media: Vec<(SlideId, deckcraft_model::MediaId)> = vec![];
+    for t in targets {
+        let Some(index) = doc.slide_index(t) else { continue };
+        let (png, _, _) = super::file::render_png(doc, index, scale, false);
+        if let Some(m) = out.add_media(&format!("zoom-{}.png", index + 1), "image/png", png) {
+            media.push((t, m));
+        }
+    }
+    fn set(shapes: &mut [Shape], media: &[(SlideId, deckcraft_model::MediaId)], depth: usize) {
+        for s in shapes {
+            let target = s.zoom.as_ref().filter(|z| z.live()).map(|z| z.target);
+            match &mut s.kind {
+                ShapeKind::Picture { fill } => {
+                    if let Some((_, m)) = target.and_then(|t| media.iter().find(|(id, _)| *id == t)) {
+                        fill.media = *m;
+                    }
+                }
+                ShapeKind::Group { children, .. } if depth < 64 => set(children, media, depth + 1),
+                _ => {}
+            }
+        }
+    }
+    for sl in &mut out.slides {
+        set(&mut Arc::make_mut(sl).shapes, &media, 0);
+    }
+    Some(out)
+}

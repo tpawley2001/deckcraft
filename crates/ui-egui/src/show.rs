@@ -19,6 +19,7 @@ mod presenter;
 mod render;
 mod ui;
 mod zoom;
+mod zoom_anim;
 
 #[cfg(test)]
 use media::{on_screen, pointer_on_media_bar, shown_slide_rect, slide_media_bars};
@@ -144,6 +145,8 @@ pub struct Show {
     /// visible frame. `run_logic` does not refresh `InputState::time`, so this lets a hidden show
     /// keep playing from wall time without a draw.
     hidden_anchor: Option<(f64, web_time::Instant)>,
+    /// Zoom tiles' zoom transitions (Insert ▸ Zoom).
+    zoom_fly: zoom_anim::ZoomFly,
 }
 
 /// A clicked action's effect on the show's sound.
@@ -351,6 +354,7 @@ impl Show {
             sound_cues: vec![],
             action_sounds: vec![],
             hidden_anchor: None,
+            zoom_fly: Default::default(),
         }
     }
 
@@ -426,6 +430,9 @@ impl Show {
     /// separate concern, so a minimized show keeps playing instead of inventing a pause policy.
     /// Returns false when the show should close (preview ended).
     pub(crate) fn advance_hidden(&mut self, doc: &Presentation, now: f64) -> bool {
+        if !self.land_zoom(doc, now, false) {
+            return false;
+        }
         self.tick_triggers(doc, now);
         self.expire_goto(now);
         if self.trans.as_ref().is_some_and(|trans| now - trans.start >= trans.dur.max(0.01)) {
@@ -448,6 +455,9 @@ impl Show {
     /// Queue the step/auto-advance actions for `now`. Shared by the visible UI pass and the
     /// hidden logic tick so both read the same clock. Returns false when a preview should close.
     fn queue_clock_actions(&mut self, doc: &Presentation, now: f64, actions: &mut Vec<ShowAction>) -> bool {
+        if self.zooming() {
+            return true;
+        }
         let (step, playing) = (self.state.step, self.state.playing);
         let t_step = if playing { now - self.step_start } else { 0.0 };
         if playing {
@@ -588,6 +598,9 @@ impl Show {
                 self.step_end = now;
             }
             ShowAction::Slide(i) => {
+                if self.hold_for_zoom(i, now) {
+                    return true;
+                }
                 self.ended = false;
                 self.zoom = None;
                 self.zoom_arm = false;
@@ -715,3 +728,5 @@ mod tests;
 mod tests_hover_action;
 #[cfg(test)]
 mod tests_presenter_laser;
+#[cfg(test)]
+mod tests_zoom_anim;

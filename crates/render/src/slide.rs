@@ -17,6 +17,24 @@ pub fn panics_caught() -> u64 {
 
 /// Does anything on this slide (or its layout/master graphics) use blur-based effects?
 pub fn needs_filters(pres: &Presentation, slide: &Slide) -> bool {
+    if own_needs_filters(pres, slide) {
+        return true;
+    }
+    // A live zoom draws its target slide on this canvas.
+    let mut any = false;
+    deckcraft_model::walk(&slide.shapes, &mut |s, _| {
+        if !any
+            && let Some(z) = s.zoom.as_ref().filter(|z| z.live())
+            && let Some(t) = pres.slide_index(z.target).and_then(|i| pres.slides.get(i))
+            && !std::ptr::eq(&**t, slide)
+        {
+            any = own_needs_filters(pres, t);
+        }
+    });
+    any
+}
+
+fn own_needs_filters(pres: &Presentation, slide: &Slide) -> bool {
     let Some(rctx) = Ctx::for_slide(pres, slide) else { return false };
     let mut any = false;
     let mut check = |shapes: &[Shape]| {
