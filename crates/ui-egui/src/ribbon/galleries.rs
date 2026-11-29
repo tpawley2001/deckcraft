@@ -252,7 +252,9 @@ pub fn outline_menu(app: &mut SlideApp, ui: &mut Ui, sc: &deckcraft_color::Color
             ("Long Dash Dot", "lgDashDot"),
         ] {
             if ui.button(l).clicked() {
-                run(app, "shape.line", json!({"dash": d}));
+                // Round Dot is drawn with round caps, as in the Format Shape pane.
+                let cap = if l == "Round Dot" { "round" } else { "flat" };
+                run(app, "shape.line", json!({"dash": d, "cap": cap}));
                 ui.close();
             }
         }
