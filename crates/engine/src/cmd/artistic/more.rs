@@ -54,8 +54,8 @@ impl Buf {
             let mut acc = [0.0f32; 3];
             for i in line.clone() {
                 let c = self.px.get(i).copied().unwrap_or_default();
-                for k in 0..3 {
-                    acc[k] += c[k];
+                for (a, v) in acc.iter_mut().zip(c) {
+                    *a += v;
                 }
                 pre.push(acc);
             }
@@ -328,8 +328,8 @@ fn mosaic(src: &Buf, scale: f32) -> Buf {
     for (i, c) in src.px.iter().enumerate() {
         let (x, y) = (i % w, i / w);
         if let Some(s) = sums.get_mut((y / cell) * cw + x / cell) {
-            for k in 0..3 {
-                s.0[k] += c[k];
+            for (a, v) in s.0.iter_mut().zip(c) {
+                *a += v;
             }
             s.1 += 1.0;
         }
