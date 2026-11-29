@@ -1069,12 +1069,17 @@ pub struct TitleRun {
     pub new_paragraph: bool,
 }
 
-/// One legend entry's own text (`c:legendEntry/c:txPr`): what it sets wins over the legend's.
+/// One legend entry's own text (`c:legendEntry/c:txPr`), what it sets winning over the legend's,
+/// or its deletion from the legend (`c:legendEntry/c:delete`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LegendEntry {
     /// The entry's place in the legend, from 0 (`c:idx`).
     pub idx: u32,
+    /// The file deletes this entry from the legend (`c:legendEntry/c:delete`); the series is
+    /// still plotted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
     /// Text size in points.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,

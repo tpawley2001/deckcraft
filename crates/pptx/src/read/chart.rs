@@ -439,8 +439,14 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
             // (`a:lstStyle` comes before `a:p`, and is the less specific of the two).
             let tx = e.child("txPr");
             let para = tx.and_then(|t| t.child("p"));
+            let idx = e.child("idx").and_then(|i| i.u32("val"))?;
+            // `c:delete` takes the entry out of the legend; its `val` defaults to true.
+            if e.child("delete").is_some_and(|d| d.bool("val").unwrap_or(true)) {
+                return Some(deckcraft_model::chart::LegendEntry { idx, deleted: true, ..Default::default() });
+            }
             let entry = deckcraft_model::chart::LegendEntry {
-                idx: e.child("idx").and_then(|i| i.u32("val"))?,
+                idx,
+                deleted: false,
                 size: text_size(para).or_else(|| text_size(tx)),
                 bold: text_bold(para).or_else(|| text_bold(tx)),
                 color: text_color(para).or_else(|| text_color(tx)),
