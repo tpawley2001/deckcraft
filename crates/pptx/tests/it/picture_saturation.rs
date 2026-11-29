@@ -56,7 +56,8 @@ fn deck() -> Presentation {
         pic.kind = ShapeKind::Picture { fill: PictureFill { media: shown, adjust, artistic, ..Default::default() } };
         s.shapes.push(pic);
     }
-    p.slides.push(Arc::new(s));
+    // new_presentation starts with a title slide: the pictures' slide is the only one, so it is slide1.xml.
+    p.slides = vec![Arc::new(s)];
     p
 }
 
