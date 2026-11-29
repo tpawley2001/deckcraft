@@ -533,6 +533,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | trivial | Progress log: next-slide prefetch covers slides with animated GIFs (#1657); parity scores unchanged |
 | 2026-11-28 | trivial | Progress log: 43 more Lucide icons in Insert › Icons (#1650). Scores unchanged |
 | 2026-11-28 | trivial | Progress log: Format Painter onto text in another box (#1216). Scores unchanged |
 | 2026-11-20 | trivial | Progress log: WMF scale and offset mapping records (#2069); scores unchanged |
