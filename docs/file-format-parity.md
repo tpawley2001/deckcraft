@@ -1,6 +1,6 @@
 # File-format parity with PowerPoint
 
-> **Last updated:** 2026-11-28 · **Change:** minor (picture saturation is written and read as `a14:saturation`; earlier: D0646: data labels take their own text properties (`c:dLbls/c:txPr`): size, bold, italic, colour and typeface are read, drawn and written back. Tests `crates/pptx/tests/chart_label_text_props.rs`, `crates/render/tests/chart_data_label_text_props.rs`. Scores unchanged; earlier: D0641: a data label moved by hand (`c:dLbl/c:layout/c:manualLayout`, factor mode) draws at its offset and keeps it on .pptx save; earlier: D0644: a chart legend placed by hand (`c:legend/c:layout/c:manualLayout`, edge mode) is read, drawn in its box and written back. Tests `crates/pptx/tests/it/chart_legend_manual_layout.rs`. Scores unchanged)
+> **Last updated:** 2026-11-29 · **Change:** minor (D0680 (from #1463): MicroType Express embedded fonts, as PowerPoint saves them, are decompressed and drawn; earlier: minor, picture saturation is written and read as `a14:saturation`; earlier: D0646: data labels take their own text properties (`c:dLbls/c:txPr`): size, bold, italic, colour and typeface are read, drawn and written back. Tests `crates/pptx/tests/chart_label_text_props.rs`, `crates/render/tests/chart_data_label_text_props.rs`. Scores unchanged; earlier: D0641: a data label moved by hand (`c:dLbl/c:layout/c:manualLayout`, factor mode) draws at its offset and keeps it on .pptx save; earlier: D0644: a chart legend placed by hand (`c:legend/c:layout/c:manualLayout`, edge mode) is read, drawn in its box and written back. Tests `crates/pptx/tests/it/chart_legend_manual_layout.rs`. Scores unchanged)
 
 Every format PowerPoint reads or writes, DeckCraft's support, fidelity and how it is tested.
 Gaps are itemized in [gaps.md](gaps.md#file-formats). Dimension score: **~58% ready**
@@ -84,7 +84,7 @@ intermediate build that required inline `bytes` cannot read the new referenced r
 | ActiveX controls (`p:controls`) | yes | kept on round trip (opaque) with their ActiveX part and binary, written in the PowerPoint 2010 form (`p:pic` inside, no VML); not run | `ShapeKind::Opaque`; old controls take their picture and position from the VML drawing |
 | Legacy diagrams (`com:legacyDrawing`, Office 97 organization charts) | yes | kept on round trip (opaque) with the slide's VML drawing and its parts (diagram text, pictures), written once per drawing; a frame whose VML shape is missing is not written; not drawn from the VML | `ShapeKind::Opaque` (`legacy_drawing_vml_kept.rs`) |
 | Linked OLE objects | yes | kept linked on round trip: the external `oleObject` relationship is re-created with its target and `TargetMode="External"`, never fetched | `ShapeKind::Opaque` `external` |
-| Embedded fonts | yes | yes | `p:embeddedFontLst` read and written. TrueType, OpenType and Embedded OpenType faces are used to draw; MicroType Express subsets are kept and written back, not drawn |
+| Embedded fonts | yes | yes | `p:embeddedFontLst` read and written. TrueType, OpenType, Embedded OpenType and MicroType Express faces are used to draw; the original part is written back |
 | 3-D models (`.glb`) | yes | kept | The model part round-trips (`p:contentPart`, including an `mc:AlternateContent` choice and its fallback picture). Not drawn as a mesh and not inserted from the ribbon |
 
 Layout and master `p:transition` elements are retained, including unknown effects and durations;
@@ -154,7 +154,7 @@ Strict decks’ kept XML is written with Transitional namespaces.
 | Comments: legacy | yes | yes | |
 | Comments: modern threaded (`p188`) | yes | yes | Written next to the flattened legacy part; replies and resolved state round-trip (`threads_and_resolved_round_trip`) |
 | Unknown slide-level elements (`graphicFrame` OLE, extensions, `mc:AlternateContent`) | kept | kept | Rendered as a labelled placeholder with the preview picture when present |
-| Embedded fonts | yes | yes | MicroType Express subsets kept, not drawn |
+| Embedded fonts | yes | yes | MicroType Express subsets drawn and kept |
 | Object identity ids (`a16:creationId` on shapes, `p14:creationId` on slides, `p14:modId` on tables, `a16:rowId`/`a16:colId`) | yes | yes | Kept on the same object through open and save, so modern comments stay anchored; a duplicated or pasted copy, and a new table row or column, takes none (`object_ids_kept.rs`). The slide's `p14:creationId` is read from and written to `p:cSld/p:extLst`, where PowerPoint puts it; the other extensions there, and the whole `p:cSld/p:extLst` of layouts, masters, notes pages and the notes and handout masters, are kept verbatim (`csld_ext_kept.rs`) |
 | Tags (`p:custDataLst`) on the presentation, slides and shapes | yes | yes | Add-ins such as think-cell keep their identity; `tags_survive_round_trip` |
 | Custom XML data, sensitivity label (`docMetadata/LabelInfo.xml`), custom document properties | kept verbatim | yes | SharePoint metadata and the label survive a save; `custom_xml_label_and_custom_properties_survive_save` |
