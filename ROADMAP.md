@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0668: Insert › Icons: 43 more Lucide icons from the same release (money, charts, safety, nature, energy, transport, business, learning, devices, food), 113 in the gallery (from #1650). Tests `crates/engine/tests/icons_more_lucide.rs`. Scores unchanged. |
 | 2026-11-28 | D0663: Home > Paragraph gains Right-to-Left and Left-to-Right Text Direction toggle buttons after Justify (running `format.rtl`), and `format.state` reports the first paragraph's `rtl` (from #1428). Scores unchanged. |
 | 2026-11-28 | D0664: in the slide show, "Hide During Show" clips inside groups are hidden until they play (from #1665), and a transition's clock starts after its first frame, so a slow render of the new slide no longer skips the transition (from #1390). Scores unchanged. |
 | 2026-11-28 | D0662: Ctrl+= subscripts and Ctrl+Shift+= superscripts the selected text or shapes instead of zooming, as in PowerPoint; egui's keyboard zoom is off and Ctrl+= zooms only with nothing selected (from #1930). Tests `crates/ui-egui/tests/autocraft_regression_1926.rs`. |
@@ -529,6 +530,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | trivial | Progress log: 43 more Lucide icons in Insert › Icons (#1650). Scores unchanged |
 | 2026-11-28 | trivial | Progress log: Format Painter onto text in another box (#1216). Scores unchanged |
 | 2026-11-20 | trivial | Progress log: WMF scale and offset mapping records (#2069); scores unchanged |
 | 2026-11-16 | trivial | Progress log: export all slides as PNG or JPEG from the File tab (#2019); scores unchanged |
