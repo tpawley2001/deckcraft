@@ -322,27 +322,57 @@ pub(super) fn apply(effect: &str, img: &RgbaImage, scale: f32) -> Option<RgbaIma
 /// Mosaic Bubbles: round cells of the cell's average colour, shaded like a bubble in a few steps.
 fn mosaic(src: &Buf, scale: f32) -> Buf {
     let (w, h) = (src.w, src.h);
-    let cell = ((scale * 1000.0 * 0.03).round() as usize).max(6);
-    let (cw, ch) = (w.div_ceil(cell), h.div_ceil(cell));
-    let mut sums = vec![([0.0f32; 3], 0.0f32); cw * ch];
+    let cell = ((scale * 1000.0 * 0.03).round()).max(6.0);
+    // Hex-like packing: rows sqrt(3)/2 of a cell apart, every other row shifted by half a cell.
+    let row_h = cell * 0.866;
+    let cols = (w as f32 / cell).ceil() as usize + 2;
+    let rows = (h as f32 / row_h).ceil() as usize + 2;
+    // The nearest bubble centre to pixel (x, y): (cell index, dx, dy, distance).
+    let nearest = |x: usize, y: usize| -> (usize, f32, f32, f32) {
+        let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+        let r0 = ((fy - row_h / 2.0) / row_h).floor() as i64;
+        let mut best = (0usize, 0.0f32, 0.0f32, f32::MAX);
+        for r in (r0 - 1)..=(r0 + 2) {
+            if r < 0 || r as usize >= rows {
+                continue;
+            }
+            let off = if r % 2 == 1 { cell / 2.0 } else { 0.0 };
+            let cy = r as f32 * row_h + row_h / 2.0;
+            let c = ((fx - off - cell / 2.0) / cell).round().clamp(0.0, cols as f32 - 1.0);
+            let cx = c * cell + cell / 2.0 + off;
+            let (dx, dy) = (fx - cx, fy - cy);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < best.3 {
+                best = (r as usize * cols + c as usize, dx, dy, d);
+            }
+        }
+        best
+    };
+    let mut sums = vec![([0.0f32; 3], 0.0f32); cols * rows];
     for (i, c) in src.px.iter().enumerate() {
-        let (x, y) = (i % w, i / w);
-        if let Some(s) = sums.get_mut((y / cell) * cw + x / cell) {
+        let (k, ..) = nearest(i % w.max(1), i / w.max(1));
+        if let Some(s) = sums.get_mut(k) {
             for (a, v) in s.0.iter_mut().zip(c) {
                 *a += v;
             }
             s.1 += 1.0;
         }
     }
-    let r = cell as f32 / 2.0;
+    let radius = cell * 0.48;
     src.map(|x, y, _| {
-        let (s, n) = sums.get((y / cell) * cw + x / cell).copied().unwrap_or(([0.0; 3], 1.0));
+        let (k, dx, dy, d) = nearest(x, y);
+        let (s, n) = sums.get(k).copied().unwrap_or(([0.0; 3], 1.0));
         let avg = [s[0] / n.max(1.0), s[1] / n.max(1.0), s[2] / n.max(1.0)];
-        let (cx, cy) = ((x / cell) as f32 * cell as f32 + r, (y / cell) as f32 * cell as f32 + r);
-        let d = (((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt() / r).min(1.4);
-        // Brighter towards the upper middle of the bubble, darker at its rim; 8 steps at most.
-        let step = (d / 1.4 * 7.0).round();
-        let k = 1.18 - step * 0.07;
+        // Seven shades inside the disc (lit from the upper left, darker at the rim), the eighth for the gap.
+        let step = if d > radius {
+            7.0
+        } else {
+            let t = d / radius;
+            let toward_light = (-(dx + dy) / (std::f32::consts::SQRT_2 * radius)).clamp(-1.0, 1.0);
+            let lit = (1.0 - t * t) * 0.6 + (toward_light * 0.5 + 0.5) * 0.4;
+            ((1.0 - lit) * 6.0).round().clamp(0.0, 6.0)
+        };
+        let k = 1.22 - step * 0.08;
         [avg[0] * k, avg[1] * k, avg[2] * k]
     })
 }
