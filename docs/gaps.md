@@ -430,7 +430,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 - **Estimate:** 3–6 h to review, land and round-trip.
 
 ### Smaller missing rows
-artistic effects (3–6 h for the other 15 of 22; 7 approximated; all imported imgLayer effects and opaque originals round-tripped), remove
+remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
 audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box, merging comments: 3–5 h), password protection (4–6 h, ECMA-376
 agile encryption and an open-password prompt; RC4 CryptoAPI `.ppt` files already open given the password), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
@@ -513,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | Artistic effects: all 22 of PowerPoint's gallery offered, in its order (Marker, Pencil Sketch, Chalk Sketch, Paint Strokes, Paint Brush, Glow Diffused, Light Screen, Watercolor Sponge, Mosaic Bubbles, Glass, Cement, Texturizer, Crisscross Etching, Pastels Smooth, Plastic Wrap added, approximated); the smaller-rows item drops |
 | 2026-11-29 | minor | D0690: Zoom tab (`zoom.options`): Change Image / Reset Image, Zoom Background (`showBg="0"`: the target's background is left out, the slide behind shows through), Return to Zoom and Duration change a zoom after inserting it; the smaller row drops Zoom. Scores unchanged |
 | 2026-11-29 | minor | D0691 (from #325): default shortcuts follow PowerPoint's Windows and Mac lists (Ctrl+M, Ctrl/Cmd+Shift+D, Ctrl/Cmd+Up/Down slide moves, Ctrl+G group keys, Mac order and animation painter keys, Alt+Left/Right rotate, Ctrl/Cmd+arrow nudge, Shift+arrow resize, Ctrl+Alt+5, media Space, Ctrl+Shift+Z, Ctrl+Q, show H, Cmd+., pointer and media keys); audit in ui-parity.md. Scores unchanged |
 | 2026-11-29 | minor | D0687: Interactive decks: pointing at text with a Mouse Over action (`a:hlinkMouseOver`) runs it once per entry in the show, ahead of its shape's own; `shape.action` on selected text sets the runs' hover or click action. Scores unchanged |

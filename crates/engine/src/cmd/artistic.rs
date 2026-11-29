@@ -12,15 +12,30 @@ use serde_json::{Value, json};
 use super::{CommandSpec, NO_ID_SPACE, bad, cmd, has_selection, str_param, targets};
 use crate::{Result, Session};
 
-/// The effects offered: `a14` element name and label.
+/// The effects offered, in PowerPoint's gallery order: `a14` element name and label.
 pub const EFFECTS: &[(&str, &str)] = &[
-    ("artisticBlur", "Blur"),
+    ("artisticMarker", "Marker"),
     ("artisticPencilGrayscale", "Pencil Grayscale"),
+    ("artisticPencilSketch", "Pencil Sketch"),
     ("artisticLineDrawing", "Line Drawing"),
+    ("artisticChalkSketch", "Chalk Sketch"),
+    ("artisticPaintStrokes", "Paint Strokes"),
+    ("artisticPaintBrush", "Paint Brush"),
+    ("artisticGlowDiffused", "Glow Diffused"),
+    ("artisticBlur", "Blur"),
+    ("artisticLightScreen", "Light Screen"),
+    ("artisticWatercolorSponge", "Watercolor Sponge"),
     ("artisticFilmGrain", "Film Grain"),
+    ("artisticMosaicBubbles", "Mosaic Bubbles"),
+    ("artisticGlass", "Glass"),
+    ("artisticCement", "Cement"),
+    ("artisticTexturizer", "Texturizer"),
+    ("artisticCrisscrossEtching", "Crisscross Etching"),
+    ("artisticPastelsSmooth", "Pastels Smooth"),
+    ("artisticPlasticWrap", "Plastic Wrap"),
     ("artisticCutout", "Cutout"),
-    ("artisticGlowEdges", "Glow Edges"),
     ("artisticPhotocopy", "Photocopy"),
+    ("artisticGlowEdges", "Glow Edges"),
 ];
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -29,7 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
         "Artistic Effects",
         ["Picture Format", "Adjust"],
         None,
-        "{effect: none|artisticBlur|artisticPencilGrayscale|artisticLineDrawing|artisticFilmGrain|artisticCutout|artisticGlowEdges|artisticPhotocopy, ids?}",
+        "{effect: none|artisticMarker|artisticPencilGrayscale|artisticPencilSketch|artisticLineDrawing|artisticChalkSketch|artisticPaintStrokes|artisticPaintBrush|artisticGlowDiffused|artisticBlur|artisticLightScreen|artisticWatercolorSponge|artisticFilmGrain|artisticMosaicBubbles|artisticGlass|artisticCement|artisticTexturizer|artisticCrisscrossEtching|artisticPastelsSmooth|artisticPlasticWrap|artisticCutout|artisticPhotocopy|artisticGlowEdges, ids?}",
         has_selection,
         artistic_effect
     )]
@@ -62,9 +77,20 @@ fn edges(g: &GrayImage) -> GrayImage {
 pub fn apply(effect: &str, img: &RgbaImage) -> Option<RgbaImage> {
     let (w, h) = img.dimensions();
     let scale = ((w * w + h * h) as f32).sqrt() / 1000.0;
+    if w == 0 || h == 0 {
+        return EFFECTS.iter().any(|(n, _)| *n == effect).then(|| img.clone());
+    }
     let alpha = |x: u32, y: u32| img.get_pixel(x, y)[3];
     let out = match effect {
-        "artisticBlur" => image::imageops::blur(img, (6.0 * scale).max(1.0)),
+        "artisticBlur" => {
+            // The colours blur; each pixel keeps its own transparency.
+            // At least a few pixels, so a small picture visibly blurs too.
+            let mut b = image::imageops::blur(img, (6.0 * scale).max(4.0));
+            for (o, p) in b.pixels_mut().zip(img.pixels()) {
+                o[3] = p[3];
+            }
+            b
+        }
         "artisticPencilGrayscale" | "artisticLineDrawing" | "artisticPhotocopy" => {
             let soft = image::imageops::blur(&gray(img), (0.8 * scale).max(0.5));
             let e = edges(&soft);
@@ -122,10 +148,12 @@ pub fn apply(effect: &str, img: &RgbaImage) -> Option<RgbaImage> {
                 Rgba([c(p[0]), c(p[1]), c(p[2]), p[3]])
             })
         }
-        _ => return None,
+        _ => return more::apply(effect, img, scale),
     };
     Some(out)
 }
+
+mod more;
 
 /// Decodes `data`, applies `effect` and encodes a PNG.
 fn process(effect: &str, data: &[u8]) -> Result<Vec<u8>> {
