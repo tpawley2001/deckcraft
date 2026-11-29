@@ -377,6 +377,61 @@ pub struct Animation {
     /// The chart or diagram build this effect belongs to, as read from a file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graphic_build: Option<GraphicBuild>,
+    /// The chart part one effect of a chart build animates (PPTX `p:graphicEl/a:chart`); `None`
+    /// for the whole shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chart_target: Option<ChartTarget>,
+}
+
+/// The chart element an effect animates (PPTX `a:chart` in `p:graphicEl`, ECMA-376 Part 1): a series, a
+/// category, one data point, or the chart's background (grid and legend).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartTarget {
+    pub step: ChartBuildStep,
+    /// `seriesIdx`; absent or negative when the step isn't about one series.
+    pub series_index: Option<i32>,
+    /// `categoryIdx`; absent or negative when the step isn't about one category.
+    pub category_index: Option<i32>,
+}
+
+/// The kind of chart element of a build step (`bldStep`, ECMA-376 ST_ChartBuildStep).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChartBuildStep {
+    Category,
+    PointInCategory,
+    Series,
+    PointInSeries,
+    AllPoints,
+    GridLegend,
+}
+
+impl ChartBuildStep {
+    /// The step for a `bldStep` value; `None` for an unknown one.
+    pub fn from_xml(value: &str) -> Option<Self> {
+        Some(match value {
+            "category" => Self::Category,
+            "ptInCategory" => Self::PointInCategory,
+            "series" => Self::Series,
+            "ptInSeries" => Self::PointInSeries,
+            "allPts" => Self::AllPoints,
+            "gridLegend" => Self::GridLegend,
+            _ => return None,
+        })
+    }
+
+    /// The `bldStep` value of this step.
+    pub fn xml(self) -> &'static str {
+        match self {
+            Self::Category => "category",
+            Self::PointInCategory => "ptInCategory",
+            Self::Series => "series",
+            Self::PointInSeries => "ptInSeries",
+            Self::AllPoints => "allPts",
+            Self::GridLegend => "gridLegend",
+        }
+    }
 }
 
 /// The event on an animation's trigger shape that starts its sequence (PPTX `p:cond@evt` on an
@@ -535,6 +590,7 @@ impl Default for Animation {
             auto_reverse: false,
             kept: None,
             graphic_build: None,
+            chart_target: None,
         }
     }
 }

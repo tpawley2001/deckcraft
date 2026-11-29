@@ -1,8 +1,8 @@
 //! Slide transitions (`p:transition`) and animations (`p:timing`).
 
 use deckcraft_model::anim::{
-    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, Iterate, IterateDelay, IterateUnit, KeptBehaviours, ParagraphBuild,
-    TextBuild, Transition, TriggerEvent, build_filled, paragraph_build_roles,
+    AnimClass, AnimStart, Animation, BuildRole, ChartBuildStep, ChartTarget, GraphicBuild, GraphicBuildKind, Iterate, IterateDelay, IterateUnit,
+    KeptBehaviours, ParagraphBuild, TextBuild, Transition, TriggerEvent, build_filled, paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeKind, TextBody, find_shape, find_shape_mut};
 
@@ -440,6 +440,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         let Some(file_id) = tgt.u32("spid") else { continue };
         let Some(shape) = ctx.lookup(file_id) else { continue };
         let paragraph = tgt.path(&["txEl", "pRg"]).and_then(|p| p.u32("st"));
+        let chart_target = chart_target(tgt);
         let effect = maps::effect_for_preset(class, preset).unwrap_or_else(|| maps::fallback_effect(class));
         // PowerPoint writes Float Down as its own preset (47), not as Float with a direction.
         let (effect, option) = match (class, preset) {
@@ -461,6 +462,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             duration_ms: max_dur(c, 0).unwrap_or(0),
             delay_ms: c.path(&["stCondLst", "cond"]).and_then(|d| ms_attr(d, "delay")).unwrap_or(0),
             paragraph,
+            chart_target,
             iterate: iteration(c),
             trigger: f.trigger.and_then(|t| ctx.lookup(t)),
             trigger_event: f.trigger_event,
@@ -539,6 +541,16 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         }
     }
     anims
+}
+
+/// The chart element a target names (`p:spTgt/p:graphicEl/a:chart`); `None` for a whole shape.
+fn chart_target(tgt: &El) -> Option<ChartTarget> {
+    let chart = tgt.path(&["graphicEl", "chart"])?;
+    Some(ChartTarget {
+        step: ChartBuildStep::from_xml(chart.attr("bldStep")?)?,
+        series_index: chart.attr("seriesIdx").and_then(|s| s.trim().parse().ok()),
+        category_index: chart.attr("categoryIdx").and_then(|s| s.trim().parse().ok()),
+    })
 }
 
 /// A `p:bldGraphic` entry (ECMA-376 Part 1 §19.5.15) and its shape's file id; `None` when it holds

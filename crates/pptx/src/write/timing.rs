@@ -1,8 +1,8 @@
 //! Transitions and the animation timing tree.
 
 use deckcraft_model::anim::{
-    AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, IterateDelay, IterateUnit, ParagraphBuild, TextBuild, Transition,
-    TriggerEvent, build_filled, paragraph_build_roles,
+    AnimClass, AnimStart, Animation, BuildRole, ChartTarget, GraphicBuild, GraphicBuildKind, IterateDelay, IterateUnit, ParagraphBuild, TextBuild,
+    Transition, TriggerEvent, build_filled, paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeId, ShapeKind};
 
@@ -150,6 +150,8 @@ struct Eff<'a> {
     grp: u32,
     /// A by-paragraph build's kept behaviours still match its paragraphs.
     build_kept: bool,
+    /// The chart element the effect animates, for an effect of a chart build.
+    chart: Option<ChartTarget>,
 }
 
 struct Ids(u32);
@@ -161,17 +163,24 @@ impl Ids {
     }
 }
 
-fn tgt(w: &mut W, spid: u32, para: Option<u32>) {
+fn tgt(w: &mut W, spid: u32, para: Option<u32>, chart: Option<ChartTarget>) {
     w.open0("p:tgtEl");
-    match para {
-        Some(p) => {
+    match (chart, para) {
+        (Some(c), _) => {
+            w.open("p:spTgt", A::new().a("spid", spid));
+            w.open0("p:graphicEl");
+            w.empty("a:chart", A::new().o("seriesIdx", c.series_index).o("categoryIdx", c.category_index).a("bldStep", c.step.xml()));
+            w.close("p:graphicEl");
+            w.close("p:spTgt");
+        }
+        (None, Some(p)) => {
             w.open("p:spTgt", A::new().a("spid", spid));
             w.open0("p:txEl");
             w.empty("p:pRg", A::new().a("st", p).a("end", p));
             w.close("p:txEl");
             w.close("p:spTgt");
         }
-        None => w.empty("p:spTgt", A::new().a("spid", spid)),
+        (None, None) => w.empty("p:spTgt", A::new().a("spid", spid)),
     }
     w.close("p:tgtEl");
 }
@@ -189,7 +198,7 @@ fn cbhvr(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, delay: Option<u32>, attrs:
         }
         None => w.empty("p:cTn", a),
     }
-    tgt(w, e.spid, e.paragraph);
+    tgt(w, e.spid, e.paragraph, e.chart);
     if !attrs.is_empty() {
         w.open0("p:attrNameLst");
         for n in attrs {
@@ -411,7 +420,7 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                     w.open("p:animClr", A::new().a("clrSpc", "rgb").a("dir", "cw"));
                     w.open("p:cBhvr", A::new().o("override", child.then_some("childStyle")));
                     w.empty("p:cTn", A::new().a("id", ids.next()).a("dur", dur.max(1)).a("autoRev", "1").a("fill", "remove"));
-                    tgt(w, e.spid, e.paragraph);
+                    tgt(w, e.spid, e.paragraph, e.chart);
                     w.open0("p:attrNameLst");
                     w.elt("p:attrName", attr);
                     w.close("p:attrNameLst");
@@ -809,6 +818,39 @@ fn effects_full(count: usize, warned: &mut bool) -> bool {
     true
 }
 
+/// The chart element `a` animates: only on a chart (the Animation Painter can copy an effect
+/// elsewhere, where it animates the whole shape) and not for a paragraph effect.
+fn chart_target(a: &Animation, shape: &Shape) -> Option<ChartTarget> {
+    a.chart_target.filter(|_| matches!(shape.kind, ShapeKind::Chart(_)) && a.paragraph.is_none() && a.text_build != TextBuild::ByParagraph)
+}
+
+/// The graphic build `a` belongs to; a chart build only on a chart.
+fn graphic_build<'a>(a: &'a Animation, shape: &Shape) -> Option<&'a GraphicBuild> {
+    a.graphic_build.as_ref().filter(|g| matches!(shape.kind, ShapeKind::Chart(_)) || !matches!(g.kind, GraphicBuildKind::Chart { .. }))
+}
+
+/// For an effect of graphic build `g` on shape `spid`: the `grpId` already written for its build,
+/// else the `grpId` it was read with when no other build of the shape took it.
+fn graphic_group(written: &std::collections::HashMap<(u32, &str), u32>, spid: u32, g: Option<&GraphicBuild>) -> (Option<u32>, Option<u32>) {
+    let Some(g) = g else { return (None, None) };
+    if let Some(&w) = written.get(&(spid, g.group.as_str())) {
+        return (Some(w), None);
+    }
+    let read = g.group.trim().parse::<u32>().ok().filter(|r| !written.iter().any(|((s, _), w)| *s == spid && w == r));
+    (None, read)
+}
+
+/// The next `grpId` for a new build on shape `spid`, skipping those graphic builds keep.
+fn new_group(spid: u32, next: &mut std::collections::HashMap<u32, u32>, reserved: &std::collections::HashSet<(u32, u32)>) -> u32 {
+    let n = next.entry(spid).or_insert(0);
+    while reserved.contains(&(spid, *n)) && *n < u32::MAX {
+        *n += 1;
+    }
+    let group = *n;
+    *n = n.saturating_add(1);
+    group
+}
+
 /// Write `p:timing` for a slide's animations and media playback options; nothing when it has neither.
 pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
@@ -817,6 +859,10 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     let mut bld: Vec<(u32, u32, Bld)> = vec![];
     // Graphic builds written so far: (shape, file group key) to the written `grpId`.
     let mut graphic_grp: std::collections::HashMap<(u32, &str), u32> = Default::default();
+    // Graphic builds keep the `grpId` they were read with, so new shape and paragraph builds
+    // number around them instead of joining one.
+    let reserved: std::collections::HashSet<(u32, u32)> =
+        anims.iter().take(10_000).filter_map(|a| Some((idmap.get(a.shape)?, a.graphic_build.as_ref()?.group.trim().parse::<u32>().ok()?))).collect();
     // The last paragraph effect written: (shape, class, trigger, grpId, imported group).
     let mut prev_para: Option<(ShapeId, AnimClass, Option<ShapeId>, u32, Option<&str>)> = None;
     let mut by_id = std::collections::HashMap::new();
@@ -835,6 +881,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         let Some(&shape) = by_id.get(&a.shape) else { continue };
         let text_sp = matches!(shape.kind, ShapeKind::Shape) && shape.text.is_some();
         let is_text_sp = matches!(shape.kind, ShapeKind::Shape) && shape.text.as_ref().is_some_and(|t| !t.is_empty());
+        let chart_target = chart_target(a, shape);
         let text = shape.text.as_ref().filter(|_| a.text_build == TextBuild::ByParagraph && is_text_sp);
         let no_roles = Vec::new();
         let roles = match text {
@@ -850,17 +897,12 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         let source_group = paragraph_build.map(|b| b.group.as_str());
         let joins = para_effect && prev_para.is_some_and(|(s, c, t, _, g)| s == a.shape && c == a.class && t == a.trigger && g == source_group);
         // Every effect of a chart or diagram build shares the build's one `grpId`.
-        let graphic = a.graphic_build.as_ref().filter(|_| !para_effect && !by_para);
-        let shared = graphic.and_then(|g| graphic_grp.get(&(spid, g.group.as_str())).copied());
-        let grp = match (prev_para, shared) {
+        let graphic = graphic_build(a, shape).filter(|_| !para_effect && !by_para);
+        let (shared, read_grp) = graphic_group(&graphic_grp, spid, graphic);
+        let grp = match (prev_para, shared.or(read_grp)) {
             (Some((_, _, _, g, _)), _) if joins => g,
             (_, Some(g)) => g,
-            _ => {
-                let c = grp_count.entry(spid).or_insert(0);
-                let g = *c;
-                *c += 1;
-                g
-            }
+            _ => new_group(spid, &mut grp_count, &reserved),
         };
         if let Some(g) = graphic
             && shared.is_none()
@@ -893,7 +935,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
                 if effects_full(effect_count + effs.len(), &mut warned) {
                     break;
                 }
-                effs.push(Eff { a, spid, start, paragraph: Some(pi), grp, build_kept: false });
+                effs.push(Eff { a, spid, start, paragraph: Some(pi), grp, build_kept: false, chart: None });
             }
             // A build read with kept behaviours keeps them while it animates the same paragraphs.
             let same =
@@ -902,7 +944,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
                 e.build_kept = same;
             }
         } else {
-            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp, build_kept: false });
+            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp, build_kept: false, chart: chart_target });
         }
         effect_count += effs.len();
         if text_sp && !joins && graphic.is_none() {
