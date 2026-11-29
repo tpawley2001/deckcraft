@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0669: Reuse Slides: the picker shows each slide of the other presentation as a thumbnail beside its title. Thumbnails render only for rows in view, a few a frame, for the first 200 slides; a slide that can't be drawn shows a placeholder (from #1485). Tests `crates/ui-egui/src/reuse_picker_tests.rs`. Scores unchanged. |
 | 2026-11-28 | D0668: Insert › Icons: 43 more Lucide icons from the same release (money, charts, safety, nature, energy, transport, business, learning, devices, food), 113 in the gallery (from #1650). Tests `crates/engine/tests/icons_more_lucide.rs`. Scores unchanged. |
 | 2026-11-28 | D0663: Home > Paragraph gains Right-to-Left and Left-to-Right Text Direction toggle buttons after Justify (running `format.rtl`), and `format.state` reports the first paragraph's `rtl` (from #1428). Scores unchanged. |
 | 2026-11-28 | D0664: in the slide show, "Hide During Show" clips inside groups are hidden until they play (from #1665), and a transition's clock starts after its first frame, so a slow render of the new slide no longer skips the transition (from #1390). Scores unchanged. |
