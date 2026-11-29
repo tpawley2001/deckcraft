@@ -588,6 +588,28 @@ impl Zoom {
     pub fn live(&self) -> bool {
         !self.attrs.iter().any(|(k, v)| k == "imageType" && v == "cover")
     }
+
+    /// Whether the tile shows the target slide's background (`showBg`, default on). Zoom
+    /// Background on (`showBg="0"`) leaves it out, so the slide the zoom sits on shows through.
+    pub fn show_background(&self) -> bool {
+        !self.attrs.iter().any(|(k, v)| k == "showBg" && (v == "0" || v == "false"))
+    }
+
+    /// Sets (`Some`) or removes (`None`) one `zmPr` attribute, keeping the others in order.
+    pub fn set_attr(&mut self, key: &str, value: Option<&str>) {
+        match (self.attrs.iter().position(|(k, _)| k == key), value) {
+            (Some(i), Some(v)) => {
+                if let Some(e) = self.attrs.get_mut(i) {
+                    e.1 = v.to_string();
+                }
+            }
+            (Some(i), None) => {
+                self.attrs.remove(i);
+            }
+            (None, Some(v)) => self.attrs.push((key.to_string(), v.to_string())),
+            (None, None) => {}
+        }
+    }
 }
 
 /// The InkML part an ink shape was read from, kept as a media item, and the fingerprint

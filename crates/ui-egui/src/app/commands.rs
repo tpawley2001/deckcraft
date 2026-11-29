@@ -248,6 +248,14 @@ impl SlideApp {
                 self.pick_and_run("picture", "smartArt.picture", p);
             }
             "app.changePictureDialog" => self.pick_and_insert("picture", "picture.change"),
+            "app.zoomImageDialog" => {
+                if self.services.pick_open.is_some() {
+                    self.pick_and_insert("picture", "zoom.options");
+                } else {
+                    // The browser's asynchronous picker would insert the picture as a new one.
+                    self.set_status("Change Image for a zoom needs the desktop app for now".to_string());
+                }
+            }
             "app.insertAudioDialog" => self.pick_and_insert("audio", "insert.audio"),
             "app.reuseSlidesDialog" => self.open_reuse_pane(p.get("keepFormatting").and_then(Value::as_bool).unwrap_or(false)),
             "app.insertVideoDialog" => self.pick_and_insert("video", "insert.video"),

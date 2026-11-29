@@ -31,6 +31,7 @@ mod table;
 mod title_bar;
 mod transitions;
 mod view;
+mod zoom;
 
 use animations::animations;
 pub use animations::paint_anim_tile;
@@ -113,6 +114,9 @@ fn contextual(app: &SlideApp) -> Vec<&'static str> {
     }
     if shapes.iter().any(|s| matches!(s.kind, ShapeKind::Media(_))) {
         v.push("Playback");
+    }
+    if shapes.iter().any(|s| s.zoom.is_some()) {
+        v.push("Zoom");
     }
     v
 }
@@ -244,6 +248,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
                         "Chart Design" => chart_design(app, ui),
                         DIAGRAM_TAB_ID => smartart_design(app, ui),
                         "Playback" => playback(app, ui),
+                        "Zoom" => zoom::zoom_tab(app, ui),
                         "Slide Master" => slide_master(app, ui),
                         "Handout Master" => handout_master(app, ui),
                         "Notes Master" => notes_master(app, ui),
