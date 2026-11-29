@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (picture saturation round-trips through PPTX as `a14:saturation`. Scores unchanged; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0657: PPTX: a picture's saturation from Format Picture is written and read as `a14:saturation` in the blip's `a14:imgLayer` ([MS-ODRAWXML] 2.3.17), beside an artistic effect when there is one, so it is still there after reopening (from storytold/deckcraft#1990) |
 | 2026-11-27 | D0646: chart data labels take their own text properties (`c:dLbls/c:txPr`): size, bold, italic, colour and typeface are read (series, else plot group), drawn on every data label and written back when a chart is rebuilt. Scores unchanged. |
 | 2026-11-27 | D0638: a chart title placed by hand (`c:title` `c:manualLayout`, edge mode) draws from its corner, text ~3 pt in as PowerPoint places it, and keeps the layout when an edited chart is saved. Tests `crates/pptx/tests/it/chart_title_manual_layout.rs`. Scores unchanged. |
 | 2026-11-27 | D0637: a combo chart rebuilt from the model (after an edit, or created in the app) keeps its secondary value axis on .pptx save: series on it get their own plot groups and axis pair, with the axis' bounds, major unit, number format, direction and visibility. Tests `crates/pptx/tests/it/chart_combo_secondary_write.rs`. Scores unchanged. |

@@ -2383,3 +2383,47 @@ fn reflection_angles_and_skews_out_of_range_are_written_inside_the_schema() {
     let r = round(&p).slides.last().and_then(|sl| by_name(sl, "Reflected").effects.clone()).and_then(|fx| fx.reflection).expect("reflection");
     assert_eq!((r.st_pos, r.dir, r.fade_dir, r.kx, r.ky), (Some(100_000), Some(21_599_995), Some(0), Some(5_399_999), Some(-5_399_999)));
 }
+
+/// Saturation lives in `a14:imgProps`, beside an artistic effect when there is one. It used to be
+/// dropped on save, so a saturation set in Format Picture was gone on reopening.
+#[test]
+fn picture_saturation_survives_a_save_with_and_without_an_artistic_effect() {
+    let mut p = defaults::new_presentation(None);
+    let shown = p.add_media("shown.png", "image/png", png(8, 8, [10, 200, 30])).expect("media");
+    let original = p.add_media("original.png", "image/png", png(8, 8, [90, 90, 90])).expect("media");
+    let mut s = new_slide(&mut p, "Pictures");
+    for (name, saturation, artistic) in [
+        ("Plain", Some(2.5), None),
+        ("Grey", Some(0.0), None),
+        ("Default", None, None),
+        ("Unchanged", Some(1.0), None),
+        ("Artistic", Some(0.5), Some(deckcraft_model::style::Artistic { effect: "artisticBlur".into(), original, svg: None })),
+    ] {
+        let mut pic = shape(&mut p, name, 10.0, 10.0, 100.0, 80.0);
+        let adjust = PictureAdjust { brightness: 0.4, contrast: 0.2, saturation, ..Default::default() };
+        pic.kind = ShapeKind::Picture { fill: PictureFill { media: shown, adjust, artistic, ..Default::default() } };
+        s.shapes.push(pic);
+    }
+    p.slides.push(Arc::new(s));
+    let q = round(&p);
+    // `new_presentation` starts with a title slide; the pictures are on the slide pushed above.
+    let pictures = q.slides.last().expect("picture slide");
+    let saturation = |name: &str| match &by_name(pictures, name).kind {
+        ShapeKind::Picture { fill } => (fill.adjust.saturation, fill.adjust.brightness, fill.adjust.contrast, fill.artistic.clone()),
+        other => panic!("{name} is not a picture: {other:?}"),
+    };
+    let (sat, bright, contrast, _) = saturation("Plain");
+    assert_eq!((sat, bright, contrast), (Some(2.5), 0.4, 0.2));
+    assert_eq!(saturation("Grey").0, Some(0.0));
+    // Nothing to write for the default, and 100% is the default.
+    assert_eq!(saturation("Default").0, None);
+    assert_eq!(saturation("Unchanged").0, None);
+    let (sat, bright, _, art) = saturation("Artistic");
+    assert_eq!((sat, bright), (Some(0.5), 0.4));
+    assert!(art.is_some_and(|a| a.effect == "artisticBlur"));
+    // Saving what was read keeps the value.
+    let r = round(&q);
+    assert!(
+        matches!(&by_name(r.slides.last().expect("picture slide"), "Plain").kind, ShapeKind::Picture { fill } if fill.adjust.saturation == Some(2.5))
+    );
+}
