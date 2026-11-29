@@ -2,7 +2,7 @@
 
 use deckcraft_model::anim::{
     AnimClass, AnimStart, Animation, BuildRole, GraphicBuild, GraphicBuildKind, Iterate, IterateDelay, IterateUnit, KeptBehaviours, ParagraphBuild,
-    TextBuild, Transition, build_filled, paragraph_build_roles,
+    TextBuild, Transition, TriggerEvent, build_filled, paragraph_build_roles,
 };
 use deckcraft_model::{Shape, ShapeKind, TextBody, find_shape, find_shape_mut};
 
@@ -89,6 +89,8 @@ pub fn transition(imp: &mut Imp, part: &Part, t: &El) -> Option<Transition> {
 struct Found<'a> {
     ctn: &'a El,
     trigger: Option<u32>,
+    /// The event on `trigger` that starts the effect's interactive sequence.
+    trigger_event: TriggerEvent,
     /// Click group the effect sits in: a new one starts at every time node whose start is `indefinite`.
     group: usize,
     /// Sum of the start delays of the time nodes between the click group and the effect, in ms.
@@ -98,9 +100,10 @@ struct Found<'a> {
 }
 
 /// Where `collect` is in the time tree: the click group and the delay accumulated inside it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct At {
     trigger: Option<u32>,
+    trigger_event: TriggerEvent,
     main_seq_id: Option<u32>,
     group: usize,
     offset: u32,
@@ -140,7 +143,7 @@ fn collect<'a>(e: &'a El, at: At, groups: &mut usize, out: &mut Vec<Found<'a>>, 
     for c in e.elements() {
         if c.is("cTn") && c.has_attr("presetClass") {
             let deferred = at.deferred || c.child("stCondLst").is_some_and(defers_start);
-            out.push(Found { ctn: c, trigger: at.trigger, group: at.group, offset: at.offset, deferred });
+            out.push(Found { ctn: c, trigger: at.trigger, trigger_event: at.trigger_event, group: at.group, offset: at.offset, deferred });
             continue;
         }
         let mut at = at;
@@ -148,7 +151,11 @@ fn collect<'a>(e: &'a El, at: At, groups: &mut usize, out: &mut Vec<Found<'a>>, 
             && let Some(ctn) = c.child("cTn")
             && ctn.attr("nodeType") == Some("interactiveSeq")
         {
-            at.trigger = ctn.path(&["stCondLst", "cond", "tgtEl", "spTgt"]).and_then(|s| s.u32("spid"));
+            // The sequence starts on an event of the shape named by the first condition with a
+            // shape target; an unknown or missing event is a click.
+            let cond = ctn.child("stCondLst").and_then(|st| st.children_named("cond").find(|d| d.path(&["tgtEl", "spTgt"]).is_some()));
+            at.trigger = cond.and_then(|d| d.path(&["tgtEl", "spTgt"])).and_then(|s| s.u32("spid"));
+            at.trigger_event = cond.and_then(|d| d.attr("evt")).and_then(TriggerEvent::from_evt).unwrap_or_default();
             at.main_seq_id = None;
         }
         if c.is("cTn") {
@@ -358,7 +365,7 @@ pub fn media_settings(timing: &El, ctx: &IdCtx, shapes: &mut [Shape]) {
     let root_deferred = timing.path(&["tnLst", "par", "cTn", "stCondLst"]).is_some_and(defers_start);
     if !root_deferred && let Some(tn) = timing.child("tnLst") {
         let mut found = vec![];
-        collect(tn, At { trigger: None, main_seq_id: None, group: 0, offset: 0, deferred: false }, &mut 0, &mut found, 0);
+        collect(tn, At::default(), &mut 0, &mut found, 0);
         for f in found.into_iter().filter(|f| f.trigger.is_none()) {
             let c = f.ctn;
             if c.attr("nodeType") == Some("clickEffect") || f.deferred {
@@ -385,7 +392,7 @@ pub fn media_settings(timing: &El, ctx: &IdCtx, shapes: &mut [Shape]) {
 pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> {
     let Some(tn) = timing.child("tnLst") else { return vec![] };
     let mut found = vec![];
-    collect(tn, At { trigger: None, main_seq_id: None, group: 0, offset: 0, deferred: false }, &mut 0, &mut found, 0);
+    collect(tn, At::default(), &mut 0, &mut found, 0);
     // Keep each build independently by shape and file group, even without paragraph targets.
     let paragraph_builds: Vec<(u32, ParagraphBuild)> = timing
         .child("bldLst")
@@ -456,6 +463,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             paragraph,
             iterate: iteration(c),
             trigger: f.trigger.and_then(|t| ctx.lookup(t)),
+            trigger_event: f.trigger_event,
             preset_id: Some(preset),
             preset_subtype: Some(sub),
             // PowerPoint's "Auto-reverse" is `autoRev` on the behaviour nodes (`p:cBhvr/p:cTn`); Color Pulse
@@ -504,7 +512,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
     // the timeline plays that back exactly: PowerPoint lets each paragraph keep its own start and
     // effect, and other shapes' effects can sit between them (#844).
     let same_build = |x: &(Animation, u32, String, bool, usize, u32), y: &(Animation, u32, String, bool, usize, u32)| {
-        x.3 && y.3 && x.1 == y.1 && x.2 == y.2 && x.0.trigger == y.0.trigger
+        x.3 && y.3 && x.1 == y.1 && x.2 == y.2 && x.0.trigger == y.0.trigger && x.0.trigger_event == y.0.trigger_event
     };
     let mut anims = Vec::with_capacity(out.len());
     for run in out.chunk_by(same_build) {

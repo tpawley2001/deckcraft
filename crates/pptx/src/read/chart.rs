@@ -1,8 +1,8 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPos, ManualLayout, ManualLayoutTarget, PointLabel,
-    PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, TitleRun, Trendline, TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPiece, LabelPos, ManualLayout, ManualLayoutTarget,
+    PointLabel, PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, TitleRun, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -658,6 +658,51 @@ const MAX_SEPARATOR: usize = 64;
 
 /// Per-point label overrides kept for one series; more are ignored.
 const MAX_POINT_LABELS: usize = 4096;
+/// Bounds a point label's own text: pieces and characters.
+const MAX_LABEL_PIECES: usize = 64;
+const MAX_LABEL_CHARS: usize = 1024;
+
+/// A point label's `c:tx/c:rich` body as pieces: runs and line breaks as text, `a:fld` as fields,
+/// `"\n"` between paragraphs. Empty when no piece has any text.
+fn label_rich_text(rich: &El) -> Vec<LabelPiece> {
+    let mut out = Vec::new();
+    let mut chars = 0usize;
+    let mut push = |out: &mut Vec<LabelPiece>, piece: LabelPiece| {
+        let n = match &piece {
+            LabelPiece::Text(t) if t.is_empty() => return,
+            LabelPiece::Text(t) => t.chars().count(),
+            LabelPiece::Field { cached, .. } => cached.chars().count(),
+        };
+        if out.len() < MAX_LABEL_PIECES && chars + n <= MAX_LABEL_CHARS {
+            chars += n;
+            out.push(piece);
+        }
+    };
+    for (pi, para) in rich.children_named("p").enumerate() {
+        if pi > 0 {
+            push(&mut out, LabelPiece::Text("\n".into()));
+        }
+        for e in para.elements() {
+            match e.local() {
+                "r" => push(&mut out, LabelPiece::Text(e.child("t").map(El::text).unwrap_or_default())),
+                "br" => push(&mut out, LabelPiece::Text("\n".into())),
+                "fld" => push(
+                    &mut out,
+                    LabelPiece::Field {
+                        kind: e.attr("type").unwrap_or_default().to_string(),
+                        cached: e.child("t").map(El::text).unwrap_or_default(),
+                    },
+                ),
+                _ => {}
+            }
+        }
+    }
+    let has_text = out.iter().any(|p| match p {
+        LabelPiece::Text(t) => !t.trim_matches('\n').is_empty(),
+        LabelPiece::Field { .. } => true,
+    });
+    if has_text { out } else { Vec::new() }
+}
 
 /// `ST_DLblPos` (ECMA-376 Part 1 §21.2.3.11); None for a value outside it.
 fn label_pos(v: &str) -> Option<LabelPos> {
@@ -815,8 +860,9 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
             let Some(i) = l.child("idx").and_then(|i| i.u32("val")) else { continue };
             let deleted = l.child("delete").map(|v| v.bool("val").unwrap_or(true)) == Some(true);
             let pos = l.child_val("dLblPos").and_then(label_pos);
+            let text = l.path(&["tx", "rich"]).map(label_rich_text).unwrap_or_default();
             let offset = l.child("layout").and_then(|v| v.child("manualLayout")).and_then(label_offset);
-            ser.point_labels.push((i as usize, PointLabel { pos, deleted, offset }));
+            ser.point_labels.push((i as usize, PointLabel { pos, deleted, offset, text }));
         }
     }
     for t in s.children_named("trendline").take(16) {

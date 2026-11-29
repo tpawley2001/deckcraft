@@ -17,7 +17,7 @@ const HIT_TOLERANCE: f64 = 3.0;
 
 /// Start the media of a newly shown slide: media from the previous slide stops unless it plays
 /// across slides; media set to start automatically plays. Everything stops at the end.
-pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
+pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation, now: f64) {
     let cur = if show.ended { None } else { Some(show.state.slide) };
     if show.media_slide == cur {
         return;
@@ -55,6 +55,7 @@ pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc:
         for (id, _, clip) in crate::media::slide_media(doc, i) {
             if clip.autoplay && !keep.contains(&id) {
                 app.media.play(doc_uid, doc, id, &clip, None, crate::media::Owner::Show);
+                show.media_started(doc, id, now);
             }
         }
     }
@@ -62,7 +63,7 @@ pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc:
 
 /// Carry out the media effects the show's steps set off: Play starts from the beginning unless
 /// the clip is already playing, Pause toggles, Stop stops.
-pub(super) fn run_media_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
+pub(super) fn run_media_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation, now: f64) {
     for (id, effect) in std::mem::take(&mut show.media_cues) {
         let Some(clip) = crate::media::find_clip(doc, id, Some(show.state.slide)) else { continue };
         match effect.as_str() {
@@ -70,7 +71,10 @@ pub(super) fn run_media_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, 
             "stop" => app.media.stop(id),
             // Already playing (it also starts automatically): leave it running.
             _ if app.media.is_playing(id) => {}
-            _ => app.media.play(doc_uid, doc, id, &clip, Some(0.0), crate::media::Owner::Show),
+            _ => {
+                app.media.play(doc_uid, doc, id, &clip, Some(0.0), crate::media::Owner::Show);
+                show.media_started(doc, id, now);
+            }
         }
     }
 }
@@ -284,6 +288,15 @@ impl Show {
         self.timeline(doc);
         if let Some((_, tl)) = &self.timeline {
             self.state.tick(tl, now);
+        }
+    }
+
+    /// The show started playing the clip of media shape `id`: the sequence its start triggers
+    /// plays its next step.
+    pub(super) fn media_started(&mut self, doc: &Presentation, id: ShapeId, now: f64) {
+        self.timeline(doc);
+        if let Some((_, tl)) = &self.timeline {
+            self.state.media_started(doc, tl, id, now);
         }
     }
 

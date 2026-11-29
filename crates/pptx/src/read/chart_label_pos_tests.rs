@@ -69,8 +69,8 @@ fn point_overrides_read_by_index() {
     assert_eq!(
         got,
         vec![
-            (1, PointLabel { pos: Some(LabelPos::Center), deleted: false, offset: None }),
-            (2, PointLabel { pos: None, deleted: true, offset: None })
+            (1, PointLabel { pos: Some(LabelPos::Center), deleted: false, ..Default::default() }),
+            (2, PointLabel { pos: None, deleted: true, ..Default::default() })
         ]
     );
 }

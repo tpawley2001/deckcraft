@@ -5,8 +5,10 @@ use std::f64::consts::PI;
 use deckcraft_model::{AnimClass, Rgba, Xfrm};
 
 use crate::easing::{bounce_out, ease, smooth};
+use crate::kept::KeptPlay;
 use crate::path::{MotionPath, default_path};
 use crate::{AnimState, Reveal};
+use std::sync::Arc;
 
 /// Everything an effect needs besides its progress.
 #[derive(Clone, Debug)]
@@ -21,6 +23,8 @@ pub(crate) struct EffectSpec {
     pub amount: Option<f64>,
     pub color: Option<Rgba>,
     pub path: Option<MotionPath>,
+    /// Behaviours kept from the file, played when the effect has no native playback.
+    pub kept: Option<Arc<KeptPlay>>,
     /// Shape box in points (sanitized).
     pub xf: Xfrm,
     pub slide_w: f64,
@@ -99,6 +103,10 @@ impl EffectSpec {
     /// current fill colour (for colour emphasis).
     pub fn eval(&self, p: f64, cur: Rgba) -> AnimState {
         let p = crate::clampf(p, 0.0, 1.0, 0.0);
+        if let Some(k) = &self.kept {
+            // The behaviours describe the whole effect, exits included: not reversed.
+            return k.state(self, self.eased(p), cur).sanitized();
+        }
         let s = match self.class {
             AnimClass::Entrance => self.entrance(p, false),
             AnimClass::Exit => self.entrance(1.0 - p, true),
@@ -111,6 +119,10 @@ impl EffectSpec {
 
     /// The state the effect leaves behind once done.
     pub fn end_state(&self, cur: Rgba) -> AnimState {
+        if let (AnimClass::Emphasis, Some(k)) = (self.class, &self.kept) {
+            // What the held behaviours leave.
+            return k.state(self, 1.0, cur).sanitized();
+        }
         match self.class {
             AnimClass::Entrance | AnimClass::Media => AnimState::default(),
             AnimClass::Exit => AnimState::hidden(),
@@ -120,7 +132,7 @@ impl EffectSpec {
         }
     }
 
-    fn entrance(&self, p: f64, exit: bool) -> AnimState {
+    pub(crate) fn entrance(&self, p: f64, exit: bool) -> AnimState {
         let e = self.eased(p);
         let q = 1.0 - e;
         let o = self.option.as_str();
@@ -330,6 +342,64 @@ impl EffectSpec {
             None => (0.0, 0.0),
         };
         AnimState { offset_x: fx * self.slide_w, offset_y: fy * self.slide_h, ..Default::default() }
+    }
+}
+
+/// Whether `effect` (exit ids mapped with [`exit_base`]) of `class` has its own playback model here.
+/// Effects without one fall to a plain fade, or play from their kept behaviours.
+pub(crate) fn has_native_playback(effect: &str, class: AnimClass) -> bool {
+    match class {
+        AnimClass::Entrance | AnimClass::Exit => {
+            matches!(
+                effect,
+                "appear"
+                    | "fade"
+                    | "dissolve"
+                    | "blinds"
+                    | "checkerboard"
+                    | "randomBars"
+                    | "wheel"
+                    | "fly"
+                    | "float"
+                    | "rise"
+                    | "split"
+                    | "wipe"
+                    | "shape"
+                    | "circle"
+                    | "box"
+                    | "diamond"
+                    | "expandClip"
+                    | "grow"
+                    | "zoom"
+                    | "swivel"
+                    | "bounce"
+                    | "peek"
+                    | "strips"
+                    | "expand"
+                    | "spinner"
+            ) || crate::effects_captured::captured_entrance(effect, "", 0.5, Xfrm::new(0.0, 0.0, 1.0, 1.0), 1.0, 1.0).is_some()
+        }
+        AnimClass::Emphasis => matches!(
+            effect,
+            "pulse"
+                | "colorPulse"
+                | "teeter"
+                | "spin"
+                | "growShrink"
+                | "desaturate"
+                | "darken"
+                | "lighten"
+                | "transparency"
+                | "objectColor"
+                | "fillColor"
+                | "lineColor"
+                | "fontColor"
+                | "complementaryColor"
+                | "underline"
+                | "boldFlash"
+                | "wave"
+        ),
+        AnimClass::Path | AnimClass::Media => true,
     }
 }
 

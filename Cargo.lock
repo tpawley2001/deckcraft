@@ -1780,6 +1780,7 @@ version = "0.20.0"
 dependencies = [
  "deckcraft-geom",
  "deckcraft-model",
+ "quick-xml",
  "serde",
 ]
 

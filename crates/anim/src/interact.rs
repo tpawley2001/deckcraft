@@ -5,13 +5,16 @@
 //! - the topmost visible shape under the pointer decides; a shape without an action on top of one
 //!   with an action blocks it (the click then counts as a click on the background);
 //! - a shape with a triggered animation plays the next step of it per click, and starts over once all
-//!   its steps have played; clicking it while a step plays completes the step at once;
+//!   its steps have played; clicking it while a step plays completes the step at once. Only
+//!   sequences started by a click count; one started by the shape's clip starting plays a step
+//!   each time the show starts that clip;
 //! - a shape with a link and a triggered animation follows the link at once. The animation's clock
 //!   runs only while its slide is shown, so it goes on where it stopped when the show returns;
 //! - with "advance on click" off a click never leaves the slide, but it still plays animation steps;
 //! - a slide the show returns to by a link or by going back looks as it was left; going forward
 //!   to a slide starts it over (#2090).
 
+use deckcraft_model::anim::TriggerEvent;
 use deckcraft_model::text::Action;
 use deckcraft_model::{Presentation, ShapeId};
 
@@ -34,6 +37,8 @@ pub(crate) struct SlideRun {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TriggerRun {
     pub shape: ShapeId,
+    /// The event on `shape` that starts the sequence.
+    pub event: TriggerEvent,
     /// Clicks whose step has played to its end.
     pub done: usize,
     /// Seconds the current step has played; `None` when no step is playing.
@@ -109,7 +114,9 @@ impl ShowState {
     /// [`Timeline::state_with`].
     pub fn trigger_plays(&self) -> Vec<TriggerPlay> {
         match self.runs.get(&self.slide) {
-            Some(r) => r.triggers.iter().map(|t| TriggerPlay { trigger: t.shape, step: t.done, t: t.elapsed.unwrap_or(0.0) }).collect(),
+            Some(r) => {
+                r.triggers.iter().map(|t| TriggerPlay { trigger: t.shape, event: t.event, step: t.done, t: t.elapsed.unwrap_or(0.0) }).collect()
+            }
             None => vec![],
         }
     }
@@ -117,7 +124,10 @@ impl ShowState {
     /// When the steps of the current slide's triggered sequences were started.
     pub fn trigger_stamps(&self) -> Vec<StepStamp> {
         let Some(r) = self.runs.get(&self.slide) else { return vec![] };
-        r.triggers.iter().flat_map(|t| t.stamps.iter().enumerate().map(|(step, &at)| StepStamp { trigger: t.shape, step, at })).collect()
+        r.triggers
+            .iter()
+            .flat_map(|t| t.stamps.iter().enumerate().map(|(step, &at)| StepStamp { trigger: t.shape, event: t.event, step, at }))
+            .collect()
     }
 
     /// Is a triggered animation of the current slide playing (so the picture changes every frame)?
@@ -146,7 +156,7 @@ impl ShowState {
         for t in run.triggers.iter_mut() {
             let Some(e) = t.elapsed else { continue };
             let e = finite_or_zero(e) + dt;
-            if e >= tl.trigger_step_duration(t.shape, t.done) {
+            if e >= tl.sequence_step_duration(t.shape, t.event, t.done) {
                 t.done += 1;
                 t.elapsed = None;
                 changed = true;
@@ -217,40 +227,7 @@ impl ShowState {
             return Click::None;
         }
         let Some(t) = self.target(pres, tl, shapes, visible) else { return self.background_click(pres) };
-        let mut animated = false;
-        if self.trigger_live(pres, tl, t.shape) {
-            let slide = self.slide;
-            let run = self.runs.entry(slide).or_default();
-            let at = match run.triggers.iter().position(|r| r.shape == t.shape) {
-                Some(p) => p,
-                None => {
-                    run.triggers.push(TriggerRun { shape: t.shape, done: 0, elapsed: None, stamps: vec![] });
-                    run.triggers.len() - 1
-                }
-            };
-            let stamp = run.clock.saturating_add(1);
-            if let Some(r) = run.triggers.get_mut(at) {
-                if r.elapsed.is_some() {
-                    // A click on a shape whose step is playing completes the step.
-                    r.done += 1;
-                    r.elapsed = None;
-                } else {
-                    if r.done >= tl.trigger_steps(t.shape) {
-                        // All steps have played: the sequence starts over.
-                        r.done = 0;
-                        r.stamps.clear();
-                    }
-                    r.stamps.push(stamp);
-                    run.clock = stamp;
-                    if tl.trigger_step_duration(t.shape, r.done) > 0.0 {
-                        r.elapsed = Some(0.0);
-                    } else {
-                        r.done += 1;
-                    }
-                }
-                animated = true;
-            }
-        }
+        let animated = self.trigger_live(pres, tl, t.shape) && self.start_step(tl, t.shape, TriggerEvent::Click);
         match t.link {
             // The clip is the clicked shape's own, which `follow` does not know.
             Some(Action::PlayMedia) => Click::Media(t.shape),
@@ -259,6 +236,50 @@ impl ShowState {
             None if animated => Click::Animated,
             None => Click::None,
         }
+    }
+
+    /// The slide show started playing the clip of media shape `shape` (by a click, an effect or
+    /// on its own): the sequence triggered by the clip's start plays its next step.
+    /// [`Click::Animated`] when one started.
+    pub fn media_started(&mut self, pres: &Presentation, tl: &Timeline, shape: ShapeId, now: f64) -> Click {
+        self.tick(tl, now);
+        let live = !self.ended && self.animated(pres) && tl.sequence_steps(shape, TriggerEvent::MediaBegin) > 0;
+        if live && self.start_step(tl, shape, TriggerEvent::MediaBegin) { Click::Animated } else { Click::None }
+    }
+
+    /// Start the next step of the sequence `event` on `shape` starts, as a click on its trigger
+    /// does: a step still playing completes at once, and once all steps have played the sequence
+    /// starts over. Whether anything changed.
+    fn start_step(&mut self, tl: &Timeline, shape: ShapeId, event: TriggerEvent) -> bool {
+        let run = self.runs.entry(self.slide).or_default();
+        let at = match run.triggers.iter().position(|r| r.shape == shape && r.event == event) {
+            Some(p) => p,
+            None => {
+                run.triggers.push(TriggerRun { shape, event, done: 0, elapsed: None, stamps: vec![] });
+                run.triggers.len() - 1
+            }
+        };
+        let stamp = run.clock.saturating_add(1);
+        let Some(r) = run.triggers.get_mut(at) else { return false };
+        if r.elapsed.is_some() {
+            // A step that is playing completes.
+            r.done += 1;
+            r.elapsed = None;
+        } else {
+            if r.done >= tl.sequence_steps(shape, event) {
+                // All steps have played: the sequence starts over.
+                r.done = 0;
+                r.stamps.clear();
+            }
+            r.stamps.push(stamp);
+            run.clock = stamp;
+            if tl.sequence_step_duration(shape, event, r.done) > 0.0 {
+                r.elapsed = Some(0.0);
+            } else {
+                r.done += 1;
+            }
+        }
+        true
     }
 
     /// A click that is on no shape with an action: next animation step, then next slide, unless the

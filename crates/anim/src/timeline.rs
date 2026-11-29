@@ -3,12 +3,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use deckcraft_model::anim::{BuildRole, IterateDelay, IterateUnit, TextBuild, paragraph_build_roles};
+use deckcraft_model::anim::{BuildRole, IterateDelay, IterateUnit, TextBuild, TriggerEvent, paragraph_build_roles};
 use deckcraft_model::style::Fill;
 use deckcraft_model::{AnimClass, AnimStart, Animation, ColorScheme, MediaId, Rgba, SchemeSlot, Shape, ShapeId, Slide, TextBody, Xfrm};
 
 use crate::AnimState;
-use crate::effects::{EffectSpec, exit_base, motion_path};
+use crate::effects::{EffectSpec, exit_base, has_native_playback, motion_path};
 
 /// Delay between paragraphs of a by-paragraph build that isn't on click (seconds).
 pub const PARAGRAPH_STAGGER: f64 = 0.5;
@@ -24,8 +24,8 @@ const MAX_UNIT_DELAY: f64 = 1.0e6;
 pub enum Sequence {
     /// The slide's main click sequence.
     Main,
-    /// An interactive sequence started by clicking this shape.
-    Trigger(ShapeId),
+    /// An interactive sequence started by this event on this shape (a click, its clip starting…).
+    Trigger(ShapeId, TriggerEvent),
 }
 
 /// Timing of one (sub-)effect, for the Animation Pane timeline and the UI.
@@ -59,6 +59,8 @@ pub struct EffectTiming {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TriggerPlay {
     pub trigger: ShapeId,
+    /// The event on `trigger` that starts the sequence.
+    pub event: TriggerEvent,
     pub step: usize,
     pub t: f64,
 }
@@ -69,6 +71,8 @@ pub struct TriggerPlay {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StepStamp {
     pub trigger: ShapeId,
+    /// The event on `trigger` that starts the sequence.
+    pub event: TriggerEvent,
     pub step: usize,
     pub at: u64,
 }
@@ -131,7 +135,7 @@ pub struct TextUnit {
 pub struct Timeline {
     effects: Vec<Effect>,
     main: Vec<StepInfo>,
-    triggers: Vec<(ShapeId, Vec<StepInfo>)>,
+    triggers: Vec<((ShapeId, TriggerEvent), Vec<StepInfo>)>,
     /// Base fill colour per shape (for colour emphasis).
     colors: Vec<(ShapeId, Rgba)>,
     /// By-paragraph builds animate first-level paragraphs; deeper paragraphs follow their parent:
@@ -249,7 +253,7 @@ impl Timeline {
         let mut seqs: Vec<(Sequence, Vec<usize>)> = vec![(Sequence::Main, Vec::new())];
         let mut seq_index: HashMap<Sequence, usize> = HashMap::from([(Sequence::Main, 0)]);
         for (ai, a) in slide.animations.iter().enumerate() {
-            let s = a.trigger.map(Sequence::Trigger).unwrap_or(Sequence::Main);
+            let s = a.trigger.map(|t| Sequence::Trigger(t, a.trigger_event)).unwrap_or(Sequence::Main);
             if let (Sequence::Main, Some(sound)) = (s, a.sound) {
                 tl.sounds.insert(ai, sound);
             }
@@ -328,7 +332,7 @@ impl Timeline {
                         AnimStart::WithPrevious
                     };
                     let first_of_seq = steps.is_empty();
-                    let mode = if first_of_seq && matches!(seq, Sequence::Trigger(_)) { AnimStart::OnClick } else { mode };
+                    let mode = if first_of_seq && matches!(seq, Sequence::Trigger(..)) { AnimStart::OnClick } else { mode };
                     match mode {
                         AnimStart::OnClick => {
                             steps.push(StepInfo { auto: false, duration: 0.0 });
@@ -386,7 +390,7 @@ impl Timeline {
             }
             match seq {
                 Sequence::Main => tl.main = steps,
-                Sequence::Trigger(s) => tl.triggers.push((s, steps)),
+                Sequence::Trigger(s, ev) => tl.triggers.push(((s, ev), steps)),
             }
         }
         // Base colours of animated shapes.
@@ -494,16 +498,25 @@ impl Timeline {
 
     /// Shapes that start an interactive sequence when clicked.
     pub fn trigger_shapes(&self) -> Vec<ShapeId> {
-        self.triggers.iter().map(|(s, _)| *s).collect()
+        self.triggers.iter().filter(|((_, ev), _)| ev.is_click()).map(|((s, _), _)| *s).collect()
     }
 
-    /// Steps (clicks on the trigger) of a triggered sequence.
+    /// Steps (clicks on the trigger) of the sequence a click on `trigger` starts.
     pub fn trigger_steps(&self, trigger: ShapeId) -> usize {
-        self.triggers.iter().find(|(s, _)| *s == trigger).map(|(_, v)| v.len()).unwrap_or(0)
+        self.sequence_steps(trigger, TriggerEvent::Click)
     }
 
     pub fn trigger_step_duration(&self, trigger: ShapeId, i: usize) -> f64 {
-        self.triggers.iter().find(|(s, _)| *s == trigger).and_then(|(_, v)| v.get(i)).map(|s| s.duration).unwrap_or(0.0)
+        self.sequence_step_duration(trigger, TriggerEvent::Click, i)
+    }
+
+    /// Steps of the triggered sequence that `event` on `trigger` starts.
+    pub fn sequence_steps(&self, trigger: ShapeId, event: TriggerEvent) -> usize {
+        self.triggers.iter().find(|(k, _)| *k == (trigger, event)).map(|(_, v)| v.len()).unwrap_or(0)
+    }
+
+    pub fn sequence_step_duration(&self, trigger: ShapeId, event: TriggerEvent, i: usize) -> f64 {
+        self.triggers.iter().find(|(k, _)| *k == (trigger, event)).and_then(|(_, v)| v.get(i)).map(|s| s.duration).unwrap_or(0.0)
     }
 
     /// All effect timings in sequence order.
@@ -615,8 +628,8 @@ impl Timeline {
         if !stamps.is_empty() {
             let when = |e: &Effect| match e.timing.sequence {
                 Sequence::Main => 0,
-                Sequence::Trigger(tr) => {
-                    stamps.iter().find(|s| s.trigger == tr && s.step == e.timing.step).map_or(u64::MAX, |s| s.at.saturating_add(1))
+                Sequence::Trigger(tr, ev) => {
+                    stamps.iter().find(|s| s.trigger == tr && s.event == ev && s.step == e.timing.step).map_or(u64::MAX, |s| s.at.saturating_add(1))
                 }
             };
             ordered.sort_by_key(|e| (when(e), e.timing.anim));
@@ -624,7 +637,7 @@ impl Timeline {
         for e in &ordered {
             let (pstep, pt) = match e.timing.sequence {
                 Sequence::Main => (step, t),
-                Sequence::Trigger(tr) => triggers.iter().find(|p| p.trigger == tr).map(|p| (p.step, p.t)).unwrap_or((0, 0.0)),
+                Sequence::Trigger(tr, ev) => triggers.iter().find(|p| p.trigger == tr && p.event == ev).map(|p| (p.step, p.t)).unwrap_or((0, 0.0)),
             };
             let cur = st.tint.unwrap_or(base_color);
             let revert = e.timing.rewind || e.timing.auto_reverse;
@@ -780,7 +793,7 @@ fn shape_index(shapes: &[Shape]) -> HashMap<ShapeId, &Shape> {
 fn build_spec(a: &Animation, xf: Xfrm, sw: f64, sh: f64, resolve: &dyn Fn(&deckcraft_model::ColorRef) -> Rgba) -> EffectSpec {
     let effect = if a.class == AnimClass::Exit { exit_base(&a.effect).to_string() } else { a.effect.clone() };
     let path = if a.class == AnimClass::Path { Some(motion_path(&a.effect, &a.option, a.path.as_deref())) } else { None };
-    EffectSpec {
+    let mut spec = EffectSpec {
         class: a.class,
         effect,
         // Sink Down is Rise Up played backwards, leaving downward.
@@ -791,8 +804,16 @@ fn build_spec(a: &Animation, xf: Xfrm, sw: f64, sh: f64, resolve: &dyn Fn(&deckc
         amount: a.amount,
         color: a.color.as_ref().map(resolve),
         path,
+        kept: None,
         xf,
         slide_w: sw,
         slide_h: sh,
+    };
+    // Effects without native playback play from the behaviours kept from their file, parsed here once.
+    if !has_native_playback(&spec.effect, a.class)
+        && let Some(k) = &a.kept
+    {
+        spec.kept = crate::kept::KeptPlay::parse(&k.xml, &spec).map(Arc::new);
     }
+    spec
 }

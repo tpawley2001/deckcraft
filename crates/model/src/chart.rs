@@ -279,6 +279,54 @@ pub struct PointLabel {
     /// position as a fraction of the chart frame's width and height (ECMA-376 Part 1, 21.2.2.95).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<[f64; 2]>,
+    /// `c:tx/c:rich`: the label's own text (ECMA-376 Part 1, 21.2.2.215), drawn instead of the
+    /// automatic label; empty: the automatic text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub text: Vec<LabelPiece>,
+}
+
+/// One piece of a data label's own text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LabelPiece {
+    /// Literal text; `"\n"` separates paragraphs and line breaks.
+    Text(String),
+    /// An `a:fld` of type `kind` (`VALUE`, `CATEGORYNAME`, `SERIESNAME`, `PERCENTAGE`, ...) with
+    /// its cached text.
+    Field { kind: String, cached: String },
+}
+
+/// The automatic parts a data label's fields resolve to, already formatted.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LabelFieldValues<'a> {
+    pub value: &'a str,
+    pub category: &'a str,
+    pub series: &'a str,
+    pub percent: &'a str,
+}
+
+impl PointLabel {
+    /// The label's own text with its fields resolved from `parts` (other field kinds show their
+    /// cached text); `None` when the label has no text of its own.
+    pub fn resolved_text(&self, parts: &LabelFieldValues<'_>) -> Option<String> {
+        if self.text.is_empty() {
+            return None;
+        }
+        let mut out = String::new();
+        for piece in &self.text {
+            match piece {
+                LabelPiece::Text(t) => out.push_str(t),
+                LabelPiece::Field { kind, cached } => out.push_str(match kind.as_str() {
+                    "VALUE" => parts.value,
+                    "CATEGORYNAME" => parts.category,
+                    "SERIESNAME" => parts.series,
+                    "PERCENTAGE" => parts.percent,
+                    _ => cached,
+                }),
+            }
+        }
+        Some(out)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1467,6 +1515,9 @@ impl Chart {
         if !self.series_data_labels(s) {
             return None;
         }
+        if let Some(own) = self.own_label_text(s, idx, &self.point_data_label(s, idx, y)) {
+            return Some(own);
+        }
         let value_only = LabelParts { value: true, ..Default::default() };
         let parts = s.label_parts.as_ref().or(self.label_parts.as_ref()).unwrap_or(&value_only);
         let mut out: Vec<String> = Vec::with_capacity(3);
@@ -1506,6 +1557,34 @@ impl Chart {
         self.data_label(s, v)
     }
 
+    /// Point `idx`'s share of series `s`' positive values, formatted as a pie's percentage label.
+    fn share_label(&self, s: &Series, idx: usize) -> String {
+        let v = s.values.get(idx).copied().flatten();
+        let total: f64 = s.values.iter().flatten().filter(|v| v.is_finite() && **v > 0.0).sum();
+        let share = match v {
+            Some(v) if v.is_finite() && v > 0.0 && total > 0.0 => v / total,
+            _ => 0.0,
+        };
+        let code = s.number_format.as_deref().filter(|f| s.label_format_explicit && f.contains('%')).unwrap_or("0%");
+        crate::numfmt::format(code, share, self.number_lang())
+    }
+
+    /// The text of point `idx`'s own label (`c:dLbl/c:tx`) in series `s`, its fields resolved,
+    /// `value` being the point's automatic value label; `None` when the point's label has no text
+    /// of its own or is deleted.
+    pub fn own_label_text(&self, s: &Series, idx: usize, value: &str) -> Option<String> {
+        let l = s.point_labels.iter().find(|(i, _)| *i == idx).map(|(_, l)| l).filter(|l| !l.deleted && !l.text.is_empty())?;
+        let category = if matches!(self.series_kind(s), ChartType::Scatter | ChartType::Bubble) {
+            // Points of a series without X values are numbered 1, 2, 3…
+            let x = if s.x_values.iter().flatten().next().is_some() { s.x_values.get(idx).copied().flatten() } else { Some((idx + 1) as f64) };
+            x.map(|x| crate::numfmt::format("General", x, self.number_lang())).unwrap_or_default()
+        } else {
+            self.categories.get(idx).cloned().unwrap_or_default()
+        };
+        let percent = self.share_label(s, idx);
+        l.resolved_text(&LabelFieldValues { value, category: &category, series: &s.name, percent: &percent })
+    }
+
     /// The data label of point `idx` of series `series` on a pie, doughnut or 3-D pie: the parts the
     /// labels ask for (series name, category name, value, percentage) joined by their separator.
     pub fn pie_label_text(&self, series: usize, idx: usize) -> Option<String> {
@@ -1519,6 +1598,10 @@ impl Chart {
         if !parts.any() {
             return None;
         }
+        let value = v.map(|v| self.point_data_label(s, idx, v)).unwrap_or_default();
+        if let Some(own) = self.own_label_text(s, idx, &value) {
+            return Some(own);
+        }
         let mut out: Vec<String> = Vec::with_capacity(4);
         if parts.series_name {
             out.push(s.name.clone());
@@ -1527,16 +1610,10 @@ impl Chart {
             out.push(self.categories.get(idx).cloned().unwrap_or_default());
         }
         if parts.value {
-            out.push(v.map(|v| self.point_data_label(s, idx, v)).unwrap_or_default());
+            out.push(value);
         }
         if parts.percent {
-            let total: f64 = s.values.iter().flatten().filter(|v| v.is_finite() && **v > 0.0).sum();
-            let share = match v {
-                Some(v) if v.is_finite() && v > 0.0 && total > 0.0 => v / total,
-                _ => 0.0,
-            };
-            let code = s.number_format.as_deref().filter(|f| s.label_format_explicit && f.contains('%')).unwrap_or("0%");
-            out.push(crate::numfmt::format(code, share, self.number_lang()));
+            out.push(self.share_label(s, idx));
         }
         let pie = matches!(self.kind, ChartType::Pie | ChartType::Doughnut);
         let sep = parts.separator.as_deref().unwrap_or(if pie { "\n" } else { ", " });

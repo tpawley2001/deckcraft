@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (D0650: imported effects without native playback play from their kept behaviours; row #9 updated. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
 
 
 
@@ -37,7 +37,7 @@ revision history.
 | 6 | Fonts: only Regular, Bold and Italic faces (#69) | Feature | B | 3–5 | [ui-parity.md](ui-parity.md) |
 | 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
 | 8 | Presenter view isn't placed on the second display | Hardware | B | 3–5 | [slideshow-parity.md](slideshow-parity.md) |
-| 9 | Animation Pane: 138 of ~190 effects catalogued, 72 with playback, effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
+| 9 | Animation Pane: 138 of ~190 effects catalogued, 72 with native playback (imported ones without it play from their kept behaviours), effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
 | 10 | Charts: data grid editing, elements, `chartex` types | Feature | B (data, elements) | 12–20 | [parity-checklist.md](parity-checklist.md) |
 | 11 | Format Shape pane thinner than PowerPoint's | UI/UX | B | 6–10 | [ui-parity.md](ui-parity.md) |
 | 12 | No native macOS menu bar | UI/UX | B | 3–5 | [ui-parity.md](ui-parity.md) |
@@ -256,7 +256,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 
 ### Charts: data grid, elements and the newer chart types
 
-- D0593: scatter and bubble series draw their data labels (the Y value), placed by `c:dLblPos` (r default, l, t, b, ctr; 11 / 11.5 pt from the point centre as PowerPoint's PDF export places 18 pt labels) with per-point `c:dLbl` positions and deletions; position and overrides round-trip. With `c:showCatName` a label shows the point's X value first ("82, 8.5", D0604). Custom label text, per-label fonts and manual label layout remain open.
+- D0593: scatter and bubble series draw their data labels (the Y value), placed by `c:dLblPos` (r default, l, t, b, ctr; 11 / 11.5 pt from the point centre as PowerPoint's PDF export places 18 pt labels) with per-point `c:dLbl` positions and deletions; position and overrides round-trip. With `c:showCatName` a label shows the point's X value first ("82, 8.5", D0604). A point label's own text (`c:dLbl/c:tx/c:rich`, with `VALUE`, `CATEGORYNAME`, `SERIESNAME` and `PERCENTAGE` fields resolved) is drawn on bar, line, scatter, bubble and pie labels and written back (D0645). Cell-linked label text (`c:tx/c:strRef`), per-label fonts and manual label layout remain open.
 - D0513: hidden 3-D series-axis labels (`tickLblPos="none"` or `delete="1"`) now import, save and render without depth labels or their width reservation.
 - 3-D column and bar primary value axes omit 5% headroom, rounding the data maximum to the
   major unit while keeping its existing automatic choice; 2-D charts and secondary axes
@@ -352,7 +352,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 [animation-parity.md](animation-parity.md). 7–13 h; the pane is a
 **beta blocker**.
 
-### Interactive decks: media-action links, audio-triggered effects and click boxes
+### Interactive decks: media-action links, hover sounds and media-event triggers other than clip start
 - **Evidence:** the slide show plays click-triggered animations, keeps each slide's state across
   visits and ignores shapes an animation has hidden (`crates/anim/src/interact.rs`). Still open,
   found by running three classroom game decks (Jeopardy-style boards, hide-and-reveal, score
@@ -363,8 +363,10 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   action's sound (`a:snd`) plays with the action, and Stop Previous Sound stops the sounds and
   audio clips that are playing. A shape's Mouse Over action (`a:hlinkHover`) plays its sound and runs
   once each time the pointer moves onto the shape (pen, laser and open menus hold it); hover
-  links on text runs do not run yet. Still open: triggers that start on
-  `onStopAudio` or `begin` conditions are not read as triggers. Slide-show click targets follow each shape's geometry (preset or custom
+  links on text runs do not run yet. A sequence's trigger event
+  (`p:cond@evt`) is read and saved; sequences started by a clip starting (`onBegin`) play when the show
+  starts the clip, but those started by `onStopAudio`, `onEnd`, double-click or hover only round-trip
+  (`crates/pptx/tests/it/trigger_events.rs`). Slide-show click targets follow each shape's geometry (preset or custom
   path, after rotation, flips and group transforms; a shape without a fill still takes clicks
   inside its outline; lines take clicks within their stroke), not its bounding box, and follow
   animated translations and scales, including text links.
@@ -515,6 +517,9 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | D0650: imported effects without native playback (Basic Zoom, Boomerang and the other captured presets) play from the behaviours kept from their file instead of fading; row #9 counts 72 effects with native playback. Scores unchanged |
+| 2026-11-28 | trivial | D0645: a data label's own text (`c:dLbl/c:tx/c:rich`) is read, drawn instead of the automatic label (fields show the live value, category, series name or percentage) and written when the chart is rebuilt. Tests `crates/pptx/tests/chart_label_own_text.rs`, `crates/render/tests/chart_label_own_text.rs`. Scores unchanged |
+| 2026-11-28 | minor | D0648: Interactive decks: triggered sequences keep their start event (`onBegin`, `onStopAudio`, …) on read and save instead of becoming click triggers; clip-start sequences play when the show starts the clip. Stop-audio, end, double-click and hover triggers stay open |
 | 2026-11-27 | trivial | D0643: laser pointer from the presenter window removed from the smaller missing rows (Presenter View has a Laser button and points the audience dot) |
 | 2026-11-27 | minor | D0642 (from #1209): Interactive decks: media actions play clips, also in groups; action sounds play with their action and Stop Previous Sound stops sounds and audio clips. The two game decks were not run again, so the entry stays open with hover sounds and audio-started triggers |
 | 2026-11-27 | minor | D0640: Stretch, Crawl, Spiral and Ease In (and their exits) play PowerPoint's preset motion and return to the pickers; row #9 now counts 72 effects with playback. Scores unchanged |
