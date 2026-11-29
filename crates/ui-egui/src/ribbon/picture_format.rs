@@ -71,11 +71,17 @@ pub(super) fn picture_format(app: &mut SlideApp, ui: &mut Ui) {
             if ui.button("None").clicked() {
                 run(app, "picture.artisticEffect", json!({"effect": "none"}));
             }
-            for (e, l) in deckcraft_engine::cmd::artistic::EFFECTS {
-                if ui.button(*l).clicked() {
-                    run(app, "picture.artisticEffect", json!({"effect": e}));
+            // PowerPoint's gallery: five columns, in its order.
+            egui::Grid::new("artistic_effects_gallery").num_columns(5).show(ui, |ui| {
+                for (i, (e, l)) in deckcraft_engine::cmd::artistic::EFFECTS.iter().enumerate() {
+                    if ui.button(*l).clicked() {
+                        run(app, "picture.artisticEffect", json!({"effect": e}));
+                    }
+                    if i % 5 == 4 {
+                        ui.end_row();
+                    }
                 }
-            }
+            });
         });
         let r = big_button(ui, Icon::Transparency, "Transparency", true);
         egui::Popup::menu(&r).show(|ui| {
