@@ -1,8 +1,8 @@
 use super::arrange::arrange_menu;
 use super::galleries::{cref_param, effects_menu, outline_menu, quick_styles, shapes_gallery, smartart_gallery};
 use super::{
-    Color32, CornerRadius, Icon, Rect, Sense, SlideApp, Stroke, Tokens, Ui, Value, big, big_button, big_button_ex, color_split, dropdown, enabled,
-    fmt_state, group, icon_toggle, json, pos2, rows, run, scheme, small, small_button, small_button_ex, small_button_named, toggle, vec2, widgets,
+    Color32, CornerRadius, Icon, Rect, Sense, SlideApp, Stroke, Tokens, Ui, Value, big, big_button, big_button_ex, color_split, enabled, fmt_state,
+    group, icon_toggle, json, pos2, rows, run, scheme, small, small_button, small_button_ex, small_button_named, toggle, vec2, widgets,
 };
 
 // ---------- Home ----------
@@ -171,7 +171,7 @@ fn font_group(app: &mut SlideApp, ui: &mut Ui, st: &Value) {
                 let size = st.get("size").and_then(Value::as_f64);
                 let fams = font_families(app);
                 let theme_fonts: Vec<String> = fams.iter().take(2).cloned().collect();
-                dropdown(ui, "Font", &font, 150.0, en, |ui| {
+                widgets::dropdown_ex(ui, "Font", &font, 160.0, 280.0, en, |ui| {
                     for (k, f) in fams.iter().enumerate() {
                         let label = if k == 0 && theme_fonts.len() == 2 {
                             format!("{f} (Headings)")
@@ -180,7 +180,7 @@ fn font_group(app: &mut SlideApp, ui: &mut Ui, st: &Value) {
                         } else {
                             f.clone()
                         };
-                        if ui.button(egui::RichText::new(label)).clicked() {
+                        if widgets::font_menu_item(ui, f, &label, &font == f, 260.0).clicked() {
                             run(app, "format.font", json!({"family": f}));
                             ui.close();
                         }

@@ -333,6 +333,13 @@ pub fn rows<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// `label` is what assistive technology calls it ("Font", "Start"); `current` is exposed as its
 /// value, so an empty box is still announced by its purpose and never by an internal key (#1956).
 pub fn dropdown(ui: &mut Ui, label: &str, current: &str, width: f32, enabled: bool, add_items: impl FnOnce(&mut Ui)) -> Response {
+    dropdown_ex(ui, label, current, width, width.max(140.0), enabled, add_items)
+}
+
+/// [`dropdown`] whose popup list is `menu_width` wide (never narrower than the field), for lists
+/// with longer entries than the field shows (the Home font list). A value too long for the field
+/// is cut with "…".
+pub fn dropdown_ex(ui: &mut Ui, label: &str, current: &str, width: f32, menu_width: f32, enabled: bool, add_items: impl FnOnce(&mut Ui)) -> Response {
     let t = Tokens::get(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 22.0), if enabled { Sense::click() } else { Sense::hover() });
     let painter = ui.painter_at(rect);
@@ -344,10 +351,11 @@ pub fn dropdown(ui: &mut Ui, label: &str, current: &str, width: f32, enabled: bo
         egui::StrokeKind::Inside,
     );
     let clip = rect.shrink2(vec2(6.0, 0.0));
+    let shown = truncate_text_with_ellipsis(ui, current, theme::font(12.0), (clip.width() - 12.0).max(0.0));
     painter.with_clip_rect(Rect::from_min_max(clip.min, pos2(clip.max.x - 12.0, clip.max.y))).text(
         pos2(rect.min.x + 6.0, rect.center().y),
         Align2::LEFT_CENTER,
-        current,
+        shown,
         theme::font(12.0),
         if enabled { t.text } else { t.text_faint },
     );
@@ -356,10 +364,123 @@ pub fn dropdown(ui: &mut Ui, label: &str, current: &str, width: f32, enabled: bo
         current_text_value: (!current.is_empty()).then(|| current.to_string()),
         ..egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, label)
     });
-    egui::Popup::menu(&resp).width(width.max(140.0)).show(|ui| {
+    egui::Popup::menu(&resp).width(menu_width.max(width).max(140.0)).show(|ui| {
         egui::ScrollArea::vertical().max_height(360.0).show(ui, add_items);
     });
     resp
+}
+
+/// `text` when it fits in `max_w` points in `font`, else its longest prefix that fits followed by
+/// "…": one line, never wrapped.
+pub fn truncate_text_with_ellipsis(ui: &Ui, text: &str, font: egui::FontId, max_w: f32) -> String {
+    const ELLIPSIS: &str = "…";
+    let width = |s: &str| ui.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x);
+    if width(text) <= max_w {
+        return text.to_string();
+    }
+    let room = max_w - width(ELLIPSIS);
+    if room <= 0.0 {
+        return ELLIPSIS.to_string();
+    }
+    let mut best = "";
+    for (idx, _) in text.char_indices().skip(1) {
+        let Some(prefix) = text.get(..idx) else { continue };
+        if width(prefix) > room {
+            break;
+        }
+        best = prefix;
+    }
+    format!("{}{ELLIPSIS}", best.trim_end())
+}
+
+/// Turns black ink on white paper into white with the ink's coverage as alpha, so the image can be
+/// tinted with the theme's text colour and reads in light and dark themes.
+pub fn ink_mask(img: &mut egui::ColorImage) {
+    for p in &mut img.pixels {
+        let lum = (u32::from(p.r()) * 299 + u32::from(p.g()) * 587 + u32::from(p.b()) * 114) / 1000;
+        let ink = 255u32.saturating_sub(lum.min(255)) * u32::from(p.a()) / 255;
+        *p = Color32::from_white_alpha(u8::try_from(ink).unwrap_or(u8::MAX));
+    }
+}
+
+/// Font previews rasterised per frame at most; later rows show on the next frames.
+const FONT_PREVIEWS_PER_FRAME: u32 = 12;
+
+/// One row of the font list: `label` drawn in `family`'s own typeface (the name in the UI face
+/// when the family can't draw it), cut with "…" to fit `width`. Only rows in view are rasterised;
+/// each preview is cached by family.
+pub fn font_menu_item(ui: &mut Ui, family: &str, label: &str, selected: bool, width: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+    let spoken = label.to_string();
+    resp.widget_info(|| egui::WidgetInfo { selected: Some(selected), ..egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken) });
+    if !ui.is_rect_visible(r) {
+        return resp;
+    }
+    if selected {
+        ui.painter().rect_filled(r, CornerRadius::same(3), t.selected);
+    } else if resp.hovered() || resp.has_focus() {
+        ui.painter().rect_filled(r, CornerRadius::same(3), t.hover);
+    }
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+    }
+    let ctx = ui.ctx().clone();
+    let ppp = ctx.pixels_per_point();
+    let key = egui::Id::unique(("font_preview", family, label, width.to_bits(), ppp.to_bits()));
+    // `Some(None)`: tried, the family can't draw it, so the UI face shows the name.
+    let cached: Option<Option<egui::TextureHandle>> = ctx.data(|d| d.get_temp(key));
+    let preview = match cached {
+        Some(p) => p,
+        None => {
+            let frame = ctx.cumulative_frame_nr();
+            let n = ctx.data_mut(|d| {
+                let c = d.get_temp_mut_or_default::<(u64, u32)>(egui::Id::unique("font_preview_budget"));
+                if c.0 != frame {
+                    *c = (frame, 0);
+                }
+                c.1 = c.1.saturating_add(1);
+                c.1
+            });
+            if n > FONT_PREVIEWS_PER_FRAME {
+                ctx.request_repaint();
+                None
+            } else {
+                let p = font_preview(&ctx, family, label, width - 12.0, ppp);
+                ctx.data_mut(|d| d.insert_temp(key, p.clone()));
+                p
+            }
+        }
+    };
+    match preview {
+        Some(h) => {
+            let sz = h.size_vec2() / ppp;
+            let at = Rect::from_min_size(pos2(r.min.x + 6.0, r.center().y - sz.y / 2.0), sz);
+            ui.painter().image(h.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), t.text);
+        }
+        None => {
+            let shown = truncate_text_with_ellipsis(ui, label, theme::font(12.0), (width - 16.0).max(0.0));
+            ui.painter().text(pos2(r.min.x + 6.0, r.center().y), Align2::LEFT_CENTER, shown, theme::font(12.0), t.text);
+        }
+    }
+    resp
+}
+
+/// `label` rasterised in `family` as a tintable texture; `None` when the family has no glyphs
+/// for it (symbol fonts) or draws nothing.
+fn font_preview(ctx: &egui::Context, family: &str, label: &str, width: f32, ppp: f32) -> Option<egui::TextureHandle> {
+    let face = deckcraft_fonts::FontDb::global().face(family, "Regular");
+    if !label.chars().filter(|c| !c.is_whitespace()).all(|c| face.covers(c)) {
+        return None;
+    }
+    let img = deckcraft_render::render_text_line(&face, label, 13.0, width, 22.0, 2.0, ppp);
+    let size = [usize::try_from(img.width).ok()?, usize::try_from(img.height).ok()?];
+    let mut color_img = egui::ColorImage::from_rgba_unmultiplied(size, &img.to_straight());
+    ink_mask(&mut color_img);
+    if color_img.pixels.iter().all(|p| p.a() == 0) {
+        return None;
+    }
+    Some(ctx.load_texture(format!("font_preview:{family}"), color_img, egui::TextureOptions::LINEAR))
 }
 
 /// A font size typed in a size field: "18", "18pt" or "10,5". `None` when it is not a positive,
@@ -933,6 +1054,44 @@ mod tests {
         let stored = Some(("old".to_string(), "old plus typing".to_string()));
         assert_eq!(text_draft(stored, "undone"), "undone");
         assert_eq!(text_draft(None, "fresh"), "fresh");
+    }
+    #[test]
+    fn ink_mask_converts_paper_to_transparent_and_ink_to_opaque() {
+        let mut img = egui::ColorImage::new([3, 1], vec![Color32::WHITE, Color32::BLACK, Color32::from_gray(128)]);
+        ink_mask(&mut img);
+        assert_eq!(img.pixels[0].a(), 0, "white paper becomes transparent");
+        assert_eq!(img.pixels[1], Color32::from_white_alpha(255), "full ink stays opaque white");
+        assert_eq!(img.pixels[2].a(), 127, "antialiased ink keeps its coverage");
+    }
+
+    #[test]
+    fn truncate_text_with_ellipsis_short_and_long() {
+        let mut harness = egui_kittest::Harness::builder().with_size(vec2(400.0, 500.0)).build_ui(|ui| {
+            theme::install_fonts(ui.ctx());
+            let font = theme::font(12.0);
+            assert_eq!(truncate_text_with_ellipsis(ui, "Hi", font.clone(), 100.0), "Hi");
+
+            let long = "Very Long Font Name That Will Definitely Exceed Small Maximum Width";
+            let cut = truncate_text_with_ellipsis(ui, long, font, 40.0);
+            assert!(cut.ends_with('…'), "expected ellipsis at end of {cut}");
+            assert!(cut.len() < long.len());
+        });
+        harness.run();
+    }
+
+    #[test]
+    fn font_menu_item_draws_and_clicks() {
+        let clicked = RefCell::new(false);
+        let mut harness = egui_kittest::Harness::builder().with_size(vec2(400.0, 500.0)).build_ui(|ui| {
+            theme::install_fonts(ui.ctx());
+            if font_menu_item(ui, "Inter", "Inter (Headings)", false, 260.0).clicked() {
+                *clicked.borrow_mut() = true;
+            }
+        });
+        harness.run();
+        harness.get_by_label("Inter (Headings)").click();
+        harness.run();
+        assert!(*clicked.borrow());
     }
 }
 
