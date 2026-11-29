@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-29 · **Change:** minor (D0687: text runs' Mouse Over actions run in the slide show, and Action Settings on selected text sets them on the runs; earlier: minor, D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show; the Zoom row narrows to Change Image and Zoom Background. Scores unchanged; earlier: D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
+> **Last updated:** 2026-11-29 · **Change:** minor (D0690: the Zoom tab changes a selected zoom: Change Image / Reset Image, Zoom Background, Return to Zoom and Duration; the Zoom row is dropped. Scores unchanged; earlier: D0687: text runs' Mouse Over actions run in the slide show, and Action Settings on selected text sets them on the runs; earlier: minor, D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show; the Zoom row narrows to Change Image and Zoom Background. Scores unchanged; earlier: D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
 
 
 
@@ -430,8 +430,6 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 - **Estimate:** 3–6 h to review, land and round-trip.
 
 ### Smaller missing rows
-Zoom: Change Image and Zoom Background controls (1–2 h; tiles show their target slide as it is
-now, play the zoom in the show and save as PowerPoint's zoom object),
 artistic effects (3–6 h for the other 15 of 22; 7 approximated; all imported imgLayer effects and opaque originals round-tripped), remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
 audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box, merging comments: 3–5 h), password protection (4–6 h, ECMA-376
@@ -515,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | D0690: Zoom tab (`zoom.options`): Change Image / Reset Image, Zoom Background (`showBg="0"`: the target's background is left out, the slide behind shows through), Return to Zoom and Duration change a zoom after inserting it; the smaller row drops Zoom. Scores unchanged |
 | 2026-11-29 | minor | D0691 (from #325): default shortcuts follow PowerPoint's Windows and Mac lists (Ctrl+M, Ctrl/Cmd+Shift+D, Ctrl/Cmd+Up/Down slide moves, Ctrl+G group keys, Mac order and animation painter keys, Alt+Left/Right rotate, Ctrl/Cmd+arrow nudge, Shift+arrow resize, Ctrl+Alt+5, media Space, Ctrl+Shift+Z, Ctrl+Q, show H, Cmd+., pointer and media keys); audit in ui-parity.md. Scores unchanged |
 | 2026-11-29 | minor | D0687: Interactive decks: pointing at text with a Mouse Over action (`a:hlinkMouseOver`) runs it once per entry in the show, ahead of its shape's own; `shape.action` on selected text sets the runs' hover or click action. Scores unchanged |
 | 2026-11-29 | minor | D0685 (from #2063): PPTX chart animations built by series, category or element keep their `a:chart` targets and `p:bldGraphic` group on save. Scores unchanged |

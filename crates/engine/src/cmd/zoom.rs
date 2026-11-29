@@ -13,19 +13,166 @@ use deckcraft_model::text::{Action, Hyperlink, TextBody};
 use deckcraft_model::{LayoutType, Shape, ShapeId, ShapeKind, SlideId, Zoom, ZoomKind, defaults};
 use serde_json::{Value, json};
 
-use super::{CommandSpec, NO_ID_SPACE, bad, bool_or, cmd, has_slide, str_param};
+use super::{CommandSpec, NO_ID_SPACE, bad, bool_or, bool_param, cmd, f64_param, has_slide, str_param};
 use crate::{Result, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![cmd!(
-        "insert.zoom",
-        "Zoom",
-        ["Insert", "Links"],
-        None,
-        "{kind?: slide|section|summary (default slide); slides?: [index] (slide and summary zooms); sections?: [index] (section zoom); returnToZoom?: bool (default: on for section and summary, off for slide)}",
-        has_slide,
-        zoom
-    )]
+    vec![
+        cmd!(
+            "insert.zoom",
+            "Zoom",
+            ["Insert", "Links"],
+            None,
+            "{kind?: slide|section|summary (default slide); slides?: [index] (slide and summary zooms); sections?: [index] (section zoom); returnToZoom?: bool (default: on for section and summary, off for slide)}",
+            has_slide,
+            zoom
+        ),
+        cmd!(
+            "zoom.options",
+            "Zoom Options",
+            ["Zoom"],
+            None,
+            "{background?: bool (Zoom Background: leave the target's background out); image?: path (Change Image; or path / data (base64) + name, as insert.picture); resetImage?: bool (show the target slide again); returnToZoom?: bool; durationMs?: 0-59000} - acts on the selected zooms",
+            has_slide,
+            options
+        ),
+    ]
+}
+
+/// The longest Duration a zoom takes, in milliseconds (59.00 s).
+const MAX_DURATION_MS: u32 = 59_000;
+
+/// The slide after which the show returns to zoom `z` sitting among `siblings`: the target for a
+/// slide zoom, the last slide of the target's section for a section zoom, and for a summary zoom
+/// the slide before the next part's first slide on the same slide (or the deck's last slide).
+fn return_slide(doc: &deckcraft_model::Presentation, siblings: &[Shape], z: &Zoom) -> SlideId {
+    match z.kind {
+        ZoomKind::Slide => z.target,
+        ZoomKind::Section => {
+            doc.sections.iter().find(|sec| sec.slides.first() == Some(&z.target)).and_then(|sec| sec.slides.last().copied()).unwrap_or(z.target)
+        }
+        ZoomKind::Summary => {
+            let Some(at) = doc.slide_index(z.target) else { return z.target };
+            let next = siblings
+                .iter()
+                .filter_map(|x| x.zoom.as_ref().filter(|o| o.kind == ZoomKind::Summary))
+                .filter_map(|o| doc.slide_index(o.target))
+                .filter(|i| *i > at)
+                .min();
+            let end = next.map(|i| i.saturating_sub(1)).unwrap_or(doc.slides.len().saturating_sub(1)).max(at);
+            doc.slides.get(end).map(|sl| sl.id).unwrap_or(z.target)
+        }
+    }
+}
+
+fn options(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "zoom.options";
+    let st = s.doc()?;
+    let doc = &st.doc;
+    let sel = &st.selection;
+    let siblings: &[Shape] = doc.slides.get(sel.slide).map(|sl| &sl.shapes[..]).unwrap_or(&[]);
+    // The selected zooms, with the slide each returns after.
+    let zooms: Vec<(ShapeId, SlideId, Zoom)> = siblings
+        .iter()
+        .filter(|x| sel.shapes.contains(&x.id))
+        .filter_map(|x| x.zoom.as_ref().map(|z| (x.id, return_slide(doc, siblings, z), z.clone())))
+        .collect();
+    if zooms.is_empty() {
+        return Err(bad(CMD, "select a zoom first"));
+    }
+    // Change Image: the chosen picture, read before anything changes.
+    let source = match str_param(p, "image") {
+        Some(path) => Some(json!({"path": path})),
+        None if p.get("data").is_some() || p.get("path").is_some() => Some(p.clone()),
+        None => None,
+    };
+    let image = match source {
+        Some(src) => {
+            let (name, bytes) = super::insert::media_bytes(&src, CMD)?;
+            let ct = super::insert::content_type(&name, &bytes);
+            if !matches!(ct, "image/png" | "image/jpeg" | "image/gif" | "image/bmp") || deckcraft_render::decode_image(&bytes).is_none() {
+                return Err(bad(CMD, format!("{name}: the picture can't be read")));
+            }
+            Some((name, ct, bytes))
+        }
+        None => None,
+    };
+    // Reset Image: a fresh picture of each target, as Insert ▸ Zoom makes it.
+    let reset = bool_param(p, "resetImage") == Some(true) && image.is_none();
+    let scale = (480.0 / doc.slide_size.width.max(1.0)).clamp(0.05, 4.0);
+    let previews: Vec<(SlideId, Vec<u8>)> = if reset {
+        let mut v: Vec<(SlideId, Vec<u8>)> = vec![];
+        for (_, _, z) in &zooms {
+            if let Some(i) = doc.slide_index(z.target)
+                && !v.iter().any(|(t, _)| *t == z.target)
+            {
+                v.push((z.target, super::file::render_png(doc, i, scale, false).0));
+            }
+        }
+        v
+    } else {
+        vec![]
+    };
+    let background = bool_param(p, "background");
+    let back = bool_param(p, "returnToZoom");
+    let duration = f64_param(p, "durationMs").map(|d| d.clamp(0.0, f64::from(MAX_DURATION_MS)).round() as u32);
+    s.edit(|doc, sel| {
+        let chosen = match image {
+            Some((name, ct, bytes)) => Some(doc.add_media(&name, ct, bytes).ok_or_else(|| bad(CMD, NO_ID_SPACE))?),
+            None => None,
+        };
+        let mut fresh: Vec<(SlideId, deckcraft_model::MediaId)> = vec![];
+        for (t, png) in previews {
+            let index = doc.slide_index(t).unwrap_or(0);
+            fresh.push((t, doc.add_media(&format!("zoom-{}.png", index + 1), "image/png", png).ok_or_else(|| bad(CMD, NO_ID_SPACE))?));
+        }
+        let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad(CMD, "no slide"))?;
+        let mut ids = vec![];
+        for sh in list.iter_mut() {
+            let Some((_, last, _)) = zooms.iter().find(|(id, _, _)| *id == sh.id) else { continue };
+            let Some(z) = sh.zoom.as_mut() else { continue };
+            let target = z.target;
+            match background {
+                Some(true) => z.set_attr("showBg", Some("0")),
+                Some(false) => z.set_attr("showBg", None),
+                None => {}
+            }
+            if let Some(ms) = duration {
+                z.transition_ms = ms;
+            }
+            let media = if let Some(m) = chosen {
+                z.set_attr("imageType", Some("cover"));
+                Some(m)
+            } else if reset {
+                z.set_attr("imageType", Some("preview"));
+                fresh.iter().find(|(t, _)| *t == target).map(|(_, m)| *m)
+            } else {
+                None
+            };
+            if let (Some(m), ShapeKind::Picture { fill }) = (media, &mut sh.kind) {
+                fill.media = m;
+            }
+            if let Some(on) = back {
+                if on {
+                    let link = sh.click.get_or_insert_with(|| Hyperlink {
+                        action: Action::Slide { slide: target },
+                        tooltip: String::new(),
+                        highlight_click: false,
+                        zoom_return: None,
+                        history: None,
+                        target_frame: None,
+                        sound: None,
+                        stop_sound: false,
+                    });
+                    link.zoom_return = Some(*last);
+                } else if let Some(link) = sh.click.as_mut() {
+                    link.zoom_return = None;
+                }
+            }
+            ids.push(sh.id);
+        }
+        Ok(json!({"ids": ids}))
+    })
 }
 
 /// One zoom tile: the slide it shows and jumps to, and the slide after which the show returns.

@@ -1044,7 +1044,8 @@ impl Renderer {
                 ctx.push_clip_layer(outline);
                 let t = f.opts.gif_times.iter().find(|g| g.0 == s.id).map(|g| g.1);
                 if let Some((index, target)) = self.live_zoom_target(f.pres, s) {
-                    Self::zoom_target_on(ctx, f, index, target, m, (w, h));
+                    let bg = s.zoom.as_ref().is_none_or(|z| z.show_background());
+                    Self::zoom_target_on(ctx, f, index, target, m, (w, h), bg);
                 } else if f.pres.media(pf.media).is_some() {
                     let pf = paint::tiled_picture_per_point(pf, pt_xy);
                     paint::picture(ctx, f.pres, &paint::resolved(rctx, &pf, None), bounds, m, t);
@@ -1110,7 +1111,9 @@ impl Renderer {
     }
 
     /// Slide `target` drawn into a zoom's `w` x `h` box (placed by `m`), clipped by the caller.
-    fn zoom_target_on(ctx: &mut dyn Canvas, f: &Frame, index: usize, target: &Slide, m: Affine, (w, h): (f64, f64)) {
+    /// Without `background` (Zoom Background on) only the target's own shapes are drawn, so the
+    /// slide the zoom sits on shows through.
+    fn zoom_target_on(ctx: &mut dyn Canvas, f: &Frame, index: usize, target: &Slide, m: Affine, (w, h): (f64, f64), background: bool) {
         let (sw, sh) = (f.pres.slide_size.width, f.pres.slide_size.height);
         if !(sw > 0.0 && sh > 0.0 && w.is_finite() && h.is_finite()) {
             return;
@@ -1126,7 +1129,9 @@ impl Renderer {
         let inner_frame = Frame { pres: f.pres, opts: &opts, fields: Self::fields(f.pres, index, &opts) };
         let mut inner = Renderer { in_zoom: true, ..Default::default() };
         if let Some(rctx) = Ctx::for_slide(f.pres, target) {
-            inner.backdrop(ctx, &inner_frame, &rctx, target, view);
+            if background {
+                inner.backdrop(ctx, &inner_frame, &rctx, target, view);
+            }
             for sh in &target.shapes {
                 inner.shape(ctx, &inner_frame, &rctx, sh, view, 0);
             }
