@@ -89,7 +89,7 @@ fn an_object_change_is_listed_and_accepted_on_its_own() {
             SlideApp::new(s, Services::default()),
         );
     h.run_steps(4);
-    assert!(h.query_by_label_contains(": moved").is_some(), "the object's change is listed");
+    assert!(h.query_all_by_label_contains(": moved").next().is_some(), "the object's change is listed");
     h.get_by_label_contains("Accept Rectangle").click();
     h.run_steps(3);
     assert!(x(&h.state().session) < moved, "the object goes back to the file's place");
