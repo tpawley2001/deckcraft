@@ -581,6 +581,15 @@ pub struct Zoom {
     pub attrs: Vec<(String, String)>,
 }
 
+impl Zoom {
+    /// Whether the zoom shows its target slide as it is now. A picture the user chose for it
+    /// (`imageType="cover"`) stays as it is; the default (`preview`, or no attribute) follows
+    /// the slide.
+    pub fn live(&self) -> bool {
+        !self.attrs.iter().any(|(k, v)| k == "imageType" && v == "cover")
+    }
+}
+
 /// The InkML part an ink shape was read from, kept as a media item, and the fingerprint
 /// ([`ink_fingerprint`]) of the strokes read from it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

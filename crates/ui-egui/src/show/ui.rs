@@ -78,7 +78,11 @@ pub fn ui(app: &mut SlideApp, ui: &mut Ui) {
     }
     show.observe_visible_frame(now, web_time::Instant::now());
     begin_show(&ctx, &mut show, &doc, now, app.services.presenter.is_some());
-    let mut out = Out { keep: keyboard(&ctx, &mut show, &doc, now, false), actions: vec![] };
+    // A click or key during a zoom transition ends it at once, and does nothing else.
+    let interrupt =
+        show.zooming() && ctx.input(|i| i.pointer.any_click() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })));
+    let keep = if interrupt { show.land_zoom(&doc, now, true) } else { keyboard(&ctx, &mut show, &doc, now, false) };
+    let mut out = Out { keep, actions: vec![] };
     if show.presenter
         && !show.reading
         && let Some(host) = app.services.presenter.as_mut()
@@ -130,13 +134,18 @@ pub fn ui(app: &mut SlideApp, ui: &mut Ui) {
     show.expire_goto(now);
     // The clock of the triggered animations runs before anything reacts to the pointer.
     show.tick_triggers(&doc, now);
+    let (clicked, secondary) = (clicked && !interrupt, secondary && !interrupt);
     let f = Fr { ctx: &ctx, doc: &doc, doc_uid, now, full, srect, clicked, secondary, pointer };
     let pointing = handle_clicks(app, ui, &mut show, &f, &mut out);
-    handle_wheel_and_swipe(&mut show, &f, &mut out);
+    if !show.zooming() {
+        handle_wheel_and_swipe(&mut show, &f, &mut out);
+    }
     advance(app, &mut show, &f, &mut out);
     let painter = ui.painter_at(full);
     painter.rect_filled(full, CornerRadius::ZERO, Color32::BLACK);
-    draw_slide(app, ui, &mut show, &f, &painter);
+    if !show.paint_zoom(&ctx, &doc, &painter, srect, now) {
+        draw_slide(app, ui, &mut show, &f, &painter);
+    }
     draw_pen_and_hints(ui, &mut show, &f, &painter, pointing);
     draw_bars(ui, &mut show, &f, &painter, &mut out);
     draw_extras(&mut show, &f, &painter, &mut out);
@@ -392,6 +401,9 @@ fn turn_page(show: &mut Show, doc: &Presentation, next: bool, out: &mut Out) {
 
 fn advance(app: &mut SlideApp, show: &mut Show, f: &Fr, out: &mut Out) {
     let Fr { doc, doc_uid, now, .. } = *f;
+    if !show.land_zoom(doc, now, false) {
+        out.keep = false;
+    }
     // Apply input first: a step started by this click must restart the clock before it is read.
     for a in out.actions.drain(..) {
         if !show.apply(a, doc, now) {

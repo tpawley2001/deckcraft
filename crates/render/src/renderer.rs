@@ -40,6 +40,9 @@ pub struct Renderer {
     /// slice can be as long as the slide, and is tested for every shape drawn. Forgotten when a
     /// frame starts, so another frame's slice at the same address is never mistaken for it.
     skip: Option<(usize, usize, std::collections::HashSet<ShapeId>)>,
+    /// Drawing a zoom's target slide inside its tile: zooms on that slide show their stored
+    /// pictures, so zooms never nest more than one level.
+    in_zoom: bool,
 }
 
 impl Default for Renderer {
@@ -57,6 +60,7 @@ impl Default for Renderer {
             render_work: 0,
             shadow_work: 0,
             skip: None,
+            in_zoom: false,
         }
     }
 }
@@ -1036,7 +1040,9 @@ impl Renderer {
                 let bounds = Rect::new(0.0, 0.0, w, h);
                 ctx.push_clip_layer(outline);
                 let t = f.opts.gif_times.iter().find(|g| g.0 == s.id).map(|g| g.1);
-                if f.pres.media(pf.media).is_some() {
+                if let Some((index, target)) = self.live_zoom_target(f.pres, s) {
+                    Self::zoom_target_on(ctx, f, index, target, m, (w, h));
+                } else if f.pres.media(pf.media).is_some() {
                     let pf = paint::tiled_picture_per_point(pf, pt_xy);
                     paint::picture(ctx, f.pres, &paint::resolved(rctx, &pf, None), bounds, m, t);
                 }
@@ -1081,6 +1087,45 @@ impl Renderer {
                 {
                     self.fill_geometry(ctx, f, rctx, fl, fill_ph, geo, (w, h), m, pt_xy, &fade);
                 }
+            }
+        }
+    }
+
+    /// The slide a zoom picture shows live (see [`deckcraft_model::Zoom::live`]), with its index:
+    /// `None` for a chosen picture, a gone slide, a zoom on its own slide or one drawn inside
+    /// another zoom, which show the stored picture.
+    fn live_zoom_target<'p>(&self, pres: &'p Presentation, s: &Shape) -> Option<(usize, &'p Slide)> {
+        if self.in_zoom {
+            return None;
+        }
+        let z = s.zoom.as_ref().filter(|z| z.live())?;
+        let index = pres.slide_index(z.target)?;
+        let target = pres.slides.get(index)?;
+        let mut own = false;
+        deckcraft_model::walk(&target.shapes, &mut |x, _| own |= std::ptr::eq(x, s));
+        (!own).then_some((index, &**target))
+    }
+
+    /// Slide `target` drawn into a zoom's `w` x `h` box (placed by `m`), clipped by the caller.
+    fn zoom_target_on(ctx: &mut dyn Canvas, f: &Frame, index: usize, target: &Slide, m: Affine, (w, h): (f64, f64)) {
+        let (sw, sh) = (f.pres.slide_size.width, f.pres.slide_size.height);
+        if !(sw > 0.0 && sh > 0.0 && w.is_finite() && h.is_finite()) {
+            return;
+        }
+        let view = m * Affine::scale_non_uniform(w / sw, h / sh);
+        let opts = RenderOpts {
+            scale: f.opts.scale * scale_of(view).max(1e-6),
+            threads: f.opts.threads,
+            date_text: f.opts.date_text.clone(),
+            now: f.opts.now,
+            ..Default::default()
+        };
+        let inner_frame = Frame { pres: f.pres, opts: &opts, fields: Self::fields(f.pres, index, &opts) };
+        let mut inner = Renderer { in_zoom: true, ..Default::default() };
+        if let Some(rctx) = Ctx::for_slide(f.pres, target) {
+            inner.backdrop(ctx, &inner_frame, &rctx, target, view);
+            for sh in &target.shapes {
+                inner.shape(ctx, &inner_frame, &rctx, sh, view, 0);
             }
         }
     }
