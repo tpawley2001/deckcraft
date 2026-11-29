@@ -405,7 +405,7 @@ fn paragraph_group(app: &mut SlideApp, ui: &mut Ui, st: &Value) {
 /// A paragraph-direction toggle (a:pPr/@rtl), drawn as a small text glyph next to the alignment buttons.
 fn paragraph_direction_button(ui: &mut Ui, glyph: &str, label: &'static str, selected: bool, enabled: bool) -> egui::Response {
     let response = ui.add_enabled(enabled, egui::Button::new(glyph).selected(selected).min_size(vec2(26.0, 22.0)));
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, label));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, selected, label));
     response.on_hover_text(label)
 }
 
