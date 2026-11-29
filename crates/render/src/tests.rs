@@ -4069,3 +4069,27 @@ fn blinds_halfway_draw_some_rows_of_the_shape_and_leave_others_clear() {
     // The shape's top row of each slat shows; the row just above the next slat does not.
     assert!(is_red(102) && !is_red(114));
 }
+
+/// The Home font list previews each family by drawing its name in that face (#761).
+#[test]
+fn render_text_line_draws_text_and_truncates_long_names() {
+    use crate::render_text_line;
+    let db = deckcraft_fonts::FontDb::global();
+    let face = db.face("Inter", "Regular");
+    let inked = |img: &Image| img.pixels.as_chunks::<4>().0.iter().any(|px| px[0] < 200);
+
+    // A short line draws black ink on white paper, the size asked for.
+    let img = render_text_line(&face, "Inter", 13.0, 240.0, 22.0, 2.0, 1.0);
+    assert_eq!((img.width, img.height), (240, 22));
+    assert!(inked(&img), "ink should be drawn");
+
+    // An overlong name is cut to the box, not drawn past it, and still draws.
+    let long_name = "Very Long Font Name That Definitely Exceeds The Maximum Allowed Width Of The Target Box";
+    let img_long = render_text_line(&face, long_name, 13.0, 100.0, 22.0, 2.0, 1.0);
+    assert_eq!((img_long.width, img_long.height), (100, 22));
+    assert!(inked(&img_long));
+
+    // Zero or hostile inputs must not panic.
+    let _ = render_text_line(&face, "", 0.0, -10.0, 0.0, -1.0, 0.0);
+    let _ = render_text_line(&face, long_name, f32::NAN, f32::INFINITY, f32::MAX, f32::NAN, f32::INFINITY);
+}

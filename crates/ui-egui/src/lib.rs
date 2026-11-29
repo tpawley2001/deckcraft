@@ -462,6 +462,8 @@ mod field_frame_tests;
 #[cfg(test)]
 mod find_dialog_tests;
 #[cfg(test)]
+mod fontlist_tests;
+#[cfg(test)]
 mod gpu_lock;
 #[cfg(test)]
 mod huge_deck_tests;

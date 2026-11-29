@@ -80,6 +80,7 @@ mod renderer;
 mod slide;
 mod stroke;
 mod text_draw;
+mod text_line;
 
 use geometry::shade;
 pub use geometry::{camera_turn, crop_dest, crop_pixels, parse_path, shape_geometry};
@@ -100,6 +101,7 @@ use stroke::{MAX_DASHES, dash_with_caps, head_size, limit_dash_count, trim_ends}
 use text_draw::preview_empty_bullets;
 pub(crate) use text_draw::{draw_glyph, fill_deco, glyph, glyph_place};
 pub use text_draw::{draw_layout, draw_layout_states, draw_layout_with, draw_text, text_transform, text_warp};
+pub use text_line::render_text_line;
 
 #[cfg(test)]
 mod tests;
