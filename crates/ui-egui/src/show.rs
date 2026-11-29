@@ -5,7 +5,7 @@
 use deckcraft_anim::{Click, HitShape, Layer, LinkJump, ShowAction, ShowState, Source, StepStamp, Timeline, TriggerPlay};
 use deckcraft_model::text::Hyperlink;
 use deckcraft_model::{MediaId, Presentation, ShapeId};
-use deckcraft_render::{ParaState, PlacedLink, PlacedShape, RenderOpts, ShapeState};
+use deckcraft_render::{ParaState, PlacedHover, PlacedLink, PlacedShape, RenderOpts, ShapeState};
 use egui::{Align2, Color32, CornerRadius, Mesh, Pos2, Rect, Sense, Stroke, TextureHandle, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -128,11 +128,12 @@ pub struct Show {
     /// The slide shown before the current one (the Last Slide Viewed action).
     last_viewed: Option<usize>,
     /// Click areas on slide `.0`, in slide points: hyperlinks and shape actions, and the slide's
-    /// shapes in drawing order.
-    links: Option<(usize, Vec<PlacedLink>, Vec<PlacedShape>)>,
-    /// The shape whose Mouse Over action last ran, on slide `.0`, while the pointer is still on it:
-    /// the action runs again only after the pointer leaves it (or the slide changes) and comes back.
-    hover_shape: Option<(usize, ShapeId)>,
+    /// shapes in drawing order, then the text runs' Mouse Over boxes.
+    links: Option<(usize, Vec<PlacedLink>, Vec<PlacedShape>, Vec<PlacedHover>)>,
+    /// The shape whose Mouse Over action last ran, on slide `.0`, while the pointer is still on it,
+    /// with the text run (`PlacedHover::run`) when the action was the text's: the action runs again
+    /// only after the pointer leaves it (or the slide changes) and comes back.
+    hover_shape: Option<(usize, ShapeId, Option<usize>)>,
     /// The main step whose media effects are being set off, and how far into it they have been.
     media_clock: Option<(usize, f64)>,
     /// Media effects set off and not yet carried out: (shape, effect id).

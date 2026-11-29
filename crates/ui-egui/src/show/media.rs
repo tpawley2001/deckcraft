@@ -201,6 +201,9 @@ pub(super) struct Under {
     /// Whether each of `shapes` is currently shown (an animation may have hidden it).
     visible: Vec<bool>,
     pub(super) pick: Option<Pick>,
+    /// The text Mouse Over action under the pointer: its shape, its run (`PlacedHover::run`) and
+    /// the action.
+    text_hover: Option<(ShapeId, usize, Hyperlink)>,
 }
 
 /// Convert a slide-space point back into a shape's own coordinates, undoing its animation.
@@ -238,10 +241,10 @@ pub(super) fn shapes_under_pointer(ctx: &egui::Context, ui: &Ui, show: &mut Show
     let i = show.state.slide;
     if show.links.as_ref().is_none_or(|(s, ..)| *s != i) {
         let placed = deckcraft_render::place_slide(doc, i);
-        show.links = Some((i, placed.links, placed.shapes));
+        show.links = Some((i, placed.links, placed.shapes, placed.hover_links));
     }
     show.timeline(doc);
-    let (Some((_, tl)), Some((_, links, shapes))) = (&show.timeline, &show.links) else { return None };
+    let (Some((_, tl)), Some((_, links, shapes, hovers))) = (&show.timeline, &show.links) else { return None };
     let (step, plays, stamps) = (show.state.step, show.state.trigger_plays(), show.state.trigger_stamps());
     let t = if show.state.playing { now - show.step_start } else { 0.0 };
     let states: Vec<AnimState> = shapes.iter().map(|s| tl.state_ordered(s.id, None, step, t, &plays, &stamps)).collect();
@@ -255,30 +258,34 @@ pub(super) fn shapes_under_pointer(ctx: &egui::Context, ui: &Ui, show: &mut Show
         })
         .collect();
     let visible: Vec<bool> = states.iter().map(|a| a.visible && a.opacity > 0.0).collect();
-    let mut under = Under { shapes: hits, visible, pick: None };
+    let mut under = Under { shapes: hits, visible, pick: None, text_hover: None };
     let shown = |id: ShapeId| under.visible(id);
-    // A hyperlink in text applies when its shape is the one on top.
+    // Text (a hyperlink or a Mouse Over action) applies when its shape is the one on top.
     let top = show.state.top(doc, tl, &under.shapes, &shown);
-    let text = links.iter().rev().filter(|l| l.text).find(|l| {
-        let Some(i) = shapes.iter().position(|s| s.id == l.shape) else { return false };
+    let on_text = |shape: ShapeId, [x0, y0, x1, y1]: [f64; 4]| {
+        let Some(i) = shapes.iter().position(|s| s.id == shape) else { return false };
         let Some((x, y)) = point_for(i) else { return false };
-        if !(l.rect.x0 <= x && x <= l.rect.x1 && l.rect.y0 <= y && y <= l.rect.y1) {
+        if !(x0 <= x && x <= x1 && y0 <= y && y <= y1) {
             return false;
         }
         let mut at = top;
         (0..=under.shapes.len()).any(|_| match at.and_then(|k| under.shapes.get(k)) {
-            Some(h) if h.id == l.shape => true,
+            Some(h) if h.id == shape => true,
             Some(h) => {
                 at = h.parent;
                 false
             }
             None => false,
         })
-    });
+    };
+    let text = links.iter().rev().filter(|l| l.text).find(|l| on_text(l.shape, [l.rect.x0, l.rect.y0, l.rect.x1, l.rect.y1]));
+    let text_hover =
+        hovers.iter().rev().find(|h| on_text(h.shape, [h.rect.x0, h.rect.y0, h.rect.x1, h.rect.y1])).map(|h| (h.shape, h.run, h.link.clone()));
     under.pick = match text {
         Some(l) => Some(Pick::Text(l.link.clone())),
         None => show.state.target(doc, tl, &under.shapes, &shown).map(|_| Pick::Shape),
     };
+    under.text_hover = text_hover;
     Some(under)
 }
 
@@ -323,18 +330,24 @@ impl Show {
     /// `None` while the pointer stays on the same shape, so the action runs once per entry.
     pub(super) fn hover_slide(&mut self, doc: &Presentation, under: &Under) -> Option<Hyperlink> {
         let slide = self.state.slide;
-        let hovers = slide_hover_links(doc, slide);
-        let found = if hovers.is_empty() {
-            None
+        // Text with a Mouse Over action under the pointer wins over its shape's own.
+        let found = if let Some((id, run, l)) = &under.text_hover {
+            Some(((slide, *id, Some(*run)), l.clone()))
         } else {
-            self.timeline(doc);
-            let (_, tl) = self.timeline.as_ref()?;
-            let hover_of = |id: ShapeId| hovers.iter().find(|(s, _)| *s == id).map(|(_, l)| l);
-            let hits: Vec<HitShape> = under.shapes.iter().map(|h| HitShape { link: hover_of(h.id).map(|l| l.action.clone()), ..h.clone() }).collect();
-            let target = self.state.target(doc, tl, &hits, &|id| under.visible(id));
-            target.and_then(|t| Some((t.shape, hover_of(t.shape)?.clone())))
+            let hovers = slide_hover_links(doc, slide);
+            if hovers.is_empty() {
+                None
+            } else {
+                self.timeline(doc);
+                let (_, tl) = self.timeline.as_ref()?;
+                let hover_of = |id: ShapeId| hovers.iter().find(|(s, _)| *s == id).map(|(_, l)| l);
+                let hits: Vec<HitShape> =
+                    under.shapes.iter().map(|h| HitShape { link: hover_of(h.id).map(|l| l.action.clone()), ..h.clone() }).collect();
+                let target = self.state.target(doc, tl, &hits, &|id| under.visible(id));
+                target.and_then(|t| Some(((slide, t.shape, None), hover_of(t.shape)?.clone())))
+            }
         };
-        let key = found.as_ref().map(|(id, _)| (slide, *id));
+        let key = found.as_ref().map(|(k, _)| *k);
         if key == self.hover_shape {
             return None;
         }

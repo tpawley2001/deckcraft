@@ -120,7 +120,10 @@ fn the_text_action_runs_once_per_entry() {
     let mut doc = deck(None, None);
     let buzz = doc.add_media("buzz.wav", "audio/wav", wav(30.0)).unwrap();
     let sound = Hyperlink { sound: Some(buzz), ..link(Action::NoAction) };
-    std::sync::Arc::make_mut(&mut doc.slides[0]).shapes[0].text.as_mut().unwrap().paragraphs[0].runs[0].props.hover = Some(sound);
+    // The default deck's first slide holds placeholders too: find the text box by id.
+    let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
+    let text = slide.shapes.iter_mut().find(|s| s.id == deckcraft_model::ShapeId(9101)).unwrap().text.as_mut().unwrap();
+    text.paragraphs[0].runs[0].props.hover = Some(sound);
     let mut harness = show_harness(doc);
     assert!(!action_sound_playing(&harness), "nothing plays before the pointer reaches the text");
     point(&mut harness, 500.0, 350.0);

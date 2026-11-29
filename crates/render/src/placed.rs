@@ -35,6 +35,19 @@ pub struct PlacedLink {
     pub text: bool,
 }
 
+/// Text carrying a Mouse Over action (`a:hlinkMouseOver` on its run): one box per line the run
+/// covers. Kept apart from [`PlacedLink`], which are clicked, so a hover-only run never takes a click.
+pub struct PlacedHover {
+    /// Slide-space bounding box.
+    pub rect: Rect,
+    pub link: Hyperlink,
+    /// The shape holding the text.
+    pub shape: ShapeId,
+    /// Which text run of the slide this is: the boxes of one run (one per line) share it, and
+    /// different runs differ.
+    pub run: usize,
+}
+
 /// A shape of the slide itself (not of its layout or master) with its slide-space bounding box:
 /// what a click in a slide show lands on.
 pub struct PlacedShape {
@@ -122,6 +135,8 @@ fn hit_test(rctx: &Ctx, s: &Shape, m: Affine, w: f64, h: f64) -> Hit {
 pub struct Placed {
     pub texts: Vec<PlacedText>,
     pub links: Vec<PlacedLink>,
+    /// Text runs' Mouse Over actions (not clickable).
+    pub hover_links: Vec<PlacedHover>,
     /// The slide's own shapes in drawing order (back to front; a group before its children). Hidden
     /// shapes are left out.
     pub shapes: Vec<PlacedShape>,
@@ -356,7 +371,29 @@ fn place_text(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, owner: ShapeId
             }
         }
     }
+    place_text_hovers(out, &layout, &placed, owner, m);
     out.texts.push(PlacedText { layout, transform: m, body: placed, shape: None });
+}
+
+/// The Mouse Over boxes of `body`'s runs (laid out as `layout`, text-local → slide `m`): each
+/// run's visual extent on every line holding its characters, as for text hyperlinks.
+fn place_text_hovers(out: &mut Placed, layout: &TextLayout, body: &TextBody, owner: ShapeId, m: Affine) {
+    for (pi, para) in body.paragraphs.iter().enumerate() {
+        let mut pos = 0;
+        for run in &para.runs {
+            let (c0, c1) = (pos, pos + run.char_len());
+            pos = c1;
+            let Some(link) = run.props.hover.as_ref().filter(|_| c1 > c0) else { continue };
+            let id = out.hover_links.last().map_or(0, |h| h.run + 1);
+            for line in layout.lines.iter().filter(|l| l.para == pi && l.start < c1 && c0 < l.end) {
+                let Some((x0, x1)) = line.span(c0.max(line.start), c1.min(line.end)) else { continue };
+                let r = Rect::new(x0.min(x1), line.top, x0.max(x1), line.bottom);
+                if r.width() > 0.0 && r.height() > 0.0 {
+                    out.hover_links.push(PlacedHover { rect: m.transform_rect_bbox(r), link: link.clone(), shape: owner, run: id });
+                }
+            }
+        }
+    }
 }
 
 /// The box of bullet run `run`: its glyphs' horizontal extent over the height of its line.

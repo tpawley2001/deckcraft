@@ -83,6 +83,22 @@ pub(super) fn shape_action(s: &mut Session, p: &Value) -> Result<Value> {
         history: None,
         target_frame: None,
     });
+    // With text selected in the shape being edited, the action goes on the selected runs
+    // (`a:hlinkMouseOver` / `a:hlinkClick` on the run), as Action Settings does on selected text.
+    let st = s.doc()?;
+    if let Some(t) = st.selection.text.as_ref()
+        && t.is_range()
+        && !t.notes
+        && usize_param(p, "id").is_none_or(|id| u32::try_from(id).is_ok_and(|id| id == t.shape.0))
+    {
+        return crate::cmd::text::format_run(s, &move |rp| {
+            if hover {
+                rp.hover = link.clone();
+            } else {
+                rp.link = link.clone();
+            }
+        });
+    }
     edit_shapes(s, p, CMD, |sh| {
         if hover {
             sh.hover = link.clone();
