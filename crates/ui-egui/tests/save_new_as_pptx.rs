@@ -40,7 +40,8 @@ fn saving_a_new_presentation_suggests_and_writes_pptx() {
     assert_eq!(*suggested.borrow(), [name.clone()]);
     let bytes = std::fs::read(dir.join(&name)).unwrap();
     assert!(bytes.windows(20).any(|w| w == b"ppt/presentation.xml"), "Save writes a PowerPoint package");
-    assert_eq!(app.session.active().unwrap().path.as_deref(), Some(dir.join(&name).to_string_lossy().as_ref()));
+    let expected = dir.join(&name).to_string_lossy().into_owned();
+    assert_eq!(app.session.active().unwrap().path.clone(), Some(expected));
     std::fs::remove_dir_all(&dir).ok();
 }
 
