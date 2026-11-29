@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
+> **Last updated:** 2026-11-27 · **Change:** trivial (D0669: the Reuse Slides picker shows a thumbnail of each slide. Scores unchanged; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0669: Reuse Slides: the picker shows each slide of the other presentation as a thumbnail beside its title. Thumbnails render only for rows in view, a few a frame, for the first 200 slides; a slide that can't be drawn shows a placeholder (from #1485). Tests `crates/ui-egui/src/reuse_picker_tests.rs`. Scores unchanged. |
 | 2026-11-28 | D0656: a web or email address typed before a space or tab becomes a hyperlink (AutoFormat option "Internet and network paths with hyperlinks", on by default, `text.autocorrect` `hyperlinks`), as its own undo step. Tests `crates/engine/tests/autoformat_hyperlinks.rs`. Scores unchanged. |
 | 2026-11-28 | D0654: the Size and Position dialog shows and takes Height, Width, Horizontal and Vertical in the Preferences unit (cm, in, pt), with the unit in each label; inches stay the default (from #2011). Test `crates/ui-egui/tests/autocraft_regression_2010.rs`. Scores unchanged. |
 | 2026-11-28 | D0653: changing slide size with Ensure Fit or Maximize scales tables with their frames: column widths and row heights by the shape factors, cell margins and cell text (default 18 pt when unset) by the text factor, on slides, layouts and masters; merged cells are kept, undo restores the table and it survives native save/reopen (from #1714). Tests `table_scale_tests` in `crates/engine/src/cmd/design/slide_setup.rs`. Scores unchanged. |
