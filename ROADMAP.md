@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0664: in the slide show, "Hide During Show" clips inside groups are hidden until they play (from #1665), and a transition's clock starts after its first frame, so a slow render of the new slide no longer skips the transition (from #1390). Scores unchanged. |
 | 2026-11-28 | D0662: Ctrl+= subscripts and Ctrl+Shift+= superscripts the selected text or shapes instead of zooming, as in PowerPoint; egui's keyboard zoom is off and Ctrl+= zooms only with nothing selected (from #1930). Tests `crates/ui-egui/tests/autocraft_regression_1926.rs`. |
 | 2026-11-28 | D0657: PPTX: a picture's saturation from Format Picture is written and read as `a14:saturation` in the blip's `a14:imgLayer` ([MS-ODRAWXML] 2.3.17), beside an artistic effect when there is one, so it is still there after reopening (from storytold/deckcraft#1990) |
 | 2026-11-28 | D0651 (from #1448): Format Shape ▸ Text Options: Text Fill (No fill, Solid, Gradient with its angle), Text Outline (No line, Solid line, colour, width, dash type), Text direction and Do not rotate text; `format.textFill`, `format.upright`, and `format.textOutline` takes `dash` and keeps the parts it is not given. Dashed text outlines draw, and upright text counters the shape's rotation as PowerPoint draws it. Scores unchanged. |

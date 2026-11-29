@@ -436,10 +436,12 @@ fn begin_slide(app: &mut SlideApp, show: &Show, f: &Fr, size: (u32, u32)) -> Sl 
     let plays = show.state.trigger_plays();
     let stamps = show.state.trigger_stamps();
     let media = crate::media::slide_media(doc, idx);
-    let hidden: Vec<ShapeId> = media
-        .iter()
-        .filter(|(id, _, clip)| clip.hidden_during_show(app.media.status(*id).is_some_and(|s| s.state != deckcraft_media::PlayState::Ended)))
-        .map(|m| m.0)
+    let hidden: Vec<ShapeId> = crate::media::hide_during_show(doc, idx)
+        .into_iter()
+        .filter(|id| {
+            let playing = app.media.status(*id).is_some_and(|s| s.state != deckcraft_media::PlayState::Ended);
+            crate::media::clip_on(doc, idx, *id).is_none_or(|clip| clip.hidden_during_show(playing))
+        })
         .collect();
     let gifs = app.media.gifs(doc_uid, doc, idx, now, &app.session.gif_paused);
     let times: Vec<_> = gifs.iter().map(|g| (g.id, g.t)).collect();
@@ -510,11 +512,12 @@ fn draw_transition(show: &mut Show, f: &Fr, sl: &Sl, painter: &egui::Painter, te
     let Fr { ctx, doc, now, srect, .. } = *f;
     let Sl { idx, size, .. } = *sl;
     let mut drew = false;
-    let morphing = show.trans.as_ref().is_some_and(|tr| tr.kind == "morph" && tr.from.is_some() && now - tr.start < tr.dur);
+    let progress = show.trans.as_mut().map(|tr| tr.progress(now));
+    let morphing = show.trans.as_ref().is_some_and(|tr| tr.kind == "morph" && tr.from.is_some()) && progress.is_some_and(|p| p < 1.0);
     let tl = if morphing { Some(show.timeline(doc).clone()) } else { None };
     let morph = match (&show.trans, tl) {
         (Some(tr), Some(tl)) => {
-            let p = ((now - tr.start) / tr.dur.max(0.01)).clamp(0.0, 1.0);
+            let p = progress.unwrap_or(1.0);
             let hidden_b = |id: ShapeId| {
                 let st = state_for(&tl, id, 0, 0.0, &[], &[]);
                 !st.visible || st.opacity <= 0.0 || sl.hidden.contains(&id)
@@ -552,7 +555,7 @@ fn draw_transition(show: &mut Show, f: &Fr, sl: &Sl, painter: &egui::Painter, te
         drew = true;
         ctx.request_repaint();
     } else if let (Some(tr), Some(new)) = (show.trans.as_mut(), &tex) {
-        let p = ((now - tr.start) / tr.dur.max(0.01)).clamp(0.0, 1.0);
+        let p = progress.unwrap_or(1.0);
         if p < 1.0 {
             // Slides split into background and content are rendered once per transition;
             // every frame only composites cached textures.
