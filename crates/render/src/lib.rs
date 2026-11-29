@@ -27,6 +27,7 @@ mod images;
 mod metafile;
 mod morph_path;
 mod morph_text;
+mod notes_page;
 mod paint;
 mod pattern;
 
@@ -61,6 +62,7 @@ pub use extent::{Region, TILE, layout_extent, pasteboard_region, slide_extent};
 pub use images::{decode as decode_image, gif_frame, png_is_whole};
 pub use morph_path::PathMorph;
 pub use morph_text::TextMorph;
+pub use notes_page::render_notes_page_text;
 pub use pattern::{is_fg as pattern_is_fg, presets as pattern_presets, tile as pattern_tile};
 pub use placed::{
     Placed, PlacedLink, PlacedShape, PlacedText, notes_page_text_shapes, place_master_texts, place_notes_page_texts, place_slide, place_slide_with,

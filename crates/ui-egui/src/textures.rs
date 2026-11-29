@@ -56,9 +56,37 @@ pub struct Textures {
     smartart: HashMap<String, TextureHandle>,
     clock: u64,
     pub last_render_ms: f64,
+    /// The Notes Page view's header, footer, date and page-number text: the document (held so
+    /// its address can't be reused), slide, page number, pixel width, grayscale and the texture.
+    notes_text: Option<(Arc<Presentation>, usize, usize, u32, bool, TextureHandle)>,
 }
 
 impl Textures {
+    /// The notes-page text of slide `index` (page number `n`) drawn by the slide renderer at
+    /// `width_px` pixels across the notes page, cached until the document or any key changes.
+    pub fn notes_page_text(
+        &mut self,
+        ctx: &egui::Context,
+        doc: &Arc<Presentation>,
+        index: usize,
+        n: usize,
+        width_px: u32,
+        grayscale: bool,
+    ) -> TextureHandle {
+        if let Some((d, i, k, w, g, tex)) = &self.notes_text
+            && Arc::ptr_eq(d, doc)
+            && (*i, *k, *w, *g) == (index, n, width_px, grayscale)
+        {
+            return tex.clone();
+        }
+        let width = fit_size((width_px.max(1), 1), max_side(ctx)).0;
+        let scale = f64::from(width) / doc.notes_size.width.max(1.0);
+        let img = deckcraft_render::render_notes_page_text(doc, index, n, scale);
+        let tex = upload_editor(ctx, "notes-page-text", to_color_image(&img, grayscale));
+        self.notes_text = Some((doc.clone(), index, n, width_px, grayscale, tex.clone()));
+        tex
+    }
+
     /// SmartArt gallery pictures cached so far (tests).
     pub fn smartart_cached(&self) -> usize {
         self.smartart.len()

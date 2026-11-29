@@ -408,16 +408,6 @@ pub fn master_text_pieces(pres: &Presentation, m: &deckcraft_model::Master, pape
     text_pieces(pres, paper, deckcraft_render::place_master_texts(pres, m, n))
 }
 
-/// A slide's own notes-page text laid out and scaled for the Notes Page view.
-pub fn notes_page_text_pieces(pres: &Presentation, slide: usize, paper: (f64, f64), n: usize) -> Vec<TextPiece> {
-    let Some(master) = pres.notes_master.as_deref() else { return Vec::new() };
-    let placed = match pres.slides.get(slide) {
-        Some(slide) => deckcraft_render::place_notes_page_texts(pres, master, slide, n),
-        None => deckcraft_render::place_master_texts(pres, master, n),
-    };
-    text_pieces(pres, paper, placed)
-}
-
 fn text_pieces(pres: &Presentation, paper: (f64, f64), placed: Vec<deckcraft_render::PlacedText>) -> Vec<TextPiece> {
     let (kx, ky) = (paper.0 / pres.notes_size.width.max(1.0), paper.1 / pres.notes_size.height.max(1.0));
     let mut out = vec![];

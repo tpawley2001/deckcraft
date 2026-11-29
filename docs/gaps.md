@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-28 · **Change:** minor (D0650: imported effects without native playback play from their kept behaviours; row #9 updated. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged; earlier: D0628: Close and Ctrl+W ask before closing a presentation with unsaved changes; media playback options round-trip. Both entries removed, ranked rows renumbered. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged)
 
 
 
@@ -384,7 +384,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   override the master and added notes text shapes print too. PDF handouts print the handout master's.
   Notes Master view previews the slide in its slide-image placeholder. PDF pages lay master text
   out with the text engine (wrapping, mixed formatting), and the Notes Page view draws the same
-  layout. Left: the view draws it in the interface font (sizes, colours and weights kept).
+  layout with the slide renderer, in each run's own typeface, weight and colour.
 - **Estimate:** done for beta.
 
 ### Edit points, text warp, 3-D
@@ -517,6 +517,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | D0649: Notes and Handout masters: the Notes Page view draws the header, date, footer, page number and extra notes-page text with the slide renderer (own typeface, weight, colour), not the interface font |
 | 2026-11-28 | minor | D0650: imported effects without native playback (Basic Zoom, Boomerang and the other captured presets) play from the behaviours kept from their file instead of fading; row #9 counts 72 effects with native playback. Scores unchanged |
 | 2026-11-28 | trivial | D0645: a data label's own text (`c:dLbl/c:tx/c:rich`) is read, drawn instead of the automatic label (fields show the live value, category, series name or percentage) and written when the chart is rebuilt. Tests `crates/pptx/tests/chart_label_own_text.rs`, `crates/render/tests/chart_label_own_text.rs`. Scores unchanged |
 | 2026-11-28 | minor | D0648: Interactive decks: triggered sequences keep their start event (`onBegin`, `onStopAudio`, …) on read and save instead of becoming click triggers; clip-start sequences play when the show starts the clip. Stop-audio, end, double-click and hover triggers stay open |

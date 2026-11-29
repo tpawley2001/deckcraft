@@ -386,16 +386,15 @@ pub fn notes_page(app: &mut SlideApp, ui: &mut Ui) {
     let (slide_box, notes_box) = deckcraft_engine::pdf::notes_frames(&doc, paper);
     // On the physical pixel grid, so the thumbnail is one texel per device pixel (#184).
     let srect = crate::textures::device_pixel_rect(to_screen((slide_box.x0, slide_box.y0, slide_box.x1, slide_box.y1)), ui.ctx().pixels_per_point());
-    if doc.notes_master.is_some() {
-        // Laid out by the text engine as on the PDF page: wrapped, each run in its size and colour.
-        for piece in deckcraft_engine::pdf::notes_page_text_pieces(&doc, idx, paper, idx + 1) {
-            let size = (piece.size as f32 * k).max(4.0);
-            let at = page.min + vec2(piece.at.0 as f32 * k, piece.at.1 as f32 * k - size * 0.8);
-            let c = Color32::from_rgba_unmultiplied(piece.color.r, piece.color.g, piece.color.b, piece.color.a);
-            ui.painter().text(at, egui::Align2::LEFT_TOP, &piece.text, theme::font(size), c);
-        }
-    }
     let ppp = ui.ctx().pixels_per_point();
+    if doc.notes_master.is_some() {
+        // Drawn by the slide renderer, so each run keeps its typeface, weight and colour as on the
+        // printed notes page; the image covers the whole page, on the device pixel grid.
+        let prect = crate::textures::device_pixel_rect(page, ppp);
+        let width_px = (prect.width() * ppp).round().max(1.0) as u32;
+        let tex = app.textures.notes_page_text(ui.ctx(), &doc, idx, idx + 1, width_px, app.ui.grayscale);
+        ui.painter().image(tex.id(), prect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    }
     let mut budget = 2;
     if let Some(tex) = app.textures.thumb(ui.ctx(), &doc, idx, (srect.width() * ppp).round() as u32, app.ui.grayscale, &mut budget) {
         ui.painter().image(tex.id(), srect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
