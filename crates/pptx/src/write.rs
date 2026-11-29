@@ -63,6 +63,12 @@ pub struct Exp<'a> {
     pub p: &'a Presentation,
     pub pkg: PackageOut,
     media_parts: HashMap<MediaId, String>,
+    /// A kept tags item's part for each owner part after the first (`(media, owner)` to part): a
+    /// tags part is the target of one owner only, so an item shared by several owners (a copied
+    /// or duplicated slide, master or layout) is written once per owner.
+    tags_copies: HashMap<(MediaId, String), String>,
+    /// The owner part each kept tags item was first written for.
+    tags_owner: HashMap<MediaId, String>,
     /// Each media id's item in `p.media` (the first with the id, as `Presentation::media`).
     media_at: HashMap<MediaId, usize>,
     n_image: u32,
@@ -151,6 +157,36 @@ impl<'a> Exp<'a> {
         if let Some(p) = self.media_parts.get(&id) {
             return Some(p.clone());
         }
+        let name = self.new_media_part(id)?;
+        self.media_parts.insert(id, name.clone());
+        Some(name)
+    }
+    /// The part for media `id` related from the owner `owner`: shared by every owner, except a
+    /// tags item, which gets a part of its own for each owner (ECMA-376 Part 1, §19.3.3).
+    fn media_part_for(&mut self, id: MediaId, owner: &str) -> Option<String> {
+        let tags = self.media(id).is_some_and(|m| m.content_type.eq_ignore_ascii_case(CT_TAGS));
+        if !tags {
+            return self.media_part(id);
+        }
+        match self.tags_owner.get(&id) {
+            None => {
+                self.tags_owner.insert(id, owner.to_string());
+                self.media_part(id)
+            }
+            Some(first) if first == owner => self.media_part(id),
+            Some(_) => {
+                let key = (id, owner.to_string());
+                if let Some(p) = self.tags_copies.get(&key) {
+                    return Some(p.clone());
+                }
+                let name = self.new_media_part(id)?;
+                self.tags_copies.insert(key, name.clone());
+                Some(name)
+            }
+        }
+    }
+    /// Write media `id`'s bytes as a new part and return its name.
+    fn new_media_part(&mut self, id: MediaId) -> Option<String> {
         let m = self.media(id)?;
         if m.data.is_empty() {
             return None;
@@ -172,7 +208,6 @@ impl<'a> Exp<'a> {
             format!("ppt/media/media{}.{ext}", self.n_media)
         };
         self.pkg.binary(&name, &ct, m.data.as_ref().clone());
-        self.media_parts.insert(id, name.clone());
         Some(name)
     }
     /// A relationship from `o` to a media item (embedded part, or external link).
@@ -182,7 +217,7 @@ impl<'a> Exp<'a> {
             let link = m.link.clone()?;
             return Some(o.rels.add(kind, &link, true));
         }
-        let part = self.media_part(id)?;
+        let part = self.media_part_for(id, &o.name)?;
         Some(o.rels.add(kind, &opc::relative(&o.name, &part), false))
     }
     /// A relationship from `o` to an embedded file (an OLE object's `package` part), written once
@@ -216,7 +251,7 @@ impl<'a> Exp<'a> {
         if m.data.is_empty() {
             return None;
         }
-        let part = self.media_part(id)?;
+        let part = self.media_part_for(id, &o.name)?;
         Some(o.rels.add(kind, &opc::relative(&o.name, &part), false))
     }
     /// A kept ActiveX control part (`ax`, as read) related from `o`, with the parts it points to
@@ -726,6 +761,8 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         p,
         pkg: PackageOut::default(),
         media_parts: HashMap::new(),
+        tags_copies: HashMap::new(),
+        tags_owner: HashMap::new(),
         media_at: {
             let mut m = HashMap::new();
             for (i, item) in p.media.iter().enumerate() {

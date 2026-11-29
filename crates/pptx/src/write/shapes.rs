@@ -1517,6 +1517,8 @@ mod tests {
             p: &p,
             pkg: Default::default(),
             media_parts: Default::default(),
+            tags_copies: Default::default(),
+            tags_owner: Default::default(),
             media_at: Default::default(),
             n_image: 0,
             n_media: 0,
