@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             new
         ),
-        cmd!("slide.duplicate", "Duplicate Slide", ["Insert"], None, "{index?}", has_slide, duplicate),
+        cmd!("slide.duplicate", "Duplicate Slide", ["Insert"], Some("Cmd+Shift+D"), "{index?}", has_slide, duplicate),
         cmd!("slide.delete", "Delete Slide", ["Edit"], None, "{index?, ids?: [slide id]}", has_slide, delete),
         cmd!(
             "slide.move",

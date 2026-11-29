@@ -1,5 +1,7 @@
 //! Keyboard: text-editing keys while editing text, nudges and shortcuts otherwise. Shared by the
-//! UI, the control channel and MCP so a key does the same thing everywhere.
+//! UI, the control channel and MCP so a key does the same thing everywhere. Shortcuts follow
+//! PowerPoint's published Windows and Mac lists; where the two differ, [`Session::mac_keys`]
+//! picks the Mac one (`docs/ui-parity.md`, Shortcut audit).
 
 use serde_json::{Value, json};
 
@@ -19,6 +21,40 @@ pub fn shortcut_matches(shortcut: &str, key: &str, mods: Mods) -> bool {
     let has = |m: &str| ms.iter().any(|x| x.eq_ignore_ascii_case(m));
     k.eq_ignore_ascii_case(key) && (has("cmd") || has("ctrl")) == mods.cmd && has("shift") == mods.shift && (has("alt") || has("option")) == mods.alt
 }
+
+/// Which platform's PowerPoint a shortcut in [`PLATFORM_SHORTCUTS`] comes from. `Windows` also
+/// covers Linux, FreeBSD and the web on those systems.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    Windows,
+    Mac,
+}
+
+impl Platform {
+    fn applies(self, mac: bool) -> bool {
+        (self == Platform::Mac) == mac
+    }
+}
+
+/// Shortcuts beyond each command's own (`CommandSpec::shortcut`, the one menus show): the other
+/// platform's key for the same command, and keys whose meaning differs between Windows and Mac.
+/// Looked up before the registry, so a platform's entry wins over a registry key.
+pub const PLATFORM_SHORTCUTS: &[(&str, &str, Platform)] = &[
+    // Cmd+M stays the system's Minimize on a Mac (Cmd+Shift+N there).
+    ("Cmd+M", "slide.new", Platform::Windows),
+    ("Cmd+G", "arrange.group", Platform::Windows),
+    ("Cmd+Shift+G", "arrange.ungroup", Platform::Windows),
+    ("Cmd+Shift+J", "arrange.regroup", Platform::Windows),
+    ("Cmd+Shift+F", "arrange.bringToFront", Platform::Mac),
+    ("Cmd+Shift+B", "arrange.sendToBack", Platform::Mac),
+    ("Cmd+Alt+Shift+F", "arrange.bringForward", Platform::Mac),
+    ("Cmd+Alt+Shift+B", "arrange.sendBackward", Platform::Mac),
+    ("Cmd+Alt+Shift+C", "animation.painter", Platform::Mac),
+    ("Cmd+Alt+Shift+V", "animation.painterApply", Platform::Mac),
+    // Ctrl+Shift+Z clears character formatting on Windows; on a Mac Cmd+Shift+Z is Redo.
+    ("Cmd+Shift+Z", "format.clear", Platform::Windows),
+    ("Cmd+Shift+Z", "edit.redo", Platform::Mac),
+];
 
 /// A key name in one spelling: lower case, `ArrowLeft` → `left`, and egui's names for
 /// punctuation keys (`Period`, `CloseBracket`…) → the character, so `Cmd+Shift+.` matches the
@@ -108,19 +144,14 @@ impl Session {
                 return Ok(json!({"handled": true}));
             }
         }
+        if !editing
+            && has_shapes
+            && let Some((id, params)) = self.object_key(k, mods)
+        {
+            let r = self.execute(id, &params)?;
+            return Ok(json!({"handled": true, "command": id, "result": r}));
+        }
         if !editing && has_shapes && !mods.cmd {
-            let step = if mods.alt { 1.0 } else { 6.0 };
-            let d = match k {
-                "left" => Some((-step, 0.0)),
-                "right" => Some((step, 0.0)),
-                "up" => Some((0.0, -step)),
-                "down" => Some((0.0, step)),
-                _ => None,
-            };
-            if let Some((dx, dy)) = d {
-                self.execute("shape.move", &json!({"dx": dx, "dy": dy}))?;
-                return Ok(json!({"handled": true}));
-            }
             match k {
                 "backspace" | "delete" => {
                     self.execute("edit.delete", &json!({}))?;
@@ -159,6 +190,21 @@ impl Session {
                 return Ok(json!({"handled": true}));
             }
         }
+        // Ctrl/Cmd+Up/Down move the selected slides one place; with Shift, to the start or end.
+        if !editing && !has_shapes && mods.cmd && !mods.alt && matches!(k, "up" | "down") {
+            return self.move_slides_key(k == "up", mods.shift);
+        }
+        // Windows Ctrl+Alt+5: the first object on the slide.
+        if !editing && !self.mac_keys && k == "5" && mods.cmd && mods.alt && !mods.shift {
+            self.select(|_, sel| {
+                sel.shapes.clear();
+                sel.text = None;
+                sel.cells = None;
+            })?;
+            self.cycle_selection(true)?;
+            let handled = self.active().is_some_and(|d| !d.selection.shapes.is_empty());
+            return Ok(json!({"handled": handled}));
+        }
         // Shortcuts from the registry.
         let key_name = match k {
             "left" => "Left",
@@ -179,12 +225,97 @@ impl Session {
             "+" if mods.shift => "=",
             _ => k,
         };
-        let found = crate::command_specs().iter().find(|c| c.shortcut.is_some_and(|s| shortcut_matches(s, key_name, mods))).map(|c| c.id);
+        let mac = self.mac_keys;
+        let platform = PLATFORM_SHORTCUTS.iter().find(|(sc, _, pl)| pl.applies(mac) && shortcut_matches(sc, key_name, mods)).map(|x| x.1);
+        let found = platform
+            .or_else(|| crate::command_specs().iter().find(|c| c.shortcut.is_some_and(|s| shortcut_matches(s, key_name, mods))).map(|c| c.id));
         if let Some(id) = found {
             let r = self.execute(id, &json!({}))?;
             return Ok(json!({"handled": true, "command": id, "result": r}));
         }
         Ok(json!({"handled": false}))
+    }
+
+    /// The command for a key with objects selected (not editing text): arrows nudge (6 pt; 1 pt
+    /// with Ctrl/Cmd or Alt/Option), Alt/Option+Left/Right rotate 15°, Shift+arrows resize (Right
+    /// and Up grow, Left and Down shrink), and Space (Mac) or Ctrl+Space (Windows) plays or pauses
+    /// the selected audio or video.
+    fn object_key(&self, k: &str, m: Mods) -> Option<(&'static str, Value)> {
+        let arrow = match k {
+            "left" => Some((-1.0, 0.0)),
+            "right" => Some((1.0, 0.0)),
+            "up" => Some((0.0, -1.0)),
+            "down" => Some((0.0, 1.0)),
+            _ => None,
+        };
+        if let Some((x, y)) = arrow {
+            let step = if m.cmd || m.alt { 1.0 } else { 6.0 };
+            return if m.alt && !m.cmd && !m.shift && x != 0.0 {
+                Some(("shape.rotate", json!({"by": 15.0 * x})))
+            } else if m.shift && !m.alt {
+                Some(("shape.resize", json!({"dw": step * x, "dh": -step * y})))
+            } else if !m.shift {
+                Some(("shape.move", json!({"dx": step * x, "dy": step * y})))
+            } else {
+                None
+            };
+        }
+        let play_key = if self.mac_keys { !m.cmd } else { m.cmd };
+        if k == "space" && play_key && !m.shift && !m.alt && self.media_selected() {
+            return Some(("media.toggle", json!({})));
+        }
+        None
+    }
+
+    /// One audio or video shape is selected.
+    fn media_selected(&self) -> bool {
+        self.active().is_some_and(|d| {
+            d.selection.shapes.len() == 1
+                && d.selection.shapes.first().and_then(|id| d.shape(*id)).is_some_and(|s| matches!(s.kind, deckcraft_model::ShapeKind::Media(_)))
+        })
+    }
+
+    /// Ctrl/Cmd+Up/Down: the selected slides (else the current one) one place up or down; with
+    /// Shift, to the start or the end.
+    fn move_slides_key(&mut self, up: bool, to_end: bool) -> Result<Value> {
+        let st = self.doc()?;
+        if st.selection.target != crate::Target::Slides || st.doc.slides.is_empty() {
+            return Ok(json!({"handled": false}));
+        }
+        let current = st.doc.slides.get(st.selection.slide).map(|x| x.id);
+        let mut moving: Vec<_> = st.selection.slides.clone();
+        if moving.is_empty() || current.is_some_and(|c| !moving.contains(&c)) {
+            moving = current.into_iter().collect();
+        }
+        // Each slide's place: moved, or the number of unmoved slides before it.
+        let mut before = 0usize;
+        let mut first = None;
+        let mut last = 0usize;
+        let mut positions = vec![];
+        for x in &st.doc.slides {
+            if moving.contains(&x.id) {
+                first.get_or_insert(before);
+                last = before;
+                positions.push(before);
+            } else {
+                before += 1;
+            }
+        }
+        let Some(first) = first else { return Ok(json!({"handled": false})) };
+        let rest = before;
+        let to = match (up, to_end) {
+            (true, true) => 0,
+            (true, false) => first.saturating_sub(1),
+            (false, true) => rest,
+            (false, false) => (last + 1).min(rest),
+        };
+        // Already there as one run: nothing to do.
+        if positions.iter().all(|p| *p == to) {
+            return Ok(json!({"handled": true}));
+        }
+        let ids: Vec<u32> = moving.iter().map(|x| x.0).collect();
+        let r = self.execute("slide.move", &json!({"ids": ids, "to": to}))?;
+        Ok(json!({"handled": true, "command": "slide.move", "result": r}))
     }
 
     /// The text-editing command for a navigation or deletion key while editing text, by
@@ -236,7 +367,8 @@ impl Session {
         let st = self.doc()?;
         if st.selection.text.is_none() {
             let Some(id) = st.selection.shapes.first().copied() else { return Ok(json!({"handled": false})) };
-            if st.selection.shapes.len() != 1 {
+            // Audio and video take Space (play/pause), not text.
+            if st.selection.shapes.len() != 1 || self.media_selected() {
                 return Ok(json!({"handled": false}));
             }
             // Typing on a selected shape replaces its text (PowerPoint behaviour).

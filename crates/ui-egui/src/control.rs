@@ -170,15 +170,24 @@ pub fn handle(app: &mut SlideApp, ctx: &egui::Context, req: &ControlRequest) -> 
                 app.stop_anim_preview();
                 return ok(json!({"preview": false}));
             }
+            let mods = mods_from(p);
             if let Some(show) = app.show.as_ref()
                 && !show.ended
                 && let Some(key) = key_from(k)
             {
-                app.queue_input(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
-                app.queue_input(egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers: egui::Modifiers::NONE });
+                // The show reads its keys (Ctrl+H, Alt+P…) from egui, with their modifiers.
+                let modifiers = egui::Modifiers { alt: mods.alt, ctrl: mods.cmd, shift: mods.shift, mac_cmd: false, command: mods.cmd };
+                app.queue_input(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
+                app.queue_input(egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers });
                 return ok(json!({"show": true}));
             }
-            wrap(app.session.key(k, mods_from(p)).map_err(|e| e.to_string()))
+            // The UI's own shortcuts first, as from the keyboard.
+            if let Some(key) = key_from(k)
+                && (app.quit_key(ctx, key, mods) || crate::menus::ui_shortcut(app, key, mods))
+            {
+                return ok(json!({"handled": true, "ui": true}));
+            }
+            wrap(app.session.key(k, mods).map_err(|e| e.to_string()))
         }
         "ui.text" => {
             let Some(t) = s("text") else { return err("missing `text`") };
