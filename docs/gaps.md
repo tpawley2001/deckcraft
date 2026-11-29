@@ -423,8 +423,10 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   numbered lists (`* `, `1. `) as you type, each automatic change its own undo step: Undo right
   after a correction puts back what was typed, as PowerPoint does. Automatic lists start
   independently of Replace text as you type, and Backspace right after one puts the typed lead
-  back, which PowerPoint does not.
-- **Estimate:** 1–2 h (bundle openly licensed dictionaries; under 1 h for the AutoFormat option).
+  back, which PowerPoint does not. A web or email address typed before a space or tab becomes a
+  hyperlink (AutoFormat's "Internet and network paths with hyperlinks"); network paths
+  (`\\server\share`) are not linked.
+- **Estimate:** 1–2 h (bundle openly licensed dictionaries).
 
 ### Equations
 - **Evidence:** checklist row missing; PR #55 (OMML editor, +10.5k lines) is open.
@@ -517,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | D0656: Proofing: typed web and email addresses become hyperlinks as you type (AutoFormat option, its own undo step); network paths are not linked |
 | 2026-11-28 | minor | D0649: Notes and Handout masters: the Notes Page view draws the header, date, footer, page number and extra notes-page text with the slide renderer (own typeface, weight, colour), not the interface font |
 | 2026-11-28 | minor | D0650: imported effects without native playback (Basic Zoom, Boomerang and the other captured presets) play from the behaviours kept from their file instead of fading; row #9 counts 72 effects with native playback. Scores unchanged |
 | 2026-11-28 | trivial | D0645: a data label's own text (`c:dLbl/c:tx/c:rich`) is read, drawn instead of the automatic label (fields show the live value, category, series name or percentage) and written when the chart is rebuilt. Tests `crates/pptx/tests/chart_label_own_text.rs`, `crates/render/tests/chart_label_own_text.rs`. Scores unchanged |

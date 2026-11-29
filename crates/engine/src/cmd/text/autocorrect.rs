@@ -161,7 +161,7 @@ pub(super) fn as_undo_step<T>(s: &mut Session, label: &str, f: impl FnOnce(&mut 
 
 /// After a space or punctuation, correct the word just typed.
 pub(super) fn autocorrect(s: &mut Session, typing: bool) -> Result<()> {
-    if !s.prefs.autocorrect && !(typing && s.prefs.ac_lists) {
+    if !s.prefs.autocorrect && !(typing && (s.prefs.ac_lists || s.prefs.ac_hyperlinks)) {
         return Ok(());
     }
     let st = s.doc()?;
@@ -180,7 +180,7 @@ pub(super) fn autocorrect(s: &mut Session, typing: bool) -> Result<()> {
         }
     }
     if !s.prefs.autocorrect {
-        return Ok(());
+        return auto_link(s, &t, &line, end, typing);
     }
     let mut word_end = end - 1;
     let mut start = word_end;
@@ -210,7 +210,7 @@ pub(super) fn autocorrect(s: &mut Session, typing: bool) -> Result<()> {
         if typing && s.prefs.ac_ordinals && is_ordinal(&word) {
             return as_undo_step(s, "AutoCorrect", |s| superscript_suffix(s, &t, word_end));
         }
-        return Ok(());
+        return auto_link(s, &t, &line, end, typing);
     };
     let delta = rep.chars().count() as isize - word.chars().count() as isize;
     as_undo_step(s, "AutoCorrect", |s| {
@@ -227,6 +227,94 @@ pub(super) fn autocorrect(s: &mut Session, typing: bool) -> Result<()> {
             tt.caret = c;
             tt.anchor = c;
         }
+        st.revision += 1;
+        Ok(())
+    })
+}
+
+/// The web or email address `word` links to, as AutoFormat makes it a hyperlink: the first and
+/// last character of the address within `word` (punctuation around it is left out) and the URL.
+/// `www.` addresses get `http://`, bare `name@domain` ones `mailto:`. Network paths are not linked.
+pub fn link_target(word: &str) -> Option<(usize, usize, String)> {
+    let lead = word.chars().take_while(|c| "([\"'<".contains(*c)).count();
+    let inner: String = word.chars().skip(lead).collect();
+    let addr = inner.trim_end_matches(|c: char| ".,;:!?)]\"'>".contains(c));
+    let len = addr.chars().count();
+    if len == 0 {
+        return None;
+    }
+    let lower = addr.to_ascii_lowercase();
+    let url = if ["http://", "https://", "ftp://"].iter().any(|p| lower.starts_with(p)) {
+        let rest = addr.split_once("://").map_or("", |(_, r)| r);
+        if !rest.chars().next().is_some_and(char::is_alphanumeric) {
+            return None;
+        }
+        addr.to_string()
+    } else if lower.starts_with("mailto:") {
+        if !is_email(addr.get(7..).unwrap_or_default()) {
+            return None;
+        }
+        addr.to_string()
+    } else if lower.starts_with("www.") {
+        if !addr.get(4..).is_some_and(|r| r.chars().any(|c| c != '.')) {
+            return None;
+        }
+        format!("http://{addr}")
+    } else if is_email(addr) {
+        format!("mailto:{addr}")
+    } else {
+        return None;
+    };
+    Some((lead, lead + len, url))
+}
+
+/// `local@domain`: a non-empty local part and a domain of at least two non-empty labels.
+fn is_email(s: &str) -> bool {
+    let Some((local, domain)) = s.split_once('@') else { return false };
+    let local_ok = !local.is_empty() && local.chars().all(|c| c.is_alphanumeric() || "._%+-".contains(c));
+    let labels: Vec<&str> = domain.split('.').collect();
+    let domain_ok = labels.len() >= 2 && labels.iter().all(|l| !l.is_empty() && l.chars().all(|c| c.is_alphanumeric() || c == '-'));
+    local_ok && domain_ok
+}
+
+/// AutoFormat's "Internet and network paths with hyperlinks": when a space or tab was just typed
+/// after a web or email address, the address becomes a hyperlink, as its own undo step.
+fn auto_link(s: &mut Session, t: &TextSel, line: &[char], end: usize, typing: bool) -> Result<()> {
+    if !typing || !s.prefs.ac_hyperlinks || t.is_range() || !line.get(end.wrapping_sub(1)).is_some_and(|c| *c == ' ' || *c == '\t') {
+        return Ok(());
+    }
+    let word_end = end - 1;
+    let mut start = word_end;
+    while start > 0 && line.get(start - 1).is_some_and(|c| !c.is_whitespace()) {
+        start -= 1;
+    }
+    let word: String = line.get(start..word_end).map(|w| w.iter().collect()).unwrap_or_default();
+    let Some((a, b, url)) = link_target(&word) else { return Ok(()) };
+    let para = t.caret.0;
+    let (a, b) = ((para, start + a), (para, start + b));
+    let Some(body) = body_of(s.doc()?, t) else { return Ok(()) };
+    // props_at(c + 1) is the props of the character at c.
+    if (a.1..b.1).any(|c| ed::props_at(body, (para, c + 1)).link.is_some()) {
+        return Ok(());
+    }
+    as_undo_step(s, "AutoFormat", |s| {
+        let st = s.doc_mut()?;
+        let mut d = (*st.doc).clone();
+        let sel = st.selection.clone();
+        if let Some(body) = body_mut(&mut d, &sel, t) {
+            let link = deckcraft_model::text::Hyperlink {
+                action: deckcraft_model::text::Action::Url { url: url.clone() },
+                tooltip: String::new(),
+                highlight_click: false,
+                sound: None,
+                stop_sound: false,
+                zoom_return: None,
+                history: None,
+                target_frame: None,
+            };
+            ed::format(body, a, b, &|r| r.link = Some(link.clone()));
+        }
+        st.doc = Arc::new(d);
         st.revision += 1;
         Ok(())
     })
@@ -359,6 +447,7 @@ pub(super) fn autocorrect_options(s: &mut Session, p: &Value) -> Result<Value> {
         ("fractions", &mut pr.ac_fractions),
         ("ordinals", &mut pr.ac_ordinals),
         ("lists", &mut pr.ac_lists),
+        ("hyperlinks", &mut pr.ac_hyperlinks),
     ] {
         if let Some(v) = p.get(key).and_then(Value::as_bool) {
             *slot = v;
@@ -405,6 +494,22 @@ pub(super) fn autocorrect_options(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({
         "on": pr.autocorrect, "twoInitials": pr.ac_two_initials, "sentenceCaps": pr.ac_sentence_caps,
         "days": pr.ac_days, "capsLock": pr.ac_caps_lock, "fractions": pr.ac_fractions,
-        "ordinals": pr.ac_ordinals, "lists": pr.ac_lists, "entries": list,
+        "ordinals": pr.ac_ordinals, "lists": pr.ac_lists, "hyperlinks": pr.ac_hyperlinks, "entries": list,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::link_target;
+
+    #[test]
+    fn link_target_keeps_case_and_leaves_out_trailing_punctuation() {
+        let (a, b, url) = link_target("WWW.Example.com/x").unwrap_or_default();
+        assert_eq!((a, b, url.as_str()), (0, 17, "http://WWW.Example.com/x"));
+        let (a, b, url) = link_target("https://example.com,").unwrap_or_default();
+        assert!(a == 0 && b < "https://example.com,".len(), "comma left out");
+        assert_eq!(url, "https://example.com");
+        assert!(link_target("\\\\server\\share").is_none(), "network paths are not linked");
+        assert!(link_target("ann@ex..com").is_none());
+    }
 }

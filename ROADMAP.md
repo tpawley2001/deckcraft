@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0656: a web or email address typed before a space or tab becomes a hyperlink (AutoFormat option "Internet and network paths with hyperlinks", on by default, `text.autocorrect` `hyperlinks`), as its own undo step. Tests `crates/engine/tests/autoformat_hyperlinks.rs`. Scores unchanged. |
 | 2026-11-28 | D0654: the Size and Position dialog shows and takes Height, Width, Horizontal and Vertical in the Preferences unit (cm, in, pt), with the unit in each label; inches stay the default (from #2011). Test `crates/ui-egui/tests/autocraft_regression_2010.rs`. Scores unchanged. |
 | 2026-11-28 | D0653: changing slide size with Ensure Fit or Maximize scales tables with their frames: column widths and row heights by the shape factors, cell margins and cell text (default 18 pt when unset) by the text factor, on slides, layouts and masters; merged cells are kept, undo restores the table and it survives native save/reopen (from #1714). Tests `table_scale_tests` in `crates/engine/src/cmd/design/slide_setup.rs`. Scores unchanged. |
 | 2026-11-27 | D0646: chart data labels take their own text properties (`c:dLbls/c:txPr`): size, bold, italic, colour and typeface are read (series, else plot group), drawn on every data label and written back when a chart is rebuilt. Scores unchanged. |
