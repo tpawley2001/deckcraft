@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (D0651: Format Shape › Text Options gains Text Fill, Text Outline with dash, Text direction and Do not rotate text (from #1448). Scores unchanged; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0651 (from #1448): Format Shape ▸ Text Options: Text Fill (No fill, Solid, Gradient with its angle), Text Outline (No line, Solid line, colour, width, dash type), Text direction and Do not rotate text; `format.textFill`, `format.upright`, and `format.textOutline` takes `dash` and keeps the parts it is not given. Dashed text outlines draw, and upright text counters the shape's rotation as PowerPoint draws it. Scores unchanged. |
 | 2026-11-27 | D0638: a chart title placed by hand (`c:title` `c:manualLayout`, edge mode) draws from its corner, text ~3 pt in as PowerPoint places it, and keeps the layout when an edited chart is saved. Tests `crates/pptx/tests/it/chart_title_manual_layout.rs`. Scores unchanged. |
 | 2026-11-27 | D0637: a combo chart rebuilt from the model (after an edit, or created in the app) keeps its secondary value axis on .pptx save: series on it get their own plot groups and axis pair, with the axis' bounds, major unit, number format, direction and visibility. Tests `crates/pptx/tests/it/chart_combo_secondary_write.rs`. Scores unchanged. |
 | 2026-11-27 | D0636: 66 captured PowerPoint entrance, emphasis and exit presets join the animation catalog with their preset IDs, subtypes and default durations, so decks using them import and save them by name (from #1506); without playback they stay out of the pickers |

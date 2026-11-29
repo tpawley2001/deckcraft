@@ -662,6 +662,7 @@ fn text_run(part: &[(Glyph, usize)], chars: &[char], em: f64, color: [u8; 4], bo
         glyphs,
         cells,
         outline: None,
+        outline_dash: Vec::new(),
         para: 0,
         chars: (lo, hi),
         link: false,
