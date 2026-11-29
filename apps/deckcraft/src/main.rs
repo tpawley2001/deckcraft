@@ -122,6 +122,11 @@ fn services(native_wayland: bool) -> Services {
                     &["wav", "mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "aifc", "caf", "wma", "weba", "mka"],
                 ),
                 "video" => d.add_filter("Video", &["mp4", "m4v", "mov", "webm", "mkv", "wmv"]),
+                "object" => d
+                    .add_filter("Word, Excel and PowerPoint files", &["docx", "docm", "xlsx", "xlsm", "pptx", "pptm"])
+                    .add_filter("Word", &["docx", "docm"])
+                    .add_filter("Excel", &["xlsx", "xlsm"])
+                    .add_filter("PowerPoint", &["pptx", "pptm"]),
                 "theme" => d.add_filter("Themes and presentations", &["thmx", "pptx", "potx", "ppsx"]).add_filter("Office Theme", &["thmx"]),
                 _ => d
                     .add_filter("Presentations", &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm", "ppt", "pot", "pps"])

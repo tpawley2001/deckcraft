@@ -17,6 +17,7 @@ use crate::{EngineError, Result, Session};
 mod album;
 mod chart;
 mod links;
+mod object;
 mod picture;
 mod text_fields;
 
@@ -24,6 +25,7 @@ use album::{photo_album, photo_album_edit};
 pub use chart::chart_type;
 use chart::{chart, chart_data, chart_options, chart_type_cmd};
 use links::{action_button, hyperlink, shape_action};
+use object::object;
 pub use picture::content_type;
 pub(crate) use picture::media_bytes;
 use picture::{audio, picture, video};
@@ -101,6 +103,15 @@ pub fn specs() -> Vec<CommandSpec> {
             "{format?: datetime1..datetime13, update?: bool, language?: en-US|en-GB|fr-FR|ja-JP|sv-SE} — no keys opens the dialog; in the Handout or Notes Master view it fills the selected date placeholder (else the master's own) and answers where: \"master\"",
             has_slide,
             date_time
+        ),
+        cmd!(
+            "insert.object",
+            "Object…",
+            ["Insert", "Text"],
+            None,
+            "{path? | data: base64, name, link?: bool, rect?: [x,y,w,h]} — a Word, Excel or PowerPoint file embedded (or with link and path, linked) as an icon → {id}; no path or data opens the Insert Object dialog",
+            has_slide,
+            object
         ),
         cmd!("insert.symbol", "Symbol", ["Insert", "Symbols"], None, "{text: character(s)}", has_slide, symbol),
         cmd!(

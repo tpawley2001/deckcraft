@@ -1255,12 +1255,16 @@ fn opaque(
                     return Some((r.clone(), o.rels.add(kind, target, true)));
                 }
                 let (kind, m) = part_map.get(r.as_str())?;
+                if kind.ends_with("/package") {
+                    return Some((r.clone(), x.embedding_rel(o, *m, kind)?));
+                }
                 Some((r.clone(), x.media_rel(o, *m, kind)?))
             })
             .collect::<Option<std::collections::HashMap<_, _>>>()
         {
             let mut root = doc.root;
             set_rel_ids(&mut root, &ids, 0);
+            frame_position(&mut root, s);
             ole_fallback(&mut root, x, o, preview);
             let id = cx.id_for(s);
             set_cnvpr_id(&mut root, id);
@@ -1287,6 +1291,25 @@ fn opaque(
             p.fill = Some(Fill::None);
             p.text = None;
             sp(w, x, o, id, &p, false);
+        }
+    }
+}
+
+/// A kept graphic frame is written where the shape now is (moved or resized since it was read or
+/// inserted): its `p:xfrm` offset and extent take the shape's position.
+fn frame_position(root: &mut crate::xml::El, s: &Shape) {
+    let Some(t) = s.xfrm else { return };
+    if !root.is("graphicFrame") {
+        return;
+    }
+    let Some(xf) = root.elements_mut().find(|e| e.is("xfrm")) else { return };
+    for c in xf.elements_mut() {
+        if c.is("off") {
+            c.set_attr("x", &emu(t.x).to_string());
+            c.set_attr("y", &emu(t.y).to_string());
+        } else if c.is("ext") {
+            c.set_attr("cx", &emu(t.w).to_string());
+            c.set_attr("cy", &emu(t.h).to_string());
         }
     }
 }
