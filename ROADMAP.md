@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (D0651: Format Shape › Text Options gains Text Fill, Text Outline with dash, Text direction and Do not rotate text (from #1448). Scores unchanged; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged; earlier: D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged)
 
 
 
@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0651 (from #1448): Format Shape ▸ Text Options: Text Fill (No fill, Solid, Gradient with its angle), Text Outline (No line, Solid line, colour, width, dash type), Text direction and Do not rotate text; `format.textFill`, `format.upright`, and `format.textOutline` takes `dash` and keeps the parts it is not given. Dashed text outlines draw, and upright text counters the shape's rotation as PowerPoint draws it. Scores unchanged. |
 | 2026-11-28 | D0656: a web or email address typed before a space or tab becomes a hyperlink (AutoFormat option "Internet and network paths with hyperlinks", on by default, `text.autocorrect` `hyperlinks`), as its own undo step. Tests `crates/engine/tests/autoformat_hyperlinks.rs`. Scores unchanged. |
 | 2026-11-28 | D0654: the Size and Position dialog shows and takes Height, Width, Horizontal and Vertical in the Preferences unit (cm, in, pt), with the unit in each label; inches stay the default (from #2011). Test `crates/ui-egui/tests/autocraft_regression_2010.rs`. Scores unchanged. |
 | 2026-11-28 | D0653: changing slide size with Ensure Fit or Maximize scales tables with their frames: column widths and row heights by the shape factors, cell margins and cell text (default 18 pt when unset) by the text factor, on slides, layouts and masters; merged cells are kept, undo restores the table and it survives native save/reopen (from #1714). Tests `table_scale_tests` in `crates/engine/src/cmd/design/slide_setup.rs`. Scores unchanged. |

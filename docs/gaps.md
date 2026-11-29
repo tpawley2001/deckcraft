@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-28 · **Change:** minor (D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged)
+> **Last updated:** 2026-11-28 · **Change:** minor (D0651: Format Shape › Text Options gains Text Fill, Text Outline with dash, Text direction and Do not rotate text (from #1448); row #11 narrowed. Scores unchanged; earlier: D0638: chart titles placed by hand (edge-mode `c:manualLayout`) draw at their position and survive saves. Scores unchanged; earlier: D0637: a combo chart rebuilt from the model writes its secondary value axis back. Scores unchanged)
 
 
 
@@ -449,7 +449,8 @@ Detail in [ui-parity.md](ui-parity.md).
 - **No native macOS menu bar.** `menus::menu_tree()` exists but nothing installs it. 3–5 h. **Beta
   blocker.**
 - **Format Shape pane thinner than PowerPoint's** (Fill/Line/Effects/Size/Text Box pages, picture
-  and texture options, 3-D). 6–10 h. **Beta blocker.**
+  and texture options, 3-D; Text Options has Text Fill, Text Outline with dash, Text direction and
+  Do not rotate text, but no Text Effects page). 6–10 h. **Beta blocker.**
 - **File tab depth** (#76 landed the Backstage): no online templates, cloud places, printer
   choice, video/GIF/CD exports or document protection. 4–8 h for the parts that need no cloud.
 - **Window chrome** (#71 macOS controls misaligned, #26 GNOME title bar, #41 system light/dark).
@@ -519,6 +520,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | minor | D0651 (from #1448): Format Shape › Text Options: Text Fill (none, solid, gradient), Text Outline (colour, width, dash), Text direction and Do not rotate text (`a:bodyPr upright`); row #11 notes Text Effects still missing. Scores unchanged |
 | 2026-11-28 | minor | D0656: Proofing: typed web and email addresses become hyperlinks as you type (AutoFormat option, its own undo step); network paths are not linked |
 | 2026-11-28 | minor | D0649: Notes and Handout masters: the Notes Page view draws the header, date, footer, page number and extra notes-page text with the slide renderer (own typeface, weight, colour), not the interface font |
 | 2026-11-28 | minor | D0650: imported effects without native playback (Basic Zoom, Boomerang and the other captured presets) play from the behaviours kept from their file instead of fading; row #9 counts 72 effects with native playback. Scores unchanged |
