@@ -513,8 +513,9 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
-Zoom: Change Image and Zoom Background controls (1–2 h; tiles show their target slide as it is
-now, play the zoom in the show and save as PowerPoint's zoom object),
+| 2026-11-29 | minor | D0685 (from #2063): PPTX chart animations built by series, category or element keep their `a:chart` targets and `p:bldGraphic` group on save. Scores unchanged |
+| 2026-11-28 | trivial | D0671 (from #808): Home › Font list draws each family name in its own typeface in a wider list (280 pt; field 160 pt); long names end in "…". Scores unchanged |
+| 2026-11-28 | trivial | D0669: Reuse Slides picker shows each slide's thumbnail (from #1485); the smaller row keeps only a docked pane |
 | 2026-11-28 | minor | D0651 (from #1448): Format Shape › Text Options: Text Fill (none, solid, gradient), Text Outline (colour, width, dash), Text direction and Do not rotate text (`a:bodyPr upright`); row #11 notes Text Effects still missing. Scores unchanged |
 | 2026-11-28 | minor | D0656: Proofing: typed web and email addresses become hyperlinks as you type (AutoFormat option, its own undo step); network paths are not linked |
 | 2026-11-28 | minor | D0649: Notes and Handout masters: the Notes Page view draws the header, date, footer, page number and extra notes-page text with the slide renderer (own typeface, weight, colour), not the interface font |
