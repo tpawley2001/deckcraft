@@ -43,6 +43,7 @@ mod sniff;
 mod svg_pictures;
 mod table_styles;
 mod tags;
+mod text_effect_list_untouched;
 mod transition_xml;
 mod trigger_events;
 mod trigger_steps;

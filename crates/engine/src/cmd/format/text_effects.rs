@@ -1,5 +1,6 @@
 use super::{
     Line, Result, Session, Value, bad, bool_or, color_param, current_run, ed, edit_shapes, format_body, format_run, json, ok, on_param, str_param,
+    style_run_effects,
 };
 use deckcraft_model::{ColorRef, style::Fill};
 
@@ -147,7 +148,30 @@ pub(super) fn text_shadow(s: &mut Session, p: &Value) -> Result<Value> {
         align: String::new(),
         rotate_with_shape: false,
     };
-    format_run(s, &move |r| r.shadow = if v { Some(sh.clone()) } else { None })
+    if v {
+        return format_run(s, &move |r| r.shadow = Some(sh.clone()));
+    }
+    // A shadow the text styles give is switched off with an effect list of the run's own
+    // (`a:effectLst`, empty when nothing else is set), which keeps the other effects the run shows.
+    let style = style_run_effects(s);
+    format_run(s, &move |r| {
+        r.shadow = None;
+        if style.shadow.is_some() && r.effects_own != Some(true) {
+            r.effects_own = Some(true);
+            if r.inner_shadow.is_none() {
+                r.inner_shadow.clone_from(&style.inner_shadow);
+            }
+            if r.glow.is_none() {
+                r.glow.clone_from(&style.glow);
+            }
+            if r.reflection.is_none() {
+                r.reflection.clone_from(&style.reflection);
+            }
+            if r.soft_edge.is_none() {
+                r.soft_edge = style.soft_edge;
+            }
+        }
+    })
 }
 
 /// Text Outline. With `none`, or with neither `color`, `width` nor `dash`, the outline goes; otherwise
