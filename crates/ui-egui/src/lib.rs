@@ -229,10 +229,12 @@ pub struct SlideApp {
     pub show: Option<show::Show>,
     /// Current slide's animations playing on the editor canvas (not the full-screen show).
     anim_preview: Option<AnimPreview>,
-    /// Where the Reuse Slides picker inserts: the presentation and slide current when it opened.
-    reuse_target: Option<FileTarget>,
-    /// The Reuse Slides picker's file and thumbnails, while it is open.
-    pub(crate) reuse_preview: Option<dialogs::ReusePreview>,
+    /// The presentation the Reuse Slides pane lists, while the pane is open.
+    pub(crate) reuse_list: Option<panels::ReuseList>,
+    /// The Reuse Slides pane's "Use source formatting".
+    pub(crate) reuse_keep: bool,
+    /// The Reuse Slides pane's file and thumbnails, while it is open.
+    pub(crate) reuse_preview: Option<panels::ReusePreview>,
     /// Audio/video playback (editor control bar, slide show, `media.*` commands).
     pub media: media::MediaHost,
     pub status: Option<(String, f64)>,
@@ -478,6 +480,8 @@ mod presenter_tests;
 mod reflection_pane_tests;
 #[cfg(test)]
 mod replacefonts_tests;
+#[cfg(test)]
+mod reuse_pane_tests;
 #[cfg(test)]
 mod reuse_picker_tests;
 #[cfg(test)]

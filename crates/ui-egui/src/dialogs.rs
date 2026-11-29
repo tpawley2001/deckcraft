@@ -2,7 +2,7 @@
 //! About window. The start screen is File › Home (`backstage.rs`).
 
 use deckcraft_color::SchemeSlot;
-use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::SlideApp;
@@ -42,7 +42,6 @@ fn title(id: &str) -> &'static str {
         "altText" => "Alt Text",
         "outline" => "Slides from Outline",
         "renameSection" => "Rename Section",
-        "reuseSlides" => "Reuse Slides",
         "renameShape" => "Rename",
         "renameLayout" => "Rename Layout",
         "paragraph" => "Paragraph",
@@ -82,12 +81,6 @@ fn title(id: &str) -> &'static str {
 /// state as its close path requires.
 pub fn show(app: &mut SlideApp, ctx: &egui::Context) {
     show_active(app, ctx);
-    // The Reuse Slides preview (the picked presentation and its thumbnail textures) lives only
-    // while its dialog is open, however that dialog went away: its buttons, Esc, another dialog,
-    // or `ui.dialog.close`, which clears the dialog outside this function.
-    if app.dialog.as_ref().is_none_or(|d| d.id != "reuseSlides") {
-        app.reuse_preview = None;
-    }
 }
 
 fn show_active(app: &mut SlideApp, ctx: &egui::Context) {
@@ -229,7 +222,6 @@ mod language;
 mod paragraph;
 mod photo_album;
 mod preferences;
-mod reuse;
 mod size_position;
 mod slide_size;
 mod tabs;
@@ -246,7 +238,6 @@ use hyperlink::{
 };
 pub use language::selected_language;
 use preferences::restore_preferences;
-pub use reuse::{ReusePreview, TITLE_W as REUSE_TITLE_W};
 pub use zoom::parse_zoom_percent;
 
 fn seed_once(d: &mut Dialog, key: &str, val: String) {
