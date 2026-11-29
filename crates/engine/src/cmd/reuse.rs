@@ -502,15 +502,19 @@ pub(crate) fn import_master(
     Ok(m)
 }
 
+/// The content type of a tags part (`p:custDataLst`/`p:tags`), which belongs to exactly one owner.
+const TAGS_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.presentationml.tags+xml";
+
 /// Copy the source media `used` into `doc` under fresh ids, once each (identical bytes already in
-/// `doc` are shared; a linked item keeps its link).
+/// `doc` are shared; a linked item keeps its link). A tags part is never shared: identical tag lists
+/// on a master and its layouts must stay one part per owner, or PowerPoint repairs the file.
 fn copy_media(cmd: &str, doc: &mut Presentation, src: &Presentation, used: &[MediaId], map: &mut HashMap<MediaId, MediaId>) -> Result<()> {
     for &id in used {
         if map.contains_key(&id) {
             continue;
         }
         let Some(m) = src.media(id) else { continue };
-        let new = if m.link.is_some() {
+        let new = if m.link.is_some() || m.content_type.eq_ignore_ascii_case(TAGS_CONTENT_TYPE) {
             let mut item = m.clone();
             item.id = MediaId(doc.alloc_id().ok_or_else(|| bad(cmd, NO_ID_SPACE))?);
             let new = item.id;
@@ -793,6 +797,205 @@ mod tests {
         let mut want = blobs.clone();
         want.sort();
         assert_eq!(got, want, "every reference resolves to its own copied bytes");
+    }
+
+    /// A tags part belongs to one owner. Identical tag lists on a master and its layouts (a
+    /// think-cell or OLE object on each) come over as one item per owner, never one shared item,
+    /// so the saved file has a part for each and PowerPoint opens it without a repair.
+    #[test]
+    fn reused_master_keeps_a_tags_part_per_owner() {
+        const TAGS: &str = "application/vnd.openxmlformats-officedocument.presentationml.tags+xml";
+        const TAGS_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tags";
+        let tags = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:tagLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:tag name="THINKCELLSHAPEDONOTDELETE" val="t1"/></p:tagLst>"#.to_vec();
+        let mut src = defaults::new_presentation(None);
+        let ids: Vec<MediaId> = (0..3)
+            .map(|_| {
+                let id = MediaId(src.alloc_id().expect("id"));
+                src.media.push(deckcraft_model::MediaItem {
+                    id,
+                    name: "tag1.xml".into(),
+                    content_type: TAGS.into(),
+                    data: Arc::new(tags.clone()),
+                    link: None,
+                });
+                id
+            })
+            .collect();
+        let object = |id: MediaId| {
+            Shape {
+            id: ShapeId(9100),
+            kind: ShapeKind::Opaque {
+                xml: r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9100" name="think-cell data"/><p:cNvGraphicFramePr/><p:nvPr><p:custDataLst><p:tags r:id="rId2"/></p:custDataLst></p:nvPr></p:nvGraphicFramePr></p:graphicFrame>"#.into(),
+                preview: None,
+                label: "think-cell".into(),
+                parts: vec![("rId2".into(), TAGS_REL.into(), id)],
+                external: vec![],
+            },
+            ..Default::default()
+        }
+        };
+        // Two separate picture items with the same bytes, on the master and the first layout.
+        let pics: Vec<MediaId> = (0..2)
+            .map(|_| {
+                let id = MediaId(src.alloc_id().expect("id"));
+                src.media.push(deckcraft_model::MediaItem {
+                    id,
+                    name: "logo.png".into(),
+                    content_type: "image/png".into(),
+                    data: Arc::new(b"same picture bytes".to_vec()),
+                    link: None,
+                });
+                id
+            })
+            .collect();
+        let picture = |id: MediaId| Shape {
+            id: ShapeId(9200),
+            kind: ShapeKind::Picture { fill: PictureFill { media: id, ..Default::default() } },
+            ..Default::default()
+        };
+        let master = src.masters.first_mut().map(Arc::make_mut).expect("master");
+        assert!(master.layouts.len() >= 2, "the default master has layouts to share the tags");
+        master.shapes = vec![object(ids[0]), picture(pics[0])];
+        for (layout, id) in master.layouts.iter_mut().zip(&ids[1..]) {
+            layout.shapes = vec![object(*id)];
+        }
+        if let Some(layout) = master.layouts.first_mut() {
+            layout.shapes.push(picture(pics[1]));
+        }
+        let bytes = deckcraft_format::save(&src).expect("save");
+
+        let mut s = Session::with_new();
+        let own = s.edit(|doc, _| Ok(doc.add_media("tag1.xml", TAGS, tags.clone()).expect("media"))).expect("own tags");
+        s.execute(
+            "slide.reuse",
+            &json!({"data": super::super::base64_encode(&bytes), "name": "src.deckcraft", "slides": [0], "keepFormatting": true}),
+        )
+        .expect("reuse");
+        let doc = &s.doc().expect("doc").doc;
+        let imported = doc.masters.last().expect("imported master");
+        let parts = |shapes: &[Shape]| -> Vec<MediaId> {
+            shapes
+                .iter()
+                .filter_map(|sh| match &sh.kind {
+                    ShapeKind::Opaque { parts, .. } => Some(parts.iter().map(|(_, _, m)| *m)),
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        };
+        let mut got = parts(&imported.shapes);
+        for layout in imported.layouts.iter().take(2) {
+            got.extend(parts(&layout.shapes));
+        }
+        assert_eq!(got.len(), 3, "the master and two layouts each hold their object");
+        for m in &got {
+            let item = doc.media(*m).expect("copied tags item");
+            assert_eq!((item.content_type.as_str(), item.data.as_slice()), (TAGS, tags.as_slice()), "each copy keeps the tag list");
+            assert_ne!(*m, own, "a copied tags part is not shared with the destination's own");
+        }
+        let mut distinct = got.clone();
+        distinct.sort_by_key(|m| m.0);
+        distinct.dedup();
+        assert_eq!(distinct.len(), got.len(), "each owner has its own tags item: {got:?}");
+
+        // Pictures with the same bytes are still shared: only tags parts stay one per owner.
+        let mut pictures: Vec<MediaId> = std::iter::once(&imported.shapes)
+            .chain(imported.layouts.iter().map(|l| &l.shapes))
+            .flatten()
+            .filter_map(|sh| match &sh.kind {
+                ShapeKind::Picture { fill } => Some(fill.media),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pictures.len(), 2, "the master and first layout each hold their picture");
+        pictures.dedup();
+        assert_eq!(pictures.len(), 1, "identical pictures share one media item");
+
+        let pptx = deckcraft_pptx::export(doc).expect("export");
+        assert!(tags_parts_one_per_owner(&pptx, &tags) >= 3, "the saved file has a tags part per owner");
+        // Save, reopen, save again: still a part per owner.
+        let reopened = deckcraft_pptx::import(&pptx).expect("reopen");
+        let again = deckcraft_pptx::export(&reopened).expect("export again");
+        assert!(tags_parts_one_per_owner(&again, &tags) >= 3, "the round trip keeps a tags part per owner");
+    }
+
+    /// A duplicated slide keeps the original's media ids, so its add-in object refers to the same
+    /// tags item; the saved file still gives each slide a tags part of its own.
+    #[test]
+    fn duplicated_slide_writes_its_own_tags_part() {
+        const TAGS: &str = "application/vnd.openxmlformats-officedocument.presentationml.tags+xml";
+        const TAGS_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tags";
+        let tags = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:tagLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:tag name="ADDIN" val="t1"/></p:tagLst>"#.to_vec();
+        let mut s = Session::with_new();
+        s.edit(|doc, _| {
+            let id = MediaId(doc.alloc_id().expect("id"));
+            doc.media.push(deckcraft_model::MediaItem { id, name: "tag1.xml".into(), content_type: TAGS.into(), data: Arc::new(tags.clone()), link: None });
+            let slide = doc.slides.first_mut().map(Arc::make_mut).expect("slide");
+            slide.shapes.push(Shape {
+                id: ShapeId(9300),
+                kind: ShapeKind::Opaque {
+                    xml: r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9300" name="add-in data"/><p:cNvGraphicFramePr/><p:nvPr><p:custDataLst><p:tags r:id="rId2"/></p:custDataLst></p:nvPr></p:nvGraphicFramePr></p:graphicFrame>"#.into(),
+                    preview: None,
+                    label: "add-in".into(),
+                    parts: vec![("rId2".into(), TAGS_REL.into(), id)],
+                    external: vec![],
+                },
+                ..Default::default()
+            });
+            Ok(())
+        })
+        .expect("tagged slide");
+        s.execute("slide.duplicate", &json!({"index": 0})).expect("duplicate");
+        let doc = &s.doc().expect("doc").doc;
+        let pptx = deckcraft_pptx::export(doc).expect("export");
+        assert!(tags_parts_one_per_owner(&pptx, &tags) >= 2, "each slide has its own tags part");
+    }
+
+    /// The number of parts in `pptx` holding `tags`, asserting each is the target of exactly one
+    /// relationship.
+    fn tags_parts_one_per_owner(pptx: &[u8], tags: &[u8]) -> usize {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(pptx)).expect("zip");
+        let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).expect("entry");
+            let mut body = Vec::new();
+            std::io::Read::read_to_end(&mut f, &mut body).expect("read");
+            entries.push((f.name().to_string(), body));
+        }
+        // Every internal relationship target, resolved to a part name.
+        let mut targets: Vec<String> = Vec::new();
+        for (name, body) in entries.iter().filter(|(n, _)| n.ends_with(".rels")) {
+            let base = name.split("_rels/").next().unwrap_or("");
+            let text = String::from_utf8_lossy(body);
+            for rel in text.split("<Relationship ").skip(1) {
+                if rel.contains("TargetMode=\"External\"") {
+                    continue;
+                }
+                let Some(target) = rel.split("Target=\"").nth(1).and_then(|t| t.split('"').next()) else { continue };
+                let mut path: Vec<&str> = if let Some(abs) = target.strip_prefix('/') {
+                    abs.split('/').collect()
+                } else {
+                    base.split('/').filter(|p| !p.is_empty()).chain(target.split('/')).collect()
+                };
+                let mut out: Vec<&str> = Vec::new();
+                for p in path.drain(..) {
+                    match p {
+                        ".." => {
+                            out.pop();
+                        }
+                        "." | "" => {}
+                        p => out.push(p),
+                    }
+                }
+                targets.push(out.join("/"));
+            }
+        }
+        let parts: Vec<&String> = entries.iter().filter(|(_, b)| b == tags).map(|(n, _)| n).collect();
+        for part in &parts {
+            let owners = targets.iter().filter(|t| t == part).count();
+            assert_eq!(owners, 1, "tags part {part} is the target of one relationship, found {owners}");
+        }
+        parts.len()
     }
 
     fn link_to(slide: SlideId) -> Hyperlink {
