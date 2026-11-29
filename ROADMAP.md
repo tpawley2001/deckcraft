@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-11-28 | D0668: Insert › Icons: 43 more Lucide icons from the same release (money, charts, safety, nature, energy, transport, business, learning, devices, food), 113 in the gallery (from #1650). Tests `crates/engine/tests/icons_more_lucide.rs`. Scores unchanged. |
 | 2026-11-28 | D0656: a web or email address typed before a space or tab becomes a hyperlink (AutoFormat option "Internet and network paths with hyperlinks", on by default, `text.autocorrect` `hyperlinks`), as its own undo step. Tests `crates/engine/tests/autoformat_hyperlinks.rs`. Scores unchanged. |
 | 2026-11-28 | D0654: the Size and Position dialog shows and takes Height, Width, Horizontal and Vertical in the Preferences unit (cm, in, pt), with the unit in each label; inches stay the default (from #2011). Test `crates/ui-egui/tests/autocraft_regression_2010.rs`. Scores unchanged. |
 | 2026-11-28 | D0653: changing slide size with Ensure Fit or Maximize scales tables with their frames: column widths and row heights by the shape factors, cell margins and cell text (default 18 pt when unset) by the text factor, on slides, layouts and masters; merged cells are kept, undo restores the table and it survives native save/reopen (from #1714). Tests `table_scale_tests` in `crates/engine/src/cmd/design/slide_setup.rs`. Scores unchanged. |
@@ -524,6 +525,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-28 | trivial | Progress log: 43 more Lucide icons in Insert › Icons (#1650). Scores unchanged |
 | 2026-11-20 | trivial | Progress log: WMF scale and offset mapping records (#2069); scores unchanged |
 | 2026-11-16 | trivial | Progress log: export all slides as PNG or JPEG from the File tab (#2019); scores unchanged |
 | 2026-11-16 | minor | D0538: measured width tables now cover more punctuation, digits and accented letters: 672 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged. |
