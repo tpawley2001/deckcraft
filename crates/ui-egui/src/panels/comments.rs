@@ -56,12 +56,71 @@ pub(super) fn revisions(app: &mut SlideApp, ui: &mut Ui) {
                     }
                 });
             });
-            for d in c["details"].as_array().into_iter().flatten().filter_map(Value::as_str).take(8) {
-                ui.label(egui::RichText::new(format!("• {d}")).size(11.5).color(t.text_dim));
+            let shapes = c["shapes"].as_array().cloned().unwrap_or_default();
+            if shapes.is_empty() {
+                for d in c["details"].as_array().into_iter().flatten().filter_map(Value::as_str).take(8) {
+                    ui.label(egui::RichText::new(format!("• {d}")).size(11.5).color(t.text_dim));
+                }
+            }
+            for (k, sc) in shapes.iter().enumerate() {
+                shape_change(app, ui, &t, i, k, sc);
+            }
+            // Slide-level differences besides the objects' (layout, notes…).
+            if !shapes.is_empty() {
+                for d in c["details"].as_array().into_iter().flatten().filter_map(Value::as_str).skip(shapes.len()).take(8) {
+                    ui.label(egui::RichText::new(format!("• {d}")).size(11.5).color(t.text_dim));
+                }
             }
         });
         ui.add_space(4.0);
     }
+}
+
+/// One object's change on a changed slide: its label and what differs, with its own Accept and
+/// Reject.
+fn shape_change(app: &mut SlideApp, ui: &mut Ui, t: &Tokens, change: usize, k: usize, sc: &Value) {
+    let label = sc["label"].as_str().unwrap_or("?");
+    let what = match sc["kind"].as_str().unwrap_or("") {
+        "inserted" => "inserted".to_string(),
+        "deleted" => "deleted".to_string(),
+        _ => sc["details"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
+    };
+    let focused = app.ui.revision_focus == Some((change, k));
+    let frame = egui::Frame::NONE
+        .fill(if focused { t.selected } else { egui::Color32::TRANSPARENT })
+        .stroke(if focused { Stroke::new(1.0, t.accent) } else { Stroke::NONE })
+        .corner_radius(CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(4, 2));
+    frame.show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let text = format!("{label}: {what}");
+            let entry = ui.add(egui::Label::new(egui::RichText::new(&text).size(11.5).color(t.text_dim)).sense(Sense::click()).truncate());
+            if entry.clicked() {
+                app.ui.revision_focus = Some((change, k));
+                if let Some(id) = sc["id"].as_u64() {
+                    run(app, "edit.select", json!({"ids": [id]}));
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let reject = ui.small_button("Reject").on_hover_text(format!("Reject: {text}"));
+                reject.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Reject {text}")));
+                let accept = ui.small_button("Accept").on_hover_text(format!("Accept: {text}"));
+                accept.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Accept {text}")));
+                if focused && std::mem::take(&mut app.ui.revision_focus_request) {
+                    accept.request_focus();
+                    accept.scroll_to_me(Some(egui::Align::Center));
+                }
+                if reject.clicked() {
+                    app.ui.revision_focus = None;
+                    run(app, "review.reject", json!({"index": change, "shape": k}));
+                }
+                if accept.clicked() {
+                    app.ui.revision_focus = None;
+                    run(app, "review.accept", json!({"index": change, "shape": k}));
+                }
+            });
+        });
+    });
 }
 
 pub(super) fn comments(app: &mut SlideApp, ui: &mut Ui) {

@@ -92,6 +92,12 @@ pub struct UiState {
     /// Comment the Review Previous/Next buttons last landed on: `(slide, index)`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_focus: Option<(usize, usize)>,
+    /// The Revisions pane's object change a slide marker last picked: `(change, shape)` indices.
+    #[serde(skip)]
+    pub revision_focus: Option<(usize, usize)>,
+    /// Move keyboard focus to that entry once the pane draws it.
+    #[serde(skip)]
+    pub revision_focus_request: bool,
     /// Quick Access Toolbar buttons, left to right.
     pub qat: Vec<qat::QatItem>,
     /// Pirate flavour in the chrome (start page greeting, empty states, About). Menus, commands,
@@ -129,6 +135,8 @@ impl Default for UiState {
             smartart_drafts: (0, vec![]),
             grayscale: false,
             comment_focus: None,
+            revision_focus: None,
+            revision_focus_request: false,
             qat: qat::defaults(),
             pirate_speak: true,
         }

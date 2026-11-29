@@ -438,7 +438,7 @@ Zoom: live thumbnails, the zoom-in animation and the native `p166:sldZm` element
 (1 h; the picker shows thumbnails and `slide.reuseList` picks which slides of a file to insert, #1103; reused content now fits the destination size),
 artistic effects (3–6 h for the other 15 of 22; 7 approximated; all imported imgLayer effects and opaque originals round-tripped), remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
-audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each revision, or all (#850; per-object accept and reject, markers on the slide: 2–4 h), password protection (4–6 h, ECMA-376
+audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box, merging comments: 3–5 h), password protection (4–6 h, ECMA-376
 agile encryption and an open-password prompt; RC4 CryptoAPI `.ppt` files already open given the password), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
 (6–10 h; Insert › Icons places a Lucide stroke set).
 
@@ -519,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | Compare lists each object's change on a changed slide (`shapes`), accepted or rejected on its own (`review.accept`/`review.reject {index, shape}`), with a marker on each changed object; the #850 entry now keeps text-run revisions and comment merging. Scores unchanged |
 | 2026-11-29 | minor | Insert › Object (`insert.object`): a Word, Excel or PowerPoint file embedded (`/ppt/embeddings/`) or linked as an OLE object shown as an icon; dialogs 42 → 43, Print is the dialog still named missing. No OLE Package for other file types |
 | 2026-11-28 | trivial | D0671 (from #808): Home › Font list draws each family name in its own typeface in a wider list (280 pt; field 160 pt); long names end in "…". Scores unchanged |
 | 2026-11-28 | trivial | D0669: Reuse Slides picker shows each slide's thumbnail (from #1485); the smaller row keeps only a docked pane |

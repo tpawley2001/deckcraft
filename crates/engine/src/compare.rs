@@ -30,6 +30,8 @@ pub struct ChangeKey {
     kind: ChangeKind,
     open: Option<SlideId>,
     revised: Option<usize>,
+    /// For one object's change on a changed slide: (open deck's shape id, file's shape id).
+    shape: Option<(Option<u32>, Option<u32>)>,
 }
 
 impl ChangeKey {
@@ -38,7 +40,12 @@ impl ChangeKey {
             ChangeKind::Inserted => None,
             ChangeKind::Changed | ChangeKind::Deleted => doc.slides.get(change.slide).map(|s| s.id),
         };
-        ChangeKey { kind: change.kind, open, revised: change.revised }
+        ChangeKey { kind: change.kind, open, revised: change.revised, shape: None }
+    }
+
+    /// The key of one object's change `sc` on the changed slide `change`.
+    pub fn of_shape(doc: &Presentation, change: &Change, sc: &ShapeChange) -> ChangeKey {
+        ChangeKey { shape: Some((sc.id, sc.revised_id)), ..ChangeKey::of(doc, change) }
     }
 }
 
@@ -46,7 +53,22 @@ impl ChangeKey {
 pub fn pending(doc: &Presentation, c: &Compare) -> Vec<Change> {
     let mut out = diff(doc, &c.revised, c.by_position);
     out.retain(|ch| !is_rejected(doc, c, ch));
+    for ch in &mut out {
+        if ch.kind == ChangeKind::Changed && !ch.shapes.is_empty() {
+            let all = std::mem::take(&mut ch.shapes);
+            ch.shapes = all.into_iter().filter(|sc| !shape_rejected(doc, c, ch, sc)).collect();
+        }
+    }
+    // A changed slide whose object changes are all settled and that differs in nothing else.
+    out.retain(|ch| ch.kind != ChangeKind::Changed || ch.slide_level || !ch.shapes.is_empty());
     out
+}
+
+/// Whether the object change `sc` on the changed slide `ch` was rejected. With positional matching
+/// the open slide can be re-paired, so the revised slide and the shape ids decide.
+fn shape_rejected(doc: &Presentation, c: &Compare, ch: &Change, sc: &ShapeChange) -> bool {
+    let key = ChangeKey::of_shape(doc, ch, sc);
+    c.rejected.contains(&key) || (c.by_position && c.rejected.iter().any(|k| k.shape == key.shape && k.revised == key.revised))
 }
 
 /// Whether `ch` was rejected. Positional matching re-pairs slides by index when the open deck gains
@@ -63,9 +85,9 @@ fn is_rejected(doc: &Presentation, c: &Compare, ch: &Change) -> bool {
     match ch.kind {
         ChangeKind::Deleted => {
             let open = doc.slides.get(ch.slide).map(|s| s.id);
-            open.is_some() && c.rejected.iter().any(|k| k.open == open)
+            open.is_some() && c.rejected.iter().any(|k| k.shape.is_none() && k.open == open)
         }
-        _ => ch.revised.is_some() && c.rejected.iter().any(|k| k.revised == ch.revised),
+        _ => ch.revised.is_some() && c.rejected.iter().any(|k| k.shape.is_none() && k.revised == ch.revised),
     }
 }
 
@@ -103,6 +125,35 @@ pub struct Change {
     pub revised: Option<usize>,
     /// What differs, readable: `Title 1: text`, `Picture 3 inserted`, `notes`…
     pub details: Vec<String>,
+    /// For a changed slide: each object's change, which can be accepted or rejected on its own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shapes: Vec<ShapeChange>,
+    /// The slide differs in more than its objects (layout, notes, transition, background…), so it
+    /// stays listed when every object change is settled.
+    #[serde(skip)]
+    pub slide_level: bool,
+}
+
+/// One object's change on a changed slide: a top-level shape (a group counts as one).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShapeChange {
+    /// `changed` (in both, different), `inserted` (only in the compared file) or `deleted` (only
+    /// in the open deck).
+    pub kind: ChangeKind,
+    /// `deck` or `file` for a shape only one side has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_in: Option<&'static str>,
+    /// The open deck's shape id (none for inserted).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<u32>,
+    /// The compared file's shape id (none for deleted).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revised_id: Option<u32>,
+    /// The shape's name, or `Shape <id>`.
+    pub label: String,
+    /// What differs: `text`, `moved`, `formatting`…; for a shape one side has alone, which side.
+    pub details: Vec<String>,
 }
 
 const MAX_DETAILS: usize = 50;
@@ -124,9 +175,18 @@ pub fn diff(cur: &Presentation, rev: &Presentation, by_position: bool) -> Vec<Ch
     let mut media = Media::new(cur, rev);
     for (i, j) in &pairs {
         let (Some(a), Some(b)) = (cur.slides.get(*i), rev.slides.get(*j)) else { continue };
-        let details = slide_details(cur, a, rev, b, &mut media);
+        let (details, shapes, slide_level) = slide_details(cur, a, rev, b, &mut media);
         if !details.is_empty() {
-            out.push(Change { kind: ChangeKind::Changed, slide: *i, number: i.saturating_add(1), only_in: None, revised: Some(*j), details });
+            out.push(Change {
+                kind: ChangeKind::Changed,
+                slide: *i,
+                number: i.saturating_add(1),
+                only_in: None,
+                revised: Some(*j),
+                details,
+                shapes,
+                slide_level,
+            });
         }
     }
     for (i, s) in cur.slides.iter().enumerate() {
@@ -138,6 +198,8 @@ pub fn diff(cur: &Presentation, rev: &Presentation, by_position: bool) -> Vec<Ch
                 only_in: Some("deck"),
                 revised: None,
                 details: vec![slide_title(s)],
+                shapes: vec![],
+                slide_level: true,
             });
         }
     }
@@ -160,6 +222,8 @@ pub fn diff(cur: &Presentation, rev: &Presentation, by_position: bool) -> Vec<Ch
                 only_in: Some("file"),
                 revised: Some(j),
                 details: vec![slide_title(s)],
+                shapes: vec![],
+                slide_level: true,
             });
         }
     }
@@ -239,8 +303,8 @@ fn turn(ctx: Option<&Ctx>, s: &Shape) -> (f64, bool, bool) {
     drawn_box(ctx, s).map_or((0.0, false, false), |x| (x.rot, x.flip_h, x.flip_v))
 }
 
-fn shape_details(ca: Option<&Ctx>, a: &Shape, cb: Option<&Ctx>, b: &Shape, media: &mut Media, out: &mut Vec<String>) {
-    let label = shape_label(b);
+/// What differs between the open deck's shape `a` and the file's `b`: `text`, `moved`…
+fn shape_details(ca: Option<&Ctx>, a: &Shape, cb: Option<&Ctx>, b: &Shape, media: &mut Media) -> Vec<&'static str> {
     let text = |s: &Shape| s.text.as_ref().map(|t| t.text()).unwrap_or_default();
     let mut what = vec![];
     if text(a) != text(b) {
@@ -295,15 +359,13 @@ fn shape_details(ca: Option<&Ctx>, a: &Shape, cb: Option<&Ctx>, b: &Shape, media
     if x != y {
         what.push("properties");
     }
-    if !what.is_empty() {
-        out.push(format!("{label}: {}", what.join(", ")));
-    }
+    what
 }
 
-fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, media: &mut Media) -> Vec<String> {
-    let mut out = vec![];
+/// For each shape of `a` (the open slide), the index of the shape of `b` (the file's) it matches:
+/// by id, then by name in order; a shape whose match is already taken has none.
+fn match_shapes(a: &Slide, b: &Slide) -> Vec<Option<usize>> {
     let mut used: HashSet<usize> = HashSet::new();
-    let (ca, cb) = (Ctx::for_slide(cp, a), Ctx::for_slide(rp, b));
     // The revised shapes by id (first wins) and by name (in order, with a cursor past used ones).
     let mut by_id: HashMap<ShapeId, usize> = HashMap::new();
     let mut by_name: HashMap<&str, (Vec<usize>, usize)> = HashMap::new();
@@ -313,6 +375,7 @@ fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, med
             by_name.entry(x.name.as_str()).or_default().0.push(k);
         }
     }
+    let mut out = Vec::with_capacity(a.shapes.len());
     for sa in &a.shapes {
         let k = by_id.get(&sa.id).copied().or_else(|| {
             let (ks, next) = by_name.get_mut(sa.name.as_str())?;
@@ -324,18 +387,69 @@ fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, med
         match k {
             Some(k) if !used.contains(&k) => {
                 used.insert(k);
-                if let Some(sb) = b.shapes.get(k) {
-                    shape_details(ca.as_ref(), sa, cb.as_ref(), sb, media, &mut out);
+                out.push(Some(k));
+            }
+            _ => out.push(None),
+        }
+    }
+    out
+}
+
+/// A changed slide's readable details, its object changes, and whether it differs in more than
+/// its objects.
+fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, media: &mut Media) -> (Vec<String>, Vec<ShapeChange>, bool) {
+    let mut out = vec![];
+    let mut shapes = vec![];
+    let (ca, cb) = (Ctx::for_slide(cp, a), Ctx::for_slide(rp, b));
+    let matches = match_shapes(a, b);
+    let mut used: HashSet<usize> = HashSet::new();
+    for (sa, k) in a.shapes.iter().zip(&matches) {
+        match k.and_then(|k| b.shapes.get(k).map(|sb| (k, sb))) {
+            Some((k, sb)) => {
+                used.insert(k);
+                let what = shape_details(ca.as_ref(), sa, cb.as_ref(), sb, media);
+                if !what.is_empty() {
+                    let label = shape_label(sb);
+                    out.push(format!("{label}: {}", what.join(", ")));
+                    shapes.push(ShapeChange {
+                        kind: ChangeKind::Changed,
+                        only_in: None,
+                        id: Some(sa.id.0),
+                        revised_id: Some(sb.id.0),
+                        label,
+                        details: what.into_iter().map(String::from).collect(),
+                    });
                 }
             }
-            _ => out.push(format!("{} deleted (only in the deck)", shape_label(sa))),
+            None => {
+                let label = shape_label(sa);
+                out.push(format!("{label} deleted (only in the deck)"));
+                shapes.push(ShapeChange {
+                    kind: ChangeKind::Deleted,
+                    only_in: Some("deck"),
+                    id: Some(sa.id.0),
+                    revised_id: None,
+                    label,
+                    details: vec!["only in the deck".into()],
+                });
+            }
         }
     }
     for (k, sb) in b.shapes.iter().enumerate() {
         if !used.contains(&k) {
-            out.push(format!("{} inserted (only in the file)", shape_label(sb)));
+            let label = shape_label(sb);
+            out.push(format!("{label} inserted (only in the file)"));
+            shapes.push(ShapeChange {
+                kind: ChangeKind::Inserted,
+                only_in: Some("file"),
+                id: None,
+                revised_id: Some(sb.id.0),
+                label,
+                details: vec!["only in the file".into()],
+            });
         }
     }
+    let by_shapes = out.len();
     let order = |s: &Slide| s.shapes.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
     if out.is_empty() && order(a) != order(b) {
         out.push("order of objects".into());
@@ -364,21 +478,18 @@ fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, med
     if a.hidden != b.hidden {
         out.push(if b.hidden { "hidden" } else { "shown" }.into());
     }
+    let slide_level = out.len() > by_shapes;
     out.truncate(MAX_DETAILS);
-    out
+    (out, shapes, slide_level)
 }
 
 fn max_shape_id(shapes: &[Shape], m: &mut u32) {
     deckcraft_model::walk(shapes, &mut |s, _| *m = (*m).max(s.id.0));
 }
 
-/// The revised slide made to live in `doc`: its media copied over (remapped on an id clash), shape
-/// ids kept unless another slide of `doc` uses them (then fresh, animations following), and its
-/// layout matched by id, then by name, then the first layout. An error when `doc` has used every
-/// object id and cannot take the slide without duplicating ids (#407).
-pub fn adopt(doc: &mut Presentation, rev: &Presentation, slide: &Slide, replacing: Option<SlideId>) -> crate::Result<Slide> {
-    let mut sl = slide.clone();
-    // Media.
+/// The revised deck's media `ids` copied into `doc`: kept when `doc` has the same bytes under the
+/// id or lacks the id, else added under a new id. Returns the remapped ids.
+fn copy_media(doc: &mut Presentation, rev: &Presentation, ids: Vec<MediaId>) -> crate::Result<HashMap<MediaId, MediaId>> {
     let mut media_map: HashMap<MediaId, MediaId> = HashMap::new();
     // Both decks' media by id (the first item with an id wins, as in `Presentation::media`),
     // looked up once per reference instead of searched.
@@ -390,7 +501,7 @@ pub fn adopt(doc: &mut Presentation, rev: &Presentation, slide: &Slide, replacin
     for (i, m) in doc.media.iter().enumerate() {
         doc_at.entry(m.id).or_insert(i);
     }
-    for id in crate::media_refs::slide_media(&sl) {
+    for id in ids {
         let Some(m) = rev_at.get(&id).and_then(|&i| rev.media.get(i)) else { continue };
         match doc_at.get(&id).and_then(|&i| doc.media.get(i)) {
             Some(x) if x.data == m.data => {}
@@ -412,6 +523,40 @@ pub fn adopt(doc: &mut Presentation, rev: &Presentation, slide: &Slide, replacin
             }
         }
     }
+    Ok(media_map)
+}
+
+/// Give every shape (groups' children too) whose id is `taken` a fresh id, recording the change.
+fn fresh_ids(
+    doc: &mut Presentation,
+    shapes: &mut [Shape],
+    taken: &HashSet<u32>,
+    ids: &mut HashMap<ShapeId, ShapeId>,
+    depth: usize,
+) -> crate::Result<()> {
+    if depth > 64 {
+        return Ok(());
+    }
+    for s in shapes {
+        if taken.contains(&s.id.0) {
+            let new = ShapeId(doc.alloc_id().ok_or_else(|| crate::cmd::bad("review.accept", crate::cmd::NO_ID_SPACE))?);
+            ids.insert(s.id, new);
+            s.id = new;
+        }
+        if let Some(ch) = s.children_mut() {
+            fresh_ids(doc, ch, taken, ids, depth + 1)?;
+        }
+    }
+    Ok(())
+}
+
+/// The revised slide made to live in `doc`: its media copied over (remapped on an id clash), shape
+/// ids kept unless another slide of `doc` uses them (then fresh, animations following), and its
+/// layout matched by id, then by name, then the first layout. An error when `doc` has used every
+/// object id and cannot take the slide without duplicating ids (#407).
+pub fn adopt(doc: &mut Presentation, rev: &Presentation, slide: &Slide, replacing: Option<SlideId>) -> crate::Result<Slide> {
+    let mut sl = slide.clone();
+    let media_map = copy_media(doc, rev, crate::media_refs::slide_media(&sl))?;
     // Shape ids used elsewhere in the open deck.
     let mut taken: HashSet<u32> = HashSet::new();
     for s in doc.slides.iter().filter(|s| Some(s.id) != replacing) {
@@ -420,29 +565,7 @@ pub fn adopt(doc: &mut Presentation, rev: &Presentation, slide: &Slide, replacin
         });
     }
     let mut id_map: HashMap<ShapeId, ShapeId> = HashMap::new();
-    fn rec(
-        doc: &mut Presentation,
-        shapes: &mut [Shape],
-        taken: &HashSet<u32>,
-        ids: &mut HashMap<ShapeId, ShapeId>,
-        depth: usize,
-    ) -> crate::Result<()> {
-        if depth > 64 {
-            return Ok(());
-        }
-        for s in shapes {
-            if taken.contains(&s.id.0) {
-                let new = ShapeId(doc.alloc_id().ok_or_else(|| crate::cmd::bad("review.accept", crate::cmd::NO_ID_SPACE))?);
-                ids.insert(s.id, new);
-                s.id = new;
-            }
-            if let Some(ch) = s.children_mut() {
-                rec(doc, ch, taken, ids, depth + 1)?;
-            }
-        }
-        Ok(())
-    }
-    rec(doc, &mut sl.shapes, &taken, &mut id_map, 0)?;
+    fresh_ids(doc, &mut sl.shapes, &taken, &mut id_map, 0)?;
     crate::media_refs::visit_mut::slide(&mut sl, &mut |m: &mut MediaId| {
         if let Some(n) = media_map.get(m) {
             *m = *n;
@@ -523,6 +646,132 @@ pub fn accept(doc: &mut Presentation, rev: &Presentation, change: &Change) -> cr
             }
             doc.slides.remove(change.slide);
             Ok(Some(change.slide.min(doc.slides.len().saturating_sub(1))))
+        }
+    }
+}
+
+/// The file's top-level shape `shape` (on the file's slide `file`) made to live on the open slide
+/// at `slide`: its media copied over, ids that `doc` uses elsewhere made fresh, and, replacing the
+/// open shape at `replacing`, that shape's id kept so the two still match. A placeholder without a
+/// box of its own gets the file's box where this deck's layout would draw it elsewhere.
+fn adopt_shape(
+    doc: &mut Presentation,
+    rev: &Presentation,
+    file: &Slide,
+    shape: &Shape,
+    slide: usize,
+    replacing: Option<usize>,
+) -> crate::Result<Shape> {
+    let mut sh = shape.clone();
+    let media_map = copy_media(doc, rev, crate::media_refs::shapes_media(std::slice::from_ref(&sh)))?;
+    crate::media_refs::visit_mut::shape(&mut sh, &mut |m: &mut MediaId| {
+        if let Some(n) = media_map.get(m) {
+            *m = *n;
+        }
+    });
+    let mut taken: HashSet<u32> = HashSet::new();
+    let mut keep = None;
+    for (i, s) in doc.slides.iter().enumerate() {
+        for (k, x) in s.shapes.iter().enumerate() {
+            if i == slide && Some(k) == replacing {
+                keep = Some(x.id);
+                continue;
+            }
+            deckcraft_model::walk(std::slice::from_ref(x), &mut |y, _| {
+                taken.insert(y.id.0);
+            });
+        }
+    }
+    let mut max = 0;
+    max_shape_id(std::slice::from_ref(&sh), &mut max);
+    doc.next_id = doc.next_id.max(max);
+    let mut id_map = HashMap::new();
+    match keep {
+        Some(id) => {
+            taken.insert(id.0);
+            if let Some(ch) = sh.children_mut() {
+                fresh_ids(doc, ch, &taken, &mut id_map, 1)?;
+            }
+            sh.id = id;
+        }
+        None => fresh_ids(doc, std::slice::from_mut(&mut sh), &taken, &mut id_map, 0)?,
+    }
+    if sh.xfrm.is_none()
+        && let (Some(fc), Some(open)) = (Ctx::for_slide(rev, file), doc.slides.get(slide))
+        && let Some(here) = Ctx::for_slide(doc, open)
+    {
+        let want = deckcraft_model::resolve::xfrm(&fc, shape);
+        if deckcraft_model::resolve::xfrm(&here, &sh) != want {
+            sh.xfrm = Some(want);
+        }
+    }
+    Ok(sh)
+}
+
+/// Apply one object's change `sc` of the changed slide `change` (from [`pending`]) to `doc`, the
+/// file's side: a changed shape becomes the file's (same place in the stack), a shape only in the
+/// file is added above the open shape matching the nearest one below it in the file, a shape only
+/// in the deck is removed. Returns the slide index and the shape to select (`None` when the change
+/// no longer applies), or an error when `doc` has used every object id.
+pub fn accept_shape(
+    doc: &mut Presentation,
+    rev: &Presentation,
+    change: &Change,
+    sc: &ShapeChange,
+) -> crate::Result<Option<(usize, Option<ShapeId>)>> {
+    if change.kind != ChangeKind::Changed {
+        return Ok(None);
+    }
+    let Some(file) = change.revised.and_then(|r| rev.slides.get(r)).cloned() else { return Ok(None) };
+    let Some(open) = doc.slides.get(change.slide).cloned() else { return Ok(None) };
+    let matches = match_shapes(&open, &file);
+    let open_at = sc.id.and_then(|id| open.shapes.iter().position(|x| x.id.0 == id));
+    let at = change.slide;
+    match sc.kind {
+        ChangeKind::Changed => {
+            let Some(i) = open_at else { return Ok(None) };
+            let Some(k) = matches.get(i).copied().flatten() else { return Ok(None) };
+            let Some(fs) = file.shapes.get(k) else { return Ok(None) };
+            let new = adopt_shape(doc, rev, &file, fs, at, Some(i))?;
+            let id = new.id;
+            let Some(slot) = doc.slides.get_mut(at).and_then(|s| Arc::make_mut(s).shapes.get_mut(i)) else { return Ok(None) };
+            *slot = new;
+            Ok(Some((at, Some(id))))
+        }
+        ChangeKind::Inserted => {
+            let matched: HashSet<usize> = matches.iter().flatten().copied().collect();
+            let Some(k) = file.shapes.iter().enumerate().position(|(k, x)| Some(x.id.0) == sc.revised_id && !matched.contains(&k)) else {
+                return Ok(None);
+            };
+            let Some(fs) = file.shapes.get(k) else { return Ok(None) };
+            // Above the open shape matching the nearest file shape below this one.
+            let below = (0..k).rev().find_map(|j| matches.iter().position(|m| *m == Some(j)));
+            let pos = below.map_or(0, |i| i + 1);
+            let new = adopt_shape(doc, rev, &file, fs, at, None)?;
+            let id = new.id;
+            let Some(sl) = doc.slides.get_mut(at) else { return Ok(None) };
+            let shapes = &mut Arc::make_mut(sl).shapes;
+            shapes.insert(pos.min(shapes.len()), new);
+            Ok(Some((at, Some(id))))
+        }
+        ChangeKind::Deleted => {
+            let Some(i) = open_at else { return Ok(None) };
+            let Some(sl) = doc.slides.get_mut(at) else { return Ok(None) };
+            let sl = Arc::make_mut(sl);
+            if i >= sl.shapes.len() {
+                return Ok(None);
+            }
+            let gone_shape = sl.shapes.remove(i);
+            let mut gone = HashSet::new();
+            deckcraft_model::walk(std::slice::from_ref(&gone_shape), &mut |x, _| {
+                gone.insert(x.id);
+            });
+            // Its animations go too; effects it triggered fall back to the main sequence.
+            sl.animations.retain(|a| !gone.contains(&a.shape));
+            for a in sl.animations.iter_mut().filter(|a| a.trigger.is_some_and(|t| gone.contains(&t))) {
+                a.trigger = None;
+            }
+            Ok(Some((at, None)))
         }
     }
 }
