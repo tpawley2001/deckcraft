@@ -68,7 +68,8 @@ impl Show {
             return;
         }
         // Where the click areas put the tile (inside a group too), else its own frame.
-        let placed = self.links.as_ref().filter(|(i, ..)| *i == from).and_then(|(_, _, shapes)| shapes.iter().find(|p| p.id == id)).map(|p| p.rect);
+        let placed =
+            self.links.as_ref().filter(|(i, ..)| *i == from).and_then(|(_, _, shapes, _)| shapes.iter().find(|p| p.id == id)).map(|p| p.rect);
         let rect =
             placed.map_or((x.x as f32, x.y as f32, x.w as f32, x.h as f32), |r| (r.x0 as f32, r.y0 as f32, r.width() as f32, r.height() as f32));
         let size = (doc.slide_size.width as f32, doc.slide_size.height as f32);
