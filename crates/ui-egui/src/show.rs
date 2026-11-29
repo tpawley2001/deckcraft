@@ -50,6 +50,8 @@ pub struct Show {
     pub rehearse: bool,
     /// Set Up Slide Show ▸ Keep mouse cursor visible: a still pointer is not hidden (#1445).
     pub keep_cursor: bool,
+    /// Ctrl+H (Cmd+I on a Mac) hid the pointer until Ctrl+A or Ctrl+U (Cmd+U) brings it back.
+    hide_pointer: bool,
     timeline: Option<(usize, Timeline)>,
     step_start: f64,
     slide_start: f64,
@@ -300,6 +302,7 @@ impl Show {
             autoplay: false,
             rehearse: false,
             keep_cursor: false,
+            hide_pointer: false,
             timeline: None,
             step_start: 0.0,
             slide_start: 0.0,
@@ -510,7 +513,7 @@ impl Show {
     /// Whether a still pointer is hidden: after 2.5 s in a full-screen show, unless Keep mouse
     /// cursor visible is on. Reading View always keeps it.
     fn hides_idle_cursor(&self, now: f64) -> bool {
-        !self.pointer_awake(now) && !self.reading && !self.keep_cursor
+        self.hide_pointer || (!self.pointer_awake(now) && !self.reading && !self.keep_cursor)
     }
 
     /// Pen and laser are different pointers: turning one on puts the other away.
@@ -533,6 +536,7 @@ impl Show {
 
     /// The arrow pointer: no ink and no laser dot.
     fn arrow(&mut self) {
+        self.hide_pointer = false;
         self.pen = false;
         self.laser = false;
         self.laser_at = None;
@@ -729,6 +733,8 @@ mod tests;
 mod tests_hover_action;
 #[cfg(test)]
 mod tests_presenter_laser;
+#[cfg(test)]
+mod tests_shortcuts_325;
 #[cfg(test)]
 mod tests_text_hover_action;
 #[cfg(test)]

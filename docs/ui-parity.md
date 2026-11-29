@@ -1,6 +1,6 @@
 # UI parity with PowerPoint
 
-> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-28 · **Change:** minor (Format Shape Line: every dash type in one list, separate arrowhead width and length; scores unchanged; earlier: Format Painter paints text in another box: drag across it, double-click a word or triple-click a paragraph, #1216; Text Options, #1448; earlier: File › Export › Change File Type and Save As export every slide as PNG or JPEG, #2019; scores unchanged; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged; earlier: Microsoft 365; earlier: locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-29 · **Change:** minor (shortcut audit against PowerPoint's Windows and Mac lists: platform keys for slides, order, group, rotate, nudge, resize, media and the show, from #325; scores unchanged; earlier: Format Shape Line: every dash type in one list, separate arrowhead width and length; scores unchanged; earlier: Format Painter paints text in another box: drag across it, double-click a word or triple-click a paragraph, #1216; Text Options, #1448; earlier: File › Export › Change File Type and Save As export every slide as PNG or JPEG, #2019; scores unchanged; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged; earlier: Microsoft 365; earlier: locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 How DeckCraft looks and feels next to PowerPoint: the shell, the ribbon, menus, panes, dialogs,
 direct manipulation, keyboard and precision. Observations of PowerPoint are kept locally in
@@ -112,7 +112,51 @@ menu colours taken from the theme tokens (menu `chrome`, page `card`).
 Every common PowerPoint for Mac shortcut is bound (checklist row done): new slide, duplicate,
 group/ungroup, bold/italic/underline, alignment, font size, list levels, Format Painter, the Font
 dialog (Cmd+T), show from start/current, view switching. Not yet: Cmd+F Find opening a find bar on the slide, Option+drag
-precision without snapping, F6 pane cycling, ribbon KeyTips (Windows).
+precision without snapping, F6 pane cycling, ribbon KeyTips (Windows). Where PowerPoint for
+Windows and for Mac disagree, DeckCraft follows the platform it runs on (`Session::mac_keys`); the
+audit below lists the keys checked.
+
+### Shortcut audit
+
+Checked against Microsoft's published "Keyboard shortcuts in PowerPoint" (Windows and Mac tables)
+and "Use keyboard shortcuts to deliver PowerPoint presentations", from storytold/deckcraft#325.
+Keys live in `crates/engine/src/keys.rs` (`Session::key`: editing, objects, slides and the
+`PLATFORM_SHORTCUTS` table), each command's own `shortcut` in `crates/engine/src/cmd/*`,
+`menus::ui_shortcut` and `SlideApp::quit_key` (UI-only keys) and `show/keys.rs` and `show/media.rs`
+(during a show). The keyboard, the control channel's `ui.key` and MCP reach the same handling.
+Tests: `crates/engine/src/tests_shortcuts_325.rs`, `crates/ui-egui/src/show/tests_shortcuts_325.rs`.
+
+| Shortcut (Windows) | Mac | Action | Status |
+|---|---|---|---|
+| Ctrl+M | Cmd+Shift+N (Cmd+M stays the system's Minimize) | new slide | **added** (Windows) |
+| Ctrl+Shift+D | Cmd+Shift+D | duplicate slide | **added** |
+| Ctrl+Up / Down, Ctrl+Shift+Up / Down | Cmd+Up / Down, Cmd+Shift+Up / Down | move the selected slides one place / to the start or end | **added** |
+| Ctrl+G / Ctrl+Shift+G / Ctrl+Shift+J | Cmd+Option+G / Cmd+Option+Shift+G / Cmd+Option+J | group, ungroup, regroup | **added** (Windows); Mac present |
+| Ctrl+Shift+] / [, Ctrl+] / [ | Cmd+Shift+F / B, Cmd+Option+Shift+F / B | bring to front / send to back, forward / backward | Mac **added**; Windows present |
+| Alt+Shift+C / V | Cmd+Option+Shift+C / V | copy / paste animation | Mac **added**; Windows present |
+| Alt+Left / Right | Option+Left / Right | rotate 15° counterclockwise / clockwise | **added** (Alt+Left/Right nudged 1 pt before) |
+| Ctrl+arrows | Cmd+arrows | nudge 1 pt (an object selected, not editing text) | **added** |
+| Shift+arrows | Shift+arrows | resize: Right / Up grow, Left / Down shrink | **added** (table cell ranges keep Shift+arrows) |
+| Ctrl+Alt+5 | — | select the first object (not while editing text) | **added** |
+| Ctrl+Space | Space | play / pause the selected audio or video (Ctrl+Space clears formatting otherwise) | **added** |
+| Ctrl+Space, Ctrl+Shift+Z | Control+Space; Cmd+Shift+Z is Redo | clear character formatting | Ctrl+Shift+Z **added** (Windows); Mac Cmd+Shift+Z Redo **added** |
+| Ctrl+Q | Cmd+Q (app menu) | quit, asking about unsaved changes | **added** (Windows) |
+| Ctrl+= / Ctrl+Shift+= | Cmd+= / Cmd+Shift+= | subscript / superscript | unchanged (#1930) |
+
+During a slide show:
+
+| Shortcut (Windows) | Mac | Action | Status |
+|---|---|---|---|
+| H | H | the next slide when it is hidden | **added** |
+| — | Cmd+. | end the show (. alone blacks the screen) | **added** |
+| Ctrl+H, Ctrl+A, Ctrl+U | Cmd+I, Cmd+A, Cmd+U | hide the pointer now; show the arrow; hide it only when idle | **added** |
+| Alt+P, Ctrl+Space, Alt+Q | same | play or pause, stop the slide's media (the playing one, else the first) | **added** |
+| Alt+Shift+Page Down / Up, Alt+Shift+Right / Left | same | seek 3 s; seek 0.25 s and pause | **added** |
+| Ctrl+L, Ctrl+P, E, B / W, Esc | Cmd+L, Cmd+P, E, B / W, Esc | laser, pen, erase ink, black / white screen, end | present |
+
+The PR's other rows (F6 pane cycling, Presenter View from Alt+F5, Ctrl+Enter to the next
+placeholder, view keys Cmd+1 to 4, outline levels, KeyTips) are outside this change; their status
+above is unchanged.
 
 ### Text editing keys
 
@@ -171,6 +215,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | Shortcut audit (from #325): platform keys for new, duplicate and move slide, group, order, animation painter, rotate, nudge, resize, select first object, media play/pause, clear formatting, quit, and show keys for hidden slides, the pointer and media. Scores unchanged |
 | 2026-11-29 | trivial | Round Dot (`sysDot`, round cap) and Square Dot (`sysDash`, flat cap) mean the same in the Home Shape Outline Dashes menu and the Format Shape Line list, and a PowerPoint deck's `sysDot` line shows as Round Dot; scores unchanged |
 | 2026-11-29 | trivial | Insert › Object: the Insert Object dialog (Create from file, Link, Display as icon always on); dialogs 42 → 43 |
 | 2026-11-28 | minor | Format Shape Line: the Dash type list offers every dash style (Round Dot and Square Dot are the dot dash with a round or square cap, as PowerPoint saves them), and each arrowhead has separate Width and Length sizes (`shape.line` headWidth, headLength, tailWidth, tailLength; from #1436) |

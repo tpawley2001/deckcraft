@@ -66,7 +66,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_selection,
             move_by
         ),
-        cmd!("shape.resize", "Size", ["Shape Format", "Size"], None, "{w?: pt, h?: pt, lockAspect?: bool, ids?}", has_selection, resize),
+        cmd!(
+            "shape.resize",
+            "Size",
+            ["Shape Format", "Size"],
+            None,
+            "{w?: pt, h?: pt, dw?, dh?: pt (relative; Shift+arrows), lockAspect?: bool, ids?}",
+            has_selection,
+            resize
+        ),
         cmd!("shape.setBounds", "Position and Size", [], None, "{x, y, w, h, ids?}", has_selection, set_bounds),
         cmd!(
             "shape.rotate",
@@ -209,9 +217,12 @@ fn move_by(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn resize(s: &mut Session, p: &Value) -> Result<Value> {
     let (w, h) = (f64_param(p, "w").map(|v| v.max(0.0)), f64_param(p, "h").map(|v| v.max(0.0)));
+    let (dw, dh) = (f64_param(p, "dw"), f64_param(p, "dh"));
     let lock = bool_or(p, "lockAspect", false);
     edit_geometry(s, p, "shape.resize", |sh| {
         if let Some(x) = sh.xfrm.as_mut() {
+            // Relative sizes: every shape grows or shrinks by the same amount, never below zero.
+            let (w, h) = (w.or(dw.map(|d| (x.w + d).max(0.0))), h.or(dh.map(|d| (x.h + d).max(0.0))));
             let ar = if x.h > 0.0 { x.w / x.h } else { 1.0 };
             let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
             match (w, h, lock) {

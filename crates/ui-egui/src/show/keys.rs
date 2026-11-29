@@ -190,6 +190,16 @@ fn navigation_key(
             actions.push(show.state.prev(doc));
         }
         P if m.command => show.set_pen(!show.pen),
+        // Cmd+. ends the show on a Mac (. alone blacks the screen).
+        Period if m.command => *keep = false,
+        // H: the next slide when it is hidden.
+        H if plain(m) => {
+            let next = show.state.slide + 1;
+            if doc.slides.get(next).is_some_and(|s| s.hidden) {
+                show.ended = false;
+                actions.push(show.state.goto(doc, next));
+            }
+        }
         P => {
             show.ended = false;
             actions.push(show.state.prev(doc));
@@ -216,6 +226,9 @@ fn tool_key(show: &mut Show, doc: &Presentation, k: egui::Key, m: egui::Modifier
     match k {
         L if m.command => show.set_laser(!show.laser),
         A if m.command => show.arrow(),
+        // The pointer: Ctrl+H (Cmd+I) hides it now; Ctrl+U (Cmd+U) hides it again only when idle.
+        H | I if m.command && !m.shift && !m.alt => show.hide_pointer = true,
+        U if m.command && !m.shift && !m.alt => show.hide_pointer = false,
         B | Period => toggle_blank(show, Color32::BLACK),
         W | Comma => toggle_blank(show, Color32::WHITE),
         E => show.strokes.clear(),

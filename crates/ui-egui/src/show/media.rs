@@ -15,6 +15,50 @@ pub(crate) const ACTION_SOUND: ShapeId = ShapeId(u32::MAX - 2);
 /// Slack around a shape's outline for a click, in screen pixels (converted to slide points).
 const HIT_TOLERANCE: f64 = 3.0;
 
+/// Media keys in the show, for the clip playing on the slide (else its first): Alt+P or
+/// Ctrl+Space play or pause, Alt+Q stops, Alt+Shift+Page Down / Page Up seek 3 s forward / back,
+/// and Alt+Shift+Right / Left 0.25 s, paused. They are consumed so Space doesn't also advance.
+pub(super) fn media_keys(app: &mut SlideApp, ctx: &egui::Context, show: &Show, doc_uid: u64, doc: &Presentation) {
+    use egui::Key::*;
+    let keys: Vec<(egui::Key, egui::Modifiers)> = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| if let egui::Event::Key { key, pressed: true, modifiers, .. } = e { Some((*key, *modifiers)) } else { None })
+            .collect()
+    });
+    for (k, m) in keys {
+        let ctrl = m.command || m.ctrl;
+        let toggle = (k == P && m.alt && !ctrl && !m.shift) || (k == Space && ctrl && !m.alt && !m.shift);
+        let stop = k == Q && m.alt && !ctrl && !m.shift;
+        let seek = match k {
+            PageDown if m.alt && m.shift && !ctrl => Some((3.0, false)),
+            PageUp if m.alt && m.shift && !ctrl => Some((-3.0, false)),
+            ArrowRight if m.alt && m.shift && !ctrl => Some((0.25, true)),
+            ArrowLeft if m.alt && m.shift && !ctrl => Some((-0.25, true)),
+            _ => None,
+        };
+        if !(toggle || stop || seek.is_some()) || show.ended {
+            continue;
+        }
+        let all = crate::media::slide_media(doc, show.state.slide);
+        let target = all.iter().find(|(id, ..)| app.media.is_playing(*id)).or(all.first()).map(|(id, _, clip)| (*id, clip.clone()));
+        let Some((id, clip)) = target else { continue };
+        let owner = crate::media::Owner::Show;
+        if toggle {
+            app.media.toggle(doc_uid, doc, id, &clip, owner);
+        } else if stop {
+            app.media.stop(id);
+        } else if let Some((by, pause)) = seek {
+            let t = app.media.status(id).map(|s| s.position).unwrap_or(0.0);
+            app.media.seek(doc_uid, doc, id, &clip, (t + by).max(0.0), owner);
+            if pause {
+                app.media.pause(id);
+            }
+        }
+        ctx.input_mut(|i| i.consume_key(m, k));
+    }
+}
+
 /// Start the media of a newly shown slide: media from the previous slide stops unless it plays
 /// across slides; media set to start automatically plays. Everything stops at the end.
 pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation, now: f64) {

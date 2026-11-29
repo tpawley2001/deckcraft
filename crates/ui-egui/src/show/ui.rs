@@ -81,6 +81,9 @@ pub fn ui(app: &mut SlideApp, ui: &mut Ui) {
     // A click or key during a zoom transition ends it at once, and does nothing else.
     let interrupt =
         show.zooming() && ctx.input(|i| i.pointer.any_click() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })));
+    if !interrupt {
+        super::media::media_keys(app, &ctx, &show, doc_uid, &doc);
+    }
     let keep = if interrupt { show.land_zoom(&doc, now, true) } else { keyboard(&ctx, &mut show, &doc, now, false) };
     let mut out = Out { keep, actions: vec![] };
     if show.presenter

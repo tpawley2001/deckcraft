@@ -48,6 +48,16 @@ impl SlideApp {
         }
     }
 
+    /// Ctrl+Q (Windows; the Mac app menu has Cmd+Q): close the window, which asks about unsaved
+    /// changes first. True when consumed.
+    pub(crate) fn quit_key(&mut self, ctx: &egui::Context, key: egui::Key, m: Mods) -> bool {
+        if self.session.mac_keys || key != egui::Key::Q || !m.cmd || m.shift || m.alt {
+            return false;
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        true
+    }
+
     /// Keyboard and clipboard for the slide (with nothing or the document window focused).
     pub(super) fn keyboard(&mut self, ctx: &egui::Context) {
         // egui's own Ctrl+=/Ctrl+- zoom acts on the same keys as Subscript and Superscript, changing
@@ -178,7 +188,7 @@ impl SlideApp {
                         continue;
                     }
                     let mods = Mods { shift: modifiers.shift, alt: modifiers.alt, cmd: modifiers.command || modifiers.ctrl };
-                    if !self.session.tool.drawing_freeform() && menus::ui_shortcut(self, key, mods) {
+                    if self.quit_key(ctx, key, mods) || !self.session.tool.drawing_freeform() && menus::ui_shortcut(self, key, mods) {
                         continue;
                     }
                     let name = key_name(key);

@@ -515,6 +515,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | D0691 (from #325): default shortcuts follow PowerPoint's Windows and Mac lists (Ctrl+M, Ctrl/Cmd+Shift+D, Ctrl/Cmd+Up/Down slide moves, Ctrl+G group keys, Mac order and animation painter keys, Alt+Left/Right rotate, Ctrl/Cmd+arrow nudge, Shift+arrow resize, Ctrl+Alt+5, media Space, Ctrl+Shift+Z, Ctrl+Q, show H, Cmd+., pointer and media keys); audit in ui-parity.md. Scores unchanged |
 | 2026-11-29 | minor | D0687: Interactive decks: pointing at text with a Mouse Over action (`a:hlinkMouseOver`) runs it once per entry in the show, ahead of its shape's own; `shape.action` on selected text sets the runs' hover or click action. Scores unchanged |
 | 2026-11-29 | minor | D0685 (from #2063): PPTX chart animations built by series, category or element keep their `a:chart` targets and `p:bldGraphic` group on save. Scores unchanged |
 | 2026-11-29 | minor | Compare lists each object's change on a changed slide (`shapes`), accepted or rejected on its own (`review.accept`/`review.reject {index, shape}`), with a marker on each changed object; the #850 entry now keeps text-run revisions and comment merging. Scores unchanged |
