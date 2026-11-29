@@ -37,7 +37,7 @@ fn saving_a_new_presentation_suggests_and_writes_pptx() {
     let title = app.session.active().unwrap().title();
     app.save();
     let name = format!("{title}.pptx");
-    assert_eq!(*suggested.borrow(), [name.clone()]);
+    assert_eq!(*suggested.borrow(), std::slice::from_ref(&name));
     let bytes = std::fs::read(dir.join(&name)).unwrap();
     assert!(bytes.windows(20).any(|w| w == b"ppt/presentation.xml"), "Save writes a PowerPoint package");
     let expected = dir.join(&name).to_string_lossy().into_owned();
@@ -62,7 +62,7 @@ fn an_explicit_deckcraft_save_as_still_writes_deckcraft() {
     let title = app.session.active().unwrap().title();
     app.save_as_dialog("deckcraft");
     let name = format!("{title}.deckcraft");
-    assert_eq!(*suggested.borrow(), [name.clone()]);
+    assert_eq!(*suggested.borrow(), std::slice::from_ref(&name));
     let bytes = std::fs::read(dir.join(&name)).unwrap();
     assert!(!bytes.windows(20).any(|w| w == b"ppt/presentation.xml"), ".deckcraft is the native format, not a .pptx");
     // Save again goes back to the same .deckcraft file without asking.
