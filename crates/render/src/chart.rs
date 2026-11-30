@@ -2318,7 +2318,7 @@ const MAX_AXIS_TICKS: usize = 10_000;
 /// under a category axis interval (`c:tickLblSkip`/`c:tickMarkSkip`): every `n`-th from the first,
 /// 0, n, 2n, ...; every item with no interval.
 fn on_interval(interval: Option<u32>, k: usize) -> bool {
-    interval.is_none_or(|n| k % (n.max(1) as usize) == 0)
+    interval.is_none_or(|n| k.is_multiple_of(n.max(1) as usize))
 }
 
 /// One tick mark of kind `kind` and length `len` at `pos` along an axis line lying at `at` across
