@@ -390,39 +390,26 @@ impl Table {
             ..*self
         };
         t.normalize();
-        if self.over_cap() {
-            t.clip_spans();
-        }
         t
     }
     /// Make every row have exactly `cols.len()` cells (repair after loading). A grid over
     /// [`MAX_CELLS`] loses its last rows (and columns) first, so a file naming many rows and many
-    /// columns but few cells cannot make this allocate their product.
+    /// columns but few cells cannot make this allocate their product. Every merge span is cut to
+    /// the rows and columns that remain: a cell in row i of R rows spans 1..=R - i rows and in
+    /// column j of C columns 1..=C - j columns, as Office requires ([MS-OI29500] 2.1.1426).
     pub fn normalize(&mut self) {
-        let truncated = self.over_cap();
         self.cols.truncate(MAX_CELLS);
         let n = self.cols.len();
         self.rows.truncate((MAX_CELLS / n.max(1)).max(1));
         self.col_ids.truncate(n);
-        for r in &mut self.rows {
-            r.cells.resize_with(n, || Cell::new(""));
-            for c in &mut r.cells {
-                c.grid_span = c.grid_span.max(1);
-                c.row_span = c.row_span.max(1);
-            }
-        }
-        if truncated {
-            self.clip_spans();
-        }
-    }
-    /// Cut every merge span to the rows and columns that remain, so no merge reaches past a
-    /// table that lost rows or columns to the cell cap.
-    fn clip_spans(&mut self) {
-        let (nr, nc) = (self.rows.len(), self.cols.len());
+        let nr = self.rows.len();
         for (ri, r) in self.rows.iter_mut().enumerate() {
+            r.cells.resize_with(n, || Cell::new(""));
+            let rows_left = u32::try_from(nr - ri).unwrap_or(u32::MAX);
             for (ci, c) in r.cells.iter_mut().enumerate() {
-                c.row_span = c.row_span.min((nr - ri) as u32).max(1);
-                c.grid_span = c.grid_span.min((nc - ci) as u32).max(1);
+                let cols_left = u32::try_from(n - ci).unwrap_or(u32::MAX);
+                c.grid_span = c.grid_span.min(cols_left).max(1);
+                c.row_span = c.row_span.min(rows_left).max(1);
             }
         }
     }
@@ -735,11 +722,11 @@ mod tests {
         assert_eq!(n.rows[0].cells[cols - 1].grid_span, 1);
         t.normalize();
         assert_eq!(t.rows[0].cells[0].row_span as usize, rows - 1);
-        // Within the cap, spans are left as the file wrote them.
+        // Within the cap, a span past the edge is cut to the grid too ([MS-OI29500] 2.1.1426).
         let mut small = Table::new(3, 3, 30.0, 10.0);
         small.rows[2].cells[2].grid_span = 4;
         small.normalize();
-        assert_eq!(small.rows[2].cells[2].grid_span, 4);
+        assert_eq!(small.rows[2].cells[2].grid_span, 1);
     }
 
     fn merged() -> Table {
