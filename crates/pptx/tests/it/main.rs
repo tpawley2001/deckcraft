@@ -12,6 +12,7 @@ mod chart_combo_scatter_secondary;
 mod chart_combo_secondary_write;
 mod chart_disp_blanks;
 mod chart_embed;
+mod chart_label_pos_valid;
 mod chart_legend_manual_layout;
 mod chart_line_markers;
 mod chart_tick_marks;
