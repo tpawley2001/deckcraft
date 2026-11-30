@@ -103,3 +103,33 @@ fn percent_sign_resaves_as_thousandths() {
     assert!(xml.contains(r#"fontScale="62500""#) && xml.contains(r#"lnSpcReduction="20000""#), "resave:\n{xml}");
     assert!(!xml.contains('%'), "a save must not write the percent-sign form:\n{xml}");
 }
+
+/// `a:spcPct` (§21.1.2.2.11) under `a:lnSpc` / `a:spcBef`: the percent-sign form reads like `150000`.
+fn line_spacing_read_with(val: &str) -> Option<deckcraft_model::text::Spacing> {
+    let bytes = deckcraft_pptx::export(&deck()).expect("export");
+    let bytes = edit_slide(&bytes, |xml| {
+        let at = xml.find("<a:p>").unwrap_or_else(|| panic!("no plain <a:p> written:\n{xml}"));
+        let ins = at + "<a:p>".len();
+        format!(
+            "{}<a:pPr><a:lnSpc><a:spcPct val=\"{val}\"/></a:lnSpc><a:spcBef><a:spcPct val=\"{val}\"/></a:spcBef></a:pPr>{}",
+            &xml[..ins],
+            &xml[ins..]
+        )
+    });
+    let p = deckcraft_pptx::import(&bytes).expect("import");
+    let s = p.slides[0].shapes.iter().find(|s| s.name == "Fit").expect("shape");
+    let para = &s.text.as_ref().expect("text").paragraphs[0].props;
+    assert_eq!(para.line_spacing, para.space_before, "lnSpc and spcBef were written with the same value");
+    para.line_spacing
+}
+
+#[test]
+fn spacing_percent_both_forms() {
+    use deckcraft_model::text::Spacing;
+    for (val, want) in [("150000", 1.5), ("150%", 1.5), ("87.5%", 0.875)] {
+        match line_spacing_read_with(val) {
+            Some(Spacing::Pct(v)) => assert!((v - want).abs() < 1e-9, "spcPct val={val}: got {v}, want {want}"),
+            other => panic!("spcPct val={val}: want Pct({want}), got {other:?}"),
+        }
+    }
+}
