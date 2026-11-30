@@ -239,6 +239,84 @@ fn anim_prop(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, attr: &str, from: &str
     w.close("p:anim");
 }
 
+/// A keyframe value: a literal number (`p:fltVal`) or an expression (`p:strVal`).
+#[derive(Clone, Copy)]
+enum V<'a> {
+    F(f64),
+    S(&'a str),
+}
+
+/// A two-keyframe `p:anim` whose values may be literal numbers, with an optional `fmla` on the first
+/// keyframe (ECMA-376 Part 1 §19.5.79).
+fn anim_vals(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, attr: &str, (from, to): (V, V), fmla: Option<&str>) {
+    w.open("p:anim", A::new().a("calcmode", "lin").a("valueType", "num"));
+    cbhvr(w, ids, e, dur, None, &[attr], Some("base"));
+    w.open0("p:tavLst");
+    for (tm, v, f) in [(0, from, fmla), (100_000, to, None)] {
+        w.open("p:tav", A::new().a("tm", tm).o("fmla", f));
+        w.open0("p:val");
+        match v {
+            V::F(n) => w.val("p:fltVal", n),
+            V::S(s) => w.val("p:strVal", s),
+        }
+        w.close("p:val");
+        w.close("p:tav");
+    }
+    w.close("p:tavLst");
+    w.close("p:anim");
+}
+
+/// Stretch, Crawl, Ease In, Spiral and Spinner as PowerPoint writes them; an exit (`out`) runs the
+/// same behaviours with the keyframes swapped. `false` when `effect` is none of them.
+fn moving_entrance(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, effect: &str, option: &str, out: bool) -> bool {
+    let p = |w: &mut W, ids: &mut Ids, attr: &str, from: V, to: V| {
+        let (a, b) = if out { (to, from) } else { (from, to) };
+        anim_vals(w, ids, e, dur, attr, (a, b), None);
+    };
+    match effect {
+        "stretch" | "stretchOut" => {
+            let (fw, fh) = if option == "vert" { (V::S("#ppt_w"), V::F(0.0)) } else { (V::F(0.0), V::S("#ppt_h")) };
+            p(w, ids, "ppt_w", fw, V::S("#ppt_w"));
+            p(w, ids, "ppt_h", fh, V::S("#ppt_h"));
+        }
+        "crawl" | "crawlOut" => {
+            let (fx, fy) = fly_from(option);
+            p(w, ids, "ppt_x", V::S(fx), V::S("#ppt_x"));
+            p(w, ids, "ppt_y", V::S(fy), V::S("#ppt_y"));
+        }
+        "easeIn" | "easeInOut" => {
+            p(w, ids, "ppt_x", V::S("#ppt_x-.2"), V::S("#ppt_x"));
+            p(w, ids, "ppt_y", V::S("#ppt_y"), V::S("#ppt_y"));
+            w.open(
+                "p:animEffect",
+                A::new().a("transition", if out { "out" } else { "in" }).a("filter", "wipe(right)").a("prLst", "gradientSize: 0.1"),
+            );
+            cbhvr(w, ids, e, dur, None, &[], None);
+            w.close("p:animEffect");
+        }
+        "spiral" | "spiralOut" => {
+            p(w, ids, "ppt_w", V::F(0.0), V::S("#ppt_w"));
+            p(w, ids, "ppt_h", V::F(0.0), V::S("#ppt_h"));
+            // The centre turns once around the slide's bottom-left corner (0,1) while it moves in:
+            // with b = 2*pi*(1-$), it is offset by (cos b*(-x) + sin b*(1-y), cos b*(1-y) + sin b*x)*(1-$).
+            let fx = "#ppt_x+(cos(2*pi*(1-$))*(0-#ppt_x)+sin(2*pi*(1-$))*(1-#ppt_y))*(1-$)";
+            let fy = "#ppt_y+(cos(2*pi*(1-$))*(1-#ppt_y)+sin(2*pi*(1-$))*#ppt_x)*(1-$)";
+            for (attr, f) in [("ppt_x", fx), ("ppt_y", fy)] {
+                let (a, b) = if out { (V::F(1.0), V::F(0.0)) } else { (V::F(0.0), V::F(1.0)) };
+                anim_vals(w, ids, e, dur, attr, (a, b), Some(f));
+            }
+        }
+        "spinner" => {
+            p(w, ids, "ppt_w", V::F(0.0), V::S("#ppt_w"));
+            p(w, ids, "ppt_h", V::F(0.0), V::S("#ppt_h"));
+            p(w, ids, "style.rotation", V::F(360.0), V::F(0.0));
+            anim_effect(w, ids, e, dur, "fade", out);
+        }
+        _ => return false,
+    }
+    true
+}
+
 fn filter_for(effect: &str, option: &str) -> &'static str {
     match effect {
         // The filter names the side the wipe comes from (From Right = `wipe(right)`).
@@ -361,7 +439,10 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                     anim_prop(w, ids, e, dur, "ppt_x", fx, "#ppt_x");
                     anim_prop(w, ids, e, dur, "ppt_y", fy, "#ppt_y");
                 }
-                "zoom" | "grow" | "expand" | "spinner" => {
+                "stretch" | "crawl" | "easeIn" | "spiral" | "spinner" => {
+                    moving_entrance(w, ids, e, dur, &a.effect, &a.option, false);
+                }
+                "zoom" | "grow" | "expand" => {
                     anim_prop(w, ids, e, dur, "ppt_w", "0", "#ppt_w");
                     anim_prop(w, ids, e, dur, "ppt_h", "0", "#ppt_h");
                     anim_effect(w, ids, e, dur, "fade", false);
@@ -390,6 +471,9 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                     anim_prop(w, ids, e, dur, "ppt_w", "#ppt_w", "0");
                     anim_prop(w, ids, e, dur, "ppt_h", "#ppt_h", "0");
                     anim_effect(w, ids, e, dur, "fade", true);
+                }
+                "stretchOut" | "crawlOut" | "easeInOut" | "spiralOut" => {
+                    moving_entrance(w, ids, e, dur, &a.effect, &a.option, true);
                 }
                 other => anim_effect(w, ids, e, dur, filter_for(other, &a.option), true),
             }
@@ -660,6 +744,8 @@ fn effect_par(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff, first
     };
     let accel = (a.smooth_start > 0.0).then(|| (a.smooth_start.clamp(0.0, 1.0) * 100_000.0).round() as i64);
     let decel = (a.smooth_end > 0.0).then(|| (a.smooth_end.clamp(0.0, 1.0) * 100_000.0).round() as i64);
+    // Spinner's preset decelerates to its end as PowerPoint writes it.
+    let decel = decel.or((a.class == AnimClass::Entrance && a.effect == "spinner").then_some(100_000));
     // `bounceEnd` is a positive percentage (100000 = 100%), same scale as accel/decel. The model stores 0–1.
     let bounce =
         (a.bounce_end.is_finite() && a.bounce_end > 0.0).then(|| (a.bounce_end.clamp(0.0, 1.0) * 100_000.0).round() as i64).filter(|n| *n > 0);
