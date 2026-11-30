@@ -1,7 +1,7 @@
 use super::keys::{keyboard, remote_key};
 use super::media::{
-    Pick, Under, gif_hit, media_bar_target, media_hit, on_screen, pointer_on_media_bar, run_action_sounds, run_media_cues, run_sound_cues,
-    shapes_under_pointer, show_media,
+    Pick, Under, gif_hit, media_bar_target, media_hit, on_screen, pointer_on_media_bar, run_action_sounds, run_media_cues, run_media_ends,
+    run_sound_cues, shapes_under_pointer, show_media,
 };
 use super::presenter::{PresenterTimer, format_elapsed, presenter_window};
 use super::render::{
@@ -429,6 +429,7 @@ fn advance(app: &mut SlideApp, show: &mut Show, f: &Fr, out: &mut Out) {
     run_action_sounds(app, show, doc_uid, doc);
     show_media(app, show, doc_uid, doc, now);
     run_media_cues(app, show, doc_uid, doc, now);
+    run_media_ends(app, show, doc, now);
     run_sound_cues(app, show, doc_uid, doc);
 }
 
