@@ -148,8 +148,24 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// Narrowest a column gets when its border is dragged (points).
-pub const MIN_COLUMN_WIDTH: f64 = 12.0;
+/// A cell's margins (left, right, top, bottom, points) when it sets none.
+pub const DEFAULT_CELL_MARGINS: [f64; 4] = [7.2, 7.2, 3.6, 3.6];
+
+/// A cell's margins as laid out: its own, or the defaults; an unusable value counts as 0.
+fn effective_margins(cell: &deckcraft_model::Cell) -> [f64; 4] {
+    cell.margins.unwrap_or(DEFAULT_CELL_MARGINS).map(|m| if m.is_finite() { m.max(0.0) } else { 0.0 })
+}
+
+/// Narrowest column `col` may be set to: for every cell in it (covered cells too, they still
+/// occupy the grid), its left + right margins + 2 pt, PowerPoint's floor for a grid column.
+pub fn min_column_width(t: &Table, col: usize) -> f64 {
+    t.rows.iter().filter_map(|r| r.cells.get(col)).map(effective_margins).map(|m| m[0] + m[1] + 2.0).fold(2.0, f64::max)
+}
+
+/// Shortest row `row` may be set to: for every cell in it, its top + bottom margins + 2 pt.
+pub fn min_row_height(t: &Table, row: usize) -> f64 {
+    t.rows.get(row).map_or(2.0, |r| r.cells.iter().map(effective_margins).map(|m| m[2] + m[3] + 2.0).fold(2.0, f64::max))
+}
 
 /// A table as drawn on the slide: where it is, its drawn row heights and its visible cells.
 #[derive(Clone, Debug)]
@@ -561,7 +577,7 @@ fn cell_margins(s: &mut Session, p: &Value) -> Result<Value> {
         Some("none") => [0.0; 4],
         Some("narrow") => [3.6; 4],
         Some("wide") => [14.4, 14.4, 14.4, 14.4],
-        Some("normal") | None => [7.2, 7.2, 3.6, 3.6],
+        Some("normal") | None => DEFAULT_CELL_MARGINS,
         Some(o) => return Err(bad("table.cellMargins", format!("unknown preset {o:?}; one of normal, none, narrow, wide"))),
     };
     let side = |k: &str, i: usize| f64_param(p, k).filter(|v| v.is_finite()).map_or(base[i], |v| v.clamp(0.0, 400.0));
@@ -636,16 +652,19 @@ fn distribute(s: &mut Session, p: &Value, rows: bool) -> Result<Value> {
 
 fn column_width(s: &mut Session, p: &Value) -> Result<Value> {
     let (_, c) = at(s, p, "table.columnWidth")?;
-    let w = f64_param(p, "width").ok_or_else(|| bad("table.columnWidth", "missing `width`"))?.clamp(4.0, 4000.0);
+    let w = f64_param(p, "width").ok_or_else(|| bad("table.columnWidth", "missing `width`"))?.clamp(0.0, 4000.0);
     let keep_total = bool_or(p, "keepTotal", false);
     with_table(s, p, "table.columnWidth", move |t| {
         // Keeping the table's width, the column to the right gives or takes the difference (dragging
         // an inner border). The last column has none: the table gets wider or narrower.
+        let w = w.max(min_column_width(t, c));
         let pair = t.cols.get(c).zip(t.cols.get(c.saturating_add(1))).map(|(a, b)| a.max(0.0) + b.max(0.0)).filter(|x| x.is_finite());
         match pair {
             Some(pair) if keep_total => {
-                let min = MIN_COLUMN_WIDTH.min(pair / 2.0);
-                let w = w.max(min).min(pair - min);
+                // Each column keeps its own floor; a pair too narrow for both splits evenly.
+                let own = min_column_width(t, c).min(pair / 2.0);
+                let next = min_column_width(t, c.saturating_add(1)).min(pair / 2.0);
+                let w = w.max(own).min(pair - next);
                 if let Some(x) = t.cols.get_mut(c) {
                     *x = w;
                 }
@@ -665,8 +684,9 @@ fn column_width(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn row_height(s: &mut Session, p: &Value) -> Result<Value> {
     let (r, _) = at(s, p, "table.rowHeight")?;
-    let h = f64_param(p, "height").ok_or_else(|| bad("table.rowHeight", "missing `height`"))?.clamp(4.0, 4000.0);
+    let h = f64_param(p, "height").ok_or_else(|| bad("table.rowHeight", "missing `height`"))?.clamp(0.0, 4000.0);
     with_table(s, p, "table.rowHeight", move |t| {
+        let h = h.max(min_row_height(t, r));
         if let Some(x) = t.rows.get_mut(r) {
             x.height = h;
         }

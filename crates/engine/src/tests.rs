@@ -1955,7 +1955,10 @@ fn dragging_column_borders_resizes_columns() {
     s.pointer(tev(PointerKind::Down, 230.0, 125.0)).unwrap();
     s.pointer(tev(PointerKind::Drag, 500.0, 125.0)).unwrap();
     s.pointer(tev(PointerKind::Up, 500.0, 125.0)).unwrap();
-    assert_eq!(table_of(&s, id).cols, vec![200.0 - cmd::table::MIN_COLUMN_WIDTH, cmd::table::MIN_COLUMN_WIDTH, 100.0]);
+    let floor = cmd::table::min_column_width(&table_of(&s, id), 1);
+    assert!((floor - 16.4).abs() < 1e-9, "default margins + 2 pt: {floor}");
+    let cols = table_of(&s, id).cols;
+    assert!(cols.iter().zip([200.0 - floor, floor, 100.0]).all(|(a, b)| (a - b).abs() < 1e-9), "{cols:?}");
     s.execute("edit.undo", &json!({})).unwrap();
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(table_of(&s, id).cols, vec![100.0, 100.0, 100.0]);
@@ -2019,10 +2022,13 @@ fn column_width_can_keep_the_table_width() {
     s.execute("table.columnWidth", &json!({"id": id, "col": 1, "width": 150.0, "keepTotal": true})).unwrap();
     assert_eq!(table_of(&s, id).cols, vec![100.0, 150.0, 50.0]);
     s.execute("table.columnWidth", &json!({"id": id, "col": 1, "width": 1000.0, "keepTotal": true})).unwrap();
-    assert_eq!(table_of(&s, id).cols, vec![100.0, 200.0 - cmd::table::MIN_COLUMN_WIDTH, cmd::table::MIN_COLUMN_WIDTH]);
+    let floor = cmd::table::min_column_width(&table_of(&s, id), 2);
+    assert!((floor - 16.4).abs() < 1e-9, "default margins + 2 pt: {floor}");
+    let cols = table_of(&s, id).cols;
+    assert!(cols.iter().zip([100.0, 200.0 - floor, floor]).all(|(a, b)| (a - b).abs() < 1e-9), "{cols:?}");
     // The last column has no neighbour: the table changes width.
     s.execute("table.columnWidth", &json!({"id": id, "col": 2, "width": 80.0, "keepTotal": true})).unwrap();
-    assert_eq!(s.doc().unwrap().shape(id).unwrap().xfrm.unwrap().w, 100.0 + (200.0 - cmd::table::MIN_COLUMN_WIDTH) + 80.0);
+    assert_eq!(s.doc().unwrap().shape(id).unwrap().xfrm.unwrap().w, 100.0 + (200.0 - floor) + 80.0);
 }
 
 #[test]
