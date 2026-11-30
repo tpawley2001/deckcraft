@@ -573,6 +573,21 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                 w.close("p:to");
                 w.close("p:set");
             }
+            // Change Font Size animates the text's font size, relative to its current size (ECMA-376 Part 1
+            // §19.5.1 `p:anim`, attribute names §19.5.4), not a scale of the whole shape; the text keeps it.
+            "changeFontSize" => {
+                let f = a.amount.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(if a.option == "decrease" { 0.5 } else { 1.5 });
+                let to = (f.clamp(0.01, 100.0) * 1000.0).round() / 1000.0;
+                w.open("p:anim", A::new().a("to", to).a("calcmode", "lin").a("valueType", "num"));
+                w.open("p:cBhvr", A::new().a("override", "childStyle"));
+                w.empty("p:cTn", A::new().a("id", ids.next()).a("dur", dur.max(1)).a("fill", "hold"));
+                tgt(w, e.spid, e.paragraph, e.chart);
+                w.open0("p:attrNameLst");
+                w.elt("p:attrName", "style.fontSize");
+                w.close("p:attrNameLst");
+                w.close("p:cBhvr");
+                w.close("p:anim");
+            }
             _ => {
                 let s = a.amount.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(if a.effect == "growShrink" { 1.5 } else { 1.1 });
                 let (sx, sy) = match a.option.as_str() {

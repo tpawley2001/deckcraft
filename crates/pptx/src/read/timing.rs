@@ -495,6 +495,20 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         } else if let Some(s) = c.find("animScale").and_then(|s| s.child("by")) {
             a.amount = s.f64("x").map(|v| v / 100_000.0);
         }
+        // Change Font Size: the `p:anim` factor on `style.fontSize`; the option's own size stays unset.
+        if a.effect == "changeFontSize" {
+            let mut found = Vec::new();
+            c.find_all("anim", &mut found);
+            let to = found
+                .into_iter()
+                .filter(|x| x.find("attrName").is_some_and(|n| n.text().trim() == "style.fontSize"))
+                .find_map(|x| x.f64("to"))
+                .filter(|v| v.is_finite() && *v > 0.0);
+            if let Some(to) = to {
+                let default = if a.option == "decrease" { 0.5 } else { 1.5 };
+                a.amount = ((to - default).abs() > 1e-9).then_some(to);
+            }
+        }
         if let Some(clr) = c.find("animClr").and_then(|x| x.child("to")) {
             a.color = dml::color(clr);
         }

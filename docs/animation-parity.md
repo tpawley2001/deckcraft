@@ -103,6 +103,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | D0697: Change Font Size saves to PPTX as a `p:anim` on the text's `style.fontSize` (150% Larger, 50% Smaller or the set factor, held) instead of a 110% scale of the whole shape, and reads back unchanged. Scores unchanged |
 | 2026-11-29 | minor | D0696: Pulse and Wave save to PPTX as a scale out and back (`autoRev`; Pulse 105%, Wave 110% or the set amount), so PowerPoint returns the shape to size; Underline and Bold Flash save as text-style `p:set`s (`style.textDecorationUnderline` held, `style.fontWeight` bold for its duration) instead of a scale. All four read back unchanged. Scores unchanged |
 | 2026-11-29 | minor | D0695: Stretch, Crawl, Spiral, Ease In and Spinner made or edited in DeckCraft save to PPTX with the behaviours PowerPoint writes for them (size/centre keyframes, Spiral's `fmla` path, Ease In's soft wipe, Spinner's turn and deceleration) instead of a Fade; their exits write the same swapped. Scores unchanged |
 | 2026-11-29 | minor | D0685 (from #2063): PPTX chart builds by series, category or element keep each effect's `a:chart` target and their read `grpId`; new builds number around them. Animation Painter drops chart targets and builds on other shapes. Scores unchanged |
