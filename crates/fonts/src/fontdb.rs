@@ -258,9 +258,30 @@ fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
 /// Horizontal scale for the outlines of `stand_in` when it draws a missing `family` in `style`, so the
 /// stand-in's glyphs fit the family's measured advances. 1 when no scale is defined.
 pub(crate) fn stand_in_outline_scale(family: &str, stand_in: &str, style: &str) -> f64 {
-    let _ = (family, stand_in, style);
-    1.0
+    let (family, stand_in) = (family.trim(), stand_in.trim());
+    STAND_IN_OUTLINE_SCALES.iter().find(|(name, face, ..)| family.eq_ignore_ascii_case(name) && stand_in.eq_ignore_ascii_case(face)).map_or(
+        1.0,
+        |(_, _, regular, bold, italic)| {
+            if style.contains("Bold") {
+                *bold
+            } else if style.contains("Italic") {
+                *italic
+            } else {
+                *regular
+            }
+        },
+    )
 }
+
+/// `(missing family, closest-width stand-in, regular, bold, italic)` horizontal outline scales.
+/// Bold Italic takes the bold scale.
+///
+/// The stand-in advances by the missing family's measured widths, but its own glyphs are wider, so
+/// drawn at full width they crowd and touch. Each scale is the observed ratio of a 184-character
+/// English sentence's width: the sum of the family's measured advances over the sum of the
+/// stand-in's own advances (both in 1/1000 em). Only the drawn outlines are scaled; the advances,
+/// and so line breaks, stay the measured ones.
+const STAND_IN_OUTLINE_SCALES: &[(&str, &str, f64, f64, f64)] = &[("Book Antiqua", "Merriweather", 0.944, 0.947, 0.910)];
 
 /// The open family drawn in place of a missing `family` because it shares the design, not only
 /// the widths. Trimmed, case-insensitive.
@@ -1559,13 +1580,16 @@ impl FontDb {
             if is_always_italic_family(family) {
                 // Keep the existing width-based family choice, then select its italic face.
                 let face = self.face(&face.family, style);
-                return self.condensed(&face, face.x_scale, requested_line_split(family));
+                let scale = face.x_scale * stand_in_outline_scale(family, &face.family, requested_style);
+                return self.condensed(&face, scale, requested_line_split(family));
             }
             if is_heavy_family(family) {
                 let face = self.heavy_stand_in(face, style);
-                return self.condensed(&face, face.x_scale, requested_line_split(family));
+                let scale = face.x_scale * stand_in_outline_scale(family, &face.family, requested_style);
+                return self.condensed(&face, scale, requested_line_split(family));
             }
-            return self.condensed(&face, face.x_scale, requested_line_split(family));
+            let scale = face.x_scale * stand_in_outline_scale(family, &face.family, requested_style);
+            return self.condensed(&face, scale, requested_line_split(family));
         }
         let face = self.face(MISSING_FONT_FAMILY, style);
         self.condensed(&face, face.x_scale, requested_line_split(family))
