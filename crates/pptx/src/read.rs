@@ -905,6 +905,10 @@ fn read_presentation_settings(imp: &mut Imp, p: &mut Presentation, pres_part: &P
         let h = sz.i64("cy").map(emu_to_pt).unwrap_or(540.0);
         p.slide_size = Size::new(sane_len(w, 960.0), sane_len(h, 540.0));
         p.slide_size_type = slide_size_type(sz);
+    } else {
+        // Absent `p:sldSz`: PowerPoint uses 9144000 x 6858000 EMU, 10 x 7.5 in ([MS-OI29500] 2.1.1110).
+        p.slide_size = defaults::STANDARD;
+        p.slide_size_type = None;
     }
     p.options = presentation_options(pres_el);
     p.photo_album = pres_el.child("photoAlbum").map(|album| deckcraft_model::PhotoAlbum {
