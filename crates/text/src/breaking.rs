@@ -127,6 +127,8 @@ fn is_word_char(c: char) -> bool {
 /// Without `latinLnBrk` a closing `)` or `]` directly followed by an opening `(` or `[` does not
 /// break either: PowerPoint wraps "(§75.19(c)(1)(iv)(C))" as one word (measured for `)(`; the
 /// square-bracket pairs are assumed to match), where UAX #14 (LB31) breaks between them.
+/// A line may start at a `/` that follows a space (U+0020, not a no-break space) and precedes a
+/// non-space, so a path wraps as "in the /home" / "/xmclimate/...", where UAX #14 (LB13) forbids it.
 pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, Vec<bool>) {
     let n = text.chars().count();
     let mut allowed = vec![false; n + 1];
@@ -199,6 +201,15 @@ pub(crate) fn break_opportunities(text: &str, latin_break: bool) -> (Vec<bool>, 
         if prev == '-'
             && next.is_ascii_digit()
             && i.checked_sub(1).and_then(|j| chars.get(j)).is_some_and(|c| c.is_alphanumeric())
+            && let Some(a) = allowed.get_mut(i + 1)
+        {
+            *a = true;
+        }
+    }
+    for (i, w) in chars.windows(3).enumerate() {
+        if w[0] == ' '
+            && w[1] == '/'
+            && !w[2].is_whitespace()
             && let Some(a) = allowed.get_mut(i + 1)
         {
             *a = true;

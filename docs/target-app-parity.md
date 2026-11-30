@@ -293,6 +293,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | trivial | D0715: Text: a line may start at a `/` right after a space, so "in the /home /xmclimate/DIR.utl" wraps as "in the /home" / "/xmclimate/DIR.utl", as in PowerPoint (UAX #14 LB13 forbids it); a no-break space still keeps the slash attached. Test `crates/text/src/tests_space_slash_break.rs`. Scores unchanged |
 | 2026-11-29 | trivial | Tables: `table.columnWidth`, `table.rowHeight` and border drags keep each column at least its cells' left + right margins + 2 pt and each row at least top + bottom margins + 2 pt (16.4 / 9.2 pt with default margins), the floor Office keeps ([MS-OI29500] 2.1.1416, 2.1.1427); imported widths are kept as read. Test `crates/engine/tests/table_min_size.rs`. Scores unchanged |
 | 2026-11-29 | trivial | PPTX import: `a:spcPct` `val` under `a:lnSpc` and `a:spcBef` reads `150%` and `87.5%` like `150000` and `87500` ([MS-OI29500] 2.1.1386 / 2.1.1391); `fn spacing` is the only reader of `a:spcPct`. Test `spacing_percent_both_forms` in `crates/pptx/tests/it/autofit_percent_string.rs`. Scores unchanged |
 | 2026-11-29 | trivial | PPTX import: `a:normAutofit` `fontScale` / `lnSpcReduction` and `a:spcPct` `val` also read the trailing-percent form (`62.5%`) beside the 1000ths form (`62500`), as Office does ([MS-OI29500] 2.1.1378); saves still write the 1000ths form. Test `crates/pptx/tests/it/autofit_percent_string.rs`. Scores unchanged |
