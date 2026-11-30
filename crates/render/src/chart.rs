@@ -62,9 +62,15 @@ fn colorful(ctx: &Ctx, i: usize) -> Rgba {
     }
 }
 
+/// Whether a chart gives each data point its own palette colour (`c:varyColors` on a single series).
+// TODO(P02-VARYGRP): stub with the current behaviour; see the task spec.
+pub(crate) fn varies_by_point(c: &Chart) -> bool {
+    c.vary_colors && c.series.len() == 1 && c.kind != ChartType::Waterfall
+}
+
 /// How many colours the palette is spread over: the categories of a single series that varies
 /// colours by point, else the series.
-fn palette_len(c: &Chart) -> usize {
+pub(crate) fn palette_len(c: &Chart) -> usize {
     if c.kind == ChartType::Waterfall {
         3
     } else if c.vary_colors && c.series.len() == 1 {

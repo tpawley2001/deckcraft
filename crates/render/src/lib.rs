@@ -288,6 +288,8 @@ mod tests_chart_title_runs;
 #[cfg(test)]
 mod tests_chart_under_plot_labels;
 #[cfg(test)]
+mod tests_chart_vary_by_point;
+#[cfg(test)]
 mod tests_hit;
 #[cfg(test)]
 mod tests_object_preview_adjust;
