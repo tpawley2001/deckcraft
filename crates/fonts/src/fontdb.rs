@@ -281,8 +281,13 @@ pub(crate) fn stand_in_outline_scale(family: &str, stand_in: &str, style: &str) 
 /// English sentence's width: the sum of the family's measured advances over the sum of the
 /// stand-in's own advances (both in 1/1000 em). Only the drawn outlines are scaled; the advances,
 /// and so line breaks, stay the measured ones. Book Antiqua regular and italic stay at 1: narrowed, they
-/// drew gappy against PowerPoint in a corpus A/B, while narrowed bold matched it better.
-const STAND_IN_OUTLINE_SCALES: &[(&str, &str, f64, f64, f64)] = &[("Book Antiqua", "Merriweather", 1.0, 0.947, 1.0)];
+/// drew gappy against PowerPoint in a corpus A/B, while narrowed bold matched it better. Palatino and
+/// Palatino Linotype narrow only bold too, for the same reasons.
+const STAND_IN_OUTLINE_SCALES: &[(&str, &str, f64, f64, f64)] = &[
+    ("Book Antiqua", "Merriweather", 1.0, 0.947, 1.0),
+    ("Palatino Linotype", "Merriweather", 1.0, 0.941, 1.0),
+    ("Palatino", "Merriweather", 1.0, 0.941, 1.0),
+];
 
 /// The open family drawn in place of a missing `family` because it shares the design, not only
 /// the widths. Trimmed, case-insensitive.
