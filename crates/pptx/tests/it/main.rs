@@ -14,6 +14,7 @@ mod chart_legend_manual_layout;
 mod chart_line_markers;
 mod chart_tick_marks;
 mod chart_title_manual_layout;
+mod chart_trendline_required;
 mod chart_vary_default;
 mod chart_x_gridlines;
 mod comments;
