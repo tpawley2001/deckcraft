@@ -9,6 +9,8 @@
 
 mod cfb;
 mod custgeom;
+#[cfg(test)]
+mod custgeom_fmla_tests;
 mod dgm;
 mod effect_graph;
 mod maps;
