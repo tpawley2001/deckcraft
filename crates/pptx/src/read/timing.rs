@@ -468,9 +468,10 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             trigger_event: f.trigger_event,
             preset_id: Some(preset),
             preset_subtype: Some(sub),
-            // PowerPoint's "Auto-reverse" is `autoRev` on the behaviour nodes (`p:cBhvr/p:cTn`); Color Pulse
-            // always writes it there and plays back and forth on its own, so it isn't read as the option.
-            auto_reverse: c.bool("autoRev").unwrap_or(false) || (effect != "colorPulse" && behaviour_auto_reverses(c)),
+            // PowerPoint's "Auto-reverse" is `autoRev` on the behaviour nodes (`p:cBhvr/p:cTn`); Color Pulse,
+            // Pulse and Wave always write it there and play back and forth on their own, so it isn't read as
+            // the option.
+            auto_reverse: c.bool("autoRev").unwrap_or(false) || (!matches!(effect, "colorPulse" | "pulse" | "wave") && behaviour_auto_reverses(c)),
             // PowerPoint's "Rewind when done playing" is `fill="remove"` on the effect node.
             rewind: c.attr("fill") == Some("remove"),
             smooth_start: c.f64("accel").map(|v| v / 100_000.0).unwrap_or(0.0),

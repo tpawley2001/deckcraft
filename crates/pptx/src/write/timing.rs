@@ -541,6 +541,38 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                 w.close("p:to");
                 w.close("p:animClr");
             }
+            // Pulse and Wave grow and come back to size (`autoRev`), so the shape ends where it started.
+            "pulse" | "wave" => {
+                let s = a.amount.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(if a.effect == "pulse" { 1.05 } else { 1.1 });
+                let by = (s.clamp(0.01, 100.0) * 100_000.0).round() as i64;
+                w.open0("p:animScale");
+                w.open0("p:cBhvr");
+                w.empty("p:cTn", A::new().a("id", ids.next()).a("dur", dur.max(1)).a("autoRev", "1").a("fill", "hold"));
+                tgt(w, e.spid, e.paragraph, e.chart);
+                w.close("p:cBhvr");
+                w.empty("p:by", A::new().a("x", by).a("y", by));
+                w.close("p:animScale");
+            }
+            // Underline and Bold Flash change the text style (ECMA-376 Part 1 §19.5.66 `p:set`, attribute
+            // names §19.5.4): the underline stays; the bold lasts the effect's duration, then goes back.
+            "underline" | "boldFlash" => {
+                let (attr, val, fill) = match a.effect.as_str() {
+                    "underline" => ("style.textDecorationUnderline", "true", "hold"),
+                    _ => ("style.fontWeight", "bold", "remove"),
+                };
+                w.open0("p:set");
+                w.open("p:cBhvr", A::new().a("override", "childStyle"));
+                w.empty("p:cTn", A::new().a("id", ids.next()).a("dur", dur.max(1)).a("fill", fill));
+                tgt(w, e.spid, e.paragraph, e.chart);
+                w.open0("p:attrNameLst");
+                w.elt("p:attrName", attr);
+                w.close("p:attrNameLst");
+                w.close("p:cBhvr");
+                w.open0("p:to");
+                w.val("p:strVal", val);
+                w.close("p:to");
+                w.close("p:set");
+            }
             _ => {
                 let s = a.amount.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(if a.effect == "growShrink" { 1.5 } else { 1.1 });
                 let (sx, sy) = match a.option.as_str() {
