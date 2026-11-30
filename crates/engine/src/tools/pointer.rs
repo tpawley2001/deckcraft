@@ -632,8 +632,12 @@ impl Session {
         self.active().and_then(|d| d.shape(id)).is_some_and(|s| matches!(s.kind, ShapeKind::Picture { .. } | ShapeKind::Media(_)))
     }
 
-    /// Whether shape `id` is marked not movable (`noMove`): drags keep its top-left in place.
-    pub(super) fn cant_move(&self, id: ShapeId) -> bool {
-        self.active().and_then(|d| d.shape(id)).is_some_and(|s| s.lock_flags.no_move)
+    /// `nx`, keeping the top-left of `orig` when shape `id` is marked not movable (`noMove`).
+    pub(super) fn keep_origin_if_fixed(&self, id: ShapeId, mut nx: Xfrm, orig: &Xfrm) -> Xfrm {
+        if self.active().and_then(|d| d.shape(id)).is_some_and(|s| s.lock_flags.no_move) {
+            nx.x = orig.x;
+            nx.y = orig.y;
+        }
+        nx
     }
 }
