@@ -628,6 +628,39 @@ impl ManualLayout {
     }
 }
 
+/// `ST_DisplayBlanksAs` (ECMA-376 Part 1 §21.2.3.11): how a series point without a value is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DispBlanks {
+    /// The line breaks at the point; nothing is drawn for it.
+    Gap,
+    /// The line joins the points either side.
+    Span,
+    /// The point is drawn as the value 0.
+    Zero,
+}
+
+impl DispBlanks {
+    /// The `ST_DisplayBlanksAs` value; `None` for an unknown one.
+    pub fn parse(v: &str) -> Option<Self> {
+        match v {
+            "gap" => Some(DispBlanks::Gap),
+            "span" => Some(DispBlanks::Span),
+            "zero" => Some(DispBlanks::Zero),
+            _ => None,
+        }
+    }
+
+    /// The `ST_DisplayBlanksAs` value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DispBlanks::Gap => "gap",
+            DispBlanks::Span => "span",
+            DispBlanks::Zero => "zero",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chart {
@@ -671,6 +704,11 @@ pub struct Chart {
     /// size of its own is drawn 1.2 times; `None`: the file gives none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart_text_size: Option<f64>,
+    /// `c:dispBlanksAs` (ECMA-376 Part 1 §21.2.2.42): how a point without a value is drawn;
+    /// `None`: the file gives none and the chart type's default applies
+    /// ([`Chart::blanks_for`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disp_blanks: Option<DispBlanks>,
     /// Whether the title is bold (`b` on its first run, else on its paragraph defaults); `None`:
     /// the file says nothing and the title is drawn bold (an Office 2016 chart's title is regular
     /// then, so its reader always sets this).
@@ -1141,6 +1179,7 @@ impl Default for Chart {
             categories: vec![],
             series: vec![],
             frame_value_extent: None,
+            disp_blanks: None,
             legend: Some("b".into()),
             legend_overlay: false,
             manual_layout: None,
@@ -1232,6 +1271,28 @@ impl Default for Chart {
 }
 
 impl Chart {
+    /// How a blank point of a series drawn as `kind` is shown: the file's `c:dispBlanksAs` when
+    /// that chart type supports it, else the type's default ([MS-OI29500] 2.1.1452). Stacked
+    /// lines and areas, and 3-D areas, support only `zero`; bars, pies, 3-D lines and standard
+    /// areas support `gap` and `zero`; standard lines, scatter, bubble and radar charts all three.
+    pub fn blanks_for(&self, kind: ChartType) -> DispBlanks {
+        let three_d = self.view3d.is_some();
+        let (span, gap) = match kind {
+            ChartType::StackedLine | ChartType::PercentLine | ChartType::StackedArea | ChartType::PercentArea => (false, false),
+            ChartType::Area => (false, !three_d),
+            ChartType::Line | ChartType::LineMarkers => (!three_d, true),
+            ChartType::Scatter | ChartType::Bubble | ChartType::Radar | ChartType::RadarMarkers | ChartType::FilledRadar => (true, true),
+            _ => (false, true),
+        };
+        let default = if gap { DispBlanks::Gap } else { DispBlanks::Zero };
+        match self.disp_blanks.unwrap_or(default) {
+            DispBlanks::Span if span => DispBlanks::Span,
+            DispBlanks::Gap if gap => DispBlanks::Gap,
+            DispBlanks::Zero => DispBlanks::Zero,
+            _ => default,
+        }
+    }
+
     fn sample_treemap_sunburst(kind: ChartType) -> Self {
         let mut c = Chart {
             kind,

@@ -1603,7 +1603,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         w.close("c:legend");
     }
     w.val("c:plotVisOnly", 1);
-    w.val("c:dispBlanksAs", "gap");
+    w.val("c:dispBlanksAs", c.disp_blanks.map_or("gap", deckcraft_model::chart::DispBlanks::as_str));
     w.close("c:chart");
     area_sp_pr(&mut w, c.chart_fill.as_ref(), c.chart_line.as_ref(), &mut pics);
     tx_pr_sized(&mut w, c, c.chart_text_size);
