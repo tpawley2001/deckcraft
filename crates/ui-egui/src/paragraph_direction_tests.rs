@@ -1,8 +1,7 @@
 //! Home > Paragraph shows Right-to-Left and Left-to-Right paragraph direction buttons, as PowerPoint
 //! does (port of storytold/deckcraft#1428), and `format.state` reports the paragraph direction.
 
-use deckcraft_engine::Session;
-use deckcraft_ui_egui::{Services, SlideApp};
+use crate::{Services, Session, SlideApp};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -29,13 +28,11 @@ fn format_state_reports_the_paragraph_direction() {
 }
 
 fn harness() -> Harness<'static, SlideApp> {
-    let app = SlideApp::new(session(), Services::default());
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
+    let mut h = crate::test_harness::harness_with(
+        session(),
+        Services::default(),
+        Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0),
+        |_| {},
     );
     h.state_mut().ui.tab = "Home".into();
     h.run_steps(4);

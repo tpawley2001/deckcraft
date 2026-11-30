@@ -86,7 +86,7 @@ fn a_click_on_the_slide_takes_the_colour_under_it_and_nothing_else_happens() {
     assert!(h.state().eyedropper.is_none(), "one click ends it");
     assert!(matches!(h.state().host_answers.as_slice(), [HostAnswer::Eyedropper { key, .. }] if key == menu()));
     assert!(ThemeColorMenu::take_answer(&mut h.state_mut().host_answers, "other").is_none(), "another menu cannot take the answer");
-    let red = ColorPick::Rgb(RED);
+    let red = ColorPick::Rgb(crate::color_bridge::rgba_for_widgets(RED));
     assert_eq!(ThemeColorMenu::take_answer(&mut h.state_mut().host_answers, menu()), Some(red.clone()), "the shape's fill reaches its asker");
     assert!(ThemeColorMenu::take_answer(&mut h.state_mut().host_answers, menu()).is_none(), "taken once");
     assert_eq!(selection(&h), before, "the click did not select or move anything");

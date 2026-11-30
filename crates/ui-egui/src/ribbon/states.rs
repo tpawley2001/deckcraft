@@ -26,6 +26,10 @@ pub(crate) fn publish(app: &mut SlideApp, states: &mut CommandStates) {
     for (id, align) in [("format.alignLeft", "l"), ("format.alignCenter", "ctr"), ("format.alignRight", "r"), ("format.justify", "just")] {
         checked(states, id.into(), format["align"].as_str() == Some(align));
     }
+    let rtl = format["rtl"].as_bool().unwrap_or(false);
+    for on in [true, false] {
+        checked(states, CommandRef::with_params("format.rtl", json!({"on": on})), rtl == on);
+    }
 
     // Every tool toggle the ribbon shows states whether it is the current tool, not only the current one.
     let current = &app.session.tool.kind;

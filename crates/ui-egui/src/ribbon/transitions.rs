@@ -29,7 +29,7 @@ enum SoundChoice {
 
 /// Opens the current slide's transition controls.
 pub(crate) fn transitions(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
-    let cur = app.session.active().and_then(|d| d.current_slide().and_then(|s| s.transition.clone()));
+    let cur = app.session.active().and_then(|d| d.doc.effective_transition(d.selection.slide).cloned());
     let kind = cur.as_ref().map(|t| t.kind.clone()).unwrap_or_else(|| "none".into());
     row.group(RibbonGroup::new("preview", "Preview", Icon::Preview.id().into()), |ui| {
         let playing = app.show.as_ref().is_some_and(|s| s.preview_only);

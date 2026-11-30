@@ -35,6 +35,92 @@ pub struct FormatPaneState {
     centre_origin: bool,
 }
 
+/// The effects for a shape, resolved from the shape itself or its layout/master placeholder (#1661).
+/// Returns `(effects, is_inherited)`.
+pub(crate) fn resolved_shape_effects(app: &SlideApp, sh: &Shape) -> (deckcraft_model::style::Effects, bool) {
+    if let Some(fx) = &sh.effects {
+        return (fx.clone(), false);
+    }
+    if let Some(d) = app.session.active()
+        && let Some(slide) = d.current_slide()
+        && let Some(ctx) = deckcraft_model::resolve::Ctx::for_slide(&d.doc, slide)
+        && let (Some(inherited_fx), _) = deckcraft_model::resolve::effects(&ctx, sh)
+    {
+        return (inherited_fx, true);
+    }
+    (deckcraft_model::style::Effects::default(), false)
+}
+
+/// Text effects for a shape's runs, resolved from the first run or its layout/master list style (#1661).
+/// Returns `(effects, is_inherited)`.
+pub(crate) fn resolved_text_effects(app: &SlideApp, sh: &Shape) -> (deckcraft_model::style::Effects, bool) {
+    let mut fx = deckcraft_model::style::Effects::default();
+    let mut inherited = false;
+    if let Some(t) = &sh.text
+        && let Some(p) = t.paragraphs.first()
+    {
+        if let Some(r) = p.runs.first() {
+            if let Some(s) = &r.props.shadow {
+                fx.outer_shadow = Some(s.clone());
+                return (fx, false);
+            }
+            if let Some(s) = &r.props.inner_shadow {
+                fx.inner_shadow = Some(s.clone());
+                return (fx, false);
+            }
+            // The run's own effect list (an empty one included) hides any shadow of the text styles.
+            if r.props.effects_own == Some(true) {
+                return (fx, false);
+            }
+        }
+        if let Some(d) = app.session.active()
+            && let Some(slide) = d.current_slide()
+            && let Some(ctx) = deckcraft_model::resolve::Ctx::for_slide(&d.doc, slide)
+        {
+            let def_r = deckcraft_model::text::RunProps::default();
+            let r = p.runs.first().map(|r| &r.props).unwrap_or(&def_r);
+            let resolved = deckcraft_model::resolve::run(&ctx, sh, p, r);
+            if let Some(s) = resolved.shadow {
+                fx.outer_shadow = Some(s);
+                inherited = true;
+            } else if let Some(s) = resolved.inner_shadow {
+                fx.inner_shadow = Some(s);
+                inherited = true;
+            }
+        }
+    }
+    (fx, inherited)
+}
+
+/// Text Options › Text Effects: the text shadow, inherited ones included. An inherited shadow
+/// stays editable: switching it off writes an empty effect list on the run, leaving the layout
+/// and master untouched.
+fn text_effects_section(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
+    let (fx, from_style) = resolved_text_effects(app, sh);
+    Section::fixed(Word::plain("Text Effects")).id_salt((sh.id.0, "text-effects")).show(ui, |ui, _| {
+        if from_style {
+            Text::new(Word::plain("Shadow inherited from the text style")).shade(Shade::Muted).show(ui);
+        }
+        let shadow = fx.inner_shadow.as_ref().or(fx.outer_shadow.as_ref());
+        if let Some(on) = checkbox(ui, "Text shadow", shadow.is_some()) {
+            run(app, "format.textShadow", json!({"on": on}));
+        }
+        if let Some(sw) = shadow {
+            for (label, shown) in [
+                ("Transparency", format!("{:.0}%", (1.0 - sw.color.alpha()) * 100.0)),
+                ("Size", format!("{:.0}%", sw.sx * 100.0)),
+                ("Blur", format!("{:.1} pt", sw.blur)),
+                ("Angle", format!("{:.0}°", sw.dir)),
+                ("Distance", format!("{:.1} pt", sw.dist)),
+            ] {
+                Field::new(Word::plain(label)).layout(FieldLayout::Beside).id_salt(("text-shadow", label)).show(ui, |ui, _| {
+                    Text::new(shown.clone()).show(ui);
+                });
+            }
+        }
+    });
+}
+
 /// Percent transparency (0 = opaque) of a solid fill, the same number `shape.fill`'s
 /// `transparency` parameter writes as an alpha transform. Anything else (no fill, a
 /// gradient, a picture, a pattern) is 0.
@@ -484,6 +570,7 @@ fn text_tab(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
         });
         text_transparency_slider(app, ui, sh);
     });
+    text_effects_section(app, ui, sh);
     let body = sh.text.as_ref().map(|text| text.body.clone()).unwrap_or_default();
     Section::fixed(Word::plain("Text Box")).id_salt("text-box").show(ui, |ui, _| {
         let anchor = match body.anchor.unwrap_or(Anchor::Top) {

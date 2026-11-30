@@ -158,6 +158,9 @@ fn font(app: &mut SlideApp, ui: &mut Ui, state: &Value) {
                 .show(ui);
             if let Some(Some(size)) = size.events.committed() {
                 let _ = app.run("format.size", json!({"size": size}));
+            } else if size.unparsed && (size.submitted || size.left_by_tab.is_some()) {
+                // Typed text that is not a size changes nothing, and the status bar says why.
+                app.set_status("That isn't a font size: type a size in points, such as 10.5");
             }
             for (command, label, icon) in [
                 ("format.grow", "Increase Font Size", Icon::FontGrow),
@@ -330,6 +333,14 @@ fn paragraph(app: &mut SlideApp, ui: &mut Ui) {
                 ("format.justify", "Justify", Icon::Justify),
             ] {
                 ToggleButton::command(CommandRef::new(command)).label(Word::plain(label)).icon(icon.id()).icon_only().show(ui);
+            }
+            // Paragraph direction (a:pPr/@rtl), as small glyphs beside the alignment buttons.
+            for (glyph, label, on) in [("¶←", "Right-to-Left Text Direction", true), ("→¶", "Left-to-Right Text Direction", false)] {
+                ToggleButton::command(CommandRef::with_params("format.rtl", json!({"on": on})))
+                    .label(glyph)
+                    .spoken(Word::plain(label).into())
+                    .tooltip(Word::plain(label))
+                    .show(ui);
             }
             let direction = IconButton::new(Icon::TextDirection.id())
                 .label(Word::plain("Text Direction"))

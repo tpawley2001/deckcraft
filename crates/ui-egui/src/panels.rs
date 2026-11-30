@@ -172,6 +172,7 @@ impl PaneContent<Pane> for Content<'_, '_> {
 /// Shows the editor panes around the canvas, with notes inside the side panes.
 pub(crate) fn show_editor(app: &mut SlideApp, ui: &mut Ui) {
     let words = Env::of(ui).view().words::<TaskPaneWords>();
+    follow_selection(app);
     let mut outer = Vec::new();
     if app.ui.view == ViewMode::Outline {
         outer.push(Pane::Outline);
@@ -196,6 +197,20 @@ pub(crate) fn show_editor(app: &mut SlideApp, ui: &mut Ui) {
         notes.apply(out.requests);
     });
     content.apply(out.requests);
+}
+
+/// An open format pane follows the canvas selection, as PowerPoint's does: Format Shape while a
+/// shape is selected, Format Background when none is. Other task panes stay as they are.
+fn follow_selection(app: &mut SlideApp) {
+    let Some(pane) = app.ui.pane.as_deref() else { return };
+    if pane != "format" && pane != "background" {
+        return;
+    }
+    let has_shape = app.session.active().is_some_and(|d| !d.selected_shapes().is_empty());
+    let follow = if has_shape { "format" } else { "background" };
+    if pane != follow {
+        app.ui.pane = Some(follow.to_string());
+    }
 }
 
 fn run(app: &mut SlideApp, id: &str, p: Value) {

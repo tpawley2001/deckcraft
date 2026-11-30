@@ -29,6 +29,7 @@ use crate::state::Brightness;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PrefDraft {
     dark: bool,
+    pirate_speak: bool,
     ui_scale: f64,
     /// The unit shared with the automation preferences writer.
     pub(crate) units: Unit,
@@ -44,19 +45,20 @@ pub(crate) struct PrefDraft {
     ac_fractions: bool,
     ac_ordinals: bool,
     ac_lists: bool,
+    ac_hyperlinks: bool,
 }
 
 // One order serves the form, automation and both directions of the flags transaction.
 macro_rules! autocorrect_flags {
     ($($field:ident => ($key:literal, $label:literal)),+ $(,)?) => {
-        const FLAG_FIELDS: [(&str, &str); 8] = [$(($key, $label)),+];
+        const FLAG_FIELDS: [(&str, &str); 9] = [$(($key, $label)),+];
 
         impl PrefDraft {
-            fn flags(&self) -> [bool; 8] {
+            fn flags(&self) -> [bool; 9] {
                 [$(self.$field),+]
             }
 
-            fn set_flags(&mut self, flags: [bool; 8]) {
+            fn set_flags(&mut self, flags: [bool; 9]) {
                 let [$($field),+] = flags;
                 $(self.$field = $field;)+
             }
@@ -72,6 +74,7 @@ autocorrect_flags! {
     ac_fractions => ("acFractions", "Replace fractions (1/2) with fraction characters (½)"),
     ac_ordinals => ("acOrdinals", "Ordinals (1st) with superscript"),
     ac_lists => ("acLists", "Automatic bulleted and numbered lists"),
+    ac_hyperlinks => ("acHyperlinks", "Internet and network paths with hyperlinks"),
     autocorrect => ("autocorrect", "Replace text as you type"),
 }
 
@@ -80,6 +83,7 @@ pub(crate) fn of(app: &SlideApp) -> PrefDraft {
     let prefs = &app.session.prefs;
     PrefDraft {
         dark: app.ui.brightness == Brightness::Dark,
+        pirate_speak: app.ui.pirate_speak,
         ui_scale: f64::from(app.ui.ui_scale),
         units: prefs.units,
         smart_guides: prefs.smart_guides,
@@ -94,6 +98,7 @@ pub(crate) fn of(app: &SlideApp) -> PrefDraft {
         ac_fractions: prefs.ac_fractions,
         ac_ordinals: prefs.ac_ordinals,
         ac_lists: prefs.ac_lists,
+        ac_hyperlinks: prefs.ac_hyperlinks,
     }
 }
 
@@ -103,6 +108,9 @@ pub(crate) fn write(app: &mut SlideApp, draft: &PrefDraft) {
         && let Err(error) = app.run("view.dark", json!({ "on": draft.dark }))
     {
         app.set_status(error);
+    }
+    if draft.pirate_speak != app.ui.pirate_speak {
+        app.ui.pirate_speak = draft.pirate_speak;
     }
     let scale = draft.ui_scale as f32;
     if app.ui.ui_scale != scale {
@@ -129,6 +137,7 @@ pub(crate) fn write(app: &mut SlideApp, draft: &PrefDraft) {
         ac_fractions,
         ac_ordinals,
         ac_lists,
+        ac_hyperlinks,
     );
     if prefs.author != draft.author {
         prefs.author.clone_from(&draft.author);
@@ -138,7 +147,7 @@ pub(crate) fn write(app: &mut SlideApp, draft: &PrefDraft) {
 struct AutoCorrectForm {
     /// Each opening of the form is its own: the dialog's session open state would keep the last close.
     open: bool,
-    flags: [bool; 8],
+    flags: [bool; 9],
     from: String,
     to: String,
     entries: Vec<(String, String)>,
@@ -150,7 +159,7 @@ impl AutoCorrectForm {
         Self { open: true, flags: draft.flags(), from: String::new(), to: String::new(), entries: Vec::new() }
     }
 
-    fn show(&mut self, ui: &mut Ui, actions: &mut Vec<Value>) -> Option<Option<[bool; 8]>> {
+    fn show(&mut self, ui: &mut Ui, actions: &mut Vec<Value>) -> Option<Option<[bool; 9]>> {
         let Self { open, flags, from, to, entries } = self;
         let form = FormDialog::new(Word::plain("AutoCorrect"), Bind::bound(flags)).opened(Bind::bound(open)).buttons(FormButtons::OkCancel);
         let shown = form.show(ui, |ui, _, flags| {
@@ -214,6 +223,7 @@ impl PreferencesModel for PreferencesDialog {
             Some("General"),
             vec![
                 RowSpec::new("dark", "Dark appearance", RowKind::Bool(d.dark)),
+                RowSpec::new("pirateSpeak", "Pirate speak on the start page and in About", RowKind::Bool(d.pirate_speak)),
                 RowSpec::new("uiScale", "Interface size", RowKind::Custom),
                 RowSpec::new(
                     "units",

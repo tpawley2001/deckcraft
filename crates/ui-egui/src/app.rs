@@ -195,6 +195,7 @@ impl SlideApp {
             print_previews: Default::default(),
             selpane: Default::default(),
             align_to: None,
+            notes_page_text: None,
             doc_window: None,
             sorter: Default::default(),
             recent_checked: HashMap::new(),

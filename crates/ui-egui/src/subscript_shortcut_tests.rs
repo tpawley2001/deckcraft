@@ -1,7 +1,8 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 //! #1926: Ctrl+= (Subscript) and Ctrl+Shift+= (Superscript) zoomed or twitched the screen instead.
 
-use deckcraft_engine::Session;
-use deckcraft_ui_egui::{Services, SlideApp};
+use crate::{Services, Session, SlideApp};
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use serde_json::json;
@@ -11,14 +12,7 @@ fn harness() -> Harness<'static, SlideApp> {
     s.execute("shape.insert", &json!({"preset": "rect", "rect": [80.0, 80.0, 320.0, 80.0], "text": "Hello"})).unwrap();
     // A selected shape, not a caret: the shortcuts then format the text that is already there.
     let _ = s.execute("text.exit", &json!({}));
-    let app = SlideApp::new(s, Services::default());
-    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
+    let mut h = crate::test_harness::harness(s, Services::default());
     h.run_steps(4);
     h
 }

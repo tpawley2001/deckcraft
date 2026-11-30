@@ -83,9 +83,9 @@ fn open_request(purpose: &str) -> PickRequest {
         "video" => request.filter("Video", &["mp4", "m4v", "mov", "webm", "mkv", "wmv"]),
         "theme" => request.filter("Themes and presentations", &["thmx", "pptx", "potx", "ppsx"]).filter("Office Theme", &["thmx"]),
         _ => request
-            .filter("Presentations", &["deckcraft", "pptx", "potx", "ppsx", "ppt", "pot", "pps"])
-            .filter("DeckCraft", &["deckcraft"])
-            .filter("PowerPoint", &["pptx", "potx", "ppsx"])
+            .filter("Presentations", &["pptx", "deckcraft", "potx", "ppsx", "pptm", "potm", "ppsm", "ppt", "pot", "pps"])
+            .filter("PowerPoint", &["pptx", "potx", "ppsx", "pptm", "potm", "ppsm"])
+            .filter("Broadside (DeckCraft format)", &["deckcraft"])
             .filter("PowerPoint 97-2003", &["ppt", "pot", "pps"])
             .filter("Outline", &["txt", "md", "rtf"]),
     }
@@ -106,6 +106,10 @@ fn is_presentation_name(lower: &str) -> bool {
         || lower.ends_with(".pptx")
         || lower.ends_with(".potx")
         || lower.ends_with(".ppsx")
+        // Macro-enabled decks open and save back in their own format with their VBA project kept.
+        || lower.ends_with(".pptm")
+        || lower.ends_with(".potm")
+        || lower.ends_with(".ppsm")
         || lower.ends_with(".ppt")
         || lower.ends_with(".pot")
         || lower.ends_with(".pps")
@@ -153,7 +157,7 @@ fn command_for(purpose: FilePurpose, name: &str, bytes: &[u8]) -> Result<&'stati
         FilePurpose::Open => open_command(name),
         FilePurpose::Infer => infer_command(name, bytes),
     };
-    cmd.ok_or_else(|| format!("{name}: DeckCraft can't open this kind of file"))
+    cmd.ok_or_else(|| format!("{name}: Broadside can't open this kind of file"))
 }
 
 impl SlideApp {
@@ -230,11 +234,16 @@ impl SlideApp {
             "jpeg" | "jpg" => ("jpg", "jpeg", false),
             "jpegAll" => ("jpg", "jpeg", true),
             "pptx" => ("pptx", "pptx", false),
+            "pptm" => ("pptm", "pptm", false),
+            "potx" => ("potx", "potx", false),
+            "potm" => ("potm", "potm", false),
+            "ppsx" => ("ppsx", "ppsx", false),
+            "ppsm" => ("ppsm", "ppsm", false),
             "outline" | "txt" => ("txt", "outline", false),
             "rtf" => ("rtf", "rtf", false),
             "deckcraft" => ("deckcraft", "deckcraft", false),
             "gif" => ("gif", "gif", false),
-            other => return self.file_failure(format!("DeckCraft can't export “{other}”")),
+            other => return self.file_failure(format!("Broadside can't export “{other}”")),
         };
         let suggested = self.suggested_name(ext);
         let files = match format {
@@ -446,7 +455,11 @@ impl SlideApp {
         if self.document_save_pending(uid) {
             return self.file_failure("A save of this presentation is still waiting".into());
         }
-        let ext = if format == "pptx" { "pptx" } else { "deckcraft" };
+        let ext = match format {
+            "deckcraft" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" => format,
+            // PowerPoint's own format is the default for anything else, as in PowerPoint.
+            _ => "pptx",
+        };
         let name = self.suggested_name(ext);
         let bytes = match save_bytes(&snapshot, ext) {
             Ok(bytes) => bytes,
@@ -531,7 +544,12 @@ impl SlideApp {
                 UiRequest::Message { text } => self.set_status(text),
                 UiRequest::PickFile { purpose } => {
                     if purpose == "saveAs" {
-                        self.save_as_dialog("deckcraft");
+                        // A deck opened from a .deckcraft file is offered in that format; a new
+                        // one, or one from a PowerPoint file (including ones we can't write back,
+                        // .pptm…), as .pptx, as PowerPoint does.
+                        let native =
+                            self.session.active().and_then(|d| d.path.as_deref()).is_some_and(|p| p.to_ascii_lowercase().ends_with(".deckcraft"));
+                        self.save_as_dialog(if native { "deckcraft" } else { "pptx" });
                     }
                 }
                 UiRequest::Media { action, shape, ms } => {
@@ -830,7 +848,8 @@ impl SlideApp {
             .as_deref()
             .and_then(|p| Path::new(p).file_name())
             .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| format!("{}.deckcraft", d.title()));
+            // A never-saved presentation is saved as PowerPoint (.pptx), as PowerPoint does.
+            .unwrap_or_else(|| format!("{}.pptx", d.title()));
         let bytes = match save_bytes(&snapshot, format_for_path(&name)) {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -1029,4 +1048,22 @@ impl SlideApp {
 
 fn image_file_name(stem: &str, ext: &str, index: usize, single: bool) -> String {
     if single { format!("{stem}.{ext}") } else { format!("{stem}{}.{ext}", index + 1) }
+}
+
+#[cfg(test)]
+mod open_kind_tests {
+    use super::{infer_command, open_command};
+
+    /// Macro-enabled PowerPoint files open (they used to be "a kind of file Broadside can't open").
+    #[test]
+    fn macro_enabled_decks_open_as_presentations() {
+        for name in ["Deck.pptm", "deck.POTM", "show.ppsm", "deck.pptx", "deck.deckcraft"] {
+            assert_eq!(open_command(name), Some("file.openBytes"), "{name}");
+            assert_eq!(infer_command(name, b"PK"), Some("file.openBytes"), "{name}");
+        }
+        // PowerPoint 97-2003 decks open too (#239).
+        for name in ["deck.ppt", "Deck.POT", "show.pps"] {
+            assert_eq!(open_command(name), Some("file.openBytes"), "{name}");
+        }
+    }
 }

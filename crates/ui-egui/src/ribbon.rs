@@ -36,6 +36,7 @@ mod table;
 mod title_bar;
 mod transitions;
 mod view;
+mod zoom;
 
 use animations::animations;
 use chart::chart_design;
@@ -91,6 +92,9 @@ fn contextual(app: &SlideApp) -> Vec<&'static str> {
     }
     if shapes.iter().any(|s| matches!(s.kind, ShapeKind::Media(_))) {
         v.push("Playback");
+    }
+    if shapes.iter().any(|s| s.zoom.is_some()) {
+        v.push("Zoom");
     }
     v
 }
@@ -219,6 +223,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             TabKey::Tab("Chart Design") => chart_design(app, row),
             TabKey::Tab(DIAGRAM_TAB_ID) => smartart_design(app, row),
             TabKey::Tab("Playback") => playback(app, row),
+            TabKey::Tab("Zoom") => zoom::zoom_tab(app, row),
             TabKey::Tab("Slide Master") => slide_master(app, row),
             TabKey::Tab("Handout Master") => handout_master(app, row),
             TabKey::Tab("Notes Master") => notes_master(app, row),
@@ -263,6 +268,8 @@ mod inktoshape_tests;
 #[cfg(test)]
 mod picture_styles_tests;
 
+#[cfg(test)]
+mod more_rotation_tests;
 #[cfg(test)]
 mod popup_tests;
 

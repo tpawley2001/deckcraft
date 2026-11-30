@@ -64,24 +64,21 @@ fn size_and_position_keeps_a_horizontal_line_straight() {
     let before = box_of(h.state(), id);
     assert_eq!(before, (40.0, 50.0, 200.0, 0.0, 0.0));
 
+    // Horizontal 2 in.
     h.state_mut().run("shape.sizePosition", json!({})).unwrap();
     h.run_steps(2);
-    h.state_mut().dialog.as_mut().unwrap().fields.insert("x".into(), "2".into());
-    h.run_steps(1);
-    h.get_by_label("OK").click_accesskit();
-    h.run_steps(2);
-    assert!(h.state().dialog.is_none());
+    dialog(&mut h, "ui.dialog.set", json!({"dialog": "top", "field": "x", "value": 2.0 * 72.0}));
+    dialog(&mut h, "ui.dialog.confirm", json!({"dialog": "top"}));
+    assert!(super::open_keys(&h.ctx).is_empty());
     assert_eq!(box_of(h.state(), id), (144.0, 50.0, 200.0, 0.0, 0.0));
 
+    // Lock aspect ratio, then width 4 in: a line of no height stays straight.
     h.state_mut().run("shape.sizePosition", json!({})).unwrap();
     h.run_steps(2);
-    let fields = &mut h.state_mut().dialog.as_mut().unwrap().fields;
-    fields.insert("lock".into(), "1".into());
-    fields.insert("w".into(), "4".into());
-    h.run_steps(1);
-    h.get_by_label("OK").click_accesskit();
-    h.run_steps(2);
-    assert!(h.state().dialog.is_none());
+    dialog(&mut h, "ui.dialog.set", json!({"dialog": "top", "field": "lock", "value": true}));
+    dialog(&mut h, "ui.dialog.set", json!({"dialog": "top", "field": "w", "value": 4.0 * 72.0}));
+    dialog(&mut h, "ui.dialog.confirm", json!({"dialog": "top"}));
+    assert!(super::open_keys(&h.ctx).is_empty());
     assert_eq!(box_of(h.state(), id), (144.0, 50.0, 288.0, 0.0, 0.0));
 
     h.state_mut().session.execute("edit.undo", &json!({})).unwrap();

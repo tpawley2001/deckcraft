@@ -193,7 +193,8 @@ fn animation_painter_sets_the_cursor() {
     h.hover_at(pos2(600.0, 400.0));
     h.run_steps(2);
     assert_ne!(h.output().platform_output.cursor_icon, egui::CursorIcon::Copy, "no painter is armed yet");
-    h.state_mut().session.anim_painter = Some((vec![], false));
+    let source_uid = h.state().session.active().unwrap().uid;
+    h.state_mut().session.anim_painter = Some((source_uid, vec![], false));
     h.run_steps(3);
     assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Copy, "the animation painter arms the Copy cursor");
 }

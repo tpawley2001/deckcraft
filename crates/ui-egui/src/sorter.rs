@@ -14,7 +14,7 @@ use craft::ui::display::{Picture, Shade, Text};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::ThumbAspect;
 use craft::ui::menu::{Menu, MenuItem};
-use craft::ui::primitives::{ContentPainterCx, DocRun, DocText, PaintShape, StrokeWidth};
+use craft::ui::primitives::{ContentPainterCx, PaintShape, StrokeWidth};
 use craft::ui::runtime::commands::{CommandRef, CommandScope, CommandState, Commands as _, EditCommands};
 use craft::ui::runtime::env::{Env, Label};
 use craft::ui::style::{DataColor, FieldLook, Ink, SurfaceKind, TypeRole};
@@ -168,7 +168,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
                     ThumbAspect::from_ratio(aspect),
                     thumb_source::picture(words.slide.fill(&[("number", &(index + 1).to_string())]), ThumbKey::Slide(id), &thumbs, &pictures),
                 );
-                if let Some(transition) = slide.transition.as_ref().filter(|transition| transition.kind != "none") {
+                if let Some(transition) = doc.effective_transition(index).filter(|transition| transition.kind != "none") {
                     tile = tile.detail(words.transition.fill(&[("kind", &transition.kind)]));
                 }
                 if slide.hidden {
@@ -286,6 +286,30 @@ fn section_menu(app: &mut SlideApp, ui: &mut Ui, index: usize, opener: &egui::Re
     });
 }
 
+/// The notes-page text of slide `index` drawn by the slide renderer at `width_px` pixels across the
+/// notes page, cached until the document, slide, width or grayscale changes.
+fn notes_page_text(
+    app: &mut SlideApp,
+    ctx: &egui::Context,
+    doc: &std::sync::Arc<deckcraft_model::Presentation>,
+    index: usize,
+    width_px: u32,
+) -> egui::TextureHandle {
+    let grayscale = app.ui.grayscale;
+    if let Some((d, i, w, g, tex)) = &app.notes_page_text
+        && std::sync::Arc::ptr_eq(d, doc)
+        && (*i, *w, *g) == (index, width_px, grayscale)
+    {
+        return tex.clone();
+    }
+    let width = crate::textures::fit_size((width_px.max(1), 1), crate::textures::max_side(ctx)).0;
+    let scale = f64::from(width) / doc.notes_size.width.max(1.0);
+    let img = deckcraft_render::render_notes_page_text(doc, index, index + 1, scale);
+    let tex = crate::textures::upload_editor(ctx, "notes-page-text", crate::textures::to_color_image(&img, grayscale));
+    app.notes_page_text = Some((doc.clone(), index, width_px, grayscale, tex.clone()));
+    tex
+}
+
 /// Notes Page: a slide and its editable notes on a Letter page.
 pub fn notes_page(app: &mut SlideApp, ui: &mut Ui) {
     let Some(st) = app.session.active() else { return };
@@ -309,16 +333,17 @@ pub fn notes_page(app: &mut SlideApp, ui: &mut Ui) {
         let [x, y] = env.tokens.elevation.knob.offset;
         draw.fill(&PaintShape::Rect(page.translate(vec2(x, y)), CornerRadius::ZERO), draw.role(|color| color.surface.shadow));
         draw.data_fill(&PaintShape::Rect(page, CornerRadius::ZERO), DataColor::new(Color32::WHITE));
-        if let Some(master) = doc.notes_master.as_deref() {
-            for piece in deckcraft_engine::pdf::master_text_pieces(&doc, master, paper, index + 1) {
-                let size = piece.size as f32 * k;
-                let at = page.min + vec2(piece.at.0 as f32 * k, piece.at.1 as f32 * k - size * 0.8);
-                let color = DataColor::new(Color32::from_rgba_unmultiplied(piece.color.r, piece.color.g, piece.color.b, piece.color.a));
-                let runs = [DocRun::new(piece.text.as_str(), craft::ui::fonts::FontRef::proportional(), size, color)];
-                draw.doc(Rect::from_min_max(at, page.max), &DocText::new(&runs));
-            }
-        }
     });
+    if doc.notes_master.is_some() {
+        // The notes master's header, date, footer and page number (and the slide's own notes-page
+        // boxes) drawn by the slide renderer, so each run keeps its typeface, weight and colour as
+        // on the printed notes page; the image covers the whole page, on the device pixel grid.
+        let ppp = ui.ctx().pixels_per_point();
+        let prect = crate::textures::device_pixel_rect(page, ppp);
+        let width_px = (prect.width() * ppp).round().max(1.0) as u32;
+        let tex = notes_page_text(app, ui.ctx(), &doc, index, width_px);
+        ui.painter_at(avail).image(tex.id(), prect, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    }
     let thumbs = thumb_source::thumbnails(ui.ctx());
     let source = DeckThumbs::new(doc.clone(), app.ui.grayscale);
     thumb_source::picture(words.slide.fill(&[("number", &(index + 1).to_string())]), ThumbKey::Slide(slide.id), &thumbs, &source)
@@ -414,7 +439,7 @@ fn outline_field(app: &mut SlideApp, ui: &mut Ui, line: OutlineLine, text: &str,
     if let Some(edited) = out.events.committed().filter(|edited| edited.as_str() != text) {
         match line.shape {
             Some(id) => {
-                let _ = app.run("text.set", json!({"id": id, "text": edited}));
+                let _ = app.run("text.set", json!({"id": id, "text": edited, "outline": true}));
             }
             None => app.set_status(words.no_title.as_str().to_owned()),
         }

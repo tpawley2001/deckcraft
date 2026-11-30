@@ -130,25 +130,18 @@ fn inherited_text_shadow_is_shown_in_text_options() {
     })
     .unwrap();
 
-    let mut app = SlideApp::new(s, Services::default());
-    app.ui.pane = Some("format".into());
-    app.ui.format_tab = "text".into();
-    let mut h = Harness::builder().with_size(egui::vec2(1800.0, 1100.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
+    let mut h = crate::test_harness::harness_with(s, Services::default(), Harness::builder().with_size(egui::vec2(1800.0, 1100.0)), |_| {});
+    h.state_mut().ui.pane = Some("format".into());
+    h.state_mut().ui.format_tab = "text".into();
     h.run_steps(3);
 
     // Under Text Options, the text shadow checkbox reflects the inherited shadow and can turn it off.
-    assert_eq!(h.get_by_label("Text shadow").accesskit_node().toggled(), Some(Toggled::True));
+    assert_eq!(h.get_by_label("Text shadow").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
     assert!(!h.get_by_label("Text shadow").accesskit_node().is_disabled());
     assert!(h.query_all_by_label("Size").count() >= 1);
     assert!(h.query_all_by_label("Distance").count() >= 1);
     // Switch to Shape Effects tab: the shape has no shape-level shadow, so it shows "No shadow" toggled.
     h.state_mut().ui.format_tab = "effects".into();
     h.run_steps(2);
-    assert_eq!(h.get_by_label("No shadow").accesskit_node().toggled(), Some(Toggled::True));
+    assert_eq!(h.get_by_label("No shadow").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
 }

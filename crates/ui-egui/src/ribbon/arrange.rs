@@ -15,11 +15,13 @@ use deckcraft_model::ShapeId;
 
 const GROUP: [(&str, &str, Icon); 3] =
     [("Group", "arrange.group", Icon::Group), ("Ungroup", "arrange.ungroup", Icon::Ungroup), ("Regroup", "arrange.regroup", Icon::Group)];
-const ROTATE: [(&str, &str, Icon); 4] = [
+/// The Rotate menus, ending with More Rotation Options… (Size and Position at the rotation), as PowerPoint's do.
+const ROTATE: [(&str, &str, Icon); 5] = [
     ("Rotate Right 90°", "arrange.rotateRight", Icon::RotateRight),
     ("Rotate Left 90°", "arrange.rotateLeft", Icon::RotateLeft),
     ("Flip Vertical", "arrange.flipVertical", Icon::FlipV),
     ("Flip Horizontal", "arrange.flipHorizontal", Icon::FlipH),
+    ("More Rotation Options…", "shape.sizePosition", Icon::Rotate),
 ];
 
 fn command_rows(ui: &mut Ui, rows: &[(&'static str, &'static str, Icon)]) {

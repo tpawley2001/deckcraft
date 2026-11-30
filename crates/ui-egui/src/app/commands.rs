@@ -187,6 +187,10 @@ impl SlideApp {
             }
             "view.pane" => {
                 let pane = p.get("pane").and_then(Value::as_str).map(String::from);
+                // Format Background is about the slide itself, so opening it drops the shape selection.
+                if pane.as_deref() == Some("background") {
+                    let _ = self.run("edit.select", json!({"ids": []}));
+                }
                 self.ui.pane =
                     if pane.is_some() && pane == self.ui.pane && p.get("toggle").and_then(Value::as_bool).unwrap_or(false) { None } else { pane };
                 if let Some(tab) = p.get("tab").and_then(Value::as_str) {
@@ -309,6 +313,8 @@ impl SlideApp {
                 self.pick_and_run("picture", "smartArt.picture", p.clone());
             }
             "app.changePictureDialog" => self.pick_and_insert("picture", "picture.change"),
+            // A picture for the selected zooms' image (Zoom › Change Image).
+            "app.zoomImageDialog" => self.pick_and_insert("picture", "zoom.options"),
             "app.insertAudioDialog" => self.pick_and_insert("audio", "insert.audio"),
             "app.reuseSlidesDialog" => {
                 let keep = p.get("keepFormatting").and_then(Value::as_bool).unwrap_or(false);
@@ -320,7 +326,7 @@ impl SlideApp {
                 }
             }
             "app.insertVideoDialog" => self.pick_and_insert("video", "insert.video"),
-            "app.saveAsDialog" => self.save_as_dialog("deckcraft"),
+            "app.saveAsDialog" => self.save_as_dialog("pptx"),
             "app.exportDialog" => self.open_dialog("export", p.clone()),
             "app.pasteSpecial" => self.open_dialog("pasteSpecial", p.clone()),
             "app.browseThemeDialog" => {

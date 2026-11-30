@@ -53,11 +53,10 @@ pub use about::version_line;
 use hyperlink::{common_click, current_link_of, link_covering};
 pub use language::selected_language;
 
-pub mod credits;
 #[cfg(not(target_arch = "wasm32"))]
-
 #[cfg(test)]
 mod columns_dialog_tests;
+pub mod credits;
 #[cfg(test)]
 mod font_dialog_tests;
 #[cfg(test)]
@@ -68,6 +67,8 @@ mod photo_album_tests;
 mod preferences_tests;
 #[cfg(test)]
 mod size_position_tests;
+#[cfg(test)]
+mod size_position_units_tests;
 #[cfg(test)]
 mod spelling_tests;
 #[cfg(test)]

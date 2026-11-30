@@ -20,7 +20,7 @@ fn selection_xfrm(app: &SlideApp) -> Option<deckcraft_geom::Xfrm> {
     Some(deckcraft_engine::cmd::xfrm_of(&st.doc, &st.selection, sh))
 }
 
-/// Opens lengths in points with inch views and percentages of the opening dimensions.
+/// Opens lengths in points shown in the Preferences unit, and percentages of the opening dimensions.
 pub(crate) fn open(app: &SlideApp, ctx: &Context, params: &Value) -> HostedParamDialog {
     let selection = selection_xfrm(app);
     let number = |key: &str, fallback| params[key].as_f64().filter(|value| value.is_finite()).unwrap_or(fallback);
@@ -35,7 +35,14 @@ pub(crate) fn open(app: &SlideApp, ctx: &Context, params: &Value) -> HostedParam
     for (key, value) in BASE_FIELDS.into_iter().zip(base) {
         fields.set(key, value);
     }
-    let units = LengthUnits::new(UnitKind::Points, UnitKind::Inches, 72.0);
+    // Lengths show and take the Preferences unit, as PowerPoint's dialog does.
+    let shown = match app.session.prefs.units {
+        deckcraft_geom::Unit::Inches => UnitKind::Inches,
+        deckcraft_geom::Unit::Centimeters => UnitKind::Centimetres,
+        deckcraft_geom::Unit::Points => UnitKind::Points,
+        deckcraft_geom::Unit::Pixels => UnitKind::Pixels,
+    };
+    let units = LengthUnits::new(UnitKind::Points, shown, 72.0);
     let rows = vec![
         Param::number(BASE_FIELDS[0], "", base[0], 1.0, 2).shown(false),
         Param::number(BASE_FIELDS[1], "", base[1], 1.0, 2).shown(false),

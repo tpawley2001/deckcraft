@@ -122,7 +122,7 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         if slide.hidden {
             tile = tile.hidden();
         }
-        if !slide.animations.is_empty() || slide.transition.as_ref().is_some_and(|transition| transition.kind != "none") {
+        if !slide.animations.is_empty() || doc.effective_transition(index[key]).is_some_and(|transition| transition.kind != "none") {
             tile = tile.mark(TileMark::new(IconId::new("star_filled"), words.has_animation.clone()));
         }
         tile

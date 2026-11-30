@@ -36,6 +36,7 @@ pub(crate) fn animations(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
         ui.horizontal(|ui| {
             let quick: Vec<_> = deckcraft_model::anim::ANIMATIONS
                 .iter()
+                .filter(|a| deckcraft_anim::supports_animation_playback(a.0, a.2))
                 .filter(|a| {
                     matches!(
                         a.0,
@@ -57,7 +58,12 @@ pub(crate) fn animations(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
                 .collect();
             let classes =
                 [(AnimClass::Entrance, "Entrance"), (AnimClass::Emphasis, "Emphasis"), (AnimClass::Exit, "Exit"), (AnimClass::Path, "Motion Paths")];
-            let all: Vec<_> = classes.iter().flat_map(|(class, _)| deckcraft_model::anim::ANIMATIONS.iter().filter(move |a| a.2 == *class)).collect();
+            let all: Vec<_> = classes
+                .iter()
+                .flat_map(|(class, _)| {
+                    deckcraft_model::anim::ANIMATIONS.iter().filter(move |a| a.2 == *class && deckcraft_anim::supports_animation_playback(a.0, a.2))
+                })
+                .collect();
             let sections: Vec<_> = classes.iter().map(|(class, label)| (*label, all.iter().filter(|a| a.2 == *class).count())).collect();
             let groups = tile_groups(&sections);
             let selected = cur.as_ref().and_then(|c| quick.iter().position(|a| a.0 == c.effect && a.2 == c.class));
@@ -135,7 +141,9 @@ pub(crate) fn animations(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
                     (AnimClass::Path, "Motion Paths"),
                 ] {
                     MenuItem::heading(label).show(ui);
-                    for a in deckcraft_model::anim::ANIMATIONS.iter().filter(|a| a.2 == class) {
+                    for a in
+                        deckcraft_model::anim::ANIMATIONS.iter().filter(|a| a.2 == class && deckcraft_anim::supports_animation_playback(a.0, a.2))
+                    {
                         // An effect's name shows as written: `&&` keeps its ampersand from marking a mnemonic.
                         if MenuItem::new(a.1.replace('&', "&&")).show(ui).ran {
                             let _ = app.run("animation.add", json!({"effect": a.0, "class": a.2.xml()}));

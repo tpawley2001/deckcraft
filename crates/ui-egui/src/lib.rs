@@ -1,10 +1,12 @@
-//! DeckCraft's presentation frontend over the engine and Craft's window shell.
+//! Broadside's presentation frontend (based on DeckCraft's) over the engine and Craft's window shell.
 //!
 //! Ribbon actions, shortcuts, the palette and automation share [`SlideApp::run`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
 pub mod backstage;
+/// Broadside's app icon, drawn in code.
+pub mod brand_icon;
 pub mod canvas;
 pub mod control;
 pub mod dialogs;
@@ -215,6 +217,9 @@ pub struct SlideApp {
     /// Selection pane: folded groups and the Shift-run anchor.
     pub selpane: selpane::State,
     pub(crate) align_to: Option<(Vec<deckcraft_model::ShapeId>, bool)>,
+    /// The Notes Page view's header, footer, date and page-number text: the document (held so its
+    /// address can't be reused), slide, pixel width, grayscale and the texture.
+    notes_page_text: Option<(std::sync::Arc<deckcraft_model::Presentation>, usize, u32, bool, egui::TextureHandle)>,
     /// The second document window, while open.
     pub doc_window: Option<doc_window::DocWindow>,
     /// Slide Sorter's folded sections and inline editing state.
@@ -244,6 +249,8 @@ mod eyedropper_tests;
 #[cfg(test)]
 mod field_frame_tests;
 #[cfg(test)]
+mod fontlist_tests;
+#[cfg(test)]
 mod gpu_lock;
 #[cfg(test)]
 mod host_save_tests;
@@ -256,6 +263,8 @@ mod inbox_tests;
 #[cfg(test)]
 mod last_color_tests;
 #[cfg(test)]
+mod paragraph_direction_tests;
+#[cfg(test)]
 mod presenter_tests;
 #[cfg(test)]
 mod reflection_pane_tests;
@@ -266,9 +275,17 @@ mod reuse_picker_tests;
 #[cfg(test)]
 mod ribbon_names_tests;
 #[cfg(test)]
+mod save_as_ooxml_variants_tests;
+#[cfg(test)]
+mod save_new_as_pptx_tests;
+#[cfg(test)]
+mod sizefield_tests;
+#[cfg(test)]
 mod slide_size_tests;
 #[cfg(test)]
 mod split_button_tests;
+#[cfg(test)]
+mod subscript_shortcut_tests;
 #[cfg(test)]
 pub(crate) mod test_harness;
 #[cfg(test)]

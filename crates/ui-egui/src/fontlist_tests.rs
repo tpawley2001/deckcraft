@@ -5,7 +5,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::{Services, SlideApp};
+use crate::Services;
 
 #[test]
 fn font_dropdown_on_ribbon_opens_and_selects_font() {
@@ -14,12 +14,11 @@ fn font_dropdown_on_ribbon_opens_and_selects_font() {
     let id = res["id"].as_u64().unwrap();
     session.execute("edit.select", &json!({"ids": [id]})).unwrap();
 
-    let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        SlideApp::new(session, Services::default()),
+    let mut harness = crate::test_harness::harness_with(
+        session,
+        Services::default(),
+        egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)),
+        |_| {},
     );
     harness.run_steps(2);
 

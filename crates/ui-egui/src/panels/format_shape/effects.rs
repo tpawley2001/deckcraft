@@ -4,6 +4,7 @@ use craft::i18n::Word;
 use craft::ui::buttons::Button;
 use craft::ui::choice::Segmented;
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
+use craft::ui::display::{Shade, Text};
 use craft::ui::form::{Field, FieldDecimals, SliderField};
 use craft::ui::pickers::Select;
 use craft::ui::runtime::env::UnitKind;
@@ -19,8 +20,13 @@ use crate::panels::{cref_param, effect_presets, run};
 
 /// Shows the Shadow, Reflection, Glow, Soft Edges and 3-D controls.
 pub(super) fn tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
-    let fx = sh.effects.clone().unwrap_or_default();
+    // An inherited value stays editable: any edit goes through `shape.effects`, which writes an
+    // explicit effect list onto the selected shape and leaves the layout and master untouched.
+    let (fx, inherited) = super::resolved_shape_effects(app, sh);
     Section::fixed(Word::plain("Shadow")).id_salt((sh.id.0, "shadow")).show(ui, |ui, _| {
+        if inherited {
+            Text::new(Word::plain("Inherited from the layout, master or shape style")).shade(Shade::Muted).show(ui);
+        }
         if let Some(value) = effect_presets::shadow_row(ui, effect_presets::shadow_preset_id(&fx)) {
             run(app, "shape.effects", json!({"shadow": value}));
         }

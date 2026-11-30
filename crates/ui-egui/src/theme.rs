@@ -1,4 +1,4 @@
-//! Design tokens (light, PowerPoint-like; and dark) and fonts for the UI.
+//! Design tokens (Jolly Roger Office's Parchment light and Midnight Sea dark palettes) and fonts for the UI.
 
 use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Stroke, Visuals};
 use serde::{Deserialize, Serialize};
@@ -56,65 +56,65 @@ impl Tokens {
     pub fn light() -> Self {
         Tokens {
             dark: false,
-            chrome: Color32::from_rgb(0xF5, 0xF5, 0xF5),
-            card: Color32::WHITE,
-            card_border: Color32::from_rgb(0xE3, 0xE3, 0xE3),
-            text_field: Color32::from_rgb(0xEB, 0xEB, 0xEB),
-            canvas: Color32::from_rgb(0xF0, 0xF0, 0xF0),
-            text: Color32::from_rgb(0x24, 0x24, 0x24),
-            text_dim: Color32::from_rgb(0x5C, 0x5C, 0x5C),
-            text_faint: Color32::from_rgb(0x99, 0x99, 0x99),
-            border: Color32::from_rgb(0xD6, 0xD6, 0xD6),
-            separator: Color32::from_rgb(0xE1, 0xE1, 0xE1),
-            hover: Color32::from_rgb(0xEB, 0xEB, 0xEB),
-            pressed: Color32::from_rgb(0xDE, 0xDE, 0xDE),
-            selected: Color32::from_rgb(0xE6, 0xE6, 0xE6),
-            accent: Color32::from_rgb(0xD9, 0x5A, 0x1A),
-            accent_text: Color32::WHITE,
-            contextual: Color32::from_rgb(0xC2, 0x4E, 0x14),
-            selection: Color32::from_rgb(0x7A, 0x7A, 0x7A),
-            handle_fill: Color32::WHITE,
-            handle_stroke: Color32::from_rgb(0x6E, 0x6E, 0x6E),
-            guide: Color32::from_rgb(0xE8, 0x5D, 0x2A),
+            chrome: Color32::from_rgb(0xF4, 0xE9, 0xD0),
+            card: Color32::from_rgb(0xEA, 0xDB, 0xB8),
+            card_border: Color32::from_rgb(0xC9, 0xB2, 0x86),
+            text_field: Color32::from_rgb(0xFB, 0xF5, 0xE6),
+            canvas: Color32::from_rgb(0xE4, 0xD4, 0xAF),
+            text: Color32::from_rgb(0x2B, 0x1D, 0x0E),
+            text_dim: Color32::from_rgb(0x5A, 0x45, 0x2E),
+            text_faint: Color32::from_rgb(0x84, 0x70, 0x55),
+            border: Color32::from_rgb(0x8C, 0x6D, 0x46),
+            separator: Color32::from_rgb(0xCF, 0xBA, 0x8F),
+            hover: Color32::from_rgb(0xE0, 0xCD, 0xA3),
+            pressed: Color32::from_rgb(0xD5, 0xBF, 0x90),
+            selected: Color32::from_rgb(0xDB, 0xC6, 0x97),
+            accent: Color32::from_rgb(0xB8, 0x86, 0x0B),
+            accent_text: Color32::from_rgb(0x2B, 0x1D, 0x0E),
+            contextual: Color32::from_rgb(0x8B, 0x1E, 0x1E),
+            selection: Color32::from_rgb(0x8C, 0x6D, 0x46),
+            handle_fill: Color32::from_rgb(0xFB, 0xF5, 0xE6),
+            handle_stroke: Color32::from_rgb(0x8C, 0x6D, 0x46),
+            guide: Color32::from_rgb(0x8B, 0x1E, 0x1E),
             caret: Color32::BLACK,
-            text_selection: Color32::from_rgba_unmultiplied(0x5A, 0x8F, 0xE0, 90),
-            field_bg: Color32::WHITE,
-            control: Color32::from_rgb(0xD6, 0xD6, 0xD6),
-            control_hover: Color32::from_rgb(0xC8, 0xC8, 0xC8),
-            control_pressed: Color32::from_rgb(0xBC, 0xBC, 0xBC),
-            shadow: Color32::from_black_alpha(28),
+            text_selection: Color32::from_rgba_unmultiplied(0xC9, 0xA2, 0x27, 89),
+            field_bg: Color32::from_rgb(0xFB, 0xF5, 0xE6),
+            control: Color32::from_rgb(0xC9, 0xB2, 0x82),
+            control_hover: Color32::from_rgb(0xBD, 0xA5, 0x74),
+            control_pressed: Color32::from_rgb(0xB0, 0x97, 0x66),
+            shadow: Color32::from_rgba_unmultiplied(0x2B, 0x1D, 0x0E, 34),
         }
     }
     pub fn dark() -> Self {
         Tokens {
             dark: true,
-            chrome: Color32::from_rgb(0x26, 0x26, 0x26),
-            card: Color32::from_rgb(0x33, 0x33, 0x33),
-            card_border: Color32::from_rgb(0x44, 0x44, 0x44),
-            text_field: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            canvas: Color32::from_rgb(0x1E, 0x1E, 0x1E),
-            text: Color32::from_rgb(0xEE, 0xEE, 0xEE),
-            text_dim: Color32::from_rgb(0xBB, 0xBB, 0xBB),
-            text_faint: Color32::from_rgb(0x88, 0x88, 0x88),
-            border: Color32::from_rgb(0xD6, 0xD6, 0xD6),
-            separator: Color32::from_rgb(0x48, 0x48, 0x48),
-            hover: Color32::from_rgb(0x40, 0x40, 0x40),
-            pressed: Color32::from_rgb(0x4C, 0x4C, 0x4C),
-            selected: Color32::from_rgb(0x47, 0x47, 0x47),
-            accent: Color32::from_rgb(0xF2, 0x6B, 0x1D),
-            accent_text: Color32::WHITE,
-            contextual: Color32::from_rgb(0xF5, 0x8A, 0x4B),
-            selection: Color32::from_rgb(0xF2, 0x6B, 0x1D),
-            handle_fill: Color32::WHITE,
-            handle_stroke: Color32::from_rgb(0x6E, 0x6E, 0x6E),
-            guide: Color32::from_rgb(0xF2, 0x8A, 0x4B),
+            chrome: Color32::from_rgb(0x0F, 0x1B, 0x24),
+            card: Color32::from_rgb(0x16, 0x26, 0x2F),
+            card_border: Color32::from_rgb(0x2A, 0x3D, 0x49),
+            text_field: Color32::from_rgb(0x0C, 0x16, 0x1D),
+            canvas: Color32::from_rgb(0x0B, 0x15, 0x1C),
+            text: Color32::from_rgb(0xE8, 0xDC, 0xC0),
+            text_dim: Color32::from_rgb(0xBC, 0xB0, 0x95),
+            text_faint: Color32::from_rgb(0x84, 0x8C, 0x86),
+            border: Color32::from_rgb(0x3A, 0x4F, 0x5C),
+            separator: Color32::from_rgb(0x2C, 0x3F, 0x4B),
+            hover: Color32::from_rgb(0x1F, 0x34, 0x41),
+            pressed: Color32::from_rgb(0x29, 0x42, 0x52),
+            selected: Color32::from_rgb(0x25, 0x3C, 0x4A),
+            accent: Color32::from_rgb(0xD4, 0xA0, 0x17),
+            accent_text: Color32::from_rgb(0x0F, 0x1B, 0x24),
+            contextual: Color32::from_rgb(0xE3, 0x7B, 0x6E),
+            selection: Color32::from_rgb(0x9D, 0xAF, 0xB8),
+            handle_fill: Color32::from_rgb(0xE8, 0xDC, 0xC0),
+            handle_stroke: Color32::from_rgb(0x3A, 0x4F, 0x5C),
+            guide: Color32::from_rgb(0xD4, 0xA0, 0x17),
             caret: Color32::BLACK,
-            text_selection: Color32::from_rgba_unmultiplied(0x5A, 0x8F, 0xE0, 90),
-            field_bg: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            control: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            control_hover: Color32::from_rgb(0x40, 0x40, 0x40),
-            control_pressed: Color32::from_rgb(0x4C, 0x4C, 0x4C),
-            shadow: Color32::from_black_alpha(90),
+            text_selection: Color32::from_rgba_unmultiplied(0xC9, 0xA2, 0x27, 89),
+            field_bg: Color32::from_rgb(0x0C, 0x16, 0x1D),
+            control: Color32::from_rgb(0x22, 0x36, 0x42),
+            control_hover: Color32::from_rgb(0x2C, 0x43, 0x51),
+            control_pressed: Color32::from_rgb(0x36, 0x50, 0x60),
+            shadow: Color32::from_black_alpha(110),
         }
     }
     pub fn for_brightness(b: Brightness) -> Self {
@@ -277,8 +277,23 @@ pub fn app_sizes() -> std::sync::Arc<craft::theme::AppSizes> {
 /// and number fields that write their number and unit as one run at their start, to two decimals ("1.39″", "0.75 pt")
 /// and whole percents, as the old app's fields did. Value menus (Zoom, Change Colors, Paste) mark their current value
 /// with the selection fill and no radio circles, as the old app's plain lists did.
+/// Jolly Roger Office's palettes ("Parchment" light, "Midnight Sea" dark; keep identical across
+/// the suite): parchment chrome, brass accents, ink text, weathered-wood borders.
+pub fn app_theme() -> Option<std::sync::Arc<craft::theme::ThemeDef>> {
+    static THEME: std::sync::LazyLock<Option<std::sync::Arc<craft::theme::ThemeDef>>> = std::sync::LazyLock::new(|| {
+        craft::theme::format::parse(include_bytes!("broadside_theme.json"))
+            .map(|file| std::sync::Arc::new(file.theme))
+            .map_err(|errors| log::error!("the app theme is invalid: {errors:?}"))
+            .ok()
+    });
+    THEME.clone()
+}
+
 pub fn root_env() -> craft::ui::runtime::env::RootEnv {
     let mut root = craft::ui::runtime::env::RootEnv::new();
+    if let Some(theme) = app_theme() {
+        root = root.library_theme(theme);
+    }
     root.sizes = app_sizes();
     root.values.set(craft::ui::text::NumberLook::Inline);
     root.values.set(craft::ui::text::NumberPrecision::Hundredths);

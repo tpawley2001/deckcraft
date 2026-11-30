@@ -20,9 +20,14 @@ use craft::ui::style::{TypeRole, Variant};
 use craft::ui::text::TextField;
 
 /// Save As and Change File Type: (id for [`SlideApp::export_as`], label, detail).
-pub const SAVE_TYPES: [(&str, &str, &str); 9] = [
+pub const SAVE_TYPES: [(&str, &str, &str); 14] = [
     ("pptx", "PowerPoint Presentation (*.pptx)", "Opens in PowerPoint and other presentation apps"),
-    ("deckcraft", "DeckCraft Presentation (*.deckcraft)", "DeckCraft's own format: everything is kept"),
+    ("pptm", "PowerPoint Macro-Enabled Presentation (*.pptm)", "A presentation that can keep its macros"),
+    ("potx", "PowerPoint Template (*.potx)", "A template new presentations can start from"),
+    ("potm", "PowerPoint Macro-Enabled Template (*.potm)", "A template that can keep its macros"),
+    ("ppsx", "PowerPoint Show (*.ppsx)", "Opens straight into the slide show"),
+    ("ppsm", "PowerPoint Macro-Enabled Show (*.ppsm)", "A slide show that can keep its macros"),
+    ("deckcraft", "Broadside Presentation (*.deckcraft)", "Broadside's own format (the DeckCraft format): everything is kept"),
     ("pdf", "PDF (*.pdf)", "A fixed copy that keeps its layout on any device"),
     ("outline", "Outline (*.txt)", "The slide titles and bullet text as plain text"),
     ("rtf", "Outline/RTF (*.rtf)", "The slide titles and bullet text for word processors"),
@@ -194,7 +199,7 @@ pub(super) fn save_as(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs:
     };
     if Button::new(if download { "Download" } else { "Save" }).variant(Variant::PRIMARY).tooltip(hint).show(ui).clicked() {
         let format = bs.file_type;
-        let result = if matches!(format, "pptx" | "deckcraft") {
+        let result = if matches!(format, "pptx" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" | "deckcraft") {
             app.backstage_save_as(format, bs.instance.clone())
         } else {
             app.backstage_export_as(format, json!({}), bs.instance.clone())
@@ -226,7 +231,7 @@ pub(super) fn about(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>) {
             if task_row(ui, Icon::Help, "Credits", "Credits", "The version, the people and models who built it, and the credits.", true) {
                 let _ = app.run("app.about", json!({}));
             }
-            Link::new("DeckCraft source").url(deckcraft_engine::links::GITHUB).show(ui);
+            Link::new("Source on GitHub").url(deckcraft_engine::links::GITHUB).show(ui);
             let mut pirate = app.ui.pirate_speak;
             if Checkbox::new(Bind::bound(&mut pirate)).label("Pirate speak on the start page and in About").show(ui).value().is_some() {
                 let _ = app.run("view.pirateSpeak", json!({"on": pirate}));

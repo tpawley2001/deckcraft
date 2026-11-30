@@ -349,19 +349,13 @@ fn notes_page_footer_is_not_drawn_as_interface_text() {
     };
     std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc).notes_master =
         Some(std::sync::Arc::new(Master { shapes: vec![footer], ..Default::default() }));
-    let mut app = SlideApp::new(s, Services::default());
-    app.ui.view = crate::ViewMode::NotesPage;
-    let mut h = Harness::builder()
-        .with_context_setup(crate::framework::install_headless)
-        .with_size(egui::vec2(1400.0, 900.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut h = crate::test_harness::harness_with(
+        s,
+        crate::Services::default(),
+        Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_step_dt(1.0 / 60.0),
+        |_| {},
+    );
+    h.state_mut().ui.view = crate::ViewMode::NotesPage;
     h.run_steps(3);
     let mut stack: Vec<egui::Shape> = h.output().shapes.iter().map(|c| c.shape.clone()).collect();
     let mut texts = vec![];

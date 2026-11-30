@@ -10,6 +10,18 @@ use deckcraft_anim::AnimState;
 /// The media-host voice for slide transition sounds (no shape has this id).
 pub(crate) const TRANSITION_SOUND: ShapeId = ShapeId(u32::MAX);
 
+/// The media-host voice for animation sounds (Effect Options > Sound; no shape has this id).
+pub(crate) const EFFECT_SOUND: ShapeId = ShapeId(u32::MAX - 1);
+
+/// Play the animation sounds the show's steps set off, on one voice: a new sound replaces the one
+/// playing. Leaving the slide stops it with the slide's other media.
+pub(super) fn run_sound_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
+    for media in std::mem::take(&mut show.sound_cues) {
+        let clip = deckcraft_model::MediaClip { media, volume: 1.0, loop_play: false, ..Default::default() };
+        app.media.play(doc_uid, doc, EFFECT_SOUND, &clip, Some(0.0), crate::media::Owner::Show);
+    }
+}
+
 /// Start the media of a newly shown slide: media from the previous slide stops unless it plays
 /// across slides; media set to start automatically plays. Everything stops at the end.
 pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
@@ -18,7 +30,7 @@ pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc:
         return;
     }
     show.media_slide = cur;
-    let trans = cur.and_then(|i| doc.slides.get(i)).and_then(|s| s.transition.as_ref());
+    let trans = cur.and_then(|i| doc.effective_transition(i));
     let sound = trans.and_then(|t| t.sound);
     let sound_loop = trans.is_some_and(|t| t.sound_loop);
     // [Stop Previous Sound] ends a transition sound still playing.
@@ -253,7 +265,7 @@ mod hit_tests {
     use super::*;
 
     fn shape(id: u32, parent: Option<usize>, rect: deckcraft_geom::Rect) -> PlacedShape {
-        PlacedShape { id: ShapeId(id), parent, is_group: parent.is_none(), rect, link: None }
+        PlacedShape::boxed(ShapeId(id), parent, parent.is_none(), rect, None)
     }
 
     #[test]

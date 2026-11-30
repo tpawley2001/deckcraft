@@ -17,15 +17,8 @@ fn harness() -> Harness<'static, SlideApp> {
     let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100.0, 100.0, 80.0, 60.0]})).unwrap()["id"].as_u64().unwrap();
     s.execute("selection.select", &json!({"ids": [id]})).unwrap();
     s.execute("arrange.rotateRight", &json!({})).unwrap();
-    let mut app = SlideApp::new(s, Services::default());
-    app.ui.tab = "Shape Format".into();
-    let mut h = Harness::builder().with_context_setup(crate::framework::install_headless).with_size(egui::vec2(1800.0, 900.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
+    let mut h = crate::test_harness::harness_with(s, Services::default(), Harness::builder().with_size(egui::vec2(1800.0, 900.0)), |_| {});
+    h.state_mut().ui.tab = "Shape Format".into();
     h.run_steps(3);
     h
 }
@@ -47,7 +40,8 @@ fn more_rotation_options_opens_size_and_position_at_the_rotation() {
     h.run_steps(3);
     h.get_by_label("More Rotation Options…").click();
     h.run_steps(3);
-    let dlg = h.state().dialog.as_ref().expect("a dialog opens");
-    assert_eq!(dlg.id, "sizePosition");
-    assert_eq!(dlg.fields.get("rot").map(String::as_str), Some("90"));
+    assert!(crate::dialogs::open_keys(&h.ctx).iter().any(|key| key == "sizePosition"), "Size and Position opens");
+    let dialogs = crate::dialogs::inspect(&h.ctx);
+    let dlg = dialogs.as_array().unwrap().iter().find(|dialog| dialog["key"] == "sizePosition").unwrap();
+    assert_eq!(dlg["fields"]["rot"].as_f64(), Some(90.0));
 }

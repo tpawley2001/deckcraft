@@ -6,7 +6,7 @@ use craft::behavior::canvas::zoom as view_zoom;
 use craft::behavior::kurbo::{Point, Size};
 use deckcraft_anim::{Click, HitShape, Layer, LinkJump, ShowAction, ShowState, Source, StepStamp, Timeline, TriggerPlay};
 use deckcraft_model::text::Hyperlink;
-use deckcraft_model::{Presentation, ShapeId};
+use deckcraft_model::{MediaId, Presentation, ShapeId};
 use deckcraft_render::{ParaState, PlacedLink, PlacedShape, RenderOpts, ShapeState};
 use egui::{Color32, Mesh, Rect, Ui, pos2, vec2};
 use serde_json::json;
@@ -94,6 +94,8 @@ pub struct Show {
     media_clock: Option<(usize, f64)>,
     /// Media effects set off and not yet carried out: (shape, effect id).
     media_cues: Vec<(ShapeId, String)>,
+    /// Animation sounds (Effect Options > Sound) set off and not yet played.
+    sound_cues: Vec<MediaId>,
     /// Hidden-logic time anchor: the last visible egui time and the monotonic instant of that
     /// visible frame. `run_logic` does not refresh `InputState::time`, so this lets a hidden show
     /// keep playing from wall time without a draw.
@@ -215,6 +217,7 @@ impl Show {
             links: None,
             media_clock: None,
             media_cues: vec![],
+            sound_cues: vec![],
             hidden_anchor: None,
         }
     }
@@ -223,12 +226,11 @@ impl Show {
     pub fn start_transition_preview(&mut self, doc: &Presentation, now: f64) {
         let i = self.state.slide;
         let from = i.checked_sub(1);
-        let (kind, option, dur) = doc
-            .slides
-            .get(i)
-            .and_then(|s| s.transition.as_ref())
-            .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
-            .unwrap_or(("none".into(), String::new(), 0.0));
+        let (kind, option, dur) = doc.effective_transition(i).map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0)).unwrap_or((
+            "none".into(),
+            String::new(),
+            0.0,
+        ));
         self.trans = if kind != "none" && dur > 0.0 && !doc.show.without_animation {
             Some(Transition { from, start: now, kind, option, dur, reverse: false })
         } else {
@@ -434,9 +436,7 @@ impl Show {
                 // (#1531); a queued Back that a later step overtook keeps the forward one.
                 let back = self.state.backward && self.state.slide == i && from.is_some_and(|f| f != i);
                 let (kind, option, dur) = doc
-                    .slides
-                    .get(if back { from.unwrap_or(i) } else { i })
-                    .and_then(|s| s.transition.as_ref())
+                    .effective_transition(if back { from.unwrap_or(i) } else { i })
                     .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
                     .unwrap_or(("none".into(), String::new(), 0.0));
                 // Morph needs no reversing: a Morph from the old slide to the new one is the
@@ -506,6 +506,8 @@ impl Show {
         let effects: Vec<(ShapeId, String)> =
             cues.iter().filter_map(|e| doc.slides.get(slide).and_then(|s| s.animations.get(e.anim)).map(|a| (e.shape, a.effect.clone()))).collect();
         self.media_cues.extend(effects);
+        let sounds = self.timeline(doc).sound_cues(step, from, t);
+        self.sound_cues.extend(sounds.into_iter().map(|(_, m)| m));
         self.media_clock = if t.is_finite() { Some((k, t)) } else { None };
     }
 }
