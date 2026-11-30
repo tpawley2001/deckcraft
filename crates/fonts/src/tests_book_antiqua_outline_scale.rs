@@ -7,7 +7,9 @@ use super::*;
 use crate::fontdb::stand_in_outline_scale;
 
 /// (style, expected outline scale of Merriweather drawing Book Antiqua).
-const CASES: &[(&str, f64)] = &[("Regular", 0.944), ("Bold", 0.947), ("Italic", 0.910), ("Bold Italic", 0.947)];
+/// Only bold is narrowed: a 2026-11-30 corpus A/B showed narrowed regular and italic text drawn gappy
+/// against PowerPoint (lower SSIM), while narrowed bold no longer crowds (higher SSIM).
+const CASES: &[(&str, f64)] = &[("Regular", 1.0), ("Bold", 0.947), ("Italic", 1.0), ("Bold Italic", 0.947)];
 
 #[test]
 fn table_gives_book_antiqua_merriweather_scales() {

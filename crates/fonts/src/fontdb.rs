@@ -280,8 +280,9 @@ pub(crate) fn stand_in_outline_scale(family: &str, stand_in: &str, style: &str) 
 /// drawn at full width they crowd and touch. Each scale is the observed ratio of a 184-character
 /// English sentence's width: the sum of the family's measured advances over the sum of the
 /// stand-in's own advances (both in 1/1000 em). Only the drawn outlines are scaled; the advances,
-/// and so line breaks, stay the measured ones.
-const STAND_IN_OUTLINE_SCALES: &[(&str, &str, f64, f64, f64)] = &[("Book Antiqua", "Merriweather", 0.944, 0.947, 0.910)];
+/// and so line breaks, stay the measured ones. Book Antiqua regular and italic stay at 1: narrowed, they
+/// drew gappy against PowerPoint in a corpus A/B, while narrowed bold matched it better.
+const STAND_IN_OUTLINE_SCALES: &[(&str, &str, f64, f64, f64)] = &[("Book Antiqua", "Merriweather", 1.0, 0.947, 1.0)];
 
 /// The open family drawn in place of a missing `family` because it shares the design, not only
 /// the widths. Trimmed, case-insensitive.
