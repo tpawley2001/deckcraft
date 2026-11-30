@@ -700,7 +700,8 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
     let uri = gd.and_then(|g| g.attr("uri")).unwrap_or("");
     if let Some(gd) = gd {
         if let Some(tbl) = gd.child("tbl") {
-            s.kind = ShapeKind::Table(table(imp, part, tbl));
+            let size = s.xfrm.map(|x| (x.w, x.h));
+            s.kind = ShapeKind::Table(table(imp, part, tbl, size));
             return s;
         }
         if let Some(c) = gd.child("chart")
@@ -1268,7 +1269,8 @@ fn diagram_outline(imp: &mut Imp, part: &Part, rel_ids: &El, data: &El) -> Optio
     })
 }
 
-fn table(imp: &mut Imp, part: &Part, tbl: &El) -> Table {
+/// `size` is the graphic frame's width and height in points, used only when the table has no columns.
+fn table(imp: &mut Imp, part: &Part, tbl: &El, size: Option<(f64, f64)>) -> Table {
     // A table naming no style is drawn by PowerPoint with thin dark grid lines ("No Style, Table
     // Grid"), not without lines.
     let mut t = Table { style: "grid".into(), first_row: false, band_row: false, ..Default::default() };
@@ -1310,6 +1312,18 @@ fn table(imp: &mut Imp, part: &Part, tbl: &El) -> Table {
     if t.cols.is_empty() {
         let n = t.rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
         t.cols = vec![72.0; n];
+    }
+    // No grid columns and no cells: PowerPoint needs 1..=1000 a:gridCol ([MS-OI29500] 2.1.1425), so
+    // the table gets one column as wide as its frame (and one empty row if it has none) instead of
+    // being saved with an empty a:tblGrid.
+    if t.cols.is_empty() {
+        let usable = |v: f64| v.is_finite() && v > 0.0;
+        let w = size.map(|s| s.0).filter(|w| usable(*w)).unwrap_or(72.0).clamp(0.0, 20_000.0);
+        t.cols = vec![w];
+        if t.rows.is_empty() {
+            let h = size.map(|s| s.1).filter(|h| usable(*h)).unwrap_or(0.0).clamp(0.0, 20_000.0);
+            t.rows.push(Row { height: h, cells: vec![Cell::new("")], id: None });
+        }
     }
     if t.over_cap() {
         imp.warn(format!("a table in {} is over {} cells; its last rows were left out", part.name, deckcraft_model::table::MAX_CELLS));

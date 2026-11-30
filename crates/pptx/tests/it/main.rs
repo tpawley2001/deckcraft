@@ -46,6 +46,7 @@ mod smartart;
 mod smartart_data_keep;
 mod sniff;
 mod svg_pictures;
+mod table_empty_grid;
 mod table_styles;
 mod tags;
 mod text_effect_list_untouched;
