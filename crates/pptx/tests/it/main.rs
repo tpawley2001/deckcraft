@@ -53,6 +53,7 @@ mod transition_xml;
 mod trigger_events;
 mod trigger_steps;
 
+mod autofit_percent_string;
 mod model3d_frame;
 mod picture_backing;
 mod sld_sz_default;
