@@ -180,11 +180,7 @@ impl Session {
                 // width); the right edge widens the last column and the table. A row's height is
                 // a minimum: rows still grow to fit their text.
                 // Neither goes below its cells' margins + 2 pt.
-                let floor = match self.doc()?.shape(id).map(|sh| &sh.kind) {
-                    Some(deckcraft_model::ShapeKind::Table(t)) if column => cmd::table::min_column_width(t, index),
-                    Some(deckcraft_model::ShapeKind::Table(t)) => cmd::table::min_row_height(t, index),
-                    _ => 1.0,
-                };
+                let floor = self.table_border_floor(id, column, index)?;
                 if column {
                     let width = (size + d).max(floor);
                     self.execute("table.columnWidth", &json!({"id": id, "col": index, "width": width, "keepTotal": true}))?;
@@ -209,6 +205,15 @@ impl Session {
             Drag::Ink { .. } => {}
         }
         Ok(Value::Null)
+    }
+
+    /// Smallest size a dragged table border leaves column (or row) `index`: its cells' margins + 2 pt.
+    fn table_border_floor(&self, id: ShapeId, column: bool, index: usize) -> Result<f64> {
+        Ok(match self.doc()?.shape(id).map(|sh| &sh.kind) {
+            Some(deckcraft_model::ShapeKind::Table(t)) if column => cmd::table::min_column_width(t, index),
+            Some(deckcraft_model::ShapeKind::Table(t)) => cmd::table::min_row_height(t, index),
+            _ => 1.0,
+        })
     }
 
     /// Ink grows by one sample per move: extend it (and its preview) in place rather than
