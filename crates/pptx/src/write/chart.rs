@@ -1077,6 +1077,12 @@ fn axes(w: &mut W, c: &Chart, g: Group, bare_format: bool) {
             w.val("c:auto", 1);
             w.val("c:lblAlgn", "ctr");
             w.val("c:lblOffset", c.cat_label_offset.unwrap_or(100));
+            if let Some(n) = c.cat_label_skip {
+                w.val("c:tickLblSkip", n.clamp(1, 31999));
+            }
+            if let Some(n) = c.cat_mark_skip {
+                w.val("c:tickMarkSkip", n.clamp(1, 31999));
+            }
             w.val("c:noMultiLvlLbl", u8::from(c.no_multi_level_labels));
         }
         w.close(tag);
