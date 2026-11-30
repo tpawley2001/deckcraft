@@ -18,18 +18,30 @@ pub fn pt(e: &El, name: &str) -> Option<f64> {
     e.i64(name).map(emu_to_pt)
 }
 
-/// 1/100 000 → fraction.
+/// A DrawingML percentage → fraction. Read in either form ECMA-376 allows: the Transitional
+/// 1000ths of a percent (`62500`) or the Strict decimal with a trailing `%` (`62.5%`).
 pub fn pct(e: &El, name: &str) -> Option<f64> {
-    e.f64(name).map(|v| v / 100_000.0)
-}
-
-/// A percent attribute that may be written either as 1/100 000 (`62500`) or as a percent
-/// string with a trailing `%` (`62.5%`), as ECMA-376 allows for `a:normAutofit` and `a:spcPct`.
-fn pct_or_percent_string(e: &El, name: &str) -> Option<f64> {
     let value = e.attr(name)?.trim();
     match value.strip_suffix('%') {
         Some(v) => v.trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v / 100.0),
-        None => pct(e, name),
+        None => e.f64(name).map(|v| v / 100_000.0),
+    }
+}
+
+/// A DrawingML percentage as the 1000ths-of-a-percent integer the model keeps (`75000`), read from
+/// either form: `75000` or the Strict `75%` / `62.5%` (rounded to the nearest 1000th).
+/// `integer` reads the plain form, so each caller keeps its own rule for it.
+fn pct_1000ths(value: Option<&str>, integer: impl Fn(&str) -> Option<i32>) -> Option<i32> {
+    let value = value?.trim();
+    match value.strip_suffix('%') {
+        Some(v) => v
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .map(|v| (v * 1000.0).round())
+            .filter(|v| v.is_finite() && (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(v))
+            .map(|v| v as i32),
+        None => integer(value),
     }
 }
 
@@ -52,6 +64,7 @@ pub fn ang(e: &El, name: &str) -> Option<f64> {
 pub fn color_el(c: &El) -> Option<ColorRef> {
     // Unlike the general numeric reader, source coordinates must fit without truncation.
     let coordinate = |name: &str| c.attr(name)?.trim().parse::<i32>().ok();
+    let percent = |name: &str| pct_1000ths(c.attr(name), |v| v.parse::<i32>().ok());
     let base = match c.local() {
         "srgbClr" => ColorBase::Rgb { rgb: Rgba::from_hex(c.attr("val").unwrap_or("000000")).unwrap_or(Rgba::BLACK) },
         "schemeClr" => ColorBase::Scheme { slot: c.attr("val").and_then(SchemeSlot::from_xml).unwrap_or(SchemeSlot::Tx1) },
@@ -60,13 +73,11 @@ pub fn color_el(c: &El) -> Option<ColorRef> {
             last: c.attr("lastClr").and_then(Rgba::from_hex).unwrap_or(if c.attr("val") == Some("window") { Rgba::WHITE } else { Rgba::BLACK }),
         },
         "prstClr" => ColorBase::Preset { name: c.attr("val").unwrap_or("black").to_string() },
-        "scrgbClr" => ColorBase::ScRgb { r: coordinate("r")?, g: coordinate("g")?, b: coordinate("b")? },
-        "hslClr" => {
-            ColorBase::Hsl { hue: coordinate("hue").filter(|h| (0..21_600_000).contains(h))?, sat: coordinate("sat")?, lum: coordinate("lum")? }
-        }
+        "scrgbClr" => ColorBase::ScRgb { r: percent("r")?, g: percent("g")?, b: percent("b")? },
+        "hslClr" => ColorBase::Hsl { hue: coordinate("hue").filter(|h| (0..21_600_000).contains(h))?, sat: percent("sat")?, lum: percent("lum")? },
         _ => return None,
     };
-    let mods = c.elements().take(32).filter_map(|m| ColorTransform::from_xml(m.local(), m.i32("val"))).collect();
+    let mods = c.elements().take(32).filter_map(|m| ColorTransform::from_xml(m.local(), pct_1000ths(m.attr("val"), |_| m.i32("val")))).collect();
     Some(ColorRef { base, mods })
 }
 
@@ -442,8 +453,8 @@ pub fn body_pr(b: &El) -> BodyProps {
         match e.local() {
             "normAutofit" => {
                 p.autofit = Some(AutoFit::Shrink {
-                    font_scale: pct_or_percent_string(e, "fontScale").map(|v| v.clamp(0.01, 1.0)),
-                    line_reduction: pct_or_percent_string(e, "lnSpcReduction").unwrap_or(0.0).clamp(0.0, 1.0),
+                    font_scale: pct(e, "fontScale").map(|v| v.clamp(0.01, 1.0)),
+                    line_reduction: pct(e, "lnSpcReduction").unwrap_or(0.0).clamp(0.0, 1.0),
                 })
             }
             "spAutoFit" => p.autofit = Some(AutoFit::Shape),
@@ -489,7 +500,7 @@ fn warp_adjusts(preset: &str, e: &El) -> Vec<f64> {
 
 fn spacing(e: &El) -> Option<Spacing> {
     if let Some(p) = e.child("spcPct") {
-        return Some(Spacing::Pct(pct_or_percent_string(p, "val").unwrap_or(1.0).clamp(0.0, 100.0)));
+        return Some(Spacing::Pct(pct(p, "val").unwrap_or(1.0).clamp(0.0, 100.0)));
     }
     e.child("spcPts").map(|p| Spacing::Pts(p.f64("val").unwrap_or(0.0).clamp(0.0, 1_000_000.0) / 100.0))
 }
@@ -944,6 +955,24 @@ mod tests {
             let d = parse(xml.as_bytes()).unwrap();
             assert!(color(&d.root).is_none(), "{xml}");
         }
+    }
+
+    #[test]
+    fn percentages_read_in_both_forms() {
+        let int = |v: &str| v.parse::<i32>().ok();
+        for (v, want) in [("75000", 75_000), ("75%", 75_000), ("62.5%", 62_500), ("-25%", -25_000), (" 50% ", 50_000), ("0.0004%", 0)] {
+            assert_eq!(pct_1000ths(Some(v), int), Some(want), "{v}");
+        }
+        for v in ["abc%", "%", "NaN%", "inf%", "1e300%", "abc"] {
+            assert_eq!(pct_1000ths(Some(v), int), None, "{v}");
+        }
+        assert_eq!(pct_1000ths(None, int), None);
+        let d = parse(br#"<x a="62.5%" b="62500" c=" 50% " d="abc%" e="inf%"/>"#).unwrap();
+        assert_eq!(pct(&d.root, "a"), Some(0.625));
+        assert_eq!(pct(&d.root, "b"), Some(0.625));
+        assert_eq!(pct(&d.root, "c"), Some(0.5));
+        assert_eq!(pct(&d.root, "d"), None);
+        assert_eq!(pct(&d.root, "e"), None);
     }
 
     #[test]
