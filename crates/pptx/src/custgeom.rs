@@ -212,7 +212,7 @@ impl Guides {
                     a(1)
                 }
             }
-            "sqrt" => a(0).max(0.0).sqrt(),
+            "sqrt" => a(0).abs().sqrt(),
             "val" => a(0),
             _ => 0.0,
         };
