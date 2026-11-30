@@ -23,6 +23,16 @@ pub fn pct(e: &El, name: &str) -> Option<f64> {
     e.f64(name).map(|v| v / 100_000.0)
 }
 
+/// A percent attribute that may be written either as 1/100 000 (`62500`) or as a percent
+/// string with a trailing `%` (`62.5%`), as ECMA-376 allows for `a:normAutofit` and `a:spcPct`.
+fn pct_or_percent_string(e: &El, name: &str) -> Option<f64> {
+    let value = e.attr(name)?.trim();
+    match value.strip_suffix('%') {
+        Some(v) => v.trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v / 100.0),
+        None => pct(e, name),
+    }
+}
+
 fn bullet_size_points(value: Option<&str>) -> Option<f64> {
     value.and_then(|v| v.trim().parse::<u32>().ok()).filter(|v| (100..=400_000).contains(v)).map(|v| v as f64 / 100.0)
 }
@@ -432,8 +442,8 @@ pub fn body_pr(b: &El) -> BodyProps {
         match e.local() {
             "normAutofit" => {
                 p.autofit = Some(AutoFit::Shrink {
-                    font_scale: pct(e, "fontScale").map(|v| v.clamp(0.01, 1.0)),
-                    line_reduction: pct(e, "lnSpcReduction").unwrap_or(0.0).clamp(0.0, 1.0),
+                    font_scale: pct_or_percent_string(e, "fontScale").map(|v| v.clamp(0.01, 1.0)),
+                    line_reduction: pct_or_percent_string(e, "lnSpcReduction").unwrap_or(0.0).clamp(0.0, 1.0),
                 })
             }
             "spAutoFit" => p.autofit = Some(AutoFit::Shape),
@@ -479,7 +489,7 @@ fn warp_adjusts(preset: &str, e: &El) -> Vec<f64> {
 
 fn spacing(e: &El) -> Option<Spacing> {
     if let Some(p) = e.child("spcPct") {
-        return Some(Spacing::Pct(pct(p, "val").unwrap_or(1.0).clamp(0.0, 100.0)));
+        return Some(Spacing::Pct(pct_or_percent_string(p, "val").unwrap_or(1.0).clamp(0.0, 100.0)));
     }
     e.child("spcPts").map(|p| Spacing::Pts(p.f64("val").unwrap_or(0.0).clamp(0.0, 1_000_000.0) / 100.0))
 }
