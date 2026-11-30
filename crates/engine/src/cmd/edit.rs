@@ -906,7 +906,7 @@ fn select_all(s: &mut Session, p: &Value) -> Result<Value> {
     s.select(|_, sel| {
         sel.text = None;
     })?;
-    let ids: Vec<ShapeId> = s.doc()?.shapes().iter().filter(|x| !x.hidden && !x.locked).map(|x| x.id).collect();
+    let ids: Vec<ShapeId> = s.doc()?.shapes().iter().filter(|x| !x.hidden && !x.locked && !x.lock_flags.no_select).map(|x| x.id).collect();
     s.select(|_, sel| sel.shapes = ids.clone())?;
     Ok(json!({"ids": ids}))
 }

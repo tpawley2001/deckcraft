@@ -5,8 +5,8 @@ use deckcraft_model::{Shape, ShapeId, ShapeKind};
 use serde_json::{Value, json};
 
 use super::{
-    CommandSpec, NO_ID_SPACE, bad, bool_or, cmd, edit_geometry, has_doc, has_selection, has_slide, has_two, id_param, ok, str_param, targets,
-    usize_param, with_param, xfrm_of,
+    CANT_MOVE, CommandSpec, NO_ID_SPACE, bad, bool_or, cmd, edit_geometry_if, has_doc, has_selection, has_slide, has_two, id_param, ok, str_param,
+    targets, usize_param, with_param, xfrm_of,
 };
 use crate::{Result, Session};
 
@@ -444,23 +444,29 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         union_bounds(&boxes.iter().map(|b| b.1).collect::<Vec<_>>()).unwrap_or_default()
     };
-    edit_geometry(s, p, "arrange.align", |sh| {
-        if let Some(x) = sh.xfrm.as_mut() {
-            let b = x.bounds();
-            let (dx, dy) = match edge.as_str() {
-                "left" => (reference.x0 - b.x0, 0.0),
-                "center" => (reference.center().x - b.center().x, 0.0),
-                "right" => (reference.x1 - b.x1, 0.0),
-                "top" => (0.0, reference.y0 - b.y0),
-                "middle" => (0.0, reference.center().y - b.center().y),
-                "bottom" => (0.0, reference.y1 - b.y1),
-                _ => (0.0, 0.0),
-            };
-            x.x += dx;
-            x.y += dy;
-        }
-        Ok(())
-    })
+    edit_geometry_if(
+        s,
+        p,
+        "arrange.align",
+        |sh, _| sh.lock_flags.no_move.then_some(CANT_MOVE),
+        |sh| {
+            if let Some(x) = sh.xfrm.as_mut() {
+                let b = x.bounds();
+                let (dx, dy) = match edge.as_str() {
+                    "left" => (reference.x0 - b.x0, 0.0),
+                    "center" => (reference.center().x - b.center().x, 0.0),
+                    "right" => (reference.x1 - b.x1, 0.0),
+                    "top" => (0.0, reference.y0 - b.y0),
+                    "middle" => (0.0, reference.center().y - b.center().y),
+                    "bottom" => (0.0, reference.y1 - b.y1),
+                    _ => (0.0, 0.0),
+                };
+                x.x += dx;
+                x.y += dy;
+            }
+            Ok(())
+        },
+    )
 }
 
 fn distribute(s: &mut Session, p: &Value) -> Result<Value> {
@@ -501,16 +507,22 @@ fn distribute(s: &mut Session, p: &Value) -> Result<Value> {
         targets_pos.push((*id, d));
         cur += (if horiz { b.width() } else { b.height() }) + gap;
     }
-    edit_geometry(s, p, "arrange.distribute", |sh| {
-        if let (Some(x), Some((_, d))) = (sh.xfrm.as_mut(), targets_pos.iter().find(|(i, _)| *i == sh.id)) {
-            if horiz {
-                x.x += d;
-            } else {
-                x.y += d;
+    edit_geometry_if(
+        s,
+        p,
+        "arrange.distribute",
+        |sh, _| sh.lock_flags.no_move.then_some(CANT_MOVE),
+        |sh| {
+            if let (Some(x), Some((_, d))) = (sh.xfrm.as_mut(), targets_pos.iter().find(|(i, _)| *i == sh.id)) {
+                if horiz {
+                    x.x += d;
+                } else {
+                    x.y += d;
+                }
             }
-        }
-        Ok(())
-    })
+            Ok(())
+        },
+    )
 }
 
 /// Guides are kept on the slide; a file can hold at most this many.

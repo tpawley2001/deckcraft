@@ -504,6 +504,9 @@ fn target(s: &Session, p: &Value, cmd: &str) -> Result<ShapeId> {
     if sh.locked {
         return Err(bad(cmd, "the shape is locked"));
     }
+    if sh.lock_flags.no_edit_points {
+        return Err(bad(cmd, "the shape's points can't be edited"));
+    }
     Ok(id)
 }
 

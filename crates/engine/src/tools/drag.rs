@@ -74,6 +74,12 @@ impl Session {
                             );
                         resize_box(o, handle, Vec2::new(lp.x, lp.y), picture, mods.alt)
                     };
+                    // An object that can't be moved (`noMove`) is sized from its top-left.
+                    let mut target_nx = target_nx;
+                    if self.cant_move(*tid) {
+                        target_nx.x = o.x;
+                        target_nx.y = o.y;
+                    }
                     self.set_xfrm(*tid, target_nx)?;
                 }
             }
@@ -109,7 +115,7 @@ impl Session {
                     }
                     let mut nx = *o;
                     nx.rot = ((r % 360.0) + 360.0) % 360.0;
-                    if ids.len() > 1 {
+                    if ids.len() > 1 && !self.cant_move(*id) {
                         // Rotate positions around the common centre too.
                         let c = o.center();
                         let rc = Affine::translate(center.to_vec2()) * Affine::rotate(delta.to_radians()) * Affine::translate(-center.to_vec2()) * c;

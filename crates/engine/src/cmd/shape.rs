@@ -9,8 +9,9 @@ use deckcraft_model::{ColorRef, Effects, Fill, Geom, Line, ShapeId, ShapeStyle};
 use serde_json::{Value, json};
 
 use super::{
-    CommandSpec, NO_ID_SPACE, bad, bool_or, bool_param, cmd, color_param, color_value, edit_geometry, edit_shapes, f64_param, has_selection,
-    has_slide, id_param, ok, opt_usize_param, str_param, targets, usize_param, with_param, xfrm_of,
+    CANT_MOVE, CANT_RESIZE, CANT_ROTATE, CommandSpec, NO_ID_SPACE, Xfrm, bad, bool_or, bool_param, cmd, color_param, color_value, edit_geometry,
+    edit_geometry_if, edit_shapes, f64_param, has_selection, has_slide, id_param, ok, opt_usize_param, str_param, targets, usize_param, with_param,
+    xfrm_of,
 };
 use crate::{Result, Session};
 
@@ -206,58 +207,85 @@ pub fn specs() -> Vec<CommandSpec> {
 fn move_by(s: &mut Session, p: &Value) -> Result<Value> {
     let (dx, dy) = (f64_param(p, "dx"), f64_param(p, "dy"));
     let (ax, ay) = (f64_param(p, "x"), f64_param(p, "y"));
-    edit_geometry(s, p, "shape.move", |sh| {
-        if let Some(x) = sh.xfrm.as_mut() {
-            x.x = clamp_pos(ax.unwrap_or(x.x) + dx.unwrap_or(0.0));
-            x.y = clamp_pos(ay.unwrap_or(x.y) + dy.unwrap_or(0.0));
-        }
-        Ok(())
-    })
+    edit_geometry_if(
+        s,
+        p,
+        "shape.move",
+        |sh, _| sh.lock_flags.no_move.then_some(CANT_MOVE),
+        |sh| {
+            if let Some(x) = sh.xfrm.as_mut() {
+                x.x = clamp_pos(ax.unwrap_or(x.x) + dx.unwrap_or(0.0));
+                x.y = clamp_pos(ay.unwrap_or(x.y) + dy.unwrap_or(0.0));
+            }
+            Ok(())
+        },
+    )
 }
 
 fn resize(s: &mut Session, p: &Value) -> Result<Value> {
     let (w, h) = (f64_param(p, "w").map(|v| v.max(0.0)), f64_param(p, "h").map(|v| v.max(0.0)));
     let (dw, dh) = (f64_param(p, "dw"), f64_param(p, "dh"));
     let lock = bool_or(p, "lockAspect", false);
-    edit_geometry(s, p, "shape.resize", |sh| {
-        if let Some(x) = sh.xfrm.as_mut() {
-            // Relative sizes: every shape grows or shrinks by the same amount, never below zero.
-            let (w, h) = (w.or(dw.map(|d| (x.w + d).max(0.0))), h.or(dh.map(|d| (x.h + d).max(0.0))));
-            let ar = if x.h > 0.0 { x.w / x.h } else { 1.0 };
-            let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
-            match (w, h, lock) {
-                (Some(w), _, true) => {
-                    x.w = w;
-                    x.h = if ar > 0.0 { w / ar } else { x.h };
+    edit_geometry_if(
+        s,
+        p,
+        "shape.resize",
+        |sh, _| sh.lock_flags.no_resize.then_some(CANT_RESIZE),
+        |sh| {
+            if let Some(x) = sh.xfrm.as_mut() {
+                // Relative sizes: every shape grows or shrinks by the same amount, never below zero.
+                let (w, h) = (w.or(dw.map(|d| (x.w + d).max(0.0))), h.or(dh.map(|d| (x.h + d).max(0.0))));
+                let ar = if x.h > 0.0 { x.w / x.h } else { 1.0 };
+                let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
+                match (w, h, lock) {
+                    (Some(w), _, true) => {
+                        x.w = w;
+                        x.h = if ar > 0.0 { w / ar } else { x.h };
+                    }
+                    (None, Some(h), true) => {
+                        x.h = h;
+                        x.w = h * ar;
+                    }
+                    _ => {
+                        x.w = w.unwrap_or(x.w);
+                        x.h = h.unwrap_or(x.h);
+                    }
                 }
-                (None, Some(h), true) => {
-                    x.h = h;
-                    x.w = h * ar;
-                }
-                _ => {
-                    x.w = w.unwrap_or(x.w);
-                    x.h = h.unwrap_or(x.h);
+                x.w = clamp_side(x.w);
+                x.h = clamp_side(x.h);
+                // Rotated shapes resize about their centre; others, and shapes that can't be moved,
+                // keep the top-left.
+                if x.rot != 0.0 && !sh.lock_flags.no_move {
+                    x.x = clamp_pos(cx - x.w / 2.0);
+                    x.y = clamp_pos(cy - x.h / 2.0);
                 }
             }
-            x.w = clamp_side(x.w);
-            x.h = clamp_side(x.h);
-            // Rotated shapes resize about their centre; others keep the top-left.
-            if x.rot != 0.0 {
-                x.x = clamp_pos(cx - x.w / 2.0);
-                x.y = clamp_pos(cy - x.h / 2.0);
-            }
-        }
-        Ok(())
-    })
+            Ok(())
+        },
+    )
 }
 
 fn set_bounds(s: &mut Session, p: &Value) -> Result<Value> {
-    edit_geometry(s, p, "shape.setBounds", |sh| {
+    let bounds = |x: &mut Xfrm| {
+        x.x = clamp_pos(f64_param(p, "x").unwrap_or(x.x));
+        x.y = clamp_pos(f64_param(p, "y").unwrap_or(x.y));
+        x.w = clamp_side(f64_param(p, "w").unwrap_or(x.w));
+        x.h = clamp_side(f64_param(p, "h").unwrap_or(x.h));
+    };
+    let refuses = |sh: &deckcraft_model::Shape, before: &Xfrm| {
+        let mut after = *before;
+        bounds(&mut after);
+        if sh.lock_flags.no_move && (after.x != before.x || after.y != before.y) {
+            Some(CANT_MOVE)
+        } else if sh.lock_flags.no_resize && (after.w != before.w || after.h != before.h) {
+            Some(CANT_RESIZE)
+        } else {
+            None
+        }
+    };
+    edit_geometry_if(s, p, "shape.setBounds", refuses, |sh| {
         if let Some(x) = sh.xfrm.as_mut() {
-            x.x = clamp_pos(f64_param(p, "x").unwrap_or(x.x));
-            x.y = clamp_pos(f64_param(p, "y").unwrap_or(x.y));
-            x.w = clamp_side(f64_param(p, "w").unwrap_or(x.w));
-            x.h = clamp_side(f64_param(p, "h").unwrap_or(x.h));
+            bounds(x);
         }
         Ok(())
     })

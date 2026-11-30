@@ -1,4 +1,6 @@
-use super::{Result, Session, Value, bad, edit_geometry, f64_param, json, str_param, targets, xfrm_of};
+use super::{
+    CANT_MOVE, CANT_RESIZE, CANT_ROTATE, Result, Session, Value, bad, edit_geometry, edit_geometry_if, f64_param, json, str_param, targets, xfrm_of,
+};
 
 /// Keeps a side length in `0..=MAX_PT` so a huge value cannot exhaust memory when rendering.
 /// An overflow to infinity lands on the limit; NaN becomes 0.
@@ -167,7 +169,21 @@ pub(super) fn size_position(s: &mut Session, p: &Value) -> Result<Value> {
     if !changed {
         return Ok(Value::Null);
     }
-    edit_geometry(s, p, SIZE_POS, |sh| {
+    let refuses = |sh: &deckcraft_model::Shape, before: &deckcraft_geom::Xfrm| {
+        let mut after = *before;
+        apply_size(&mut after, spec);
+        let f = &sh.lock_flags;
+        if f.no_move && (after.x != before.x || after.y != before.y) {
+            Some(CANT_MOVE)
+        } else if f.no_resize && (after.w != before.w || after.h != before.h) {
+            Some(CANT_RESIZE)
+        } else if f.no_rot && after.rot != before.rot {
+            Some(CANT_ROTATE)
+        } else {
+            None
+        }
+    };
+    edit_geometry_if(s, p, SIZE_POS, refuses, |sh| {
         if let Some(lock) = spec.lock {
             sh.lock_flags.no_change_aspect = lock;
         }
@@ -189,13 +205,19 @@ pub(super) fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
         s.begin("Rotation");
     }
     let (abs, by) = (f64_param(p, "deg"), f64_param(p, "by"));
-    edit_geometry(s, p, "shape.rotate", |sh| {
-        if let Some(x) = sh.xfrm.as_mut() {
-            let r = abs.unwrap_or(x.rot) + by.unwrap_or(0.0);
-            x.rot = ((r % 360.0) + 360.0) % 360.0;
-        }
-        Ok(())
-    })
+    edit_geometry_if(
+        s,
+        p,
+        "shape.rotate",
+        |sh, _| sh.lock_flags.no_rot.then_some(CANT_ROTATE),
+        |sh| {
+            if let Some(x) = sh.xfrm.as_mut() {
+                let r = abs.unwrap_or(x.rot) + by.unwrap_or(0.0);
+                x.rot = ((r % 360.0) + 360.0) % 360.0;
+            }
+            Ok(())
+        },
+    )
 }
 
 pub(super) fn flip(s: &mut Session, p: &Value) -> Result<Value> {

@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-29 · **Change:** minor (D0690: the Zoom tab changes a selected zoom: Change Image / Reset Image, Zoom Background, Return to Zoom and Duration; the Zoom row is dropped. Scores unchanged; earlier: D0687: text runs' Mouse Over actions run in the slide show, and Action Settings on selected text sets them on the runs; earlier: minor, D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show; the Zoom row narrows to Change Image and Zoom Background. Scores unchanged; earlier: D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
+> **Last updated:** 2026-11-29 · **Change:** minor (D0693: the single shape lock flags (noMove, noResize, noRot, noAdjustHandles, noChangeShapeType, noEditPoints, noCrop, noTextEdit, noSelect) each refuse their own edit in commands and on the canvas. Scores unchanged; earlier: D0690: the Zoom tab changes a selected zoom: Change Image / Reset Image, Zoom Background, Return to Zoom and Duration; the Zoom row is dropped. Scores unchanged; earlier: D0687: text runs' Mouse Over actions run in the slide show, and Action Settings on selected text sets them on the runs; earlier: minor, D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show; the Zoom row narrows to Change Image and Zoom Background. Scores unchanged; earlier: D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
 
 
 
@@ -107,8 +107,8 @@ Word/letter text iteration and its delay now survive PPTX saves, including parag
   inner shadow, reflection and soft edge, a bevel preset with no kept `sp3d`, and text Mouse Over
   actions. Explicit text effect lists, including empty lists, replace inherited effects and survive saving. Media playback options are kept (a `p14:trim` with a fractional millisecond is rounded to whole ms). Still open: a corpus of decks from
   outside this repo. Missing-image pictures now retain their kind and formatting, draw a black
-  device hairline and save without a fabricated image relationship. Shape lock flags now survive saving;
-  enforcing partial locks such as noSelect and noTextEdit in the editor remains separate work.
+  device hairline and save without a fabricated image relationship. Shape lock flags now survive saving
+  and the editor enforces each one (noMove, noResize, noRot, noSelect, noTextEdit, ...).
   Custom geometry now retains guide formulas, XY/polar handles and arcs until geometry edits;
   resizing and rotation keep them. Adjustment-handle editing remains unimplemented (D0064).
   inner shadow, reflection and soft edge, a bevel preset with no kept `sp3d`, text Mouse Over
@@ -513,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | D0693: the single `a:spLocks` flags are enforced: noMove, noResize, noRot, noAdjustHandles, noChangeShapeType, noEditPoints, noCrop and noTextEdit refuse their edit (mixed targets leave the shape out); noSelect shapes are skipped by clicks, marquee and Select All but `selection.select` still picks them |
 | 2026-11-29 | minor | Artistic effects: all 22 of PowerPoint's gallery offered, in its order (Marker, Pencil Sketch, Chalk Sketch, Paint Strokes, Paint Brush, Glow Diffused, Light Screen, Watercolor Sponge, Mosaic Bubbles, Glass, Cement, Texturizer, Crisscross Etching, Pastels Smooth, Plastic Wrap added, approximated); the smaller-rows item drops |
 | 2026-11-29 | minor | D0690: Zoom tab (`zoom.options`): Change Image / Reset Image, Zoom Background (`showBg="0"`: the target's background is left out, the slide behind shows through), Return to Zoom and Duration change a zoom after inserting it; the smaller row drops Zoom. Scores unchanged |
 | 2026-11-29 | minor | D0691 (from #325): default shortcuts follow PowerPoint's Windows and Mac lists (Ctrl+M, Ctrl/Cmd+Shift+D, Ctrl/Cmd+Up/Down slide moves, Ctrl+G group keys, Mac order and animation painter keys, Alt+Left/Right rotate, Ctrl/Cmd+arrow nudge, Shift+arrow resize, Ctrl+Alt+5, media Space, Ctrl+Shift+Z, Ctrl+Q, show H, Cmd+., pointer and media keys); audit in ui-parity.md. Scores unchanged |
