@@ -414,6 +414,38 @@ fn sp(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Shape {
     s
 }
 
+/// A shape of a chart drawing part (`cdr:sp`, `cdr:pic`, `cdr:grpSp`, `cdr:cxnSp`, ECMA-376 Part 1
+/// §21.3), read as the same shape on a slide. A chart drawing's `cdr:graphicFrame` is not shown by
+/// PowerPoint and gives `None`, as does anything else. Shape actions are dropped: a click on a
+/// shape inside a chart does nothing in PowerPoint.
+pub(crate) fn chart_drawing_shape(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El) -> Option<Shape> {
+    if ctx.count >= MAX_SHAPES {
+        return None;
+    }
+    let mut s = match e.local() {
+        "sp" => sp(imp, part, ctx, e),
+        "pic" => pic(imp, part, ctx, e),
+        "grpSp" => grp(imp, part, ctx, e, 1),
+        "cxnSp" => cxn(imp, part, ctx, e),
+        _ => return None,
+    };
+    ctx.count += 1;
+    drop_actions(&mut s, 0);
+    Some(s)
+}
+
+fn drop_actions(s: &mut Shape, depth: usize) {
+    s.click = None;
+    s.hover = None;
+    if depth < MAX_TREE_DEPTH
+        && let ShapeKind::Group { children, .. } = &mut s.kind
+    {
+        for c in children {
+            drop_actions(c, depth + 1);
+        }
+    }
+}
+
 fn ms(v: Option<&str>) -> u32 {
     v.and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite()).map(|v| v.clamp(0.0, u32::MAX as f64) as u32).unwrap_or(0)
 }
@@ -705,7 +737,7 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
             return s;
         }
         if let Some(c) = gd.child("chart")
-            && let Some(chart) = super::chart::frame_chart(imp, part, c.attr("r:id").unwrap_or(""), uri)
+            && let Some(chart) = super::chart::frame_chart(imp, part, c.attr("r:id").unwrap_or(""), uri, s.xfrm.map(|x| (x.w, x.h)))
         {
             s.kind = ShapeKind::Chart(Box::new(chart));
             return s;

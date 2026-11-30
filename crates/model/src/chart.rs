@@ -925,6 +925,27 @@ pub struct Chart {
     /// The PPTX writer clears this before comparing modelled state. Native saves keep it too.
     #[serde(skip_serializing_if = "ChartKept::is_empty")]
     pub kept: ChartKept,
+    /// Shapes drawn on the chart (`c:userShapes`), in document order, drawn above the chart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_shapes: Vec<ChartUserShape>,
+}
+
+/// A shape drawn on a chart (a `cdr:relSizeAnchor` or `cdr:absSizeAnchor` of the chart's drawing
+/// part, ECMA-376 Part 1 §21.3), placed by fractions of the chart's graphic frame.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartUserShape {
+    /// Left edge as a fraction of the chart frame's width (0..1 for a shape inside it).
+    pub x: f64,
+    /// Top edge as a fraction of the chart frame's height.
+    pub y: f64,
+    /// Width as a fraction of the chart frame's width.
+    pub width: f64,
+    /// Height as a fraction of the chart frame's height.
+    pub height: f64,
+    /// The shape itself. Its `xfrm` keeps flips and rotation; the renderer places it at the
+    /// fractions above.
+    pub shape: crate::Shape,
 }
 
 /// An axis tick mark kind (ST_TickMark, ECMA-376 Part 1 §21.2.3.48).
@@ -1266,6 +1287,7 @@ impl Default for Chart {
             raw: None,
             verbatim: false,
             kept: ChartKept::default(),
+            user_shapes: vec![],
         }
     }
 }

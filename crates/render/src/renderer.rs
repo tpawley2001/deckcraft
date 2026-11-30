@@ -565,7 +565,12 @@ impl Renderer {
             }
             ShapeKind::Chart(c) => {
                 self.track(m, Rect::new(0.0, 0.0, x.w, x.h));
-                chart::draw(ctx, rctx, c, m, x.w, x.h)
+                chart::draw(ctx, rctx, c, m, x.w, x.h);
+                // Shapes drawn on the chart, above it, placed by fractions of the frame.
+                for u in &c.user_shapes {
+                    let shape = crate::placed::chart_user_shape(u, x.w, x.h);
+                    self.shape(ctx, f, rctx, &shape, m, depth + 1);
+                }
             }
             ShapeKind::Ink { strokes } => {
                 for sk in strokes {

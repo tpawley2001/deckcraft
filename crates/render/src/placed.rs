@@ -261,6 +261,17 @@ pub fn place_notes_page_texts(pres: &Presentation, master: &deckcraft_model::Mas
     out.texts
 }
 
+/// A shape drawn on a chart, placed in the chart frame's `w` x `h` space at its anchor; its own
+/// rotation and flips are kept.
+pub(crate) fn chart_user_shape(u: &deckcraft_model::chart::ChartUserShape, w: f64, h: f64) -> Shape {
+    let mut s = u.shape.clone();
+    let own = s.xfrm.unwrap_or_default();
+    let mut x = deckcraft_geom::Xfrm::new(u.x * w, u.y * h, u.width * w, u.height * h);
+    (x.rot, x.flip_h, x.flip_v) = (own.rot, own.flip_h, own.flip_v);
+    s.xfrm = Some(x);
+    s
+}
+
 /// `group` is the index in `out.shapes` of the enclosing group; `own` is true for the slide's own
 /// shapes (recorded in `out.shapes`), false for the layout's and master's.
 #[allow(clippy::too_many_arguments)]
@@ -311,7 +322,16 @@ fn place(out: &mut Placed, rctx: &Ctx, fields: &SlideFields, s: &Shape, parent: 
             }
         }
         // Chart text (title, axis labels, legend, data labels), laid out where the chart draws it.
-        ShapeKind::Chart(c) => out.texts.extend(crate::chart::placed_text(rctx, c, m, x.w, x.h)),
+        ShapeKind::Chart(c) => {
+            out.texts.extend(crate::chart::placed_text(rctx, c, m, x.w, x.h));
+            // Text of shapes drawn on the chart. Their links do nothing inside a chart.
+            let (links, hovers) = (out.links.len(), out.hover_links.len());
+            for u in &c.user_shapes {
+                place(out, rctx, fields, &chart_user_shape(u, x.w, x.h), m, depth + 1, None, false);
+            }
+            out.links.truncate(links);
+            out.hover_links.truncate(hovers);
+        }
         ShapeKind::Ink { .. } => {}
         _ => {
             let Some(body) = s.text.as_ref().filter(|b| deckcraft_text::body_draws_text(b, fields)) else { return };
