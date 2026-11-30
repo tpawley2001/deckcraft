@@ -412,6 +412,9 @@ pub struct FontFace {
     color: std::sync::OnceLock<bool>,
     /// Horizontal glyph scale (1 = as designed; see [`FontFace::x_scale`]).
     x_scale: f64,
+    /// The part of `x_scale` that narrows a stand-in's outlines to a missing family's measured
+    /// widths (see [`FontFace::stand_in_narrowing`]).
+    stand_in_narrowing: f64,
 }
 
 /// A cheap `Copy` handle to a face. Faces are never unloaded, so the handle lives for the rest of
@@ -545,6 +548,13 @@ impl FontFace {
     pub fn x_scale(&self) -> f64 {
         self.x_scale
     }
+    /// The factor in [`FontFace::x_scale`] that narrows a stand-in's outlines to the measured
+    /// widths of the missing family it draws (`stand_in_outline_scale`); 1 for every other face.
+    /// Layout that centres a glyph in its measured cell divides it out, so narrowing changes only
+    /// how wide each outline is drawn, not where it starts.
+    pub fn stand_in_narrowing(&self) -> f64 {
+        self.stand_in_narrowing
+    }
     /// Advance width of glyph `gid` in font units, as designed (not times [`FontFace::x_scale`]).
     pub fn advance(&self, gid: u32) -> f64 {
         self.skrifa()
@@ -572,7 +582,7 @@ pub struct FontDb {
     outlines: Mutex<OutlineCache>,
     /// Condensed copies of faces ([`FontDb::condensed`]), by (face id, scale bits): one per
     /// loaded face and condensed-twin scale at most.
-    condensed: Mutex<std::collections::HashMap<(u32, u64, u64), Arc<FontFace>>>,
+    condensed: Mutex<std::collections::HashMap<(u32, u64, u64, u64), Arc<FontFace>>>,
     #[cfg(not(target_arch = "wasm32"))]
     catalog: RwLock<Vec<CatalogEntry>>,
     /// The folders the system font scan reads (the platform's font folders for [`FontDb::global`]).
@@ -1109,6 +1119,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, coords
         bmp: std::sync::OnceLock::new(),
         color: std::sync::OnceLock::new(),
         x_scale: 1.0,
+        stand_in_narrowing: 1.0,
     })
 }
 
@@ -1580,16 +1591,16 @@ impl FontDb {
             if is_always_italic_family(family) {
                 // Keep the existing width-based family choice, then select its italic face.
                 let face = self.face(&face.family, style);
-                let scale = face.x_scale * stand_in_outline_scale(family, &face.family, requested_style);
-                return self.condensed(&face, scale, requested_line_split(family));
+                let narrowing = stand_in_outline_scale(family, &face.family, requested_style);
+                return self.narrowed(&face, face.x_scale, narrowing, requested_line_split(family));
             }
             if is_heavy_family(family) {
                 let face = self.heavy_stand_in(face, style);
-                let scale = face.x_scale * stand_in_outline_scale(family, &face.family, requested_style);
-                return self.condensed(&face, scale, requested_line_split(family));
+                let narrowing = stand_in_outline_scale(family, &face.family, requested_style);
+                return self.narrowed(&face, face.x_scale, narrowing, requested_line_split(family));
             }
-            let scale = face.x_scale * stand_in_outline_scale(family, &face.family, requested_style);
-            return self.condensed(&face, scale, requested_line_split(family));
+            let narrowing = stand_in_outline_scale(family, &face.family, requested_style);
+            return self.narrowed(&face, face.x_scale, narrowing, requested_line_split(family));
         }
         let face = self.face(MISSING_FONT_FAMILY, style);
         self.condensed(&face, face.x_scale, requested_line_split(family))
@@ -1598,11 +1609,19 @@ impl FontDb {
     /// A copy of `face` drawn at horizontal scale `scale` ([`FontFace::x_scale`]), with its own id
     /// so no cache keyed by face mixes it with the full-width face. Made once per face and scale.
     fn condensed(&self, face: &Arc<FontFace>, scale: f64, line_split: Option<f64>) -> Arc<FontFace> {
-        if !(scale.is_finite() && scale > 0.0) || (scale == face.x_scale && line_split.is_none()) {
+        self.narrowed(face, scale, 1.0, line_split)
+    }
+
+    /// [`FontDb::condensed`] at `scale` times `narrowing`, recording `narrowing` as the copy's
+    /// [`FontFace::stand_in_narrowing`].
+    fn narrowed(&self, face: &Arc<FontFace>, scale: f64, narrowing: f64, line_split: Option<f64>) -> Arc<FontFace> {
+        let narrowing = if narrowing.is_finite() && narrowing > 0.0 { narrowing } else { 1.0 };
+        let scale = scale * narrowing;
+        if !(scale.is_finite() && scale > 0.0) || (scale == face.x_scale && narrowing == face.stand_in_narrowing && line_split.is_none()) {
             return face.clone();
         }
         let split_bits = line_split.map(f64::to_bits).unwrap_or(0);
-        let key = (face.id, scale.to_bits(), split_bits);
+        let key = (face.id, scale.to_bits(), split_bits, narrowing.to_bits());
         let mut made = self.condensed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(f) = made.get(&key) {
             return f.clone();
@@ -1615,6 +1634,7 @@ impl FontDb {
             return face.clone();
         };
         copy.x_scale = scale;
+        copy.stand_in_narrowing = narrowing;
         if let Some(split) = line_split {
             copy.line_split = split;
         }
