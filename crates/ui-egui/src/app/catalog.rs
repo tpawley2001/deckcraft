@@ -122,6 +122,8 @@ pub(crate) static DEFAULT_CHORDS: &[DefaultChord] = &[
     DefaultChord { keys: &["Cmd+Shift+P"], id: "app.palette", params: "", label: "Command Palette" },
     DefaultChord { keys: &["Cmd+,"], id: "app.preferences", params: "", label: "Preferences…" },
     // Ctrl+= is Subscript and Ctrl+Shift+= Superscript, as in PowerPoint; zoom keeps Ctrl+Plus.
+    // Ctrl+Shift+= arrives as the shifted character, Plus.
+    DefaultChord { keys: &["Cmd+Shift+Plus"], id: "format.superscript", params: "", label: "Superscript" },
     DefaultChord { keys: &["Cmd+Plus"], id: "view.zoomIn", params: "", label: "Zoom In" },
     DefaultChord { keys: &["Cmd+-"], id: "view.zoomOut", params: "", label: "Zoom Out" },
     DefaultChord { keys: &["Cmd+0"], id: "view.fit", params: "", label: "Fit to Window" },

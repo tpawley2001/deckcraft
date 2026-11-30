@@ -88,6 +88,5 @@ Each needs its UI re-expressed with craft components; its tests are in `<merge>^
   validation refuses the zero side the fork's dialog left out (`w`/`h` omitted when unchanged).
 - `effect_presets_tests::inherited_text_shadow_is_shown_in_text_options` (D0655): the Effects
   tab's "No shadow" preset tile reports no toggled state in the port's preset row.
-- `subscript_shortcut_tests` (D0662): fixed by moving Zoom In to Cmd+Plus only; verify Cmd+Shift+=.
 
 The full gate (`cargo xtask ci`) has not been run on this branch yet.
