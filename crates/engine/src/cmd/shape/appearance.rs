@@ -1,25 +1,31 @@
 use super::{
     ColorRef, ColorTransform, Dash, Effects, Fill, Geom, Glow, Gradient, GradientShape, GradientStop, Line, LineEnd, PictureFill, PictureMode,
     Reflection, Result, Rgba, SchemeSlot, Session, Shadow, ShapeStyle, Value, apply_fill, bad, bool_or, color_param, color_value, edit_geometry,
-    edit_shapes, f64_param, inherited_fills, json, opt_usize_param, requested_fill, str_param, targets,
+    edit_geometry_if, edit_shapes, f64_param, inherited_fills, json, opt_usize_param, requested_fill, str_param, targets,
 };
 
 pub(super) fn adjust(s: &mut Session, p: &Value) -> Result<Value> {
     let i = opt_usize_param(p, "index", "shape.adjust")?.unwrap_or(0).min(16);
     let v = f64_param(p, "value").ok_or_else(|| bad("shape.adjust", "missing `value`"))?;
-    edit_geometry(s, p, "shape.adjust", |sh| {
-        if let Geom::Preset { name, adj } = &mut sh.geom {
-            let defaults = deckcraft_geom::preset::adjust_defaults(name);
-            while adj.len() <= i {
-                let k = adj.len();
-                adj.push(defaults.get(k).copied().unwrap_or(0.0));
+    edit_geometry_if(
+        s,
+        p,
+        "shape.adjust",
+        |sh, _| sh.lock_flags.no_adjust_handles.then_some("the object's shape can't be adjusted"),
+        |sh| {
+            if let Geom::Preset { name, adj } = &mut sh.geom {
+                let defaults = deckcraft_geom::preset::adjust_defaults(name);
+                while adj.len() <= i {
+                    let k = adj.len();
+                    adj.push(defaults.get(k).copied().unwrap_or(0.0));
+                }
+                if let Some(slot) = adj.get_mut(i) {
+                    *slot = v;
+                }
             }
-            if let Some(slot) = adj.get_mut(i) {
-                *slot = v;
-            }
-        }
-        Ok(())
-    })
+            Ok(())
+        },
+    )
 }
 
 /// Rectangles and rounded rectangles become custom geometry whose corners are smoothed
@@ -64,10 +70,16 @@ pub(super) fn smooth_corners(s: &mut Session, p: &Value) -> Result<Value> {
 pub(super) fn change(s: &mut Session, p: &Value) -> Result<Value> {
     let name = str_param(p, "preset").ok_or_else(|| bad("shape.change", "missing `preset`"))?;
     let info = deckcraft_geom::preset::info(name).ok_or_else(|| bad("shape.change", format!("unknown preset `{name}`")))?;
-    edit_geometry(s, p, "shape.change", |sh| {
-        sh.geom = Geom::preset(info.name);
-        Ok(())
-    })
+    edit_geometry_if(
+        s,
+        p,
+        "shape.change",
+        |sh, _| sh.lock_flags.no_change_shape_type.then_some("the object's shape can't be changed"),
+        |sh| {
+            sh.geom = Geom::preset(info.name);
+            Ok(())
+        },
+    )
 }
 
 /// `{stops: [[pos 0–1, color], …], kind?: linear|radial|rectangular|path, angle?: deg (linear),

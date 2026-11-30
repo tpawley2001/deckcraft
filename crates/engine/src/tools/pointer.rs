@@ -50,8 +50,10 @@ impl Session {
                     }
                     continue;
                 }
+                // The single DrawingML locks each hide their own handles.
+                let flags = &sh.lock_flags;
                 let geo = deckcraft_render::shape_geometry(sh, x.w, x.h);
-                for hd in &geo.handles {
+                for hd in geo.handles.iter().filter(|_| !flags.no_adjust_handles) {
                     if (x.affine() * hd.pos - p).hypot() <= tol * 1.6 {
                         return Some(Hit::Adjust { id: *id, index: hd.index });
                     }
@@ -62,10 +64,10 @@ impl Session {
                     }
                 }
                 let (pts, rot) = box_handles(&x);
-                if (rot - p).hypot() <= tol * 1.8 && st.selection.text.is_none() {
+                if !flags.no_rot && (rot - p).hypot() <= tol * 1.8 && st.selection.text.is_none() {
                     return Some(Hit::Rotate { id: *id });
                 }
-                for (i, q) in pts.iter().enumerate() {
+                for (i, q) in pts.iter().enumerate().filter(|_| !flags.no_resize) {
                     if (*q - p).hypot() <= tol * 1.6 {
                         return Some(Hit::Resize { id: *id, handle: i as u8 });
                     }
@@ -83,8 +85,9 @@ impl Session {
         }
         // Shapes, topmost first.
         // Locked objects are still picked (to format them or type in them); they just don't move.
+        // An object marked not selectable lets the click fall through to what is beneath.
         for sh in st.shapes().iter().rev() {
-            if sh.hidden {
+            if sh.hidden || sh.lock_flags.no_select {
                 continue;
             }
             if let Some(h) = hit_shape(st, sh, p, tol) {
@@ -308,8 +311,10 @@ impl Session {
             Some(Hit::Resize { id, handle }) => {
                 let orig = st.shape(id).map(|s| xfrm_of(&st.doc, &st.selection, s)).unwrap_or_default();
                 let ids: Vec<ShapeId> = if st.selection.shapes.contains(&id) { st.selection.shapes.clone() } else { vec![id] };
-                let origs: Vec<(ShapeId, Xfrm)> =
-                    ids.iter().filter_map(|i| st.shape(*i).filter(|s| !s.locked).map(|s| (*i, xfrm_of(&st.doc, &st.selection, s)))).collect();
+                let origs: Vec<(ShapeId, Xfrm)> = ids
+                    .iter()
+                    .filter_map(|i| st.shape(*i).filter(|s| !s.locked && !s.lock_flags.no_resize).map(|s| (*i, xfrm_of(&st.doc, &st.selection, s))))
+                    .collect();
                 let ids: Vec<ShapeId> = origs.iter().map(|(id, _)| *id).collect();
                 self.begin("Size");
                 self.tool.drag = Some(Drag::Resize { id, orig, ids, handle, origs, start: p });
@@ -321,7 +326,10 @@ impl Session {
             }
             Some(Hit::Rotate { id }) => {
                 let ids: Vec<ShapeId> = if st.selection.shapes.contains(&id) { st.selection.shapes.clone() } else { vec![id] };
-                let origs: Vec<(ShapeId, Xfrm)> = ids.iter().filter_map(|i| st.shape(*i).map(|s| (*i, xfrm_of(&st.doc, &st.selection, s)))).collect();
+                let origs: Vec<(ShapeId, Xfrm)> = ids
+                    .iter()
+                    .filter_map(|i| st.shape(*i).filter(|s| !s.lock_flags.no_rot).map(|s| (*i, xfrm_of(&st.doc, &st.selection, s))))
+                    .collect();
                 let center = st.shape(id).map(|s| xfrm_of(&st.doc, &st.selection, s).center()).unwrap_or(p);
                 let start = (p.y - center.y).atan2(p.x - center.x);
                 self.begin("Rotate");
@@ -409,9 +417,11 @@ impl Session {
                 } else {
                     vec![id]
                 };
-                // Locked objects stay put when the selection is dragged.
-                let origs: Vec<(ShapeId, Xfrm)> =
-                    ids.iter().filter_map(|i| st.shape(*i).filter(|s| !s.locked).map(|s| (*i, xfrm_of(&st.doc, &st.selection, s)))).collect();
+                // Locked objects, and those that can't be moved, stay put when the selection is dragged.
+                let origs: Vec<(ShapeId, Xfrm)> = ids
+                    .iter()
+                    .filter_map(|i| st.shape(*i).filter(|s| !s.locked && !s.lock_flags.no_move).map(|s| (*i, xfrm_of(&st.doc, &st.selection, s))))
+                    .collect();
                 // A click (no drag) on text puts the caret there; unselected text boxes and
                 // placeholders take the caret straight away like PowerPoint. A click in a cell of a
                 // selected table puts the caret there; a click on its grab band keeps the table selected.
@@ -498,7 +508,7 @@ impl Session {
                     let ids: Vec<ShapeId> = st
                         .shapes()
                         .iter()
-                        .filter(|s| !s.hidden && !s.locked)
+                        .filter(|s| !s.hidden && !s.locked && !s.lock_flags.no_select)
                         .filter(|s| contains_rect(r, xfrm_of(&st.doc, &st.selection, s).bounds()))
                         .map(|s| s.id)
                         .collect();
@@ -620,5 +630,14 @@ impl Session {
 
     pub(super) fn is_picture(&self, id: ShapeId) -> bool {
         self.active().and_then(|d| d.shape(id)).is_some_and(|s| matches!(s.kind, ShapeKind::Picture { .. } | ShapeKind::Media(_)))
+    }
+
+    /// `nx`, keeping the top-left of `orig` when shape `id` is marked not movable (`noMove`).
+    pub(super) fn keep_origin_if_fixed(&self, id: ShapeId, mut nx: Xfrm, orig: &Xfrm) -> Xfrm {
+        if self.active().and_then(|d| d.shape(id)).is_some_and(|s| s.lock_flags.no_move) {
+            nx.x = orig.x;
+            nx.y = orig.y;
+        }
+        nx
     }
 }

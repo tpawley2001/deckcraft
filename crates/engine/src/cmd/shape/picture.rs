@@ -1,17 +1,23 @@
-use super::{NO_ID_SPACE, Result, Session, Value, bad, bool_or, bool_param, edit_geometry, edit_shapes, f64_param, json};
+use super::{NO_ID_SPACE, Result, Session, Value, bad, bool_or, bool_param, edit_geometry_if, edit_shapes, f64_param, json};
 
 pub(super) fn crop(s: &mut Session, p: &Value) -> Result<Value> {
     let c = [f64_param(p, "left"), f64_param(p, "top"), f64_param(p, "right"), f64_param(p, "bottom")];
-    edit_geometry(s, p, "picture.crop", |sh| {
-        if let deckcraft_model::ShapeKind::Picture { fill } = &mut sh.kind {
-            for (i, v) in c.iter().enumerate() {
-                if let (Some(v), Some(slot)) = (v, fill.crop.get_mut(i)) {
-                    *slot = v.clamp(-10.0, 0.95);
+    edit_geometry_if(
+        s,
+        p,
+        "picture.crop",
+        |sh, _| sh.lock_flags.no_crop.then_some("the picture can't be cropped"),
+        |sh| {
+            if let deckcraft_model::ShapeKind::Picture { fill } = &mut sh.kind {
+                for (i, v) in c.iter().enumerate() {
+                    if let (Some(v), Some(slot)) = (v, fill.crop.get_mut(i)) {
+                        *slot = v.clamp(-10.0, 0.95);
+                    }
                 }
             }
-        }
-        Ok(())
-    })
+            Ok(())
+        },
+    )
 }
 
 pub(super) fn picture_adjust(s: &mut Session, p: &Value) -> Result<Value> {

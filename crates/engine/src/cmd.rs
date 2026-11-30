@@ -517,14 +517,43 @@ pub(crate) fn edit_shapes(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut
 /// [`edit_shapes`] for edits a locked object refuses (move, size, rotate, flip, reshape, crop):
 /// locked targets are left out, and when every target is locked nothing changes.
 pub(crate) fn edit_geometry(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut deckcraft_model::Shape) -> Result<()>) -> Result<Value> {
+    edit_geometry_if(s, p, cmd, |_, _| None, f)
+}
+
+/// [`edit_geometry`] that also leaves out targets `refuses` names a reason for (a single DrawingML
+/// lock flag such as `noMove`); it gets the shape and its current box. The command errors only
+/// when every target refuses, with the first target's reason.
+pub(crate) fn edit_geometry_if(
+    s: &mut Session,
+    p: &Value,
+    cmd: &str,
+    refuses: impl Fn(&deckcraft_model::Shape, &Xfrm) -> Option<&'static str>,
+    f: impl Fn(&mut deckcraft_model::Shape) -> Result<()>,
+) -> Result<Value> {
     let ids = targets(s, p)?;
     let st = s.doc()?;
-    let free: Vec<u32> = ids.iter().filter(|id| !st.shape(**id).is_some_and(|x| x.locked)).map(|id| id.0).collect();
+    let mut reason = None;
+    let mut free: Vec<u32> = Vec::new();
+    for id in &ids {
+        let why =
+            st.shape(*id).and_then(|sh| if sh.locked { Some("the object is locked") } else { refuses(sh, &xfrm_of(&st.doc, &st.selection, sh)) });
+        match why {
+            Some(w) => {
+                reason.get_or_insert(w);
+            }
+            None => free.push(id.0),
+        }
+    }
     if !ids.is_empty() && free.is_empty() {
-        return Err(bad(cmd, "the object is locked"));
+        return Err(bad(cmd, reason.unwrap_or("the object is locked")));
     }
     edit_shapes(s, &with_param(p, "ids", Value::from(free)), cmd, f)
 }
+
+/// The reasons the single lock flags give for refusing an edit.
+pub(crate) const CANT_MOVE: &str = "the object can't be moved";
+pub(crate) const CANT_RESIZE: &str = "the object can't be resized";
+pub(crate) const CANT_ROTATE: &str = "the object can't be rotated";
 
 pub(crate) fn current_shapes<'a>(doc: &'a deckcraft_model::Presentation, sel: &crate::Selection) -> Option<&'a Vec<deckcraft_model::Shape>> {
     match sel.target {

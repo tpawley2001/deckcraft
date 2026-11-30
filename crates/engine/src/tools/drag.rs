@@ -74,7 +74,8 @@ impl Session {
                             );
                         resize_box(o, handle, Vec2::new(lp.x, lp.y), picture, mods.alt)
                     };
-                    self.set_xfrm(*tid, target_nx)?;
+                    // An object that can't be moved (`noMove`) is sized from its top-left.
+                    self.set_xfrm(*tid, self.keep_origin_if_fixed(*tid, target_nx, o))?;
                 }
             }
             Drag::LineEnd { id, end, orig } => {
@@ -116,7 +117,7 @@ impl Session {
                         nx.x = rc.x - o.w / 2.0;
                         nx.y = rc.y - o.h / 2.0;
                     }
-                    self.set_xfrm(*id, nx)?;
+                    self.set_xfrm(*id, self.keep_origin_if_fixed(*id, nx, o))?;
                 }
             }
             Drag::Adjust { id, index, orig } => return self.drag_adjust(id, index, orig, p),

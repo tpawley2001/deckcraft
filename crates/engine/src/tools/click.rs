@@ -45,7 +45,7 @@ impl Session {
                         // A group is a single selection unit, but its text stays editable:
                         // double-click reaches the text-holding member under the cursor.
                         match text_member_at(st, &sh, p, tol).and_then(|mid| st.shape(mid).cloned().map(|m| (mid, m))) {
-                            Some((mid, msh)) if !msh.is_line() => {
+                            Some((mid, msh)) if !msh.is_line() && !msh.lock_flags.no_text_edit => {
                                 let pos = text_pos(st, &msh, p);
                                 self.execute("text.edit", &json!({"id": mid, "at": [pos.0, pos.1]}))?;
                                 self.execute("text.selectWord", &json!({}))
@@ -188,6 +188,10 @@ impl Session {
     pub(super) fn edit_text_at(&mut self, id: ShapeId, p: Point) -> Result<bool> {
         let st = self.doc()?;
         let Some(sh) = st.shape(id) else { return Ok(false) };
+        // Text marked not editable (`noTextEdit`): the click just selects the object.
+        if sh.lock_flags.no_text_edit {
+            return Ok(false);
+        }
         let params = match cmd::table::table_frame(st, sh) {
             Some(f) => {
                 let Some((r, c)) = f.cell_at(f.local(p)) else { return Ok(false) };

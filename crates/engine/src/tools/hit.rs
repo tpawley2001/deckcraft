@@ -56,7 +56,8 @@ fn member_at(children: &[Shape], to_abs: Affine, p: Point, tol: f64) -> Option<S
 pub(super) struct EditedBox {
     pub(super) id: ShapeId,
     pub(super) xfrm: Xfrm,
-    /// Its frame can be grabbed to move it: not a line (no frame to grab) and not locked.
+    /// Its frame can be grabbed to move it: not a line (no frame to grab), not locked and not
+    /// marked unmovable.
     pub(super) movable: bool,
 }
 
@@ -87,7 +88,7 @@ pub(super) fn edited_box(st: &crate::DocState) -> Option<EditedBox> {
         return None;
     }
     let sh = st.shape(t.shape)?;
-    Some(EditedBox { id: t.shape, xfrm: xfrm_of(&st.doc, &st.selection, sh), movable: !sh.is_line() && !sh.locked })
+    Some(EditedBox { id: t.shape, xfrm: xfrm_of(&st.doc, &st.selection, sh), movable: !sh.is_line() && !sh.locked && !sh.lock_flags.no_move })
 }
 
 /// Where a point falls against the box of the text being edited.
