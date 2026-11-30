@@ -293,6 +293,39 @@ fn split_runs<'a>(pts: &'a [Point], breaks: &[usize]) -> Vec<&'a [Point]> {
     runs
 }
 
+/// Point `i` of series `s` as drawn: its value, 0 for a blank drawn as zero, `None` when nothing
+/// is drawn there.
+fn point_value(s: &deckcraft_model::chart::Series, i: usize, blanks: DispBlanks) -> Option<f64> {
+    match s.values.get(i) {
+        Some(Some(v)) => Some(*v),
+        Some(None) if blanks == DispBlanks::Zero => Some(0.0),
+        _ => None,
+    }
+}
+
+/// One line through each run of points (smoothed when `smooth` and the run has over two points).
+fn runs_path(runs: &[&[Point]], smooth: bool) -> BezPath {
+    let mut p = BezPath::new();
+    for run in runs {
+        p.extend(if smooth && run.len() > 2 { smooth_path(run) } else { polyline(run) });
+    }
+    p
+}
+
+/// An area polygon per run of points, closed down to the baseline at `zero`.
+fn area_to_baseline(runs: &[&[Point]], zero: f64) -> BezPath {
+    let mut a = BezPath::new();
+    for run in runs {
+        if let (Some(l), Some(f)) = (run.last(), run.first()) {
+            a.extend(polyline(run));
+            a.line_to((l.x, zero));
+            a.line_to((f.x, zero));
+            a.close_path();
+        }
+    }
+    a
+}
+
 fn polyline(pts: &[Point]) -> BezPath {
     let mut p = BezPath::new();
     for (k, q) in pts.iter().enumerate() {
@@ -3523,13 +3556,9 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         let mut breaks: Vec<usize> = vec![];
         let mut blank_before = false;
         for i in 0..ncat {
-            let v = match s.values.get(i) {
-                Some(Some(v)) => *v,
-                Some(None) if blanks == DispBlanks::Zero => 0.0,
-                _ => {
-                    blank_before = true;
-                    continue;
-                }
+            let Some(v) = point_value(s, i, blanks) else {
+                blank_before = true;
+                continue;
             };
             let own = v;
             let v = if kind.percent() {
@@ -3592,31 +3621,20 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         }
         // `gap`: each run of real points is its own line (or area), so the line breaks at a blank.
         let point_runs = split_runs(&pts, &breaks);
-        let mut p = BezPath::new();
-        for run in &point_runs {
-            let part = if s.smooth && !area_kind && run.len() > 2 { smooth_path(run) } else { polyline(run) };
-            p.extend(part);
-        }
+        let p = runs_path(&point_runs, s.smooth && !area_kind);
         ctx.set_transform(m);
         if area_kind {
-            let mut a = BezPath::new();
             // A stacked series fills only down to the top of the series below it, so every series shows.
-            if matches!(kind, ChartType::StackedArea | ChartType::PercentArea) {
-                a = p.clone();
+            let a = if matches!(kind, ChartType::StackedArea | ChartType::PercentArea) {
+                let mut a = p.clone();
                 for point in bottoms.iter().rev() {
                     a.line_to(*point);
                 }
                 a.close_path();
+                a
             } else {
-                for run in &point_runs {
-                    if let (Some(l), Some(f)) = (run.last(), run.first()) {
-                        a.extend(polyline(run));
-                        a.line_to((l.x, zero));
-                        a.line_to((f.x, zero));
-                        a.close_path();
-                    }
-                }
-            }
+                area_to_baseline(&point_runs, zero)
+            };
             fill_area(ctx, rctx, c, kind, s, col, &a);
         } else if !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
             let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(default_line_width(c)).clamp(0.25, 20.0);
