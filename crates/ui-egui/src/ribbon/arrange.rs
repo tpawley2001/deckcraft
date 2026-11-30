@@ -25,6 +25,8 @@ pub fn arrange_menu(app: &mut SlideApp, ui: &mut Ui) {
         menu_item(app, ui, Icon::RotateLeft, "Rotate Left 90°", "arrange.rotateLeft", json!({}));
         menu_item(app, ui, Icon::FlipV, "Flip Vertical", "arrange.flipVertical", json!({}));
         menu_item(app, ui, Icon::FlipH, "Flip Horizontal", "arrange.flipHorizontal", json!({}));
+        ui.separator();
+        menu_item(app, ui, Icon::Rotate, "More Rotation Options…", "shape.sizePosition", json!({}));
     });
     if ui.button("Selection Pane…").clicked() {
         let _ = app.run("view.pane", json!({"pane": "selection"}));
@@ -117,6 +119,8 @@ pub(super) fn arrange_group(app: &mut SlideApp, ui: &mut Ui) {
                     menu_item(app, ui, Icon::RotateLeft, "Rotate Left 90°", "arrange.rotateLeft", json!({}));
                     menu_item(app, ui, Icon::FlipV, "Flip Vertical", "arrange.flipVertical", json!({}));
                     menu_item(app, ui, Icon::FlipH, "Flip Horizontal", "arrange.flipHorizontal", json!({}));
+                    ui.separator();
+                    menu_item(app, ui, Icon::Rotate, "More Rotation Options…", "shape.sizePosition", json!({}));
                 });
             }
         });

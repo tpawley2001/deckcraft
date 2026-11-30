@@ -456,6 +456,9 @@ mod add_animation_menu_tests;
 mod align_tests;
 
 #[cfg(test)]
+mod more_rotation_tests;
+
+#[cfg(test)]
 mod title_bar_tests {
     use super::*;
 
