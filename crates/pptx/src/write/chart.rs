@@ -614,7 +614,8 @@ struct GroupTag<'a> {
     stacked: bool,
 }
 
-fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, gt: GroupTag) {
+/// `trend`: the group allows `c:trendline` (see `trendlines_allowed`).
+fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, gt: GroupTag, trend: bool) {
     let g = gt.g;
     w.open0("c:ser");
     w.val("c:idx", i);
@@ -682,7 +683,7 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, gt: Group
         data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref(), Some((s, gt)));
     }
     // After labels, before the category and value caches (ECMA-376 series content order).
-    if matches!(g, Group::Bar | Group::Line | Group::Area | Group::Scatter) {
+    if trend {
         for t in s.trendlines.iter().take(16) {
             trendline(w, t);
         }
@@ -1191,6 +1192,19 @@ fn series_points(c: &Chart, s: &Series, g: Group) -> usize {
     }
 }
 
+/// Whether PowerPoint accepts `c:trendline` in a `tag` group with `grouping` ([MS-OI29500] 2.1.1562 a):
+/// standard line or area, clustered 2-D bar, scatter. (Bubble and stock also allow it, but trendlines
+/// are not written there.) The model keeps the trendlines either way.
+fn trendlines_allowed(g: Group, tag: &str, grouping: &str, kind: ChartType) -> bool {
+    match g {
+        Group::Line => tag == "c:lineChart" && grouping == "standard",
+        Group::Area => tag == "c:areaChart" && grouping == "standard" && kind != ChartType::Surface,
+        Group::Bar => tag == "c:barChart" && grouping == "clustered",
+        Group::Scatter => true,
+        _ => false,
+    }
+}
+
 /// A plot group of `list`'s series of type `kind`, on the axis pair `ax` (category, value).
 fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], ax: (u32, u32)) {
     let g = group_of(kind);
@@ -1224,6 +1238,7 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
         Group::Bubble => "c:bubbleChart",
         Group::Stock => "c:stockChart",
     };
+    let trend = trendlines_allowed(g, tag, grouping, kind);
     w.open0(tag);
     match g {
         Group::Bar => {
@@ -1257,7 +1272,8 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
             break;
         }
         left = left.saturating_sub(cost);
-        series(w, c, s, *i, kind, GroupTag { g, tag, stacked: matches!(grouping, "stacked" | "percentStacked") });
+        let gt = GroupTag { g, tag, stacked: matches!(grouping, "stacked" | "percentStacked") };
+        series(w, c, s, *i, kind, gt, trend);
     }
     if c.data_labels {
         data_labels(w, c, true, c.label_parts.as_ref(), None);
@@ -2385,6 +2401,19 @@ mod tests {
         }
         let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
         assert!(xml.contains("<c:bar3DChart>") && xml.contains(r#"<c:grouping val="clustered"/>"#) && !xml.contains("serAx"), "{xml}");
+    }
+
+    #[test]
+    fn clustered_3d_column_saves_no_trendline() {
+        let mut c = bar3d(r#"<c:rotX val="15"/><c:rotY val="20"/>"#, "");
+        if let Some(v) = c.view3d.as_mut() {
+            v.series_rows = false;
+        }
+        c.series[0].trendlines = vec![deckcraft_model::chart::Trendline::default()];
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        assert!(xml.contains("<c:bar3DChart>") && xml.contains(r#"<c:grouping val="clustered"/>"#), "{xml}");
+        assert!(!xml.contains("<c:trendline"), "{xml}");
+        assert_eq!(c.series[0].trendlines.len(), 1, "the model keeps it");
     }
 }
 
