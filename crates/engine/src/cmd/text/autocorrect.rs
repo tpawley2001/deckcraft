@@ -232,9 +232,11 @@ pub(super) fn autocorrect(s: &mut Session, typing: bool) -> Result<()> {
     })
 }
 
-/// The web or email address `word` links to, as AutoFormat makes it a hyperlink: the first and
-/// last character of the address within `word` (punctuation around it is left out) and the URL.
-/// `www.` addresses get `http://`, bare `name@domain` ones `mailto:`. Network paths are not linked.
+/// The web, email, network or file address `word` links to, as AutoFormat makes it a hyperlink:
+/// the first and last character of the address within `word` (punctuation around it is left out)
+/// and the URL. `www.` addresses get `http://`, bare `name@domain` ones `mailto:`. Network paths
+/// (`\\server\share…`: a server name and at least one segment) and `file://` addresses link to
+/// themselves, as typed.
 pub fn link_target(word: &str) -> Option<(usize, usize, String)> {
     let lead = word.chars().take_while(|c| "([\"'<".contains(*c)).count();
     let inner: String = word.chars().skip(lead).collect();
@@ -260,12 +262,27 @@ pub fn link_target(word: &str) -> Option<(usize, usize, String)> {
             return None;
         }
         format!("http://{addr}")
+    } else if lower.starts_with("file://") {
+        if addr.get(7..).is_none_or(str::is_empty) {
+            return None;
+        }
+        addr.to_string()
+    } else if is_network_path(addr) {
+        addr.to_string()
     } else if is_email(addr) {
         format!("mailto:{addr}")
     } else {
         return None;
     };
     Some((lead, lead + len, url))
+}
+
+/// `\\server\segment…`: a non-empty server name without `\` or `/`, then a non-empty first segment.
+fn is_network_path(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("\\\\") else { return false };
+    let Some((server, path)) = rest.split_once('\\') else { return false };
+    let first = path.split('\\').next().unwrap_or_default();
+    !server.is_empty() && !server.contains('/') && !first.is_empty()
 }
 
 /// `local@domain`: a non-empty local part and a domain of at least two non-empty labels.
@@ -509,7 +526,8 @@ mod tests {
         let (a, b, url) = link_target("https://example.com,").unwrap_or_default();
         assert!(a == 0 && b < "https://example.com,".len(), "comma left out");
         assert_eq!(url, "https://example.com");
-        assert!(link_target("\\\\server\\share").is_none(), "network paths are not linked");
+        assert_eq!(link_target("\\\\server\\share").map(|t| t.2).as_deref(), Some("\\\\server\\share"));
+        assert!(link_target("\\\\server\\").is_none(), "a network path needs a share");
         assert!(link_target("ann@ex..com").is_none());
     }
 }
