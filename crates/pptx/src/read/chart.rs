@@ -346,7 +346,9 @@ pub(crate) fn chart_style(root: &El) -> u32 {
 /// The chart a graphic frame points at. A chart that would cross the presentation's point or
 /// decode limits is not modelled: it is kept as its original part with the relationships it
 /// reaches (`verbatim`), so a save writes it back whole instead of dropping it and its workbook.
-pub(crate) fn frame_chart(imp: &mut super::Imp, part: &super::Part, rid: &str, uri: &str) -> Option<Chart> {
+///
+/// `frame` is the graphic frame's size in points, which places shapes drawn on the chart.
+pub(crate) fn frame_chart(imp: &mut super::Imp, part: &super::Part, rid: &str, uri: &str, frame: Option<(f64, f64)>) -> Option<Chart> {
     let rel = part.rels.get(rid)?;
     let chartex = uri.ends_with("/chartex");
     let bytes = imp.pkg.xml_bytes(&rel.target)?;
@@ -371,6 +373,7 @@ pub(crate) fn frame_chart(imp: &mut super::Imp, part: &super::Part, rid: &str, u
                 }
             } else {
                 area_pictures(imp, &rel.target, bytes, &mut c);
+                c.user_shapes = user_shapes(imp, &rel.target, bytes, frame);
             }
             c.kept = capture_kept(imp, &rel.target);
             return Some(c);
@@ -394,6 +397,77 @@ pub(crate) fn frame_chart(imp: &mut super::Imp, part: &super::Part, rid: &str, u
     c.verbatim = true;
     c.kept = capture_kept(imp, &rel.target);
     Some(c)
+}
+
+/// At most this many anchors are read from one chart drawing part.
+const MAX_USER_SHAPES: usize = 1000;
+
+/// Shapes drawn on the chart: the chart drawing part `c:userShapes r:id` points at (ECMA-376
+/// Part 1 §21.2.2.228, §21.3), each anchor's shape placed by fractions of the chart frame.
+fn user_shapes(imp: &mut super::Imp, chart_part: &str, bytes: &[u8], frame: Option<(f64, f64)>) -> Vec<deckcraft_model::chart::ChartUserShape> {
+    let mut out = vec![];
+    if !bytes.windows(10).any(|w| w == b"userShapes") {
+        return out;
+    }
+    let Ok(doc) = crate::xml::parse(bytes) else { return out };
+    let Some(rid) = doc.root.child("userShapes").and_then(|u| u.attr("r:id")) else { return out };
+    let rels = imp.pkg.rels(chart_part);
+    let Some(target) = rels.get(rid).filter(|r| !r.external && r.kind == "chartUserShapes").map(|r| r.target.clone()) else { return out };
+    let Some(mut d) = imp.pkg.xml(&target) else { return out };
+    super::resolve_mc(&mut d.root, 0);
+    let part = super::Part::new(imp.pkg, &target, &d);
+    let mut ctx = super::shapes::IdCtx { fresh: true, ..Default::default() };
+    for a in d.root.elements().filter(|a| matches!(a.local(), "relSizeAnchor" | "absSizeAnchor")).take(MAX_USER_SHAPES) {
+        let Some(el) = a.elements().find(|e| matches!(e.local(), "sp" | "pic" | "grpSp" | "cxnSp" | "graphicFrame")) else { continue };
+        let Some(anchor) = anchor_rect(a, frame) else { continue };
+        let Some(shape) = super::shapes::chart_drawing_shape(imp, &part, &mut ctx, el) else { continue };
+        // An anchor PowerPoint can't use (reversed, or of no size) falls back to the shape's own
+        // transform, relative to the chart frame (MS-OI29500 2.1.1600, 2.1.1604, 2.1.1608).
+        let rect = match anchor {
+            Anchor::Rect(r) => Some(r),
+            Anchor::Fallback => shape
+                .xfrm
+                .zip(frame)
+                .and_then(|(x, (fw, fh))| (fw > 0.0 && fh > 0.0 && x.w > 0.0 && x.h > 0.0).then(|| [x.x / fw, x.y / fh, x.w / fw, x.h / fh])),
+        };
+        let Some([x, y, width, height]) = rect.filter(|r| r.iter().all(|v| v.is_finite()) && r[2] > 0.0 && r[3] > 0.0) else { continue };
+        out.push(deckcraft_model::chart::ChartUserShape { x, y, width, height, shape });
+    }
+    out
+}
+
+enum Anchor {
+    /// Left, top, width, height as fractions of the chart frame.
+    Rect([f64; 4]),
+    /// Placed by the shape's own `a:xfrm`.
+    Fallback,
+}
+
+/// Where an anchor (`cdr:relSizeAnchor` §21.3.2.21, `cdr:absSizeAnchor` §21.3.2.1) puts its shape;
+/// `None` when it is unreadable.
+fn anchor_rect(a: &El, frame: Option<(f64, f64)>) -> Option<Anchor> {
+    let point = |e: &El| -> Option<(f64, f64)> {
+        let n = |k: &str| e.child(k).and_then(|v| v.text().trim().parse::<f64>().ok()).filter(|v| v.is_finite());
+        Some((n("x")?, n("y")?))
+    };
+    let (fx, fy) = point(a.child("from")?)?;
+    if a.local() == "relSizeAnchor" {
+        let (tx, ty) = point(a.child("to")?)?;
+        if fx > tx || fy > ty {
+            return Some(Anchor::Fallback);
+        }
+        return Some(Anchor::Rect([fx, fy, tx - fx, ty - fy]));
+    }
+    let ext = a.child("ext")?;
+    let (cx, cy) = (ext.f64("cx")?, ext.f64("cy")?);
+    if !(cx.is_finite() && cy.is_finite()) {
+        return None;
+    }
+    if cx <= 0.0 || cy <= 0.0 {
+        return Some(Anchor::Fallback);
+    }
+    let (fw, fh) = frame.filter(|(w, h)| *w > 0.0 && *h > 0.0)?;
+    Some(Anchor::Rect([fx, fy, cx / 12700.0 / fw, cy / 12700.0 / fh]))
 }
 
 pub(crate) fn chart_from(root: &El) -> Option<Chart> {

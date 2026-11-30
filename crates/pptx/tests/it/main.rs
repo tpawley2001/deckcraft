@@ -18,6 +18,7 @@ mod chart_line_markers;
 mod chart_tick_marks;
 mod chart_title_manual_layout;
 mod chart_trendline_required;
+mod chart_user_shapes;
 mod chart_vary_default;
 mod chart_x_gridlines;
 mod comments;

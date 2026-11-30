@@ -1494,6 +1494,8 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
             // The sidecar is not modelled chart state. Comparing it would throw away an unchanged chart.
             me.kept = Default::default();
             me.theme_override = None;
+            // Shapes drawn on the chart come from its kept drawing part, not from this XML.
+            me.user_shapes = vec![];
             // Picture fills of the chart and plot areas need the chart part's relationships, which
             // reading the XML alone can't resolve; the kept part still carries them.
             if crate::read::chart::area_blip(root.child("spPr")).is_some()
