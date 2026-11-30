@@ -2231,3 +2231,68 @@ fn emf_palette_index_brush_takes_the_selected_palette_entry() {
     let (_, fill, _, _) = path_segs(&p.items[0]);
     assert_eq!(fill, Some([0x40, 0x80, 0xC0, 255]));
 }
+
+/// The see-through shadow as old PowerPoint previews write it: R2_NOP polygon, R2_MASKPEN checker,
+/// one R2_XORPEN grey polygon. PowerPoint draws a checker of that grey and what is below.
+fn nop_mask_xor(earlier: Vec<Vec<u8>>) -> Picture {
+    let square = wrec(0x0324, &cat(vec![h16(4), h16(0), h16(0), h16(40), h16(0), h16(40), h16(40), h16(0), h16(40)]));
+    let mut recs = earlier;
+    recs.extend([
+        wrec(0x0104, &h16(11)),
+        square.clone(),
+        wrec(0x0104, &h16(9)),
+        wrec(0x0142, &cat(vec![h16(5), h16(0), mono_dib([0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA])])),
+        wrec(0x012D, &h16(0)),
+        wrec(0x041B, &cat(vec![h16(40), h16(40), h16(0), h16(0)])),
+        wrec(0x0104, &h16(7)),
+        wrec(0x02FC, &cat(vec![h16(0), h32(0x0080_8080), h16(0)])),
+        wrec(0x012D, &h16(1)),
+        square,
+        wrec(0x0104, &h16(13)),
+    ]);
+    wmf200(&recs)
+}
+
+fn only_pattern(p: &Picture) -> &crate::Tile {
+    let pats: Vec<_> = p.items.iter().filter(|i| matches!(i, Item::Pattern { .. })).collect();
+    assert_eq!(pats.len(), 1, "one pattern fill: {:?}", p.items);
+    pattern_of(pats[0])
+}
+
+#[test]
+fn nop_mask_xor_draws_the_pattern_in_the_following_xor_colour() {
+    let p = nop_mask_xor(vec![]);
+    let t = only_pattern(&p);
+    // 0x55 = 0101 0101: white, black, ...
+    assert_eq!(tile_px(t, 0, 0)[3], 0, "white keeps what is below");
+    assert_eq!(tile_px(t, 1, 0), [128, 128, 128, 255], "black takes the XOR colour that follows");
+    assert!(
+        p.items.iter().all(|i| !matches!(i, Item::Path { fill: Some(c), .. } if c[..3] == [128, 128, 128])),
+        "the XOR polygon itself draws nothing: {:?}",
+        p.items
+    );
+}
+
+#[test]
+fn nop_mask_xor_ignores_an_earlier_unrelated_xor_colour() {
+    // An earlier, finished XOR pair in red, then ordinary drawing, then the shadow idiom.
+    let red_square = wrec(0x0324, &cat(vec![h16(4), h16(100), h16(0), h16(140), h16(0), h16(140), h16(40), h16(100), h16(40)]));
+    let earlier = vec![
+        wrec(0x0104, &h16(7)),
+        wrec(0x02FC, &cat(vec![h16(0), h32(0x0000_00FF), h16(0)])),
+        wrec(0x012D, &h16(0)),
+        red_square.clone(),
+        red_square,
+        wrec(0x0104, &h16(13)),
+        wrec(0x02FC, &cat(vec![h16(0), h32(0x00FF_0000), h16(0)])),
+        wrec(0x012D, &h16(1)),
+        wrec(0x041B, &cat(vec![h16(90), h16(190), h16(60), h16(160)])),
+        // Free both brushes so the shadow's brushes take object slots 0 and 1 again.
+        wrec(0x01F0, &h16(0)),
+        wrec(0x01F0, &h16(1)),
+    ];
+    let p = nop_mask_xor(earlier);
+    let t = only_pattern(&p);
+    assert_eq!(tile_px(t, 1, 0), [128, 128, 128, 255], "not the stale red: {:?}", tile_px(t, 1, 0));
+    assert_eq!(tile_px(t, 0, 0)[3], 0);
+}
