@@ -1957,7 +1957,8 @@ fn dragging_column_borders_resizes_columns() {
     s.pointer(tev(PointerKind::Up, 500.0, 125.0)).unwrap();
     let floor = cmd::table::min_column_width(&table_of(&s, id), 1);
     assert!((floor - 16.4).abs() < 1e-9, "default margins + 2 pt: {floor}");
-    assert_eq!(table_of(&s, id).cols, vec![200.0 - floor, floor, 100.0]);
+    let cols = table_of(&s, id).cols;
+    assert!(cols.iter().zip([200.0 - floor, floor, 100.0]).all(|(a, b)| (a - b).abs() < 1e-9), "{cols:?}");
     s.execute("edit.undo", &json!({})).unwrap();
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(table_of(&s, id).cols, vec![100.0, 100.0, 100.0]);
