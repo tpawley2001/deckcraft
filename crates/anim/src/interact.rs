@@ -6,8 +6,8 @@
 //!   with an action blocks it (the click then counts as a click on the background);
 //! - a shape with a triggered animation plays the next step of it per click, and starts over once all
 //!   its steps have played; clicking it while a step plays completes the step at once. Only
-//!   sequences started by a click count; one started by the shape's clip starting plays a step
-//!   each time the show starts that clip;
+//!   sequences started by a click count; one started by the shape's clip starting (or reaching
+//!   its end) plays a step each time the show starts that clip (or the clip plays to its end);
 //! - a shape with a link and a triggered animation follows the link at once. The animation's clock
 //!   runs only while its slide is shown, so it goes on where it stopped when the show returns;
 //! - with "advance on click" off a click never leaves the slide, but it still plays animation steps;
@@ -245,6 +245,14 @@ impl ShowState {
         self.tick(tl, now);
         let live = !self.ended && self.animated(pres) && tl.sequence_steps(shape, TriggerEvent::MediaBegin) > 0;
         if live && self.start_step(tl, shape, TriggerEvent::MediaBegin) { Click::Animated } else { Click::None }
+    }
+
+    /// The slide show's clip of media shape `shape` played to its end: the sequence triggered by
+    /// the clip's end plays its next step. [`Click::Animated`] when one started.
+    pub fn media_ended(&mut self, pres: &Presentation, tl: &Timeline, shape: ShapeId, now: f64) -> Click {
+        self.tick(tl, now);
+        let live = !self.ended && self.animated(pres) && tl.sequence_steps(shape, TriggerEvent::MediaEnd) > 0;
+        if live && self.start_step(tl, shape, TriggerEvent::MediaEnd) { Click::Animated } else { Click::None }
     }
 
     /// Start the next step of the sequence `event` on `shape` starts, as a click on its trigger

@@ -55,6 +55,10 @@ pub struct MediaHost {
     durations: HashMap<usize, Probed>,
     /// Animated GIF clocks for `doc`: when each started and, while paused, the time it holds.
     gifs: HashMap<ShapeId, (f64, Option<f64>)>,
+    /// Show voices seen at their natural end, so each play-through reports its end once.
+    ended_seen: HashSet<ShapeId>,
+    /// Show voices that played to their end since the show last asked ([`MediaHost::take_ended`]).
+    just_ended: Vec<ShapeId>,
 }
 
 /// An animated GIF picture on a slide: its box, play time, frame and seconds to the next frame.
@@ -143,6 +147,8 @@ impl MediaHost {
             videos: HashMap::new(),
             durations: HashMap::new(),
             gifs: HashMap::new(),
+            ended_seen: HashSet::new(),
+            just_ended: Vec::new(),
         }
     }
 
@@ -168,6 +174,8 @@ impl MediaHost {
         self.player.stop_all();
         self.owners.clear();
         self.videos.clear();
+        self.ended_seen.clear();
+        self.just_ended.clear();
     }
 
     /// Length of `bytes` in seconds, remembered for this allocation. The map keeps the bytes, and
@@ -331,9 +339,22 @@ impl MediaHost {
     }
 
     pub fn stop(&mut self, id: ShapeId) {
+        self.drop_voice(id);
+        // A stopped clip did not end: forget an end the show has not taken yet.
+        self.just_ended.retain(|e| *e != id);
+    }
+
+    fn drop_voice(&mut self, id: ShapeId) {
         self.player.stop(key(id));
         self.owners.remove(&id);
         self.videos.remove(&id);
+        self.ended_seen.remove(&id);
+    }
+
+    /// The slide show's clips that played to their natural end since the last call, once per
+    /// play-through. A stopped, paused or looping clip never ends.
+    pub fn take_ended(&mut self) -> Vec<ShapeId> {
+        std::mem::take(&mut self.just_ended)
     }
 
     pub fn stop_owned(&mut self, owner: Owner) {
@@ -374,16 +395,22 @@ impl MediaHost {
         self.player.tick(now);
         let mut ended = vec![];
         for (id, owned) in &self.owners {
-            if let Some(st) = self.player.status(key(*id))
-                && st.state == PlayState::Ended
-                && owned.clip.rewind
-            {
+            let at_end = self.player.status(key(*id)).is_some_and(|st| st.state == PlayState::Ended);
+            if !at_end {
+                // Playing again (or cued elsewhere): its next end is a new one.
+                self.ended_seen.remove(id);
+                continue;
+            }
+            if owned.owner == Owner::Show && self.ended_seen.insert(*id) {
+                self.just_ended.push(*id);
+            }
+            if owned.clip.rewind {
                 ended.push(*id);
             }
         }
-        // Rewind after playing: back to the poster.
+        // Rewind after playing: back to the poster. The clip did end, so its end stays reported.
         for id in ended {
-            self.stop(id);
+            self.drop_voice(id);
         }
         session.media_status = self
             .owners
@@ -752,6 +779,46 @@ mod tests {
         host.set_document(None);
         assert!(host.ids().is_empty(), "closing the last document stops playback");
         assert!(host.status(id).is_none());
+    }
+
+    #[test]
+    fn a_show_clip_reports_its_natural_end_once_per_play() {
+        let (doc, id, clip) = deck(4000, wav_level(0.05, 0.5));
+        // Silent, so the wall clock runs it; 0.1 s long.
+        let clip = MediaClip { volume: 0.0, duration_ms: 100, ..clip };
+        let mut s = Session::with_new();
+        let mut host = MediaHost::new(None);
+        let mut t = 0.0;
+        let mut run = |host: &mut MediaHost, secs: f64| {
+            for _ in 0..(secs / 0.05) as usize {
+                t += 0.05;
+                host.tick_clock(t, &mut s);
+            }
+        };
+
+        host.play(1, &doc, id, &clip, None, Owner::Show);
+        run(&mut host, 0.5);
+        assert_eq!(host.take_ended(), vec![id], "played to its end");
+        run(&mut host, 0.5);
+        assert!(host.take_ended().is_empty(), "one end per play-through");
+
+        host.play(1, &doc, id, &clip, None, Owner::Show);
+        run(&mut host, 0.5);
+        assert_eq!(host.take_ended(), vec![id], "a replay ends again");
+
+        // Stopped before (or as) it ends: no end.
+        host.play(1, &doc, id, &clip, None, Owner::Show);
+        run(&mut host, 0.5);
+        host.stop(id);
+        assert!(host.take_ended().is_empty(), "a stopped clip did not end");
+
+        // A looping clip never ends; nor does the editor's playback count.
+        host.play(1, &doc, id, &MediaClip { loop_play: true, ..clip.clone() }, None, Owner::Show);
+        run(&mut host, 0.5);
+        host.stop(id);
+        host.play(1, &doc, id, &clip, None, Owner::Editor);
+        run(&mut host, 0.5);
+        assert!(host.take_ended().is_empty());
     }
 
     #[test]

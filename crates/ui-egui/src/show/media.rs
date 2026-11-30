@@ -123,6 +123,21 @@ pub(super) fn run_media_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, 
     }
 }
 
+/// Clips of the current slide that played to their end: the sequences their end triggers play
+/// their next step. A stopped or looping clip never ends, so it never gets here.
+pub(super) fn run_media_ends(app: &mut SlideApp, show: &mut Show, doc: &Presentation, now: f64) {
+    let ended = app.media.take_ended();
+    if ended.is_empty() || show.ended {
+        return;
+    }
+    let here = crate::media::slide_media(doc, show.state.slide);
+    for id in ended {
+        if here.iter().any(|(s, ..)| *s == id) {
+            show.media_ended(doc, id, now);
+        }
+    }
+}
+
 /// Play the animation sounds the show's steps set off, on one voice: a new sound replaces the one
 /// playing. Leaving the slide stops it with the slide's other media.
 pub(super) fn run_sound_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
@@ -348,6 +363,15 @@ impl Show {
         self.timeline(doc);
         if let Some((_, tl)) = &self.timeline {
             self.state.media_started(doc, tl, id, now);
+        }
+    }
+
+    /// The show's clip of media shape `id` played to its end: the sequence its end triggers plays
+    /// its next step.
+    pub(super) fn media_ended(&mut self, doc: &Presentation, id: ShapeId, now: f64) {
+        self.timeline(doc);
+        if let Some((_, tl)) = &self.timeline {
+            self.state.media_ended(doc, tl, id, now);
         }
     }
 

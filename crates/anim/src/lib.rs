@@ -36,6 +36,8 @@ mod tests_interact;
 #[cfg(test)]
 mod tests_iterate;
 #[cfg(test)]
+mod tests_media_end;
+#[cfg(test)]
 mod tests_sound;
 #[cfg(test)]
 mod transition_tests;
