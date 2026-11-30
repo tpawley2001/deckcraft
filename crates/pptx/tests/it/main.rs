@@ -8,6 +8,7 @@ mod autofit_percent_string;
 mod background_meta;
 mod chart_animation;
 mod chart_area_picture;
+mod chart_category_interval;
 mod chart_combo_scatter_secondary;
 mod chart_combo_secondary_write;
 mod chart_disp_blanks;
