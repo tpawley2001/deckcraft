@@ -406,3 +406,6 @@ mod motion;
 #[rustfmt::skip]
 #[path = "tests_pp10_amounts.rs"]
 mod amounts;
+/// Media commands (Play, Pause, Stop).
+#[path = "tests_pp10_media.rs"]
+mod media;
