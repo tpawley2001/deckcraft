@@ -731,15 +731,13 @@ fn trendline(w: &mut W, t: &Trendline) {
         w.elt("c:name", &name);
     }
     w.val("c:trendlineType", t.kind.xml());
-    if t.kind == TrendlineType::Poly
-        && let Some(o) = t.order
-    {
-        w.val("c:order", o.clamp(2, 6));
+    // PowerPoint requires `c:order` on a polynomial trendline and `c:period` on a moving average
+    // ([MS-OI29500] 2.1.1510 b, 2.1.1515 b); a missing one is written as 2, the value drawn.
+    if t.kind == TrendlineType::Poly {
+        w.val("c:order", t.order.unwrap_or(2).clamp(2, 6));
     }
-    if t.kind == TrendlineType::MovingAvg
-        && let Some(p) = t.period
-    {
-        w.val("c:period", p.clamp(2, 255));
+    if t.kind == TrendlineType::MovingAvg {
+        w.val("c:period", t.period.unwrap_or(2).clamp(2, 255));
     }
     if let Some(v) = trend_num(t.forward) {
         w.val("c:forward", fmt_num(v));
