@@ -59,6 +59,8 @@ mod tests_wmf_latch_in_saved_block;
 #[cfg(test)]
 mod tests_wmf_nested_reset_origin;
 #[cfg(test)]
+mod tests_wmf_nop_mask_xor;
+#[cfg(test)]
 #[allow(dead_code)] // the acceptance tests carry an unused EMF field helper
 mod tests_wmf_palette_index;
 #[cfg(test)]

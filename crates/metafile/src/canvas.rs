@@ -33,8 +33,10 @@ const BS_DIBPATTERN: u32 = 5;
 const BS_DIBPATTERNPT: u32 = 6;
 const WINDING: u32 = 2;
 /// SETROP2 mix modes. R2_NOP leaves the destination alone: outlines and fills draw nothing.
-/// R2_XORPEN and R2_MASKPEN draw the classic see-through shadow (XOR a colour, AND a pattern, XOR
-/// the colour again); the others draw as R2_COPYPEN.
+/// R2_XORPEN and R2_MASKPEN draw the see-through shadow in two forms: XOR a colour, AND a pattern,
+/// XOR the colour again; or an R2_NOP shape, AND a pattern, then one XOR fill. Either way the
+/// pattern's black pixels take the XOR fill's colour and its white ones keep what is below. The
+/// other modes draw as R2_COPYPEN.
 const R2_XORPEN: u32 = 7;
 const R2_MASKPEN: u32 = 9;
 const R2_BLACK: u32 = 1;
@@ -365,6 +367,10 @@ enum Mix {
     /// `left` counts the shapes still to come in a run as long as the first (later XOR shapes start
     /// a new idiom).
     Clipping { outer: Vec<Raw>, clip: Vec<Op>, even_odd: bool, left: usize },
+    /// An R2_MASKPEN pattern fill with no XOR fill before it (the NOP / AND / XOR form of the
+    /// see-through shadow): held back (`pending`, already costed, black pixels still black) until
+    /// it is known whether a solid XOR fill follows to colour them.
+    Held { pending: Vec<Raw> },
 }
 
 /// What a mix-mode shape does.
@@ -373,6 +379,8 @@ enum MixDraw {
     Draw,
     /// Hold the shape back as a mask.
     Mask,
+    /// Hold an R2_MASKPEN pattern back for the XOR fill after it.
+    Hold,
 }
 
 /// Text drawing state: colours, background mode, alignment and the selected font.
@@ -674,11 +682,13 @@ impl Canvas {
 
     /// Ends the XOR / black mask / XOR idiom before other drawing (or at the end of the file): a held
     /// mask is drawn as it was, and a second XOR run becomes one item clipped to the mask.
+    /// The XOR colour belongs to the run that ends here.
     pub fn end_mix(&mut self) {
+        self.xor_color = None;
         match std::mem::take(&mut self.mix) {
             Mix::Idle | Mix::AfterXor { .. } => {}
             // Its items were costed and checked against the caps when they were held back.
-            Mix::Masked { pending, .. } => self.items.extend(pending),
+            Mix::Masked { pending, .. } | Mix::Held { pending } => self.extend_held(pending),
             Mix::Clipping { outer, clip, even_odd, .. } => {
                 let items = std::mem::replace(&mut self.items, outer);
                 if items.is_empty() {
@@ -692,6 +702,15 @@ impl Canvas {
                     self.items.push(Raw::Clipped { clip, even_odd, items });
                 }
             }
+        }
+    }
+
+    /// Adds held-back items (already costed) within the item cap.
+    fn extend_held(&mut self, pending: Vec<Raw>) {
+        if self.items.len().saturating_add(pending.len()) > MAX_ITEMS {
+            self.full = true;
+        } else {
+            self.items.extend(pending);
         }
     }
 
@@ -995,7 +1014,9 @@ impl Canvas {
     /// The current brush's paint. Hatch and monochrome brushes take the background colour (when
     /// the background mode is opaque) and the text colour. Under R2_MASKPEN (destination AND
     /// brush) a tile's white pixels keep what is below, and its black ones take the colour of the
-    /// XOR fill before it: XOR, AND, XOR again leaves that colour where the tile is black.
+    /// XOR fill right before it: XOR, AND, XOR again leaves that colour where the tile is black.
+    /// Without one the black pixels stay black here; [`Mix::Held`] colours them when an XOR fill
+    /// follows.
     fn fill_paint(&self) -> Option<Paint> {
         let b = &self.brush;
         match b.style {
@@ -1022,6 +1043,7 @@ impl Canvas {
                         if c[..3] == [255, 255, 255] {
                             c[3] = 0;
                         } else if c[..3] == [0, 0, 0]
+                            && matches!(self.mix, Mix::AfterXor { .. })
                             && let Some(x) = self.xor_color
                         {
                             *c = x;
@@ -1082,11 +1104,22 @@ impl Canvas {
                     self.mix = Mix::Clipping { outer, clip, even_odd, left: left - 1 };
                     MixDraw::Draw
                 }
+                // A solid XOR fill after a held AND pattern colours its black pixels and draws
+                // nothing itself.
+                Mix::Held { pending } if fill && self.brush.style == BS_SOLID => {
+                    let x = self.brush.color;
+                    self.xor_color = None;
+                    self.extend_held(pending.into_iter().map(|r| recolor_black(r, x)).collect());
+                    MixDraw::Skip
+                }
                 m => {
                     let n = if let Mix::AfterXor { n } = m { n } else { 0 };
-                    // A finished second run is wrapped before the new run starts.
-                    self.mix = m;
-                    self.end_mix();
+                    // A finished second run (or a held pattern) is drawn before the new run starts;
+                    // a continuing run keeps its colour.
+                    if !matches!(m, Mix::AfterXor { .. }) {
+                        self.mix = m;
+                        self.end_mix();
+                    }
                     if fill && self.brush.style == BS_SOLID {
                         self.xor_color = Some(self.brush.color);
                     }
@@ -1099,6 +1132,14 @@ impl Canvas {
             }
             R2_BLACK if fill && matches!(self.mix, Mix::AfterXor { .. }) => MixDraw::Mask,
             R2_MASKNOTPEN if fill && matches!(self.mix, Mix::AfterXor { .. }) && self.white_brush() => MixDraw::Mask,
+            R2_MASKPEN
+                if fill
+                    && !matches!(self.mix, Mix::AfterXor { .. })
+                    && matches!(self.brush.style, BS_PATTERN | BS_DIBPATTERN | BS_DIBPATTERNPT)
+                    && self.brush.pattern.is_some() =>
+            {
+                MixDraw::Hold
+            }
             _ => MixDraw::Draw,
         }
     }
@@ -1132,6 +1173,14 @@ impl Canvas {
                 self.push_shape(ops, fill, stroke);
                 let pending = std::mem::replace(&mut self.items, outer);
                 self.mix = Mix::Masked { pending, clip, even_odd, n };
+            }
+            MixDraw::Hold => {
+                // Drawn now (so it meets the clip and the caps as it would), kept aside.
+                self.end_mix();
+                let outer = std::mem::take(&mut self.items);
+                self.push_shape(ops, fill, stroke);
+                let pending = std::mem::replace(&mut self.items, outer);
+                self.mix = Mix::Held { pending };
             }
             _ => {
                 self.mix_child = matches!(self.mix, Mix::Clipping { .. });
@@ -1554,4 +1603,23 @@ fn whole_px(ext: f64, num: f64, den: f64, px: f64) -> f64 {
 /// `to / from` when it is a finite positive scale.
 fn clip_scale(to: f64, from: f64) -> Option<f64> {
     (from != 0.0).then(|| to / from).filter(|r| r.is_finite() && *r > 0.0)
+}
+
+/// A held R2_MASKPEN pattern with its black (drawn) pixels in the XOR colour `x`; outlines and the
+/// transparent pixels are unchanged, so the cost stays the same.
+fn recolor_black(raw: Raw, x: [u8; 4]) -> Raw {
+    match raw {
+        Raw::Pattern { ops, even_odd, tile, region } => {
+            let mut px = tile.px.clone();
+            for c in px.as_chunks_mut::<4>().0 {
+                if c[3] != 0 && c[..3] == [0, 0, 0] {
+                    *c = x;
+                }
+            }
+            let tile = Arc::new(RawTile { w: tile.w, h: tile.h, px, cell: tile.cell });
+            Raw::Pattern { ops, even_odd, tile, region }
+        }
+        Raw::Clipped { clip, even_odd, items } => Raw::Clipped { clip, even_odd, items: items.into_iter().map(|r| recolor_black(r, x)).collect() },
+        r => r,
+    }
 }

@@ -513,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | trivial | D0714: WMF pictures: the see-through shadow written as an R2_NOP shape, an R2_MASKPEN checker and one R2_XORPEN fill draws the checker's black cells in that XOR fill's colour, as PowerPoint does; an XOR colour no longer carries over to a later, unrelated pattern. Tests `crates/metafile/src/tests_wmf_nop_mask_xor.rs`. |
 | 2026-11-29 | minor | D0694: Proofing: typed network paths (`\\server\share`) and `file://` addresses become hyperlinks as you type, linked as typed |
 | 2026-11-29 | minor | D0693: the single `a:spLocks` flags are enforced: noMove, noResize, noRot, noAdjustHandles, noChangeShapeType, noEditPoints, noCrop and noTextEdit refuse their edit (mixed targets leave the shape out); noSelect shapes are skipped by clicks, marquee and Select All but `selection.select` still picks them |
 | 2026-11-29 | minor | Artistic effects: all 22 of PowerPoint's gallery offered, in its order (Marker, Pencil Sketch, Chalk Sketch, Paint Strokes, Paint Brush, Glow Diffused, Light Screen, Watercolor Sponge, Mosaic Bubbles, Glass, Cement, Texturizer, Crisscross Etching, Pastels Smooth, Plastic Wrap added, approximated); the smaller-rows item drops |
