@@ -671,7 +671,11 @@ fn shape_item(
         if !new.is_finite() || new < 0.0 {
             continue;
         }
-        let shift = (new - old) / 2.0;
+        // A stand-in narrowed to the family's widths is centred as it would be unnarrowed, so the
+        // narrowing changes only how wide each outline is drawn, not where it starts.
+        let narrowing = face.stand_in_narrowing();
+        let unnarrowed = if narrowing.is_finite() && narrowing > 0.0 { old / narrowing } else { old };
+        let shift = (new - unnarrowed) / 2.0;
         if let Some(cell) = cells.get_mut(h) {
             for g in &mut cell.glyphs {
                 g.1 += shift;
