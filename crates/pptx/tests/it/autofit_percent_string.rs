@@ -62,7 +62,7 @@ fn read_with(attrs: &str) -> Option<AutoFit> {
     });
     let p = deckcraft_pptx::import(&bytes).expect("import");
     let s = p.slides[0].shapes.iter().find(|s| s.name == "Fit").expect("shape");
-    s.text.as_ref().expect("text").body.autofit.clone()
+    s.text.as_ref().expect("text").body.autofit
 }
 
 fn assert_shrink(got: Option<AutoFit>, scale: f64, red: f64) {
