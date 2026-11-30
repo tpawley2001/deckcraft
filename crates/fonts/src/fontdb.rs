@@ -255,6 +255,13 @@ fn condensed_twin(family: &str, style: &str) -> Option<(&'static str, f64)> {
         .map(|(_, twin, regular, bold_scale)| (*twin, if bold { *bold_scale } else { *regular }))
 }
 
+/// Horizontal scale for the outlines of `stand_in` when it draws a missing `family` in `style`, so the
+/// stand-in's glyphs fit the family's measured advances. 1 when no scale is defined.
+pub(crate) fn stand_in_outline_scale(family: &str, stand_in: &str, style: &str) -> f64 {
+    let _ = (family, stand_in, style);
+    1.0
+}
+
 /// The open family drawn in place of a missing `family` because it shares the design, not only
 /// the widths. Trimmed, case-insensitive.
 pub fn design_look_alike(family: &str) -> Option<&'static str> {

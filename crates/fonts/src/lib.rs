@@ -186,6 +186,8 @@ pub fn first_glyph(face: &FontFace, chars: &[char]) -> u32 {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_book_antiqua_outline_scale;
+#[cfg(test)]
 mod tests_standin_line_split;
 #[cfg(test)]
 mod tests_standin_line_split_face;

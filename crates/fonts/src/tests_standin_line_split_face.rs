@@ -27,12 +27,18 @@ fn a_stand_in_copy_draws_as_the_stand_ins_own_face() {
             assert_eq!(doc.coords, own.coords, "{what}: instance");
             assert_eq!(doc.weight, own.weight, "{what}: weight");
             assert_eq!(doc.italic, own.italic, "{what}: slant");
-            assert_eq!(doc.x_scale(), own.x_scale(), "{what}: horizontal scale");
+            // A stand-in may be narrowed to the family's measured widths (`stand_in_outline_scale`);
+            // apart from that scale it draws exactly as its own face.
+            let narrowed = crate::fontdb::stand_in_outline_scale(family, &doc.family, style);
+            assert_eq!(doc.x_scale(), own.x_scale() * narrowed, "{what}: horizontal scale");
             for c in TEXT.chars() {
                 let g = doc.glyph_for(c);
                 assert_eq!(g, own.glyph_for(c), "{what}: glyph for {c:?}");
-                assert_eq!(doc.advance(g) * doc.x_scale(), own.advance(g) * own.x_scale(), "{what}: advance of {c:?}");
-                assert_eq!(db.outline(&doc, g).elements(), db.outline(&own, g).elements(), "{what}: outline of {c:?}");
+                assert_eq!(doc.advance(g), own.advance(g), "{what}: design advance of {c:?}");
+                if narrowed == 1.0 {
+                    assert_eq!(doc.advance(g) * doc.x_scale(), own.advance(g) * own.x_scale(), "{what}: advance of {c:?}");
+                    assert_eq!(db.outline(&doc, g).elements(), db.outline(&own, g).elements(), "{what}: outline of {c:?}");
+                }
             }
         }
     }
