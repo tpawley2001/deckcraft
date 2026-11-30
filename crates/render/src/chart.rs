@@ -62,10 +62,16 @@ fn colorful(ctx: &Ctx, i: usize) -> Rgba {
     }
 }
 
-/// Whether a chart gives each data point its own palette colour (`c:varyColors` on a single series).
-// TODO(P02-VARYGRP): stub with the current behaviour; see the task spec.
+/// Whether a chart gives each data point its own palette colour: `c:varyColors` on a single-series chart,
+/// except the kinds PowerPoint never varies (area 2-D/3-D in any grouping, stock, filled radar) and Waterfall
+/// (which has its own up/down/total colours). [MS-OI29500] 2.1.1571 c/d.
 pub(crate) fn varies_by_point(c: &Chart) -> bool {
-    c.vary_colors && c.series.len() == 1 && c.kind != ChartType::Waterfall
+    c.vary_colors
+        && c.series.len() == 1
+        && !matches!(
+            c.kind,
+            ChartType::Waterfall | ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::Stock | ChartType::FilledRadar
+        )
 }
 
 /// How many colours the palette is spread over: the categories of a single series that varies
@@ -73,7 +79,7 @@ pub(crate) fn varies_by_point(c: &Chart) -> bool {
 pub(crate) fn palette_len(c: &Chart) -> usize {
     if c.kind == ChartType::Waterfall {
         3
-    } else if c.vary_colors && c.series.len() == 1 {
+    } else if varies_by_point(c) {
         c.categories.len().max(1)
     } else {
         c.series.len().max(1)
@@ -275,7 +281,7 @@ pub(crate) fn bar_paint(
     if let Some(f) = own {
         return paint_of(ctx, Some(f), series_fill(ctx, c, si, Some(s)));
     }
-    if c.vary_colors && c.series.len() == 1 && s.fill.is_none() && c.kind != ChartType::Waterfall {
+    if varies_by_point(c) && s.fill.is_none() {
         return styled_paint(ctx, c, series_color(ctx, c, pi));
     }
     match &s.fill {
