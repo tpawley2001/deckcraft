@@ -606,7 +606,16 @@ fn point_fills(w: &mut W, s: &Series, g: Group) {
 /// Data points (categories and values counted per series) one chart group writes to its caches.
 const MAX_EXPORT_POINTS: usize = 4_000_000;
 
-fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group) {
+/// The chart group a series is written into: its kind, element (`c:barChart`, ...) and whether it stacks.
+#[derive(Clone, Copy)]
+struct GroupTag<'a> {
+    g: Group,
+    tag: &'a str,
+    stacked: bool,
+}
+
+fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, gt: GroupTag) {
+    let g = gt.g;
     w.open0("c:ser");
     w.val("c:idx", i);
     w.val("c:order", i);
@@ -664,13 +673,13 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, g: Group)
     }
     point_fills(w, s, g);
     if let Some(d) = s.data_labels {
-        data_labels(w, c, d, s.label_parts.as_ref(), Some(s));
+        data_labels(w, c, d, s.label_parts.as_ref(), Some((s, gt)));
     } else if (s.label_parts.is_some() && s.label_parts != c.label_parts)
         || s.label_pos.is_some()
         || !s.point_labels.is_empty()
         || s.label_text != deckcraft_model::chart::AxisLabelText::default()
     {
-        data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref(), Some(s));
+        data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref(), Some((s, gt)));
     }
     // After labels, before the category and value caches (ECMA-376 series content order).
     if matches!(g, Group::Bar | Group::Line | Group::Area | Group::Scatter) {
@@ -761,7 +770,11 @@ fn trendline(w: &mut W, t: &Trendline) {
 
 /// `c:dLbls`: the value alone, or the parts `parts` names (with its separator), when `show`; with
 /// the series' label position (`c:dLblPos`) and per-point overrides (`c:dLbl`) when `ser` has them.
-fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser: Option<&Series>) {
+/// A position the series' chart group does not accept is left out ([`label_pos_allowed`]).
+fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser: Option<(&Series, GroupTag)>) {
+    let gt = ser.map(|(_, gt)| gt);
+    let ser = ser.map(|(s, _)| s);
+    let pos_ok = |pos: LabelPos| gt.is_some_and(|gt| label_pos_allowed(gt.tag, gt.stacked, pos));
     let value_only = LabelParts { value: true, ..Default::default() };
     let p = parts.unwrap_or(&value_only);
     w.open0("c:dLbls");
@@ -785,7 +798,7 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser
                     w.close("c:layout");
                 }
                 label_own_text(w, *i, &l.text);
-                if let Some(pos) = l.pos {
+                if let Some(pos) = l.pos.filter(|p| pos_ok(*p)) {
                     w.val("c:dLblPos", label_pos_val(pos));
                 }
                 label_flags(w, show, p);
@@ -798,7 +811,7 @@ fn data_labels(w: &mut W, c: &Chart, show: bool, parts: Option<&LabelParts>, ser
         Some(text) => text_tx_pr(w, c, text, None),
         None => tx_pr(w, c),
     }
-    if let Some(pos) = ser.and_then(|s| s.label_pos) {
+    if let Some(pos) = ser.and_then(|s| s.label_pos).filter(|p| pos_ok(*p)) {
         w.val("c:dLblPos", label_pos_val(pos));
     }
     label_flags(w, show, p);
@@ -863,6 +876,20 @@ fn label_flags(w: &mut W, show: bool, p: &LabelParts) {
 }
 
 /// `ST_DLblPos` (ECMA-376 Part 1 §21.2.3.11).
+/// Whether PowerPoint accepts `c:dLblPos` value `pos` on a series' labels in chart group element
+/// `tag` (`stacked`: the bar grouping is stacked or percent-stacked), per [MS-OI29500] 2.1.1456 a.
+/// Area, 3-D area, 3-D bar, doughnut, 3-D line and radar groups take no position at all.
+fn label_pos_allowed(tag: &str, stacked: bool, pos: LabelPos) -> bool {
+    use LabelPos as P;
+    match tag {
+        "c:pieChart" | "c:pie3DChart" | "c:ofPieChart" => matches!(pos, P::BestFit | P::OutEnd | P::InEnd | P::Center),
+        "c:barChart" if stacked => matches!(pos, P::InBase | P::InEnd | P::Center),
+        "c:barChart" => matches!(pos, P::InBase | P::InEnd | P::OutEnd | P::Center),
+        "c:lineChart" | "c:scatterChart" | "c:bubbleChart" | "c:stockChart" => matches!(pos, P::Left | P::Right | P::Bottom | P::Top | P::Center),
+        _ => false,
+    }
+}
+
 fn label_pos_val(p: LabelPos) -> &'static str {
     match p {
         LabelPos::BestFit => "bestFit",
@@ -1226,7 +1253,7 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
             break;
         }
         left = left.saturating_sub(cost);
-        series(w, c, s, *i, kind, g);
+        series(w, c, s, *i, kind, GroupTag { g, tag, stacked: matches!(grouping, "stacked" | "percentStacked") });
     }
     if c.data_labels {
         data_labels(w, c, true, c.label_parts.as_ref(), None);
