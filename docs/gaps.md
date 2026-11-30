@@ -421,8 +421,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   after a correction puts back what was typed, as PowerPoint does. Automatic lists start
   independently of Replace text as you type, and Backspace right after one puts the typed lead
   back, which PowerPoint does not. A web or email address typed before a space or tab becomes a
-  hyperlink (AutoFormat's "Internet and network paths with hyperlinks"); network paths
-  (`\\server\share`) are not linked.
+  hyperlink (AutoFormat's "Internet and network paths with hyperlinks"), as do network paths
+  (`\\server\share`) and `file://` addresses, linked as typed.
 - **Estimate:** 1–2 h (bundle openly licensed dictionaries).
 
 ### Equations
@@ -513,6 +513,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | minor | D0694: Proofing: typed network paths (`\\server\share`) and `file://` addresses become hyperlinks as you type, linked as typed |
 | 2026-11-29 | minor | D0693: the single `a:spLocks` flags are enforced: noMove, noResize, noRot, noAdjustHandles, noChangeShapeType, noEditPoints, noCrop and noTextEdit refuse their edit (mixed targets leave the shape out); noSelect shapes are skipped by clicks, marquee and Select All but `selection.select` still picks them |
 | 2026-11-29 | minor | Artistic effects: all 22 of PowerPoint's gallery offered, in its order (Marker, Pencil Sketch, Chalk Sketch, Paint Strokes, Paint Brush, Glow Diffused, Light Screen, Watercolor Sponge, Mosaic Bubbles, Glass, Cement, Texturizer, Crisscross Etching, Pastels Smooth, Plastic Wrap added, approximated); the smaller-rows item drops |
 | 2026-11-29 | minor | D0690: Zoom tab (`zoom.options`): Change Image / Reset Image, Zoom Background (`showBg="0"`: the target's background is left out, the slide behind shows through), Return to Zoom and Duration change a zoom after inserting it; the smaller row drops Zoom. Scores unchanged |
