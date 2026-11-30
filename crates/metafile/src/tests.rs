@@ -2287,6 +2287,9 @@ fn nop_mask_xor_ignores_an_earlier_unrelated_xor_colour() {
         wrec(0x02FC, &cat(vec![h16(0), h32(0x00FF_0000), h16(0)])),
         wrec(0x012D, &h16(1)),
         wrec(0x041B, &cat(vec![h16(90), h16(190), h16(60), h16(160)])),
+        // Free both brushes so the shadow's brushes take object slots 0 and 1 again.
+        wrec(0x01F0, &h16(0)),
+        wrec(0x01F0, &h16(1)),
     ];
     let p = nop_mask_xor(earlier);
     let t = only_pattern(&p);
