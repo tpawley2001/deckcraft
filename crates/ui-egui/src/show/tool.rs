@@ -198,8 +198,13 @@ impl CanvasTool for ShowTool<'_> {
         if self.on_slide()
             && let Some((id, _)) = media_hit(self.doc, self.show.state.slide, at)
         {
+            // The clip's own action is not followed here, but its sound goes with the click.
+            if let Some(link) = clicked_shape_link(self.doc, self.show.state.slide, id) {
+                self.show.cue_link_sound(&link);
+            }
             self.show.media_cues.push((id, "pause".into()));
         } else if let Some(Pick::Text(link)) = self.under.as_ref().and_then(|under| under.pick.clone()) {
+            self.show.cue_link_sound(&link);
             match self.show.state.follow_link(self.doc, &link, self.show.last_viewed) {
                 LinkJump::Show(action) => self.out.actions.push(action),
                 LinkJump::Open(url) => cx.open_url(url),
@@ -432,4 +437,16 @@ fn tenths(seconds: f64) -> String {
 fn seconds(seconds: f64) -> String {
     let whole = seconds.max(0.0).floor() as u64;
     format!("{:02}:{:02}", whole / 60, whole % 60)
+}
+
+/// The action (Insert ▸ Action) of shape `id` on slide `slide`, inside groups too.
+fn clicked_shape_link(doc: &deckcraft_model::Presentation, slide: usize, id: deckcraft_model::ShapeId) -> Option<deckcraft_model::text::Hyperlink> {
+    fn walk(shapes: &[deckcraft_model::Shape], id: deckcraft_model::ShapeId) -> Option<deckcraft_model::text::Hyperlink> {
+        shapes.iter().find_map(|s| match &s.kind {
+            _ if s.id == id => s.click.clone(),
+            deckcraft_model::ShapeKind::Group { children, .. } => walk(children, id),
+            _ => None,
+        })
+    }
+    walk(&doc.slides.get(slide)?.shapes, id)
 }

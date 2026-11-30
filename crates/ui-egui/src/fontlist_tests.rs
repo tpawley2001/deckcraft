@@ -25,7 +25,8 @@ fn font_dropdown_on_ribbon_opens_and_selects_font() {
     harness.get_by_role_and_label(Role::ComboBox, "Font").click();
     harness.run_steps(2);
 
-    harness.get_by_label("Inter (Headings)").click();
+    // The row and its name both carry the label; the first is the row.
+    harness.query_all_by_label("Inter (Headings)").next().expect("the theme heading font row").click();
     harness.run_steps(2);
 
     let cur_font = harness.state_mut().session.execute("format.state", &json!({})).unwrap()["font"].as_str().unwrap().to_string();

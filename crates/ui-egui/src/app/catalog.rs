@@ -121,7 +121,8 @@ pub(crate) static DEFAULT_CHORDS: &[DefaultChord] = &[
     DefaultChord { keys: &["Cmd+Alt+V"], id: "app.pasteSpecial", params: "", label: "Paste Special…" },
     DefaultChord { keys: &["Cmd+Shift+P"], id: "app.palette", params: "", label: "Command Palette" },
     DefaultChord { keys: &["Cmd+,"], id: "app.preferences", params: "", label: "Preferences…" },
-    DefaultChord { keys: &["Cmd+=", "Cmd+Plus"], id: "view.zoomIn", params: "", label: "Zoom In" },
+    // Ctrl+= is Subscript and Ctrl+Shift+= Superscript, as in PowerPoint; zoom keeps Ctrl+Plus.
+    DefaultChord { keys: &["Cmd+Plus"], id: "view.zoomIn", params: "", label: "Zoom In" },
     DefaultChord { keys: &["Cmd+-"], id: "view.zoomOut", params: "", label: "Zoom Out" },
     DefaultChord { keys: &["Cmd+0"], id: "view.fit", params: "", label: "Fit to Window" },
     DefaultChord { keys: &["Cmd+F1"], id: "view.collapseRibbon", params: "", label: "Collapse the Ribbon" },

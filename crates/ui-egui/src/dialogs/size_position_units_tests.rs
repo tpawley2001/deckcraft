@@ -65,5 +65,5 @@ fn size_and_position_dialog_shows_and_takes_centimetres() {
 #[test]
 fn size_and_position_dialog_keeps_inches_by_default() {
     let h = dialog_harness(Unit::Inches);
-    assert_eq!([shown(&h, "Width"), shown(&h, "Height")], ["2\"".to_string(), "1.5\"".to_string()]);
+    assert_eq!([shown(&h, "Width"), shown(&h, "Height")], ["2″".to_string(), "1.5″".to_string()]);
 }

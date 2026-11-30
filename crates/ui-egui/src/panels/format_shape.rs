@@ -238,13 +238,17 @@ fn choice_buttons(ui: &mut Ui, label: &'static str, current: &str, items: &[(&'s
 }
 
 /// The dash presets the Line section offers: name, preset, and the sample's dash and gap lengths as fractions of the
-/// sample's width, so each reads at icon size (an empty pattern draws solid).
-const DASHES: [(&str, &str, &[f32]); 5] = [
+/// sample's width, so each reads at icon size (an empty pattern draws solid). Every dash type of PowerPoint's list,
+/// in its order: Round Dot is `sysDot` and Square Dot `sysDash`, as in the ribbon's Dashes menu.
+const DASHES: [(&str, &str, &[f32]); 8] = [
     ("Solid", "solid", &[]),
     ("Round dot", "sysDot", &[0.08, 0.13]),
+    ("Square dot", "sysDash", &[0.1, 0.1]),
     ("Dash", "dash", &[0.25, 0.12]),
     ("Dash dot", "dashDot", &[0.3, 0.12, 0.08, 0.12]),
     ("Long dash", "lgDash", &[0.44, 0.12]),
+    ("Long dash dot", "lgDashDot", &[0.4, 0.1, 0.08, 0.1]),
+    ("Long dash dot dot", "lgDashDotDot", &[0.34, 0.08, 0.06, 0.08, 0.06, 0.08]),
 ];
 
 /// A dash preset's sample: a line across the icon box in the preset's dashes.
@@ -280,12 +284,13 @@ impl craft::ui::primitives::Glyph for DashSample {
     }
 }
 
-static DASH_ICONS: [DashSample; 5] = [DashSample(0), DashSample(1), DashSample(2), DashSample(3), DashSample(4)];
+static DASH_ICONS: [DashSample; 8] =
+    [DashSample(0), DashSample(1), DashSample(2), DashSample(3), DashSample(4), DashSample(5), DashSample(6), DashSample(7)];
 
 /// The Dash row: one line sample per preset, in one row; returns the picked preset when it differs from `current`.
 fn dash_samples(ui: &mut Ui, current: &str) -> Option<String> {
     let mut field = Field::new(Word::plain("Dash")).layout(FieldLayout::Beside).id_salt("Dash").show(ui, |ui, _| {
-        let mut row = Row::new().show(ui, |ui, _| {
+        let mut row = Row::new().wrap(true).show(ui, |ui, _| {
             let mut picked = None;
             for (sample, (name, preset, _)) in DASH_ICONS.iter().zip(DASHES) {
                 if craft::ui::contract::clicked(&IconButton::new(IconSpec::glyph(sample)).label(Word::plain(name)).id_salt(preset).show(ui)) {

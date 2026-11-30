@@ -26,7 +26,7 @@ lists a feature's commits. Delete this file in the final commit.
 
 D0008, D0010, D0018 (superseded by D0649), D0044 (show and preview text units; test
 `preview_plays_text_by_letter`), D0045 (+ test), D0065, D0129, D0273 (+ save_as_ooxml_variants
-tests), D0636, D0639, D0642 (only: a play-media click plays its clip), D0649 (+ notes page
+tests), D0636, D0639, D0642 (play-media clicks and action sounds; 6 tests), D0649 (+ notes page
 footer test), D0652 (the port's NumberField takes typed sizes; status message for text that is
 not a size; sizefield tests ported), D0654 (+ units tests), D0655 / D0676 (inherited shape and
 text effects, editable text shadow; effect_presets test), D0656, D0662 (test ported, keymap to
@@ -49,7 +49,6 @@ Each needs its UI re-expressed with craft components; its tests are in `<merge>^
 - D0013 show click targets follow shape geometry: check `show/media.rs` hit path
   (`shapes_under_pointer`) uses `PlacedShape` hit outlines; tests in old `show/tests.rs`
   (`a_click_in_a_hexagons_corner_goes_to_the_shape_behind_it`).
-- D0642 action sounds (`ActionSound`, `ACTION_SOUND`, `cue_link_sound`) and their 6 tests.
 - D0643 Presenter View laser (`show/tests_presenter_laser.rs`, not compiled).
 - D0647 / D0687 Mouse Over actions on shapes and text runs (`show/tests_hover_action.rs`,
   `show/tests_text_hover_action.rs`, not compiled); D0687's Action Settings on selected text.
@@ -57,8 +56,10 @@ Each needs its UI re-expressed with craft components; its tests are in `<merge>^
 - D0651 Format Shape Text Options: text fill none/solid/gradient, text outline with dash, text
   direction, Do not rotate text.
 - D0658 wheel notch = one page in the show (port uses craft `wheel_turn`; 3 tests).
-- D0659 Format Shape Line: one dash list, separate arrowhead width/length.
-- D0664 grouped Hide During Show clips; slow first frame keeps the transition (tests).
+- D0659 Format Shape Line: separate arrowhead width/length (the dash row now has PowerPoint's
+  eight dash types).
+- D0664 slow first frame keeps the transition (test `a_slow_first_frame_does_not_use_up_the_transition`);
+  grouped Hide During Show clips are done (+ test).
 - D0669 / D0679 Reuse Slides as a docked pane with thumbnails (`panels/reuse.rs`,
   `reuse_pane_tests.rs`, not compiled; old `reuse_picker_tests.rs` additions).
 - D0672 See All Slides: every slide, scrolling, section filter (show and presenter; the port's
@@ -67,7 +68,8 @@ Each needs its UI re-expressed with craft components; its tests are in `<merge>^
 - D0674 Insert > Object (`dialogs/insert_object.rs`, `insert_object_tests.rs`, not compiled).
 - D0675 Review > Compare per-object accept/reject (`canvas/revisions.rs`, not compiled; test
   `an_object_change_is_listed_and_accepted_on_its_own`).
-- D0677 Round Dot / Square Dot naming in ribbon and Format Shape.
+- D0677 Round Dot / Square Dot caps: the port names them sysDot / sysDash in the ribbon and
+  Format Shape; the cap-aware `dash_choice` / `dash_params` and their tests remain.
 - D0678 zoom tiles live and zoom-in in the show (`show/zoom_anim.rs`, `show/tests_zoom_anim.rs`,
   not compiled).
 - D0691 UI part: Ctrl+Q quit, show keys (H, Cmd+., pointer hide, media keys), `ui.key`
@@ -75,3 +77,17 @@ Each needs its UI re-expressed with craft components; its tests are in `<merge>^
 - docs/control-protocol.md: our `ui.inspect` show fields (gridFilter, gridScroll, sections) go
   back with D0672.
 - Reconcile `crates/fonts` with upstream's `craft::font_catalog` move (see above).
+
+## Ported tests that still fail (run `cargo test -p deckcraft-ui-egui --lib`)
+
+- `sizefield_tests` (3, D0652): typing in the port's Font size NumberField does not reach
+  `format.size` in the harness (the field is found by its shown value "40"; check which node
+  takes the typing).
+- `size_position_tests::size_and_position_keeps_a_horizontal_line_straight` (D0684 #2301):
+  `ui.dialog.confirm` leaves the dialog open for a line of zero height; the port's size
+  validation refuses the zero side the fork's dialog left out (`w`/`h` omitted when unchanged).
+- `effect_presets_tests::inherited_text_shadow_is_shown_in_text_options` (D0655): the Effects
+  tab's "No shadow" preset tile reports no toggled state in the port's preset row.
+- `subscript_shortcut_tests` (D0662): fixed by moving Zoom In to Cmd+Plus only; verify Cmd+Shift+=.
+
+The full gate (`cargo xtask ci`) has not been run on this branch yet.

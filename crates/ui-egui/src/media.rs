@@ -437,6 +437,20 @@ pub fn slide_media(doc: &Presentation, index: usize) -> Vec<(ShapeId, deckcraft_
         .collect()
 }
 
+/// Ids of the clips on slide `index` set to "Hide During Show", inside groups too, in document
+/// order.
+pub fn hide_during_show(doc: &Presentation, index: usize) -> Vec<ShapeId> {
+    let mut ids = Vec::new();
+    if let Some(s) = doc.slides.get(index) {
+        deckcraft_model::walk(&s.shapes, &mut |sh, _| {
+            if matches!(&sh.kind, ShapeKind::Media(m) if m.hide_while_not_playing) {
+                ids.push(sh.id);
+            }
+        });
+    }
+    ids
+}
+
 /// The part of a video frame a picture crop (left, top, right, bottom fractions) leaves visible.
 fn crop_uv(crop: [f64; 4]) -> Rect {
     let [l, t, r, b] = crop.map(|v| if v.is_finite() { v.clamp(0.0, 0.99) as f32 } else { 0.0 });
