@@ -875,7 +875,6 @@ fn label_flags(w: &mut W, show: bool, p: &LabelParts) {
     }
 }
 
-/// `ST_DLblPos` (ECMA-376 Part 1 §21.2.3.11).
 /// Whether PowerPoint accepts `c:dLblPos` value `pos` on a series' labels in chart group element
 /// `tag` (`stacked`: the bar grouping is stacked or percent-stacked), per [MS-OI29500] 2.1.1456 a.
 /// Area, 3-D area, 3-D bar, doughnut, 3-D line and radar groups take no position at all.
@@ -890,6 +889,7 @@ fn label_pos_allowed(tag: &str, stacked: bool, pos: LabelPos) -> bool {
     }
 }
 
+/// `ST_DLblPos` (ECMA-376 Part 1 §21.2.3.11).
 fn label_pos_val(p: LabelPos) -> &'static str {
     match p {
         LabelPos::BestFit => "bestFit",
