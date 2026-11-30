@@ -247,6 +247,12 @@ impl ShowState {
         if live && self.start_step(tl, shape, TriggerEvent::MediaBegin) { Click::Animated } else { Click::None }
     }
 
+    /// The slide show's clip of media shape `shape` played to its end: the sequence triggered by
+    /// the clip's end plays its next step. [`Click::Animated`] when one started.
+    pub fn media_ended(&mut self, _pres: &Presentation, _tl: &Timeline, _shape: ShapeId, _now: f64) -> Click {
+        Click::None // TODO(D0719)
+    }
+
     /// Start the next step of the sequence `event` on `shape` starts, as a click on its trigger
     /// does: a step still playing completes at once, and once all steps have played the sequence
     /// starts over. Whether anything changed.
