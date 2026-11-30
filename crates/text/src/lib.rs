@@ -643,6 +643,8 @@ mod tests_picture_bullet;
 #[cfg(test)]
 mod tests_reduced_line_spacing;
 #[cfg(test)]
+mod tests_space_slash_break;
+#[cfg(test)]
 mod tests_symbol_measured_advances;
 #[cfg(test)]
 mod tests_webdings_triangle_bullet;
