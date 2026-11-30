@@ -1,5 +1,6 @@
 mod anchor;
 mod anim_auto_reverse;
+mod anim_emphasis_written;
 mod anim_kept_edits;
 mod anim_written_behaviours;
 mod background_meta;
