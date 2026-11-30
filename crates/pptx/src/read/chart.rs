@@ -1,8 +1,8 @@
 //! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, ErrorBars, LabelParts, LabelPiece, LabelPos, ManualLayout, ManualLayoutTarget,
-    PointLabel, PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, TitleRun, Trendline, TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, DispBlanks, ErrorBars, LabelParts, LabelPiece, LabelPos, ManualLayout,
+    ManualLayoutTarget, PointLabel, PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, TitleRun, Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -415,6 +415,8 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         c.title_position = title_position(t);
         c.title = Some(rich_text(t).unwrap_or_else(|| "Chart Title".into()));
     }
+    // `c:dispBlanksAs` without `val` is the schema default, `zero`.
+    c.disp_blanks = ch.child("dispBlanksAs").and_then(|d| DispBlanks::parse(d.attr("val").unwrap_or("zero")));
     if ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(true) {
         c.title = None;
     } else if let Some(t) = ch.child("title") {

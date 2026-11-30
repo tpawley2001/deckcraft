@@ -6,7 +6,8 @@ use crate::canvas::Canvas;
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_model::Shape;
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, Chart, ChartType, ManualLayout, ManualLayoutTarget, TickMark, TrendlineType, axis_scale, value_axis_max_intervals,
+    AxisCrossing, AxisTicks, Chart, ChartType, DispBlanks, ManualLayout, ManualLayoutTarget, TickMark, TrendlineType, axis_scale,
+    value_axis_max_intervals,
 };
 use deckcraft_model::resolve::Ctx;
 use deckcraft_model::style::{ColorRef, Fill};
@@ -275,6 +276,21 @@ pub(crate) fn bar_paint(
         None => styled_paint(ctx, c, series_color(ctx, c, si)),
         f => paint_of(ctx, f.as_ref(), series_color(ctx, c, si)),
     }
+}
+
+/// `pts` cut before each index in `breaks` (ascending): the runs of points a `gap` line draws.
+fn split_runs<'a>(pts: &'a [Point], breaks: &[usize]) -> Vec<&'a [Point]> {
+    let mut runs = vec![];
+    let mut start = 0;
+    for &b in breaks.iter().chain(std::iter::once(&pts.len())) {
+        if let Some(run) = pts.get(start..b.min(pts.len()))
+            && !run.is_empty()
+        {
+            runs.push(run);
+        }
+        start = start.max(b);
+    }
+    runs
 }
 
 fn polyline(pts: &[Point]) -> BezPath {
@@ -3502,8 +3518,19 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         let mut values = vec![];
         // Whether the series has any x value, found once rather than per point.
         let any_x = s.x_values.iter().flatten().next().is_some();
+        let blanks = c.blanks_for(kind);
+        // Where in `pts` a new run of points starts after a blank one (`gap`).
+        let mut breaks: Vec<usize> = vec![];
+        let mut blank_before = false;
         for i in 0..ncat {
-            let Some(v) = s.values.get(i).copied().flatten() else { continue };
+            let v = match s.values.get(i) {
+                Some(Some(v)) => *v,
+                Some(None) if blanks == DispBlanks::Zero => 0.0,
+                _ => {
+                    blank_before = true;
+                    continue;
+                }
+            };
             let own = v;
             let v = if kind.percent() {
                 let total: f64 = c.series.iter().map(|series| series.values.get(i).copied().flatten().unwrap_or(0.0).abs()).sum();
@@ -3527,7 +3554,10 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
                         (Some(x), _) => x,
                         // No x values at all: the points are numbered 1, 2, 3...
                         (None, false) => to_x(i as f64 + 1.0).unwrap_or(plot.x0 + band * (slot(i) + 0.5)),
-                        (None, true) => continue,
+                        (None, true) => {
+                            blank_before = true;
+                            continue;
+                        }
                     }
                 }
                 _ => plot.x0 + band * (slot(i) + 0.5),
@@ -3536,6 +3566,9 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
                 err_marks.push((x, to_axis(sec, lo), to_axis(sec, hi), base * 0.4, s.error_bars.as_ref().is_some_and(|e| e.end_cap)));
             }
             let y = to_axis(sec, v);
+            if std::mem::take(&mut blank_before) && blanks == DispBlanks::Gap && !pts.is_empty() {
+                breaks.push(pts.len());
+            }
             pts.push(Point::new(x, y));
             pt_index.push(i);
             if matches!(kind, ChartType::StackedArea | ChartType::PercentArea) {
@@ -3557,20 +3590,32 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
             bubble_labels.extend(xy_point_labels(c, s, (&pts, &pt_index), &values, base, draw.frame));
             continue;
         }
-        let p = if s.smooth && !area_kind && pts.len() > 2 { smooth_path(&pts) } else { polyline(&pts) };
+        // `gap`: each run of real points is its own line (or area), so the line breaks at a blank.
+        let point_runs = split_runs(&pts, &breaks);
+        let mut p = BezPath::new();
+        for run in &point_runs {
+            let part = if s.smooth && !area_kind && run.len() > 2 { smooth_path(run) } else { polyline(run) };
+            p.extend(part);
+        }
         ctx.set_transform(m);
         if area_kind {
-            let mut a = p.clone();
+            let mut a = BezPath::new();
             // A stacked series fills only down to the top of the series below it, so every series shows.
             if matches!(kind, ChartType::StackedArea | ChartType::PercentArea) {
+                a = p.clone();
                 for point in bottoms.iter().rev() {
                     a.line_to(*point);
                 }
                 a.close_path();
-            } else if let (Some(l), Some(f)) = (pts.last(), pts.first()) {
-                a.line_to((l.x, zero));
-                a.line_to((f.x, zero));
-                a.close_path();
+            } else {
+                for run in &point_runs {
+                    if let (Some(l), Some(f)) = (run.last(), run.first()) {
+                        a.extend(polyline(run));
+                        a.line_to((l.x, zero));
+                        a.line_to((f.x, zero));
+                        a.close_path();
+                    }
+                }
             }
             fill_area(ctx, rctx, c, kind, s, col, &a);
         } else if !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
