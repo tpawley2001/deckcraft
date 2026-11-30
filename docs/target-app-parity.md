@@ -293,6 +293,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-29 | trivial | Tables: `table.columnWidth`, `table.rowHeight` and border drags keep each column at least its cells' left + right margins + 2 pt and each row at least top + bottom margins + 2 pt (16.4 / 9.2 pt with default margins), the floor Office keeps ([MS-OI29500] 2.1.1416, 2.1.1427); imported widths are kept as read. Test `crates/engine/tests/table_min_size.rs`. Scores unchanged |
 | 2026-11-29 | trivial | PPTX import: `a:normAutofit` `fontScale` / `lnSpcReduction` and `a:spcPct` `val` also read the trailing-percent form (`62.5%`) beside the 1000ths form (`62500`), as Office does ([MS-OI29500] 2.1.1378); saves still write the 1000ths form. Test `crates/pptx/tests/it/autofit_percent_string.rs`. Scores unchanged |
 | 2026-11-29 | trivial | Arrange: both Rotate menus end with More Rotation Options…, which opens Size and Position at the selection's rotation. Test `crates/ui-egui/src/ribbon/more_rotation_tests.rs`. Scores unchanged |
 | 2026-11-27 | minor | D0636 (from #1506): 66 captured entrance, emphasis and exit presets (29/9/28) join the catalog with PowerPoint preset IDs, subtypes and default durations; the catalog has 138 entrance, emphasis and exit effects. They import and save by name but have no playback, so the gallery, Add Animation and `animation.list` show only the 64 that play (Wheel, Random Bars, Blinds, Checkerboard and Dissolve still play as fades). Scores unchanged |
