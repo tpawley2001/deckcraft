@@ -2314,6 +2314,13 @@ fn category_axis_line(rctx: &Ctx, c: &Chart) -> Option<(Rgba, f64)> {
 /// Most tick marks drawn on one axis.
 const MAX_AXIS_TICKS: usize = 10_000;
 
+/// Whether item `k` (a category, or a category boundary counted from the axis' start) is drawn
+/// under a category axis interval (`c:tickLblSkip`/`c:tickMarkSkip`): every `n`-th from the first,
+/// 0, n, 2n, ...; every item with no interval.
+fn on_interval(interval: Option<u32>, k: usize) -> bool {
+    interval.is_none_or(|n| k.is_multiple_of(n.max(1) as usize))
+}
+
 /// One tick mark of kind `kind` and length `len` at `pos` along an axis line lying at `at` across
 /// it (`horizontal`: a horizontal line, `pos` an x); `out` is the sign of the direction away from
 /// the plot.
@@ -2359,10 +2366,23 @@ fn category_ticks(ax: &mut BezPath, c: &Chart, ticks: AxisTicks, axes: &AxisLine
             // every base unit.
             let step = date_step.filter(|s| s.is_finite() && *s >= 1.0).unwrap_or(1.0);
             let at = |k: usize| k as f64 * step;
+            // A text axis' tick interval (`c:tickMarkSkip`) counts from the axis' start, which is
+            // the plot's far end on a backwards axis.
+            let interval = c.cat_mark_skip.filter(|_| date_step.is_none());
+            let backwards = horiz != c.cat_reversed;
+            let from_start = |k: usize, last: usize| if backwards { last.saturating_sub(k) } else { k };
             if c.cat_ticks_mid || offset > 0.0 {
-                (0..n).map(at).take_while(|&p| p < n as f64 - 1e-9).for_each(|p| tick(start + band * (p + 0.5 - offset)));
+                (0..n)
+                    .filter(|&k| on_interval(interval, from_start(k, n.saturating_sub(1))))
+                    .map(at)
+                    .take_while(|&p| p < n as f64 - 1e-9)
+                    .for_each(|p| tick(start + band * (p + 0.5 - offset)));
             } else {
-                (0..=n).map(at).take_while(|&p| p <= nspan + 1e-9).for_each(|p| tick(start + band * p));
+                (0..=n)
+                    .filter(|&k| on_interval(interval, from_start(k, n)))
+                    .map(at)
+                    .take_while(|&p| p <= nspan + 1e-9)
+                    .for_each(|p| tick(start + band * p));
             }
         }
     }
@@ -3101,8 +3121,16 @@ fn draw_category_gridlines(ctx: &mut dyn Canvas, d: &CategoryGridlines<'_, '_>) 
                     line_at(&mut major, at(if d.backwards { 0.0 } else { d.nspan }));
                 }
             }
-            None if c.cat_cross_mid => (0..n).for_each(|k| line_at(&mut major, at(k as f64 + 0.5 - d.offset))),
-            None => (0..=n).for_each(|k| line_at(&mut major, at(k as f64))),
+            // Gridlines follow the tick marks' interval (`c:tickMarkSkip`), counted from the axis' start.
+            None => {
+                let last = if c.cat_cross_mid { n - 1 } else { n };
+                let kept = |k: i64| on_interval(c.cat_mark_skip, usize::try_from(if d.backwards { last - k } else { k }).unwrap_or(0));
+                if c.cat_cross_mid {
+                    (0..n).filter(|&k| kept(k)).for_each(|k| line_at(&mut major, at(k as f64 + 0.5 - d.offset)));
+                } else {
+                    (0..=n).filter(|&k| kept(k)).for_each(|k| line_at(&mut major, at(k as f64)));
+                }
+            }
         }
         // A category axis' minor unit is its major one: the minor lines fall on the major ones.
         minor = major.clone();
@@ -3269,7 +3297,9 @@ fn draw_category_labels(ctx: &mut dyn Canvas, draw: &CategoryLabelDrawing<'_, '_
     let rotated = label_angle(axis) != 0.0;
     let label_band = draw.label_band;
     let wraps = !rotated && !horiz && axis.rotation.is_some() && names.iter().any(|n| n.chars().count() as f64 * base * 0.5 > label_band);
-    for (i, name) in names.iter().enumerate().filter(|_| xscale.is_none()) {
+    // A text axis' label interval (`c:tickLblSkip`): only categories 0, n, 2n, ... are labelled.
+    let interval = c.cat_label_skip.filter(|_| c.cat_date_axis.is_none());
+    for (i, name) in names.iter().enumerate().filter(|&(i, _)| xscale.is_none() && on_interval(interval, i)) {
         let mid = if horiz { plot.y0 + band * (slot(i) + 0.5) } else { plot.x0 + band * (slot(i) + 0.5) };
         if horiz {
             label_with_axis(

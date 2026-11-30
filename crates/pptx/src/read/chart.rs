@@ -1109,6 +1109,12 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         if a.is("catAx") || a.is("dateAx") {
             c.cat_label_offset = a.child_val("lblOffset").and_then(|v| v.trim().parse::<u32>().ok()).map(|v| v.min(1000));
         }
+        if a.is("catAx") {
+            // ST_Skip (§21.2.2.208/209): the interval, 1..=31999; 0 or garbage means automatic.
+            let skip = |k: &str| a.child_val(k).and_then(|v| v.trim().parse::<u32>().ok()).filter(|v| *v > 0).map(|v| v.min(31999));
+            c.cat_label_skip = skip("tickLblSkip");
+            c.cat_mark_skip = skip("tickMarkSkip");
+        }
         if a.is("dateAx") {
             let unit = |k: &str| a.child_val(k).and_then(|v| TimeUnit::from_ooxml(v.trim()));
             let step = |k: &str| num(a, k).filter(|v| *v > 0.0);

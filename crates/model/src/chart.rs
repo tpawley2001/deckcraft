@@ -838,6 +838,12 @@ pub struct Chart {
     /// a percentage of the default distance, 0..=1000; `None` is the default, 100.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cat_label_offset: Option<u32>,
+    /// `c:catAx/c:tickLblSkip`: label every n-th category (0, n, 2n, ...); `None` = automatic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cat_label_skip: Option<u32>,
+    /// `c:catAx/c:tickMarkSkip`: a major tick mark every n-th category boundary; `None` = every one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cat_mark_skip: Option<u32>,
     /// The value axis runs backwards (`c:orientation val="maxMin"`): its maximum at the top, or
     /// on a horizontal bar chart at the left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1259,6 +1265,8 @@ impl Default for Chart {
             cat_reversed: false,
             cat_date_axis: None,
             cat_label_offset: None,
+            cat_label_skip: None,
+            cat_mark_skip: None,
             y_reversed: false,
             cat_crosses: AxisCrossing::AutoZero,
             val_crosses: AxisCrossing::AutoZero,
