@@ -1,7 +1,8 @@
 use super::commands::{ShowCommands, ShowWindow, run_command};
 use super::frames::{self, ShowFrameOptions};
 use super::media::{
-    media_bar_height, media_bar_target, run_action_sounds, run_media_cues, run_media_ends, run_sound_cues, shapes_under_pointer, show_media,
+    media_bar_height, media_bar_target, run_action_sounds, run_media_bookmarks, run_media_cues, run_media_ends, run_sound_cues, shapes_under_pointer,
+    show_media,
 };
 use super::presenter::{PresenterTimer, presenter_pass};
 use super::tool::{Out, ShowTool};
@@ -423,6 +424,7 @@ fn advance(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation
     show_media(app, show, doc_uid, doc, now);
     run_media_cues(app, show, doc_uid, doc, now);
     run_media_ends(app, show, doc, now);
+    run_media_bookmarks(app, show, doc, now);
     run_sound_cues(app, show, doc_uid, doc);
 }
 

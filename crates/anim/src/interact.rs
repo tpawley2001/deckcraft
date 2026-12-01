@@ -18,7 +18,7 @@ use deckcraft_model::anim::TriggerEvent;
 use deckcraft_model::text::Action;
 use deckcraft_model::{Presentation, ShapeId};
 
-use crate::{AnimState, LinkJump, ShowAction, ShowState, StepStamp, Timeline, TriggerPlay};
+use crate::{AnimState, LinkJump, NO_BOOKMARK, ShowAction, ShowState, StepStamp, Timeline, TriggerPlay};
 
 /// What was played on one slide.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,6 +39,8 @@ pub(crate) struct TriggerRun {
     pub shape: ShapeId,
     /// The event on `shape` that starts the sequence.
     pub event: TriggerEvent,
+    /// The bookmark index of a media-bookmark sequence (see [`crate::timeline::Sequence::Trigger`]).
+    pub bookmark: u32,
     /// Clicks whose step has played to its end.
     pub done: usize,
     /// Seconds the current step has played; `None` when no step is playing.
@@ -114,9 +116,11 @@ impl ShowState {
     /// [`Timeline::state_with`].
     pub fn trigger_plays(&self) -> Vec<TriggerPlay> {
         match self.runs.get(&self.slide) {
-            Some(r) => {
-                r.triggers.iter().map(|t| TriggerPlay { trigger: t.shape, event: t.event, step: t.done, t: t.elapsed.unwrap_or(0.0) }).collect()
-            }
+            Some(r) => r
+                .triggers
+                .iter()
+                .map(|t| TriggerPlay { trigger: t.shape, event: t.event, bookmark: t.bookmark, step: t.done, t: t.elapsed.unwrap_or(0.0) })
+                .collect(),
             None => vec![],
         }
     }
@@ -126,7 +130,9 @@ impl ShowState {
         let Some(r) = self.runs.get(&self.slide) else { return vec![] };
         r.triggers
             .iter()
-            .flat_map(|t| t.stamps.iter().enumerate().map(|(step, &at)| StepStamp { trigger: t.shape, event: t.event, step, at }))
+            .flat_map(|t| {
+                t.stamps.iter().enumerate().map(|(step, &at)| StepStamp { trigger: t.shape, event: t.event, bookmark: t.bookmark, step, at })
+            })
             .collect()
     }
 
@@ -156,7 +162,7 @@ impl ShowState {
         for t in run.triggers.iter_mut() {
             let Some(e) = t.elapsed else { continue };
             let e = finite_or_zero(e) + dt;
-            if e >= tl.sequence_step_duration(t.shape, t.event, t.done) {
+            if e >= tl.bookmark_sequence_step_duration(t.shape, t.event, t.bookmark, t.done) {
                 t.done += 1;
                 t.elapsed = None;
                 changed = true;
@@ -227,7 +233,7 @@ impl ShowState {
             return Click::None;
         }
         let Some(t) = self.target(pres, tl, shapes, visible) else { return self.background_click(pres) };
-        let animated = self.trigger_live(pres, tl, t.shape) && self.start_step(tl, t.shape, TriggerEvent::Click);
+        let animated = self.trigger_live(pres, tl, t.shape) && self.start_step(tl, t.shape, TriggerEvent::Click, 0);
         match t.link {
             // The clip is the clicked shape's own, which `follow` does not know.
             Some(Action::PlayMedia) => Click::Media(t.shape),
@@ -244,7 +250,7 @@ impl ShowState {
     pub fn media_started(&mut self, pres: &Presentation, tl: &Timeline, shape: ShapeId, now: f64) -> Click {
         self.tick(tl, now);
         let live = !self.ended && self.animated(pres) && tl.sequence_steps(shape, TriggerEvent::MediaBegin) > 0;
-        if live && self.start_step(tl, shape, TriggerEvent::MediaBegin) { Click::Animated } else { Click::None }
+        if live && self.start_step(tl, shape, TriggerEvent::MediaBegin, 0) { Click::Animated } else { Click::None }
     }
 
     /// The slide show's clip of media shape `shape` played to its end: the sequence triggered by
@@ -252,18 +258,28 @@ impl ShowState {
     pub fn media_ended(&mut self, pres: &Presentation, tl: &Timeline, shape: ShapeId, now: f64) -> Click {
         self.tick(tl, now);
         let live = !self.ended && self.animated(pres) && tl.sequence_steps(shape, TriggerEvent::MediaEnd) > 0;
-        if live && self.start_step(tl, shape, TriggerEvent::MediaEnd) { Click::Animated } else { Click::None }
+        if live && self.start_step(tl, shape, TriggerEvent::MediaEnd, 0) { Click::Animated } else { Click::None }
+    }
+
+    /// The slide show's clip of media shape `shape` reached its bookmark number `bookmark` (an
+    /// index into the clip's bookmark list) while playing: the sequence that bookmark triggers
+    /// plays its next step. [`Click::Animated`] when one started.
+    pub fn media_bookmark(&mut self, pres: &Presentation, tl: &Timeline, shape: ShapeId, bookmark: u32, now: f64) -> Click {
+        self.tick(tl, now);
+        let ev = TriggerEvent::MediaBookmark;
+        let live = !self.ended && self.animated(pres) && bookmark != NO_BOOKMARK && tl.bookmark_sequence_steps(shape, ev, bookmark) > 0;
+        if live && self.start_step(tl, shape, ev, bookmark) { Click::Animated } else { Click::None }
     }
 
     /// Start the next step of the sequence `event` on `shape` starts, as a click on its trigger
     /// does: a step still playing completes at once, and once all steps have played the sequence
     /// starts over. Whether anything changed.
-    fn start_step(&mut self, tl: &Timeline, shape: ShapeId, event: TriggerEvent) -> bool {
+    fn start_step(&mut self, tl: &Timeline, shape: ShapeId, event: TriggerEvent, bookmark: u32) -> bool {
         let run = self.runs.entry(self.slide).or_default();
-        let at = match run.triggers.iter().position(|r| r.shape == shape && r.event == event) {
+        let at = match run.triggers.iter().position(|r| r.shape == shape && r.event == event && r.bookmark == bookmark) {
             Some(p) => p,
             None => {
-                run.triggers.push(TriggerRun { shape, event, done: 0, elapsed: None, stamps: vec![] });
+                run.triggers.push(TriggerRun { shape, event, bookmark, done: 0, elapsed: None, stamps: vec![] });
                 run.triggers.len() - 1
             }
         };
@@ -274,14 +290,14 @@ impl ShowState {
             r.done += 1;
             r.elapsed = None;
         } else {
-            if r.done >= tl.sequence_steps(shape, event) {
+            if r.done >= tl.bookmark_sequence_steps(shape, event, bookmark) {
                 // All steps have played: the sequence starts over.
                 r.done = 0;
                 r.stamps.clear();
             }
             r.stamps.push(stamp);
             run.clock = stamp;
-            if tl.sequence_step_duration(shape, event, r.done) > 0.0 {
+            if tl.bookmark_sequence_step_duration(shape, event, bookmark, r.done) > 0.0 {
                 r.elapsed = Some(0.0);
             } else {
                 r.done += 1;

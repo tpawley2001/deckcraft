@@ -149,6 +149,53 @@ pub(super) fn run_media_ends(app: &mut SlideApp, show: &mut Show, doc: &Presenta
     }
 }
 
+/// The bookmarks (name, time in ms) a clip playing on from `prev_ms` to `now_ms` reached: those
+/// after `prev_ms` and at or before `now_ms`. None when the position didn't move forward.
+pub(crate) fn crossed_bookmarks(prev_ms: u32, now_ms: u32, bookmarks: &[(String, u32)]) -> Vec<&str> {
+    bookmarks.iter().filter(|(_, t)| prev_ms < *t && *t <= now_ms).map(|(n, _)| n.as_str()).collect()
+}
+
+/// How far (ms) a clip's position may run ahead of the show clock between two frames and still
+/// count as playing on rather than a seek.
+const BOOKMARK_SLACK_MS: f64 = 250.0;
+
+/// Clips of the current slide that played past one of their bookmarks: the sequence each such
+/// bookmark triggers plays its next step. A seek past a bookmark (a jump further than the show
+/// clock moved, or a move while paused) does not count; a bookmark counts again once the clip has
+/// gone back before it.
+pub(super) fn run_media_bookmarks(app: &mut SlideApp, show: &mut Show, doc: &Presentation, now: f64) {
+    if show.ended {
+        show.bookmark_clock.clear();
+        return;
+    }
+    let mut clock = Vec::new();
+    for (id, _, clip) in crate::media::slide_media(doc, show.state.slide) {
+        if clip.bookmarks.is_empty() {
+            continue;
+        }
+        let Some(st) = app.media.status(id) else { continue };
+        let pos = if st.position.is_finite() { (st.position.max(0.0) * 1000.0).round().min(f64::from(u32::MAX)) as u32 } else { 0 };
+        clock.push((id, pos, now));
+        if st.state != deckcraft_media::PlayState::Playing {
+            continue;
+        }
+        let Some(&(_, prev, then)) = show.bookmark_clock.iter().find(|(s, ..)| *s == id) else { continue };
+        let wall = if now.is_finite() && then.is_finite() { (now - then).max(0.0) * 1000.0 } else { 0.0 };
+        if f64::from(pos.saturating_sub(prev)) > wall + BOOKMARK_SLACK_MS {
+            continue;
+        }
+        let crossed: Vec<u32> = crossed_bookmarks(prev, pos, &clip.bookmarks)
+            .into_iter()
+            .filter_map(|name| clip.bookmarks.iter().position(|(n, _)| n == name))
+            .filter_map(|i| u32::try_from(i).ok())
+            .collect();
+        for b in crossed {
+            show.media_bookmark(doc, id, b, now);
+        }
+    }
+    show.bookmark_clock = clock;
+}
+
 /// Playback bar `h` high for one clip: along the bottom inside a large shape, just under a small icon.
 fn media_bar_rect(shape: Rect, h: f32) -> Rect {
     let w = shape.width().clamp(160.0, BAR_WIDEST);
@@ -324,6 +371,15 @@ impl Show {
         }
     }
 
+    /// The show's clip of media shape `id` played past its bookmark number `bookmark`: the
+    /// sequence that bookmark triggers plays its next step.
+    pub(super) fn media_bookmark(&mut self, doc: &Presentation, id: ShapeId, bookmark: u32, now: f64) {
+        self.timeline(doc);
+        if let Some((_, tl)) = &self.timeline {
+            self.state.media_bookmark(doc, tl, id, bookmark, now);
+        }
+    }
+
     /// A click on the slide: the shape under the pointer acts, or the background advances.
     pub(super) fn click_slide(&mut self, doc: &Presentation, under: &Under, now: f64) -> Click {
         self.timeline(doc);
@@ -347,6 +403,27 @@ impl Show {
         if let Some(media) = link.sound {
             self.action_sounds.push(ActionSound::Play(media));
         }
+    }
+}
+
+#[cfg(test)]
+mod bookmark_tests {
+    use super::crossed_bookmarks;
+
+    fn marks() -> Vec<(String, u32)> {
+        vec![("Intro".into(), 1500), ("Chorus".into(), 4200)]
+    }
+
+    #[test]
+    fn playing_past_a_bookmark_reaches_it_once() {
+        let b = marks();
+        assert_eq!(crossed_bookmarks(1000, 1600, &b), ["Intro"]);
+        // Reaching the bookmark's time exactly counts.
+        assert_eq!(crossed_bookmarks(1600, 4200, &b), ["Chorus"]);
+        // Already at it: not again.
+        assert!(crossed_bookmarks(1500, 1500, &b).is_empty());
+        // Going back (a seek or a loop) reaches nothing.
+        assert!(crossed_bookmarks(4300, 500, &b).is_empty());
     }
 }
 

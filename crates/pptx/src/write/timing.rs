@@ -1057,10 +1057,69 @@ fn new_group(spid: u32, next: &mut std::collections::HashMap<u32, u32>, reserved
 }
 
 /// Write `p:timing` for a slide's animations and media playback options; nothing when it has neither.
+/// Whether `a`'s sequence starts at a bookmark of a clip that is written ([MS-PPTX] `p14:bmkTgt`).
+fn bookmark_triggered(a: &Animation, idmap: &IdMap) -> bool {
+    a.trigger_event == TriggerEvent::MediaBookmark && a.trigger_bookmark.is_some() && a.trigger.and_then(|t| idmap.get(t)).is_some()
+}
+
+/// The slide's `p:timing`. Sequences started by a clip's bookmark need the Office 2010 `p14`
+/// extension, so a slide with any is written as `mc:AlternateContent`: the full timing under
+/// `mc:Choice Requires="p14"`, and a fallback that leaves those sequences (and their builds) out
+/// for readers that don't know `p14`. Other slides are written as before.
 pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
+    if !anims.iter().any(|a| a.trigger_event == TriggerEvent::MediaBookmark) {
+        timing_tree(w, x, o, anims, shapes, idmap);
+        return;
+    }
+    // A bookmark effect whose clip is gone has nothing to start it: it is left out.
+    let kept: Vec<Animation> = anims
+        .iter()
+        .filter(|a| a.trigger_event != TriggerEvent::MediaBookmark || a.trigger.is_none() || bookmark_triggered(a, idmap))
+        .cloned()
+        .collect();
+    if !kept.iter().any(|a| bookmark_triggered(a, idmap)) {
+        timing_tree(w, x, o, &kept, shapes, idmap);
+        return;
+    }
+    let mut choice = W::frag();
+    timing_tree(&mut choice, x, o, &kept, shapes, idmap);
+    let plain: Vec<Animation> = kept.iter().filter(|a| !bookmark_triggered(a, idmap)).cloned().collect();
+    let mut fallback = W::frag();
+    timing_tree(&mut fallback, x, o, &plain, shapes, idmap);
+    w.open("mc:AlternateContent", A::new().a("xmlns:mc", NS_MC));
+    w.open("mc:Choice", A::new().a("xmlns:p14", NS_P14).a("Requires", "p14"));
+    w.raw(&choice.s);
+    w.close("mc:Choice");
+    w.open0("mc:Fallback");
+    w.raw(&fallback.s);
+    w.close("mc:Fallback");
+    w.close("mc:AlternateContent");
+}
+
+/// The event and bookmark of `a`'s interactive sequence: a bookmark sequence is one per clip and
+/// bookmark; without a bookmark name there is no bookmark to start it, and it is written as the
+/// clip's click sequence.
+fn sequence_key(a: &Animation) -> (TriggerEvent, Option<&str>) {
+    match (a.trigger_event, a.trigger_bookmark.as_deref()) {
+        (TriggerEvent::MediaBookmark, Some(b)) => (TriggerEvent::MediaBookmark, Some(b)),
+        (TriggerEvent::MediaBookmark, None) => (TriggerEvent::Click, None),
+        (e, _) => (e, None),
+    }
+}
+
+/// The target of an interactive sequence's condition: the trigger shape, or its clip's bookmark
+/// (`p14` is declared on the enclosing `mc:Choice`).
+fn trigger_target(w: &mut W, spid: u32, bookmark: Option<&str>) {
+    match bookmark {
+        Some(b) => w.empty("p14:bmkTgt", A::new().a("spid", spid).a("bmkName", b)),
+        None => w.empty("p:spTgt", A::new().a("spid", spid)),
+    }
+}
+
+fn timing_tree(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
     let mut main: Vec<Eff> = vec![];
-    let mut triggered: Vec<((u32, TriggerEvent), Vec<Eff>)> = vec![];
+    let mut triggered: Vec<((u32, TriggerEvent, Option<&str>), Vec<Eff>)> = vec![];
     let mut bld: Vec<(u32, u32, Bld)> = vec![];
     // Graphic builds written so far: (shape, file group key) to the written `grpId`.
     let mut graphic_grp: std::collections::HashMap<(u32, &str), u32> = Default::default();
@@ -1155,10 +1214,11 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         if text_sp && !joins && graphic.is_none() {
             bld.push((spid, grp, Bld::Text(by_para || para_effect, paragraph_build)));
         }
+        let key = sequence_key(a);
         match a.trigger.and_then(|t| idmap.get(t)) {
-            Some(t) => match triggered.iter_mut().find(|(s, _)| *s == (t, a.trigger_event)) {
+            Some(t) => match triggered.iter_mut().find(|(s, _)| *s == (t, key.0, key.1)) {
                 Some((_, v)) => v.extend(effs),
-                None => triggered.push(((t, a.trigger_event), effs)),
+                None => triggered.push(((t, key.0, key.1), effs)),
             },
             None => main.extend(effs),
         }
@@ -1210,7 +1270,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
     for (spid, clip) in &media {
         write_media_node(w, &mut ids, *spid, clip);
     }
-    for ((trig, event), effs) in triggered {
+    for ((trig, event, bookmark), effs) in triggered {
         // The first step starts with the button's click. Later On Click effects must remain
         // separate steps; With/After Previous effects still belong to their preceding step.
         let effs: Vec<Eff> =
@@ -1220,7 +1280,7 @@ pub fn timing(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes: 
         let trig_cond = |w: &mut W| {
             w.open("p:cond", A::new().a("evt", event.evt()).a("delay", 0));
             w.open0("p:tgtEl");
-            w.empty("p:spTgt", A::new().a("spid", trig));
+            trigger_target(w, trig, bookmark);
             w.close("p:tgtEl");
             w.close("p:cond");
         };

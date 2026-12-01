@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-01 · **Change:** minor (D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged; earlier: D0724: OpenDocument `.odp` presentations open and save. Scores unchanged)
+> **Last updated:** 2026-12-01 · **Change:** minor (D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
 
 
 
@@ -377,7 +377,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   runs' Mouse Over or Mouse Click action. A sequence's trigger event
   (`p:cond@evt`) is read and saved; sequences started by a clip starting (`onBegin`) play when the show
   starts the clip, and those started by a clip ending (`onEnd`) when the show's clip plays to its
-  end (not when it is stopped or loops); those started by `onStopAudio`, double-click or hover only round-trip
+  end (not when it is stopped or loops); those started by a clip's bookmark (`p14:bmkTgt`) are read,
+  saved and play when the show's clip plays past the bookmark (`trigger_bookmark.rs`); those started by `onStopAudio`, double-click or hover only round-trip
   (`crates/pptx/tests/it/trigger_events.rs`). Slide-show click targets follow each shape's geometry (preset or custom
   path, after rotation, flips and group transforms; a shape without a fill still takes clicks
   inside its outline; lines take clicks within their stroke), not its bounding box, and follow
@@ -527,6 +528,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | minor | D0729: Interactive decks: sequences started when a clip reaches a bookmark (`onMediaBookmark`, `p14:bmkTgt`) no longer save as click triggers: they are read, saved inside `mc:AlternateContent` and played when the show's clip plays past the bookmark. Tests `crates/pptx/tests/it/trigger_bookmark.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0728: Boomerang and Basic Zoom (In, In Slightly) entrances play PowerPoint's preset timing and save it to PPTX; row #9 counts 74 effects with native playback. Scores unchanged |
 | 2026-11-30 | minor | D0726 (from storytold/deckcraft#2002): a family name ending in a weight word that is not itself a family ("Roboto Light", "Open Sans Semibold Italic") draws in the installed base family's nearest weight (CSS Fonts 4 rules); names that resolved before, and names whose base is missing, resolve as before. Font dialog Style list; `format.font`/`format.fontDialog` take `style`. Tests `crates/fonts/src/tests.rs`, `font_dialog_tests.rs`. Gap 6 narrowed to the ribbon list |
 | 2026-11-30 | minor | D0724: OpenDocument `.odp` save (from storytold/deckcraft#568, #576, #581): `file.saveAs`/`file.export` with a `.odp` path, `convert x.pptx y.odp` and Save As write an ODF 1.3 package (slides, text, shapes, pictures, tables, fills, dashes, transitions, notes, media, ink, animations; charts as pictures). Tests `crates/pptx/tests/odp_write.rs`, engine `exports_odp_with_text_shapes_pictures_and_notes`. Scores unchanged |
