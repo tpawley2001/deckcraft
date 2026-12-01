@@ -5,6 +5,7 @@ pub(crate) mod dml;
 mod shapes;
 mod theme;
 mod timing;
+mod xlsx;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -80,6 +81,8 @@ pub struct Exp<'a> {
     n_chartex: u32,
     /// Parts kept from an unchanged chart (`ppt/…/keptN.ext`).
     n_kept: u32,
+    /// Chart workbooks written for edited and new charts (`ppt/embeddings/workbookN.xlsx`).
+    n_embedding: u32,
     /// ActiveX control parts (`ppt/activeX/activeXN.xml`).
     n_activex: u32,
     /// Kept legacy VML drawings by their media item: part name (`ppt/drawings/vmlDrawingN.vml`).
@@ -380,17 +383,83 @@ impl<'a> Exp<'a> {
         Some(o.rels.add_new(RT_CHARTEX, &opc::relative(&o.name, &name), false))
     }
 
-    pub fn chart_rel(&mut self, o: &mut Out, c: &deckcraft_model::Chart) -> String {
+    /// A chart part: the original one with its kept parts when the chart is unchanged, else one
+    /// written from the model with the workbook PowerPoint's Edit Data opens when `workbook` is
+    /// set: the chart's own, updated in place, while its data still fits where the workbook holds
+    /// it, else one generated from the chart data. The plain-chart fallback of an Office 2016
+    /// chart has none: the workbook belongs to the `chartEx` part.
+    pub fn chart_rel(&mut self, o: &mut Out, c: &deckcraft_model::Chart, workbook: bool) -> String {
         self.n_chart += 1;
         let name = format!("ppt/charts/chart{}.xml", self.n_chart);
         let mut co = Out::new(&name);
-        let (xml, preserved) = chart::chart_xml_in(c, Some((self, &mut co)));
+        let (xml, preserved) = match chart::kept_chart_xml(c) {
+            Some(xml) => (xml, true),
+            None => {
+                let (book, refs) = if workbook { self.chart_workbook(&mut co, c) } else { (None, None) };
+                (chart::build_chart_xml(c, Some((self, &mut co)), book.as_deref(), refs.as_deref()), false)
+            }
+        };
         self.pkg.xml_part(&name, CT_CHART, xml);
         chart::write_kept(&mut self.pkg, &name, c, &mut self.n_kept, preserved, co.rels);
-        if !preserved && !c.kept.parts.is_empty() {
-            log::warn!("pptx: chart data changed; the embedded workbook was not written back");
-        }
         o.rels.add_new("chart", &opc::relative(&o.name, &name), false)
+    }
+    /// The workbook of a chart written from the model, as a relationship of chart part `co`, and
+    /// the series formulas into it (`None`: those of a generated workbook).
+    fn chart_workbook(&mut self, co: &mut Out, c: &deckcraft_model::Chart) -> (Option<String>, Option<Vec<chart::Refs>>) {
+        if let Some(source) = chart::source(c)
+            && let Some(rid) = self.original_workbook(co, c, &source.edits)
+        {
+            return (Some(rid), Some(source.refs));
+        }
+        if c.kept.workbook().is_some() {
+            log::warn!("pptx: chart data no longer fits its workbook; writing a new workbook");
+        }
+        (self.new_workbook(co, c), None)
+    }
+    /// The relationship from chart part `co` to a workbook generated from the chart data, laid out
+    /// where the generated chart part's formulas point.
+    fn new_workbook(&mut self, co: &mut Out, c: &deckcraft_model::Chart) -> Option<String> {
+        let data = chart::workbook_xlsx(c)?;
+        let part = self.embedding("xlsx", chart::CT_XLSX, data);
+        Some(co.rels.add("package", &opc::relative(&co.name, &part), false))
+    }
+    /// The relationship from chart part `co` to the chart's own workbook, with `edits` applied to
+    /// its cells. With no edits the workbook is written as it was read; a linked one stays a link.
+    /// `None` when there is none, or when the edits can't be applied in place.
+    fn original_workbook(&mut self, co: &mut Out, c: &deckcraft_model::Chart, edits: &[xlsx::Edit]) -> Option<String> {
+        let Some(part) = c.kept.workbook() else {
+            let link = c
+                .kept
+                .rels
+                .iter()
+                .find(|r| r.external && (r.rel_type.ends_with("/package") || r.rel_type.ends_with("/oleObject")))
+                .filter(|_| edits.is_empty())?;
+            return Some(co.rels.add("oleObject", &link.target, true));
+        };
+        let is_xlsx = part.content_type == chart::CT_XLSX || part.name.to_ascii_lowercase().ends_with(".xlsx");
+        let data = if edits.is_empty() {
+            part.bytes.clone()
+        } else if is_xlsx {
+            xlsx::patch(&part.bytes, edits)?
+        } else {
+            return None;
+        };
+        let (kind, ext, ct) = if is_xlsx { ("package", "xlsx", chart::CT_XLSX) } else { ("oleObject", "bin", part.content_type.as_str()) };
+        let ct = ct.to_string();
+        let name = self.embedding(ext, &ct, data);
+        Some(co.rels.add(kind, &opc::relative(&co.name, &name), false))
+    }
+    /// A new part under `ppt/embeddings/`.
+    fn embedding(&mut self, ext: &str, content_type: &str, data: Vec<u8>) -> String {
+        let name = loop {
+            self.n_embedding += 1;
+            let name = format!("ppt/embeddings/workbook{}.{ext}", self.n_embedding);
+            if !self.pkg.has(&name) {
+                break name;
+            }
+        };
+        self.pkg.binary(&name, content_type, data);
+        name
     }
 }
 
@@ -778,6 +847,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         n_tags: 0,
         n_chartex: 0,
         n_kept: 0,
+        n_embedding: 0,
         n_activex: 0,
         vml_parts: HashMap::new(),
         slide_parts: HashMap::new(),

@@ -63,8 +63,16 @@ fn deck(sp_pr: &str) -> Vec<u8> {
     let opts = zip::write::SimpleFileOptions::default();
     let mut chart_part = None;
     for (name, mut data) in parts(&base_pptx()) {
+        // The workbook written for the chart goes: the chart part gets relationships of its own.
+        if name.starts_with("ppt/charts/_rels/") || name.starts_with("ppt/embeddings/") {
+            continue;
+        }
         if name.starts_with("ppt/charts/chart") && name.ends_with(".xml") {
             let xml = String::from_utf8(data).expect("chart xml");
+            let xml = match (xml.find("<c:externalData"), xml.find("</c:externalData>")) {
+                (Some(a), Some(b)) => format!("{}{}", &xml[..a], &xml[b + "</c:externalData>".len()..]),
+                _ => xml,
+            };
             assert!(xml.contains("</c:chart>") && !xml.contains("<c:spPr><a:blipFill"), "{xml}");
             data = xml.replacen("</c:chart>", &format!("</c:chart>{sp_pr}"), 1).into_bytes();
             chart_part = Some(name.clone());

@@ -487,7 +487,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             if let Some(xf) = &s.xfrm {
                 super::chart::fill_drawn_text_sizes(&mut plain, xf.w, xf.h);
             }
-            let rid = x.chart_rel(o, &plain);
+            let rid = x.chart_rel(o, &plain, ex.is_none());
             frame_open(w, x, o, id, s);
             w.open("a:graphicData", A::new().a("uri", "http://schemas.openxmlformats.org/drawingml/2006/chart"));
             w.empty("c:chart", A::new().a("xmlns:c", crate::opc::NS_C).a("r:id", rid));
@@ -1532,6 +1532,7 @@ mod tests {
             n_tags: 0,
             n_chartex: 0,
             n_kept: 0,
+            n_embedding: 0,
             n_activex: 0,
             vml_parts: Default::default(),
             slide_parts: Default::default(),

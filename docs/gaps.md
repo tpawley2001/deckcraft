@@ -329,8 +329,12 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   neither label. A combo chart's secondary value axis is read (`y2_*`,
   `Series.secondary_axis`) and written back when the chart is rebuilt (its own `c:valAx` on
   the right and hidden `c:catAx`).
-  An unchanged chart's embedded workbook now survives save (#335); editing the chart still
-  drops it rather than writing a stale spreadsheet. The workbook and other retained chart parts
+  An unchanged chart's embedded workbook now survives save (#335). An edited chart updates the
+  cells of its own workbook in place (other sheets, styles and formulas kept) while the data
+  fits the original ranges, and a new chart, or one whose series or points changed, gets a
+  generated workbook (Sheet1, categories in column A, series from column B), so PowerPoint's
+  Edit Data opens the chart's data (#241). Office 2016 (`chartEx`) charts rebuilt from the model
+  still save without one. The workbook and other retained chart parts
   also survive `.deckcraft` save/reopen (`crates/engine/tests/it/chart_native.rs`), with binary
   payloads in bounded ZIP entries sharing the media load budget (`crates/format` tests).
 - **Impact:** most business decks have charts; editing their data is routine.
@@ -528,6 +532,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |
 | 2026-12-01 | trivial | D0739 (from storytold/deckcraft#1494): a chart made here is saved with the label size it is drawn at (frame-scaled) on its axes and legend and its title at the drawn size, besides its gridline, axis-line and text colours, so PowerPoint does not draw it at 10 pt; imported charts keep their file's styling or none (`crates/pptx/tests/chart_saved_styling.rs`). Scores unchanged. |
 | 2026-12-01 | trivial | D0738 (from storytold/deckcraft#487): Insert › Chart and Chart Design › Change Chart Type show the main chart types as tiles with a sample of each type drawn in theme series colours (Change Chart Type marks the current type); the other types stay listed by name. Test `chartgallery`. Scores unchanged |
 | 2026-12-01 | trivial | D0737 (from storytold/deckcraft#493): Font and Size picked for a selected empty text box show in the ribbon; picked with nothing selected they set the font and size new text boxes start with (this session); the rotation handle shows and turns a text box while typing in it. Tests `an_empty_text_box_takes_and_shows_a_font`, `a_font_picked_with_nothing_selected_starts_the_next_text_boxes`, `a_text_box_being_edited_moves_by_its_edge_and_rotates`. Scores unchanged |
