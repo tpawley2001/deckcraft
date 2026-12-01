@@ -20,7 +20,7 @@ use craft::ui::style::{TypeRole, Variant};
 use craft::ui::text::TextField;
 
 /// Save As and Change File Type: (id for [`SlideApp::export_as`], label, detail).
-pub const SAVE_TYPES: [(&str, &str, &str); 14] = [
+pub const SAVE_TYPES: [(&str, &str, &str); 15] = [
     ("pptx", "PowerPoint Presentation (*.pptx)", "Opens in PowerPoint and other presentation apps"),
     ("pptm", "PowerPoint Macro-Enabled Presentation (*.pptm)", "A presentation that can keep its macros"),
     ("potx", "PowerPoint Template (*.potx)", "A template new presentations can start from"),
@@ -28,6 +28,7 @@ pub const SAVE_TYPES: [(&str, &str, &str); 14] = [
     ("ppsx", "PowerPoint Show (*.ppsx)", "Opens straight into the slide show"),
     ("ppsm", "PowerPoint Macro-Enabled Show (*.ppsm)", "A slide show that can keep its macros"),
     ("deckcraft", "Broadside Presentation (*.deckcraft)", "Broadside's own format (the DeckCraft format): everything is kept"),
+    ("odp", "OpenDocument Presentation (*.odp)", "Opens in LibreOffice Impress and other ODF apps; some effects are lost"),
     ("pdf", "PDF (*.pdf)", "A fixed copy that keeps its layout on any device"),
     ("outline", "Outline (*.txt)", "The slide titles and bullet text as plain text"),
     ("rtf", "Outline/RTF (*.rtf)", "The slide titles and bullet text for word processors"),
@@ -199,7 +200,7 @@ pub(super) fn save_as(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs:
     };
     if Button::new(if download { "Download" } else { "Save" }).variant(Variant::PRIMARY).tooltip(hint).show(ui).clicked() {
         let format = bs.file_type;
-        let result = if matches!(format, "pptx" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" | "deckcraft") {
+        let result = if matches!(format, "pptx" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" | "odp" | "deckcraft") {
             app.backstage_save_as(format, bs.instance.clone())
         } else {
             app.backstage_export_as(format, json!({}), bs.instance.clone())

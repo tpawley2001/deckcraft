@@ -45,7 +45,8 @@ fn macro_enabled_extensions_map_to_their_formats() {
     assert_eq!(format_for_path("show.ppsm"), "ppsm");
     assert_eq!(writable_format_for_path("deck.potm"), Some("potm"));
     assert_eq!(writable_format_for_path("deck.pptm"), Some("pptm"));
-    assert_eq!(writable_format_for_path("deck.odp"), None);
+    assert_eq!(writable_format_for_path("deck.odp"), Some("odp"));
+    assert_eq!(writable_format_for_path("deck.ppt"), None);
 }
 
 #[test]
@@ -97,7 +98,7 @@ fn formats_we_cannot_write_still_ask_for_a_new_name() {
     std::fs::write(&src, deckcraft_pptx::export(&defaults::new_presentation(None)).expect("export")).expect("write");
     let mut s = Session::new();
     s.execute("file.open", &json!({"path": src.to_str().unwrap()})).expect("open");
-    for ext in ["ppt", "odp"] {
+    for ext in ["ppt", "pps"] {
         let path = dir.join(format!("deck.{ext}"));
         std::fs::write(&path, b"ORIGINAL").expect("write");
         s.doc_mut().expect("doc").path = Some(path.to_str().unwrap().to_string());
