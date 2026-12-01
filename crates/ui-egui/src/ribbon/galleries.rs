@@ -486,7 +486,6 @@ fn paint_freeform_icon(p: &egui::Painter, r: Rect, name: &str, ink: Color32) {
     p.add(egui::Shape::line(pts, egui::Stroke::new(1.3, ink)));
 }
 
-/// Shows the slide layout gallery for a command.
 /// One slide master's layouts, as the layout galleries and menus list them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayoutGroup {
@@ -533,6 +532,7 @@ pub(crate) fn layout_menu_items(ui: &mut Ui, groups: &[LayoutGroup]) {
 /// A layout gallery entry: a master's heading (layout `None`) or one of its layouts.
 type LayoutKey = (usize, Option<deckcraft_model::LayoutId>);
 
+/// Shows the slide layout gallery for a command: one section per slide master.
 pub(crate) fn layout_gallery(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>, cmd: &str) {
     use crate::thumb_source::{self, DeckThumbs, ThumbKey};
     let Some(doc) = app.session.active().map(|active| active.doc.clone()) else { return };
