@@ -215,6 +215,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | trivial | New Slide and Layout galleries and the slide Layout menus list every slide master's layouts under its theme name; plain New Slide after a title slide stays on that slide's master (storytold/deckcraft#2483); scores unchanged |
 | 2026-12-01 | minor | Format Shape and Format Background gradient editor: Brightness slider for the selected stop (`lumMod`/`lumOff` as PowerPoint writes them) (from storytold/deckcraft#1432) |
 | 2026-12-01 | trivial | Save As and Export › Change File Type offer PowerPoint Picture Presentation (from storytold/deckcraft#2097, #1927); scores unchanged |
 | 2026-12-01 | trivial | Slide Sorter: the status-bar zoom slider, Zoom In/Out, the percent (Zoom dialog), View ▸ Zoom and Fit size the thumbnails (50 %–300 %) and leave the editing zoom alone (from storytold/deckcraft#1848); scores unchanged |

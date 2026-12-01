@@ -220,8 +220,7 @@ pub(crate) fn slide_menu(ui: &mut Ui, app: &mut SlideApp, key: u64, opener: &Res
     };
     let slide = &state.doc.slides[at];
     let hidden = slide.hidden;
-    let layouts: Vec<_> =
-        state.doc.masters.first().map(|master| master.layouts.iter().map(|layout| (layout.name.clone(), layout.id.0)).collect()).unwrap_or_default();
+    let layouts = crate::ribbon::layout_groups(&state.doc);
     let words = Env::of(ui).view().words::<ThumbWords>();
     let requested = app.pane_menu.as_ref().is_some_and(|(kind, held)| kind == "thumbs" && usize::try_from(*held).is_ok_and(|held| held == at));
     let mut menu = Menu::context(words.slide_menu.clone(), opener);
@@ -250,9 +249,7 @@ pub(crate) fn slide_menu(ui: &mut Ui, app: &mut SlideApp, key: u64, opener: &Res
         let _ = Divider::horizontal().show(ui);
         let _ = MenuItem::command(CommandRef::with_params("section.add", json!({"at": at}))).show(ui);
         let _ = Menu::submenu_row(ui, words.layout.clone(), |ui, _| {
-            for (name, id) in &layouts {
-                let _ = MenuItem::command(CommandRef::with_params("slide.layout", json!({"layout": id}))).label(name.clone()).show(ui);
-            }
+            crate::ribbon::layout_menu_items(ui, &layouts);
         });
         // The registry's labels are the ribbon's ("Reset", the pane toggle); the slide menu names what they do to the slide.
         let _ = MenuItem::command(CommandRef::new("slide.reset")).label(words.reset_slide.clone()).show(ui);
