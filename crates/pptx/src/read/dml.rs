@@ -303,11 +303,7 @@ pub fn line(imp: &mut Imp, part: &Part, ln: &El) -> Line {
     l.fill = fill_of(imp, part, ln);
     for e in ln.elements() {
         match e.local() {
-            "prstDash" => l.dash = Some(Dash::Preset { name: e.attr("val").unwrap_or("solid").to_string() }),
-            "custDash" => {
-                let pattern = e.children_named("ds").take(64).map(|d| (pct(d, "d").unwrap_or(1.0), pct(d, "sp").unwrap_or(1.0))).collect();
-                l.dash = Some(Dash::Custom { pattern });
-            }
+            "prstDash" | "custDash" => l.dash = dash(e),
             "round" => l.join = Some(LineJoin::Round),
             "bevel" => l.join = Some(LineJoin::Bevel),
             "miter" => {
@@ -320,6 +316,19 @@ pub fn line(imp: &mut Imp, part: &Part, ln: &El) -> Line {
         }
     }
     l
+}
+
+/// The dash of an `a:prstDash` or `a:custDash` element (ECMA-376 Part 1 §20.1.8.48,
+/// §20.1.8.21); `None` for any other element.
+pub(crate) fn dash(e: &El) -> Option<Dash> {
+    match e.local() {
+        "prstDash" => Some(Dash::Preset { name: e.attr("val").unwrap_or("solid").to_string() }),
+        "custDash" => {
+            let pattern = e.children_named("ds").take(64).map(|d| (pct(d, "d").unwrap_or(1.0), pct(d, "sp").unwrap_or(1.0))).collect();
+            Some(Dash::Custom { pattern })
+        }
+        _ => None,
+    }
 }
 
 fn parse_miter_limit(value: &str) -> Option<u32> {

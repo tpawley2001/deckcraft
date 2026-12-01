@@ -105,6 +105,7 @@ fn simple_line(sp: Option<&El>) -> Option<deckcraft_model::Line> {
     let ln = sp?.child("ln")?;
     let mut l = deckcraft_model::Line { width: super::dml::pt(ln, "w"), ..Default::default() };
     l.fill = simple_fill(Some(ln));
+    l.dash = ln.elements().find_map(super::dml::dash);
     Some(l)
 }
 

@@ -130,11 +130,11 @@ pub(crate) fn shade(c: Rgba, t: f64) -> Rgba {
 }
 
 /// One bar: its box in world units, colours, outline and data label.
-struct Bar3 {
+struct Bar3<'a> {
     lo: V3,
     hi: V3,
     paint: Option<Rgba>,
-    outline: Option<(Rgba, f64)>,
+    outline: Option<crate::chart::ChartPen<'a>>,
     label: Option<String>,
     /// Painter's order: the depth of its footprint, then of its own centre.
     key: (f64, f64),
@@ -438,7 +438,7 @@ fn draw_walls(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
     }
     let fallback = if sc.c.implicit_format { crate::chart::IMPLICIT_LINE } else { (Rgba::rgb(0xD9, 0xD9, 0xD9), 0.75) };
     let grid = if sc.c.gridlines { crate::chart::chart_line(rctx, sc.c.gridline_line.as_ref(), fallback) } else { None };
-    if let Some((grid_col, grid_w)) = grid {
+    if let Some(crate::chart::ChartPen { col: grid_col, width: grid_w, dash }) = grid {
         let mut g = BezPath::new();
         for &t in &sc.ticks {
             let v = sc.val_at(t);
@@ -449,7 +449,7 @@ fn draw_walls(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
         }
         ctx.set_transform(m);
         ctx.set_paint(color(grid_col, 1.0));
-        ctx.set_stroke(kurbo::Stroke::new(grid_w));
+        ctx.set_stroke(crate::chart::dashed_stroke(kurbo::Stroke::new(grid_w), dash, &g));
         ctx.stroke_path(&g);
     }
 }
@@ -478,11 +478,11 @@ fn bar_ranges(sc: &Scene<'_>, i: usize) -> Vec<Option<(f64, f64)>> {
 }
 
 /// Every bar as a box in world units.
-fn collect_bars(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Bar3> {
+fn collect_bars<'a>(rctx: &Ctx, sc: &Scene<'a>) -> Vec<Bar3<'a>> {
     let c = sc.c;
     let base_v = sc.val_at(clamp_soft(0.0, sc.min, sc.max));
     let mid = |a: f64, b: f64| (a + b) / 2.0;
-    let mut bars: Vec<Bar3> = vec![];
+    let mut bars: Vec<Bar3<'a>> = vec![];
     for i in 0..sc.ncat {
         for (si, (s, range)) in c.series.iter().zip(bar_ranges(sc, i)).enumerate() {
             let Some((a, b)) = range else { continue };
@@ -504,7 +504,7 @@ fn collect_bars(rctx: &Ctx, sc: &Scene<'_>) -> Vec<Bar3> {
                 lo: p0,
                 hi: p1,
                 paint,
-                outline: bar_outline(rctx, s).filter(|o| o.1 > 0.0),
+                outline: bar_outline(rctx, s).filter(|o| o.width > 0.0),
                 label: bar_data_label(c, c.kind, s, i),
                 key: (sc.cam.depth(foot), sc.cam.depth(ctr)),
             });
@@ -525,7 +525,7 @@ const BAR_TOP_SHADE: f64 = -0.25;
 const BAR_SIDE_SHADE: f64 = -0.365;
 
 /// Draws the faces of bar `b` that face the camera; returns its data label and where it goes.
-fn draw_box(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Option<(String, Point)> {
+fn draw_box(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, b: &Bar3<'_>) -> Option<(String, Point)> {
     let ([x0, y0, z0], [x1, y1, z1]) = (b.lo, b.hi);
     // Outward normal, corners and shade of each face.
     let faces: [(V3, [V3; 4], f64); 6] = [
@@ -543,9 +543,9 @@ fn draw_box(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, b: &Bar3) -> Option
             ctx.set_paint(color(shade(fc, *t), 1.0));
             ctx.fill_path(&path);
         }
-        if let Some((oc, ow)) = b.outline {
-            ctx.set_paint(color(oc, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(ow));
+        if let Some(o) = b.outline {
+            ctx.set_paint(color(o.col, 1.0));
+            ctx.set_stroke(crate::chart::dashed_stroke(kurbo::Stroke::new(o.width), o.dash, &path));
             ctx.stroke_path(&path);
         }
     }
@@ -670,17 +670,17 @@ fn draw_axes(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
     let (floor, floor_ticks, edge, edge_ticks) =
         if sc.horiz { (val_line, val_ticks, cat_line, cat_ticks) } else { (cat_line, cat_ticks, val_line, val_ticks) };
     // Each axis: its line (start, end), where along it its ticks fall, and their page direction.
-    let mut axes: Vec<(Option<(Rgba, f64)>, V3, V3, Vec<V3>, (f64, f64))> = vec![
+    let mut axes: Vec<(Option<crate::chart::ChartPen<'_>>, V3, V3, Vec<V3>, (f64, f64))> = vec![
         (floor, [0.0; 3], [size[0], 0.0, 0.0], floor_ticks.iter().map(|&t| [t, 0.0, 0.0]).collect(), (0.0, 1.0)),
         (edge, [0.0; 3], [0.0, size[1], 0.0], edge_ticks.iter().map(|&t| [0.0, t, 0.0]).collect(), (-1.0, 0.0)),
     ];
     if sc.rows > 1 {
         let ticks = (0..=sc.rows).map(|k| [size[0], 0.0, k as f64 * sc.pitch]).collect();
-        axes.push((Some(IMPLICIT_LINE), [size[0], 0.0, 0.0], [size[0], 0.0, sc.depth], ticks, (1.0, 0.0)));
+        axes.push((Some(IMPLICIT_LINE.into()), [size[0], 0.0, 0.0], [size[0], 0.0, sc.depth], ticks, (1.0, 0.0)));
     }
     ctx.set_transform(m);
     for (line, a, b, ticks, (dx, dy)) in axes {
-        let Some((col, width)) = line else { continue };
+        let Some(crate::chart::ChartPen { col, width, dash }) = line else { continue };
         let mut path = BezPath::new();
         path.move_to(sc.page(a));
         path.line_to(sc.page(b));
@@ -690,7 +690,7 @@ fn draw_axes(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
             path.line_to((p.x + dx * IMPLICIT_TICK, p.y + dy * IMPLICIT_TICK));
         }
         ctx.set_paint(color(col, 1.0));
-        ctx.set_stroke(kurbo::Stroke::new(width));
+        ctx.set_stroke(crate::chart::dashed_stroke(kurbo::Stroke::new(width), dash, &path));
         ctx.stroke_path(&path);
     }
 }

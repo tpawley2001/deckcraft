@@ -222,6 +222,8 @@ mod tests_chart_bubble_axis_fit;
 #[cfg(test)]
 mod tests_chart_cat_label_ellipsis;
 #[cfg(test)]
+mod tests_chart_dash;
+#[cfg(test)]
 mod tests_chart_label_order;
 #[cfg(test)]
 mod tests_chart_mid_crossing_plot;

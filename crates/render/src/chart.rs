@@ -255,10 +255,12 @@ pub(crate) fn cast_shadows(ctx: &mut dyn Canvas, rctx: &Ctx, sh: &deckcraft_mode
 }
 
 /// A bar series' outline (`c:spPr/a:ln`) where the file gives it a solid colour: colour and width.
-pub(crate) fn bar_outline(ctx: &Ctx, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
+pub(crate) fn bar_outline<'a>(ctx: &Ctx, s: &'a deckcraft_model::chart::Series) -> Option<ChartPen<'a>> {
     let l = s.line.as_ref()?;
     match l.fill.as_ref()? {
-        Fill::Solid { color: cc } => Some((ctx.color(cc, None), l.width.unwrap_or(0.75).clamp(0.0, 20.0))),
+        Fill::Solid { color: cc } => {
+            Some(ChartPen { col: ctx.color(cc, None), width: l.width.unwrap_or(0.75).clamp(0.0, 20.0), dash: line_dash(Some(l)) })
+        }
         _ => None,
     }
 }
@@ -897,8 +899,9 @@ fn chart_outline(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, w: f64,
     }
     ctx.set_transform(m);
     ctx.set_paint(color(rctx.color(cc, None), 1.0));
-    ctx.set_stroke(kurbo::Stroke::new(lw));
-    ctx.stroke_path(&Rect::new(0.0, 0.0, w, h).to_path(0.1));
+    let frame = Rect::new(0.0, 0.0, w, h).to_path(0.1);
+    ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(lw), line_dash(Some(l)), &frame));
+    ctx.stroke_path(&frame);
 }
 
 struct ChartFrame<'a> {
@@ -922,10 +925,59 @@ pub(crate) const IMPLICIT_LINE: (Rgba, f64) = (Rgba::rgb(0x86, 0x86, 0x86), 0.75
 /// Length in points of the value axis' implicit outside tick marks.
 pub(crate) const IMPLICIT_TICK: f64 = 5.5;
 
+/// How a chart line is stroked: colour, width in points and the line's dash (`a:prstDash` /
+/// `a:custDash`, ECMA-376 Part 1 §20.1.8.48 and §20.1.8.21), if any.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ChartPen<'a> {
+    pub col: Rgba,
+    pub width: f64,
+    pub dash: Option<&'a deckcraft_model::style::Dash>,
+}
+
+impl From<(Rgba, f64)> for ChartPen<'_> {
+    fn from((col, width): (Rgba, f64)) -> Self {
+        ChartPen { col, width, dash: None }
+    }
+}
+
+/// A line's dash, unless it is solid.
+pub(crate) fn line_dash(line: Option<&deckcraft_model::Line>) -> Option<&deckcraft_model::style::Dash> {
+    line.and_then(|l| l.dash.as_ref()).filter(|d| !d.pattern().is_empty())
+}
+
+/// `sk` dashed with `dash` along `path`, as a shape's line is (`stroke.rs`): the pattern's
+/// lengths are multiples of the line width, round caps sit inside each dash, and square caps
+/// end each dash flat. Each sub-path starts at the pattern's start.
+pub(crate) fn dashed_stroke(sk: kurbo::Stroke, dash: Option<&deckcraft_model::style::Dash>, path: &BezPath) -> kurbo::Stroke {
+    let Some(d) = dash else { return sk };
+    let w = sk.width;
+    let pat: Vec<f64> = d.pattern().iter().map(|v| v * w.max(0.75)).collect();
+    let pat = crate::stroke::limit_dash_count(path, crate::stroke::dash_with_caps(pat, sk.start_cap, w));
+    if pat.is_empty() || !pat.iter().all(|v| v.is_finite() && *v > 0.0) {
+        return sk;
+    }
+    let sk = if sk.start_cap == kurbo::Cap::Square { sk.with_caps(kurbo::Cap::Butt) } else { sk };
+    sk.with_dashes(0.0, pat)
+}
+
+/// A series line's stroke `sk` dashed with the series' `a:ln` dash, if it has one. A dashed line
+/// takes the line's own cap (`a:ln cap`) when it gives one; a solid line keeps `sk` as it is.
+pub(crate) fn series_line_stroke(line: Option<&deckcraft_model::Line>, sk: kurbo::Stroke, path: &BezPath) -> kurbo::Stroke {
+    use deckcraft_model::style::LineCap;
+    let Some(dash) = line_dash(line) else { return sk };
+    let sk = match line.and_then(|l| l.cap) {
+        Some(LineCap::Flat) => sk.with_caps(kurbo::Cap::Butt),
+        Some(LineCap::Round) => sk.with_caps(kurbo::Cap::Round),
+        Some(LineCap::Square) => sk.with_caps(kurbo::Cap::Square),
+        None => sk,
+    };
+    dashed_stroke(sk, Some(dash), path)
+}
+
 /// A chart line's colour and width: the file's own (`None` when it has `a:noFill`), else
 /// `fallback`. A line without a fill of its own takes the fallback's colour.
-pub(crate) fn chart_line(ctx: &Ctx, line: Option<&deckcraft_model::Line>, fallback: (Rgba, f64)) -> Option<(Rgba, f64)> {
-    let Some(l) = line else { return Some(fallback) };
+pub(crate) fn chart_line<'a>(ctx: &Ctx, line: Option<&'a deckcraft_model::Line>, fallback: (Rgba, f64)) -> Option<ChartPen<'a>> {
+    let Some(l) = line else { return Some(fallback.into()) };
     let col = match &l.fill {
         Some(Fill::None) => return None,
         Some(Fill::Solid { color: cc }) => ctx.color(cc, None),
@@ -933,13 +985,15 @@ pub(crate) fn chart_line(ctx: &Ctx, line: Option<&deckcraft_model::Line>, fallba
         _ => fallback.0,
     };
     let width = l.width.filter(|w| w.is_finite()).unwrap_or(fallback.1).clamp(0.25, 20.0);
-    Some((col, width))
+    Some(ChartPen { col, width, dash: line_dash(Some(l)) })
 }
 
 /// Strokes gridlines or axis lines. Under an unrotated transform each horizontal or vertical
 /// segment is moved by under a pixel so its edges fall on device pixels: crisp lines, as
-/// PowerPoint draws them, rather than half-covered pixel rows either side.
-pub(crate) fn stroke_chart_line(ctx: &mut dyn Canvas, m: Affine, path: &BezPath, (col, width): (Rgba, f64)) {
+/// PowerPoint draws them, rather than half-covered pixel rows either side. A dashed line starts
+/// its pattern afresh at each segment.
+pub(crate) fn stroke_chart_line<'a>(ctx: &mut dyn Canvas, m: Affine, path: &BezPath, pen: impl Into<ChartPen<'a>>) {
+    let ChartPen { col, width, dash } = pen.into();
     let [a, b, c, d, e, f] = m.as_coeffs();
     let mut snapped = BezPath::new();
     if b == 0.0 && c == 0.0 && a != 0.0 && d != 0.0 {
@@ -979,7 +1033,7 @@ pub(crate) fn stroke_chart_line(ctx: &mut dyn Canvas, m: Affine, path: &BezPath,
     }
     ctx.set_transform(m);
     ctx.set_paint(color(col, 1.0));
-    ctx.set_stroke(kurbo::Stroke::new(width));
+    ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(width), dash, &snapped));
     ctx.stroke_path(&snapped);
 }
 
@@ -2319,7 +2373,7 @@ struct AxisLines<'a> {
 }
 
 /// The category axis line's colour and width.
-fn category_axis_line(rctx: &Ctx, c: &Chart) -> Option<(Rgba, f64)> {
+fn category_axis_line<'a>(rctx: &Ctx, c: &'a Chart) -> Option<ChartPen<'a>> {
     chart_line(rctx, c.cat_axis_line.as_ref(), if c.implicit_format { IMPLICIT_LINE } else { (Rgba::rgb(0xBF, 0xBF, 0xBF), 0.75) })
 }
 
@@ -2444,7 +2498,7 @@ fn draw_axis_lines(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, axes:
     // outside tick marks at the major units.
     let val_line = match &c.val_axis_line {
         Some(l) => chart_line(rctx, Some(l), IMPLICIT_LINE),
-        None => implicit.then_some(IMPLICIT_LINE),
+        None => implicit.then_some(IMPLICIT_LINE.into()),
     };
     if let Some(line) = val_line.filter(|_| !c.y_hidden) {
         let mut ax = BezPath::new();
@@ -2489,11 +2543,13 @@ const LEGEND_ROW_GAP_MAX_COUNT: usize = 6;
 const LEGEND_ROW_GAP_TEXT_SHARE: f64 = 0.163;
 
 #[derive(Clone)]
-struct LegendItem {
+struct LegendItem<'a> {
     name: String,
     paint: Paint,
-    outline: Option<(Rgba, f64)>,
+    outline: Option<ChartPen<'a>>,
     line_width: Option<f64>,
+    /// A line series' dash, drawn in its legend key line.
+    line_dash: Option<&'a deckcraft_model::style::Dash>,
     marker: Option<(String, f64, MarkerPaint)>,
     /// The key is a round dot (a bubble series) rather than a square.
     round: bool,
@@ -2503,7 +2559,7 @@ struct LegendDraw<'a, 'ctx> {
     rctx: &'a Ctx<'ctx>,
     chart: &'a Chart,
     transform: Affine,
-    items: &'a [LegendItem],
+    items: &'a [LegendItem<'a>],
     base: f64,
     text_color: Rgba,
     width: f64,
@@ -2535,7 +2591,7 @@ struct LegendDraw<'a, 'ctx> {
 const RIGHT_LEGEND_TEXT_END: f64 = AUTO_PAD_RIGHT;
 const RIGHT_LEGEND_TEXT_END_EM: f64 = 0.48;
 
-fn legend_key_width(item: &LegendItem, line_keys: bool, has_stroked_line: bool, mixed_key_slot: f64, base: f64) -> f64 {
+fn legend_key_width(item: &LegendItem<'_>, line_keys: bool, has_stroked_line: bool, mixed_key_slot: f64, base: f64) -> f64 {
     if has_stroked_line && (item.line_width.is_some() || (item.marker.is_none() && !item.round)) {
         mixed_key_slot
     } else if item.line_width.is_some() && line_keys {
@@ -2561,7 +2617,7 @@ const LEGEND_LINE_KEY_GAP_EM: f64 = 0.02;
 /// ([`legend_key_width`]), and PowerPoint starts all their texts at one x, right after that slot
 /// (see [`LEGEND_LINE_KEY_GAP_EM`]; measured on its PDF export of a 3 bar + 2 line combo chart,
 /// 18 pt Calibri, right legend: every row's text ink begins at 533.76 pt).
-fn legend_key_gap(item: &LegendItem, has_stroked_line: bool, base: f64) -> f64 {
+fn legend_key_gap(item: &LegendItem<'_>, has_stroked_line: bool, base: f64) -> f64 {
     let shared_slot = item.line_width.is_some() || (item.marker.is_none() && !item.round);
     if item.marker.is_some() && item.line_width.is_none() {
         0.0
@@ -2591,7 +2647,7 @@ fn draw_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect) -> R
     let own = |i: usize| c.legend_entries.iter().find(|e| usize::try_from(e.idx).ok() == Some(i));
     // An entry the file deletes (`c:legendEntry/c:delete`) is left out and the others close up;
     // its series is still plotted. With every entry deleted no legend is drawn.
-    let mut shown: Vec<LegendItem> = Vec::with_capacity(draw.items.len());
+    let mut shown: Vec<LegendItem<'_>> = Vec::with_capacity(draw.items.len());
     let mut styles: Vec<(f64, bool, Rgba)> = Vec::with_capacity(draw.items.len());
     for (i, item) in draw.items.iter().enumerate() {
         let e = own(i);
@@ -2618,15 +2674,15 @@ fn draw_shown_legend(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, area: Rect
     // A filled series' square key (bar, column, area, pie): PowerPoint draws it 0.5493 x the legend
     // text size (9.89 pt at 18 pt, 4.94 pt at 9 pt, on its PDF export) and starts the text 0.25 x
     // the size after it. A bubble series' round dot keeps its own slot.
-    let filled_square = |item: &LegendItem| item.line_width.is_none() && item.marker.is_none() && !item.round;
+    let filled_square = |item: &LegendItem<'_>| item.line_width.is_none() && item.marker.is_none() && !item.round;
     let line_keys = matches!(c.kind, ChartType::Line | ChartType::LineMarkers | ChartType::Scatter | ChartType::Combo);
     let has_stroked_line = line_keys && legend_items.iter().any(|item| item.line_width.is_some());
     let mixed_key_slot = if has_stroked_line { 19.25 + legend_items.iter().filter_map(|item| item.line_width).fold(0.0_f64, f64::max) } else { 0.0 };
-    let key_width = |item: &LegendItem| legend_key_width(item, line_keys, has_stroked_line, mixed_key_slot, base);
+    let key_width = |item: &LegendItem<'_>| legend_key_width(item, line_keys, has_stroked_line, mixed_key_slot, base);
     // A marker drawn without its line (a scatter series whose line is `a:noFill`) sits centred in
     // the line key's slot, and PowerPoint starts the text right after that slot: measured on its
     // PDF, the text begins 10.4 pt right of the marker's centre at 18 pt (half the 23 pt slot).
-    let key_gap = |item: &LegendItem| legend_key_gap(item, has_stroked_line, base);
+    let key_gap = |item: &LegendItem<'_>| legend_key_gap(item, has_stroked_line, base);
     let text_ws: Vec<f64> = legend_items
         .iter()
         .zip(styles)
@@ -2764,7 +2820,7 @@ fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: 
     let legend_items = draw.items;
     let (mut x, mut y) = (origin.x, origin.y);
     for (item, &(sz, bold, col)) in legend_items.iter().zip(styles) {
-        let LegendItem { name, paint, outline, line_width, marker, round } = item;
+        let LegendItem { name, paint, outline, line_width, line_dash, marker, round } = item;
         let kw = legend_key_width(item, layout.line_keys, layout.has_stroked_line, layout.mixed_key_slot, base);
         if let (Some(lw), Paint::Color(col)) = (line_width, paint) {
             let mut key = BezPath::new();
@@ -2774,7 +2830,7 @@ fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: 
             key.line_to((line_x + line_width, y + base * 0.65));
             ctx.set_transform(m);
             ctx.set_paint(color(*col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Round));
+            ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(*lw).with_caps(kurbo::Cap::Round), *line_dash, &key));
             ctx.stroke_path(&key);
         } else if marker.is_none() {
             let key = if *round {
@@ -2789,10 +2845,10 @@ fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: 
                 Rect::new(key_x, cy - drawn_height / 2.0, key_x + drawn_width, cy + drawn_height / 2.0).to_path(0.1)
             };
             fill_path_with(ctx, paint, &key, m);
-            if let Some((oc, ow)) = outline.filter(|o| o.1 > 0.0) {
+            if let Some(o) = outline.filter(|o| o.width > 0.0) {
                 ctx.set_transform(m);
-                ctx.set_paint(color(oc, 1.0));
-                ctx.set_stroke(kurbo::Stroke::new(ow.min(base * 0.2)));
+                ctx.set_paint(color(o.col, 1.0));
+                ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(o.width.min(base * 0.2)), o.dash, &key));
                 ctx.stroke_path(&key);
             }
         }
@@ -2823,7 +2879,7 @@ fn draw_legend_entries(ctx: &mut dyn Canvas, draw: &LegendDraw<'_, '_>, origin: 
     }
 }
 
-fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
+fn build_legend_items<'a>(rctx: &Ctx, c: &'a Chart, pie: bool, waterfall: bool) -> Vec<LegendItem<'a>> {
     let mut items = legend_items_in_order(rctx, c, pie, waterfall);
     // A stacked area chart's vertical legend lists its series top-down, as they are stacked.
     // A clustered horizontal bar chart's legend runs in the order its bars run up each category,
@@ -2835,7 +2891,7 @@ fn build_legend_items(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<
     items
 }
 
-fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> Vec<LegendItem> {
+fn legend_items_in_order<'a>(rctx: &Ctx, c: &'a Chart, pie: bool, waterfall: bool) -> Vec<LegendItem<'a>> {
     if waterfall {
         ["Increase", "Decrease", "Total"]
             .iter()
@@ -2845,6 +2901,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                 paint: Paint::Color(series_color(rctx, c, i)),
                 outline: None,
                 line_width: None,
+                line_dash: None,
                 marker: None,
                 round: false,
             })
@@ -2859,6 +2916,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                 paint: Paint::Color(series_color(rctx, c, i)),
                 outline: None,
                 line_width: None,
+                line_dash: None,
                 marker: None,
                 round: false,
             })
@@ -2879,7 +2937,15 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
             }
         };
         (0..c.categories.len())
-            .map(|i| LegendItem { name: c.category_label(i), paint: key_paint(i), outline: None, line_width: None, marker: None, round: false })
+            .map(|i| LegendItem {
+                name: c.category_label(i),
+                paint: key_paint(i),
+                outline: None,
+                line_width: None,
+                line_dash: None,
+                marker: None,
+                round: false,
+            })
             .collect()
     } else {
         c.series
@@ -2893,7 +2959,15 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         None => styled_paint(rctx, c, series_color(rctx, c, i)),
                         Some(_) => paint_of(rctx, s.fill.as_ref(), series_color(rctx, c, i)),
                     };
-                    return LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None, marker: None, round: true };
+                    return LegendItem {
+                        name: s.name.clone(),
+                        paint,
+                        outline: bar_outline(rctx, s),
+                        line_width: None,
+                        line_dash: None,
+                        marker: None,
+                        round: true,
+                    };
                 }
                 let line =
                     !k.is_bar_like() && !matches!(k, ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::FilledRadar);
@@ -2940,6 +3014,7 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         outline: None,
                         marker,
                         round: false,
+                        line_dash: line_dash(s.line.as_ref()),
                         line_width: (!matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None))).then(|| {
                             s.line
                                 .as_ref()
@@ -2956,13 +3031,22 @@ fn legend_items_in_order(rctx: &Ctx, c: &Chart, pie: bool, waterfall: bool) -> V
                         None => styled_paint(rctx, c, series_color(rctx, c, i)),
                         f => paint_of(rctx, f.as_ref(), series_color(rctx, c, i)),
                     };
-                    LegendItem { name: s.name.clone(), paint, outline: bar_outline(rctx, s), line_width: None, marker: None, round: false }
+                    LegendItem {
+                        name: s.name.clone(),
+                        paint,
+                        outline: bar_outline(rctx, s),
+                        line_width: None,
+                        line_dash: None,
+                        marker: None,
+                        round: false,
+                    }
                 } else {
                     LegendItem {
                         name: s.name.clone(),
                         paint: Paint::Color(series_fill(rctx, c, i, Some(s))),
                         outline: None,
                         line_width: None,
+                        line_dash: None,
                         marker: None,
                         round: false,
                     }
@@ -2989,8 +3073,8 @@ struct GridlineDrawing<'a, 'ctx> {
     /// The gap between the plot's bottom and a horizontal value axis' labels, in points.
     under_gap: f64,
     /// Major and minor gridlines' colour and width; `None`: not drawn.
-    grid_line: Option<(Rgba, f64)>,
-    minor_line: Option<(Rgba, f64)>,
+    grid_line: Option<ChartPen<'a>>,
+    minor_line: Option<ChartPen<'a>>,
     min: f64,
     max: f64,
     step: f64,
@@ -3681,7 +3765,11 @@ fn draw_lines(ctx: &mut dyn Canvas, draw: &mut LineDrawing<'_, '_>) {
         } else if !matches!(s.line.as_ref().and_then(|l| l.fill.as_ref()), Some(Fill::None)) {
             let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(default_line_width(c)).clamp(0.25, 20.0);
             ctx.set_paint(color(col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(lw).with_join(kurbo::Join::Round).with_caps(kurbo::Cap::Round));
+            ctx.set_stroke(series_line_stroke(
+                s.line.as_ref(),
+                kurbo::Stroke::new(lw).with_join(kurbo::Join::Round).with_caps(kurbo::Cap::Round),
+                &p,
+            ));
             ctx.stroke_path(&p);
         }
         if has_markers(kind, s) {
@@ -3886,9 +3974,9 @@ fn draw_bubbles(
         let circle = kurbo::Circle::new(q, d / 2.0).to_path(0.1);
         if !positive {
             // A negative bubble is its outline only.
-            let (col, w) = outline.unwrap_or((series_fill(rctx, c, si, Some(s)), 0.75));
-            ctx.set_paint(color(col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(w.clamp(0.25, 20.0)));
+            let o = outline.unwrap_or((series_fill(rctx, c, si, Some(s)), 0.75).into());
+            ctx.set_paint(color(o.col, 1.0));
+            ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(o.width.clamp(0.25, 20.0)), o.dash, &circle));
             ctx.stroke_path(&circle);
             continue;
         }
@@ -3907,9 +3995,9 @@ fn draw_bubbles(
             }
             Paint::Nothing => {}
         }
-        if let Some((col, w)) = outline {
-            ctx.set_paint(color(col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(w.clamp(0.25, 20.0)));
+        if let Some(o) = outline {
+            ctx.set_paint(color(o.col, 1.0));
+            ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(o.width.clamp(0.25, 20.0)), o.dash, &circle));
             ctx.stroke_path(&circle);
         }
     }
@@ -3919,6 +4007,8 @@ fn draw_bubbles(
 pub(crate) struct MarkerPaint {
     fill: Paint,
     outline: Option<(Paint, f64)>,
+    /// The marker's own outline dash (`c:marker/c:spPr/a:ln/a:prstDash`).
+    outline_dash: Option<deckcraft_model::style::Dash>,
     automatic_outline: bool,
     round_join: bool,
 }
@@ -3948,7 +4038,13 @@ pub(crate) fn marker_paint(
         None if line_hidden => Some((Paint::Color(fallback), 0.75)),
         None => Some((Paint::Color(fallback), width)),
     };
-    MarkerPaint { fill: paint(fill), outline, automatic_outline: line.is_none(), round_join: line.is_none() && line_hidden }
+    MarkerPaint {
+        fill: paint(fill),
+        outline,
+        outline_dash: line_dash(line).cloned(),
+        automatic_outline: line.is_none(),
+        round_join: line.is_none() && line_hidden,
+    }
 }
 
 fn stroke_marker(ctx: &mut dyn Canvas, path: &BezPath, paint: &MarkerPaint, m: Affine, open: bool) {
@@ -3960,11 +4056,12 @@ fn stroke_marker(ctx: &mut dyn Canvas, path: &BezPath, paint: &MarkerPaint, m: A
             Paint::Pattern(_, fg, _) => ctx.set_paint(color(*fg, 1.0)),
             Paint::Nothing => return,
         }
-        ctx.set_stroke(kurbo::Stroke::new(if open && paint.automatic_outline { 0.75 } else { *width }).with_join(if paint.round_join {
+        let sk = kurbo::Stroke::new(if open && paint.automatic_outline { 0.75 } else { *width }).with_join(if paint.round_join {
             kurbo::Join::Round
         } else {
             kurbo::Join::Miter
-        }));
+        });
+        ctx.set_stroke(dashed_stroke(sk, paint.outline_dash.as_ref(), path));
         ctx.stroke_path(path);
     }
 }
@@ -4183,11 +4280,12 @@ fn draw_bars(ctx: &mut dyn Canvas, draw: &BarDrawing<'_, '_>) -> Vec<(f64, f64, 
             // joins each bar's end to the next bar's start.
             let paint = if waterfall { waterfall_paint(rctx, c, i, a, b) } else { bar_paint(rctx, c, *si, i, s, point_fills.get(bi)) };
             fill_with(ctx, &paint, r.abs(), m);
-            if !waterfall && let Some((oc, ow)) = bar_outline(rctx, s).filter(|o| o.1 > 0.0) {
+            if !waterfall && let Some(o) = bar_outline(rctx, s).filter(|o| o.width > 0.0) {
+                let edge = r.abs().to_path(0.1);
                 ctx.set_transform(m);
-                ctx.set_paint(color(oc, 1.0));
-                ctx.set_stroke(kurbo::Stroke::new(ow));
-                ctx.stroke_path(&r.abs().to_path(0.1));
+                ctx.set_paint(color(o.col, 1.0));
+                ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(o.width), o.dash, &edge));
+                ctx.stroke_path(&edge);
             }
             if waterfall && c.waterfall_connectors && i + 1 < ncat && !horiz {
                 // PowerPoint's connector: `tx1` at lumMod 15 % / lumOff 85 % (D9D9D9 on the
@@ -4283,10 +4381,10 @@ mod bar_label_tests {
 /// (`None` for `a:noFill`), else the chart style's. Styles 1-16 (rows 1 and 2 of the ECMA-376
 /// §21.2.2.196 grid, 2 being the default) draw slices with no outline, as PowerPoint does; the later
 /// styles separate them with a 1 pt white line.
-fn pie_slice_border(rctx: &Ctx, c: &Chart, s: &deckcraft_model::chart::Series) -> Option<(Rgba, f64)> {
+fn pie_slice_border<'a>(rctx: &Ctx, c: &Chart, s: &'a deckcraft_model::chart::Series) -> Option<ChartPen<'a>> {
     match &s.line {
         Some(l) => chart_line(rctx, Some(l), (Rgba::WHITE, 1.0)),
-        None if c.style > 16 => Some((Rgba::WHITE, 1.0)),
+        None if c.style > 16 => Some((Rgba::WHITE, 1.0).into()),
         None => None,
     }
 }
@@ -4373,9 +4471,9 @@ fn draw_pie(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (area, frame
             ctx.set_stroke(kurbo::Stroke::new(0.75).with_caps(kurbo::Cap::Butt));
             ctx.stroke_path(&rim);
         }
-        if let Some((line_col, line_w)) = border {
+        if let Some(ChartPen { col: line_col, width: line_w, dash: line_dash }) = border {
             ctx.set_paint(color(line_col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(line_w));
+            ctx.set_stroke(dashed_stroke(kurbo::Stroke::new(line_w), line_dash, &p));
             // Under a shadow only the straight edges between slices are lined, inside the slice: the
             // shadow shows right up to the coloured rim, as PowerPoint draws it.
             if shadow.is_some() {

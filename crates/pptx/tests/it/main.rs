@@ -15,6 +15,7 @@ mod chart_disp_blanks;
 mod chart_embed;
 mod chart_label_pos_valid;
 mod chart_legend_manual_layout;
+mod chart_line_dash;
 mod chart_line_markers;
 mod chart_tick_marks;
 mod chart_title_manual_layout;

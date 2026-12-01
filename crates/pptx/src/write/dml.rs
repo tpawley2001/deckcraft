@@ -315,20 +315,7 @@ pub fn line(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, l: &Line) {
             _ => {}
         }
     }
-    match &l.dash {
-        Some(Dash::Preset { name }) => {
-            let n = if Dash::PRESETS.contains(&name.as_str()) { name.as_str() } else { "solid" };
-            w.val("a:prstDash", n);
-        }
-        Some(Dash::Custom { pattern }) if !pattern.is_empty() => {
-            w.open0("a:custDash");
-            for (d, s) in pattern.iter().take(64) {
-                w.empty("a:ds", A::new().a("d", pct(*d).max(0)).a("sp", pct(*s).max(0)));
-            }
-            w.close("a:custDash");
-        }
-        _ => {}
-    }
+    dash(w, l);
     match l.join {
         Some(LineJoin::Round) => w.empty0("a:round"),
         Some(LineJoin::Bevel) => w.empty0("a:bevel"),
@@ -352,6 +339,25 @@ pub fn line(w: &mut W, x: &mut Exp, o: &mut Out, tag: &str, l: &Line) {
         }
     }
     w.close(tag);
+}
+
+/// A line's `a:prstDash` or `a:custDash` (ECMA-376 Part 1 §20.1.8.48, §20.1.8.21); nothing for
+/// a solid line.
+pub(crate) fn dash(w: &mut W, l: &Line) {
+    match &l.dash {
+        Some(Dash::Preset { name }) => {
+            let n = if Dash::PRESETS.contains(&name.as_str()) { name.as_str() } else { "solid" };
+            w.val("a:prstDash", n);
+        }
+        Some(Dash::Custom { pattern }) if !pattern.is_empty() => {
+            w.open0("a:custDash");
+            for (d, s) in pattern.iter().take(64) {
+                w.empty("a:ds", A::new().a("d", pct(*d).max(0)).a("sp", pct(*s).max(0)));
+            }
+            w.close("a:custDash");
+        }
+        _ => {}
+    }
 }
 
 fn shadow(w: &mut W, tag: &str, s: &deckcraft_model::style::Shadow) {
