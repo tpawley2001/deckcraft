@@ -1,6 +1,5 @@
 use super::catalog::{START_SCREEN, edit_command_of, is_ui_command};
 use super::files::SaveOutcome;
-#[cfg(not(target_arch = "wasm32"))]
 use super::{SlideApp, Value, ViewMode, backstage, doc_window, json, media, qat};
 use craft::ui::patterns::panels::CommandPalette;
 use craft::ui::runtime::commands::{FirePhase, FireSource, Fired};

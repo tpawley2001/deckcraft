@@ -152,6 +152,9 @@ pub(super) fn font_add(_s: &mut Session, p: &Value) -> Result<Value> {
 /// Refreshes installed fonts through the catalogue adapter shared by rendering and the picker.
 pub(super) fn font_rescan(_s: &mut Session, _p: &Value) -> Result<Value> {
     let db = deckcraft_fonts::FontDb::global();
+    #[cfg(not(target_arch = "wasm32"))]
     let faces = db.load_system_fonts();
+    #[cfg(target_arch = "wasm32")]
+    let faces = 0usize;
     Ok(json!({"faces": faces, "families": db.families().len()}))
 }
