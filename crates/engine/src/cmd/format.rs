@@ -329,7 +329,7 @@ fn current_run_with(s: &Session, without_own_effects: bool) -> RunProps {
             // A selected table reads its first selected cell (the whole table without a range: its first cell).
             let body = match &sh.kind {
                 deckcraft_model::ShapeKind::Table(tb) => {
-                    let first = super::table::selected_range(st.selection.cells, sh.id, tb).map_or((0, 0), |(a, _)| a);
+                    let first = super::table::selected_range(st.selection.live_cells(), sh.id, tb).map_or((0, 0), |(a, _)| a);
                     tb.cell(first.0, first.1).map(|c| &c.text)
                 }
                 _ => sh.text.as_ref(),

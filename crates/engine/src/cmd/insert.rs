@@ -221,6 +221,7 @@ pub(crate) fn add_shape(s: &mut Session, cmd: &str, mut shape: Shape, select: bo
         list.push(shape);
         if select {
             sel.shapes = vec![id];
+            sel.cells = None;
             sel.text = None;
         }
         Ok(id)
@@ -344,6 +345,7 @@ fn text_box(s: &mut Session, p: &Value) -> Result<Value> {
         // Start typing immediately.
         s.select(|_, sel| {
             sel.shapes = vec![id];
+            sel.cells = None;
             sel.text = Some(crate::TextSel { shape: id, ..Default::default() });
         })?;
     }

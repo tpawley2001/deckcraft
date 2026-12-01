@@ -169,9 +169,9 @@ pub struct Selection {
 
 impl Selection {
     /// The cell selection, only while its table is the one selected shape (issue #2535).
-    /// Stub: the task replaces this body.
+    /// A range left over after the selection moved to other shapes or another slide is ignored.
     pub fn live_cells(&self) -> Option<(ShapeId, (usize, usize), (usize, usize))> {
-        self.cells
+        self.cells.filter(|c| self.shapes == [c.0])
     }
 }
 

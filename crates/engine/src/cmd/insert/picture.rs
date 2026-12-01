@@ -163,6 +163,7 @@ pub(super) fn picture(s: &mut Session, p: &Value) -> Result<Value> {
                 sh.descr = name.clone();
             }
             sel.shapes = vec![ph_id];
+            sel.cells = None;
             Ok(())
         })?;
         return Ok(json!({"id": ph_id}));

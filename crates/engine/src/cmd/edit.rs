@@ -106,10 +106,11 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
     }
     // Keep a structured cell block alongside the tab-separated text for other apps.
     if let Some(plain) = super::table::selected_cells_text(st).filter(|_| p.get("id").is_none() && p.get("ids").is_none()) {
-        let (id, ..) = st.selection.cells.ok_or_else(|| bad("edit.copy", "select table cells"))?;
+        let (id, ..) = st.selection.live_cells().ok_or_else(|| bad("edit.copy", "select table cells"))?;
         let sh = st.shape(id).ok_or_else(|| bad("edit.copy", "no table"))?;
         let ShapeKind::Table(t) = &sh.kind else { return Err(bad("edit.copy", "not a table")) };
-        let ((r0, c0), (r1, c1)) = super::table::selected_range(st.selection.cells, id, t).ok_or_else(|| bad("edit.copy", "select table cells"))?;
+        let ((r0, c0), (r1, c1)) =
+            super::table::selected_range(st.selection.live_cells(), id, t).ok_or_else(|| bad("edit.copy", "select table cells"))?;
         let mut block = t.clone();
         block.cols = t.cols.iter().skip(c0).take(c1.saturating_sub(c0).saturating_add(1)).copied().collect();
         block.col_ids.clear();
@@ -485,9 +486,9 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
 /// Paste a cell block without changing the destination grid or its merges.
 fn paste_cells(s: &mut Session, cells: &Table, clip: &crate::Clipboard) -> Result<Value> {
     let st = s.doc()?;
-    let target = st.selection.cells.filter(|c| st.selection.shapes == [c.0]).and_then(|(id, ..)| {
+    let target = st.selection.live_cells().and_then(|(id, ..)| {
         let ShapeKind::Table(t) = &st.shape(id)?.kind else { return None };
-        let (start, _) = super::table::selected_range(st.selection.cells, id, t)?;
+        let (start, _) = super::table::selected_range(st.selection.live_cells(), id, t)?;
         Some((id, start))
     });
     if let Some((id, (r0, c0))) = target {
