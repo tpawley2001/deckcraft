@@ -1,8 +1,8 @@
 use super::{
     Affine, BezPath, Canvas, CanvasImage, Ctx, Fallback, Fields, Fill, Image, Opts, Paint, PathMorph, Point, RENDERER, Rect, Region, RenderOpts,
     Renderer, Rgba, ShapeState, SlideFields, TextMorph, canvas, crop_dest, dpi_for_scale, draw_slide, gif_frame, image_dpi, images, morph_path,
-    morph_text, needs_filters, parse_path, pasteboard_region, place_slide, place_slide_with, render_blend, render_shapes, render_slide,
-    render_slide_drawn, slide_extent, text_transform,
+    morph_text, needs_filters, parse_path, pasteboard_region, place_slide, place_slide_with, render_blend, render_shapes, render_shapes_scaled,
+    render_slide, render_slide_drawn, slide_extent, text_transform,
 };
 use deckcraft_model::chart::{ChartType, Trendline, TrendlineType};
 use deckcraft_model::style::ColorRef;
@@ -81,6 +81,36 @@ fn render_shapes_draws_the_selection_on_a_transparent_canvas() {
     let mid = img.pixel(img.width / 2, img.height / 2);
     assert!(mid[0] > 200 && mid[1] < 40 && mid[3] > 200, "{mid:?}");
     assert_eq!(img.pixel(0, 0)[3], 0, "{:?}", img.pixel(0, 0));
+}
+
+#[test]
+fn a_group_picture_takes_in_the_glow_of_a_child_at_its_edge() {
+    // The child fills the group and glows 40 units in a child space twice the group's size: 20 pt
+    // on the slide, past the 8 pt margin, and not 40.
+    let mut child = Shape {
+        id: ShapeId(882),
+        xfrm: Some(Xfrm::new(0.0, 0.0, 200.0, 100.0)),
+        fill: Some(deckcraft_model::Fill::solid(ColorRef::rgb(deckcraft_color::Rgba::rgb(255, 0, 0)))),
+        line: Some(deckcraft_model::Line::none()),
+        ..Default::default()
+    };
+    child.effects = Some(deckcraft_model::Effects {
+        glow: Some(deckcraft_model::style::Glow { color: ColorRef::rgb(deckcraft_color::Rgba::rgb(0, 0, 255)), radius: 40.0 }),
+        ..Default::default()
+    });
+    let g = Shape {
+        id: ShapeId(881),
+        xfrm: Some(Xfrm::new(100.0, 100.0, 100.0, 50.0)),
+        kind: ShapeKind::Group { children: vec![child], child: Xfrm::new(0.0, 0.0, 200.0, 100.0) },
+        ..Default::default()
+    };
+    let p = deck_with(vec![g]);
+    let (img, k) = render_shapes_scaled(&p, &p.slides[0], &[ShapeId(881)], 1.0).expect("picture");
+    assert_eq!(k, 1.0);
+    assert!((140..150).contains(&img.width), "{}", img.width);
+    // 12 pt left of the group's box, where the 8 pt margin alone would have cut: still glowing.
+    let px = img.pixel(img.width / 2 - 62, img.height / 2);
+    assert!(px[3] > 0 && px[2] > px[0], "{px:?}");
 }
 
 #[test]
