@@ -249,6 +249,24 @@ impl Show {
         self.step_end = now;
     }
 
+    /// Play the starting slide's transition into the show, from black (#2085): there is no old
+    /// slide yet, so `from` stays `None` and the transition's old-slide layers draw black.
+    /// A transition preview set `trans` itself (from the previous slide, #1654) and is left alone.
+    pub(crate) fn opening_transition(&mut self, doc: &Presentation, now: f64) {
+        if self.preview_only {
+            return;
+        }
+        let (kind, option, dur) = doc
+            .effective_transition(self.state.slide)
+            .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
+            .unwrap_or(("none".into(), String::new(), 0.0));
+        self.trans = if kind != "none" && dur > 0.0 && !doc.show.without_animation {
+            Some(Transition { from: None, start: now, kind, option, dur, reverse: false })
+        } else {
+            None
+        };
+    }
+
     /// Identity of the show state a queued window-point event belongs to.
     pub(crate) fn input_state(&self) -> ShowInputState {
         let bits = |v: f32| if v.is_finite() { v.to_bits() } else { 0 };

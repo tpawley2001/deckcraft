@@ -69,7 +69,8 @@ impl Session {
                 }
                 if transform {
                     let (pts, rot) = box_handles(&x);
-                    if !flags.no_rot && (rot - p).hypot() <= tol * 1.8 && st.selection.text.is_none() {
+                    // Also while typing in the box: its rotation handle still turns it, as in PowerPoint.
+                    if !flags.no_rot && (rot - p).hypot() <= tol * 1.8 {
                         return Some(Hit::Rotate { id: *id });
                     }
                     for (i, q) in pts.iter().enumerate().filter(|_| !flags.no_resize) {

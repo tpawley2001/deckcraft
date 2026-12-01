@@ -19,16 +19,26 @@ pub(crate) fn chart_design(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
             .show(ui);
         Menu::new("Change Chart Type").opened_by(&opener.response, Trigger::Click).show(ui, |ui, cx| {
             let id = app.session.active().and_then(|d| d.selection.shapes.first().copied());
-            for kind in chart_menu_types() {
-                let Some(kind) = kind else {
-                    Divider::horizontal().show(ui);
-                    continue;
-                };
+            let current = app.session.active().and_then(|d| {
+                d.selected_shapes().into_iter().find_map(|s| match &s.kind {
+                    deckcraft_model::ShapeKind::Chart(c) => Some(c.kind),
+                    _ => None,
+                })
+            });
+            let params = |kind: deckcraft_model::chart::ChartType| {
                 let mut params = json!({"type": format!("{kind:?}")});
                 if let Some(id) = id {
                     params["id"] = json!(id.0);
                 }
-                if MenuItem::command(CommandRef::with_params("chart.type", params)).label(kind.label()).show(ui).ran {
+                params
+            };
+            if let Some(kind) = crate::chartgallery::picker(ui, cx, &deckcraft_model::chart::ChartType::MAIN, current) {
+                let _ = app.run("chart.type", params(kind));
+            }
+            Divider::horizontal().show(ui);
+            // The rest by name.
+            for kind in chart_menu_types().into_iter().skip_while(Option::is_some).flatten() {
+                if MenuItem::command(CommandRef::with_params("chart.type", params(kind))).label(kind.label()).show(ui).ran {
                     cx.request_close();
                 }
             }

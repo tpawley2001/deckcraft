@@ -8,6 +8,7 @@ pub mod backstage;
 /// Broadside's app icon, drawn in code.
 pub mod brand_icon;
 pub mod canvas;
+pub mod chartgallery;
 pub mod control;
 pub mod dialogs;
 pub mod doc_window;

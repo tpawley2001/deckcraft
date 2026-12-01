@@ -483,6 +483,10 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
                 // The kept workbook belongs to the `chartEx` part; the fallback has none.
                 plain.kept = Default::default();
             }
+            // A chart made here carries the text sizes it is drawn at, so PowerPoint draws it so.
+            if let Some(xf) = &s.xfrm {
+                super::chart::fill_drawn_text_sizes(&mut plain, xf.w, xf.h);
+            }
             let rid = x.chart_rel(o, &plain);
             frame_open(w, x, o, id, s);
             w.open("a:graphicData", A::new().a("uri", "http://schemas.openxmlformats.org/drawingml/2006/chart"));
