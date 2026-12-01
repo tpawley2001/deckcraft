@@ -1,15 +1,15 @@
 //! The gradient editor of the Format pane (shape fill and slide background): preset variations,
-//! type, direction, angle and a stop bar (add, drag, recolour, set transparency, remove stops); and
+//! type, direction, angle and a stop bar (add, drag, recolour, set transparency and brightness, remove stops); and
 //! the pattern editor: a gallery of the preset patterns with foreground and background colors.
 
 use craft::color_ui::gradient::{ColorStop, GradientStops, StopRows, StopRules};
-use craft::color_ui::ui::gradient::{GradientEditor, StopFields};
+use craft::color_ui::ui::gradient::{GradientEditor, StopFields, StopRef};
 use craft::i18n::Word;
 use craft::theme::{Rgba, Srgba};
 use craft::ui::buttons::IconButton;
 use craft::ui::contract::overlay::Anchor;
 use craft::ui::contract::{Bind, Entry, FieldLayout, Props as _, Show as _, ShowContainer as _, clicked};
-use craft::ui::form::Field;
+use craft::ui::form::{Field, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::list::ThumbAspect;
 use craft::ui::pickers::Select;
@@ -48,8 +48,8 @@ pub fn gradient_json(g: &Gradient) -> Value {
     let stops: Vec<Value> = g.stops.iter().map(|s| json!([s.pos, cref_param(&s.color)])).collect();
     let flip = g.flip.map(GradientFlip::xml);
     match &g.shape {
-        GradientShape::Linear { angle, .. } => {
-            json!({"stops": stops, "kind": "linear", "angle": angle, "rotateWithShape": g.rotate_with_shape, "flip": flip})
+        GradientShape::Linear { angle, scaled } => {
+            json!({"stops": stops, "kind": "linear", "angle": angle, "scaled": scaled, "tile": g.tile, "rotateWithShape": g.rotate_with_shape, "flip": flip})
         }
         GradientShape::Path { path, focus } => {
             let kind = match path.as_str() {
@@ -57,7 +57,7 @@ pub fn gradient_json(g: &Gradient) -> Value {
                 "shape" => "path",
                 _ => "radial",
             };
-            json!({"stops": stops, "kind": kind, "focus": focus, "rotateWithShape": g.rotate_with_shape, "flip": flip})
+            json!({"stops": stops, "kind": kind, "focus": focus, "tile": g.tile, "rotateWithShape": g.rotate_with_shape, "flip": flip})
         }
     }
 }
@@ -71,6 +71,44 @@ fn with_alpha(mut c: ColorRef, a: f64) -> ColorRef {
     if a < 0.999 {
         c.mods.push(ColorTransform::Alpha((a.clamp(0.0, 1.0) * 100_000.0).round() as i32));
     }
+    c
+}
+
+/// Brightness (-1..1) of a stop colour as PowerPoint's slider shows it: `lumMod` and `lumOff` read
+/// back as the lighter or darker amount, and a colour without them is 0.
+pub fn brightness_of(c: &ColorRef) -> f64 {
+    let find = |f: fn(&ColorTransform) -> Option<i32>| c.mods.iter().find_map(f).map(|v| v as f64 / 100_000.0);
+    let off = find(|m| if let ColorTransform::LumOff(v) = m { Some(*v) } else { None }).unwrap_or(0.0);
+    let modulate = find(|m| if let ColorTransform::LumMod(v) = m { Some(*v) } else { None }).unwrap_or(1.0);
+    (if off != 0.0 { off } else { modulate - 1.0 }).clamp(-1.0, 1.0)
+}
+
+/// `c` at brightness `b` (-1..1), written as PowerPoint writes it: lighter is `lumMod` 1-b with
+/// `lumOff` b, darker is `lumMod` 1+b. Other transforms, such as alpha, are kept.
+pub fn with_brightness(mut c: ColorRef, b: f64) -> ColorRef {
+    let is_lum = |m: &ColorTransform| matches!(m, ColorTransform::LumMod(_) | ColorTransform::LumOff(_));
+    let b = b.clamp(-1.0, 1.0);
+    let ppm = |v: f64| (v * 100_000.0).round() as i32;
+    let new_mod = (b != 0.0).then(|| ColorTransform::LumMod(ppm(1.0 - b.max(0.0) + b.min(0.0))));
+    let new_off = (b > 0.0).then(|| ColorTransform::LumOff(ppm(b)));
+    // Transforms apply in order, so the new lumMod takes the first old luminance transform's place and
+    // the new lumOff the last one's, leaving any transform between them where it was (or both go first).
+    let (Some(first), Some(last)) = (c.mods.iter().position(is_lum), c.mods.iter().rposition(is_lum)) else {
+        c.mods.splice(0..0, new_mod.into_iter().chain(new_off));
+        return c;
+    };
+    let mut mods = Vec::with_capacity(c.mods.len() + 1);
+    for (i, m) in std::mem::take(&mut c.mods).into_iter().enumerate() {
+        if i == first {
+            mods.extend(new_mod);
+        }
+        if i == last {
+            mods.extend(new_off);
+        } else if !is_lum(&m) {
+            mods.push(m);
+        }
+    }
+    c.mods = mods;
     c
 }
 
@@ -287,6 +325,27 @@ pub(crate) fn gradient_editor(app: &mut crate::SlideApp, ui: &mut Ui, label: &st
         .show(ui);
     if let Some(edited) = editor.edit.events.committed() {
         out = Some(from_stops(edited, g));
+    }
+    // Brightness of the selected stop, under the bar's own Position and Transparency fields.
+    let selected = match editor.selected {
+        Some(StopRef::Color(k)) => stops.color.get(k).and_then(|s| s.tag.checked_sub(1)).and_then(|i| usize::try_from(i).ok()),
+        _ => None,
+    };
+    if let Some((i, stop)) = selected.and_then(|i| g.stops.get(i).map(|s| (i, s))) {
+        let shown = (brightness_of(&stop.color) * 100.0).round();
+        let result = SliderField::new(Word::plain("Brightness"), Bind::given(shown), -100.0..=100.0)
+            .id_salt((label, "brightness"))
+            .unit_kind(UnitKind::Percent)
+            .show(ui);
+        if let Some(b) = result.events.committed().copied().filter(|b| *b != shown)
+            && out.is_none()
+        {
+            let mut edited = g.clone();
+            if let Some(s) = edited.stops.get_mut(i) {
+                s.color = with_brightness(s.color.clone(), b / 100.0);
+            }
+            out = Some(edited);
+        }
     }
     // The bar emits requests only in the receiving pass (gradient/editor.rs); a rerun reuses no input.
     if let Some(request) = editor.color_requested
