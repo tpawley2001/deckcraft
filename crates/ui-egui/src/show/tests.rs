@@ -280,6 +280,94 @@ fn click_at(harness: &mut egui_kittest::Harness<'static, SlideApp>, p: Pos2) {
     }
 }
 
+/// #1937: clicking a link in text marks that link followed for the rest of the show, and a show
+/// that is started again has every link back to normal.
+#[test]
+fn a_clicked_text_link_is_followed_until_the_show_ends() {
+    use deckcraft_model::text::{Action, FollowedLink, Hyperlink, Run, TextBody};
+    let mut session = deckcraft_engine::Session::with_new();
+    session.execute("slide.new", &json!({})).unwrap();
+    session.execute("slide.go", &json!({"index": 0})).unwrap();
+    let id = ShapeId(4100);
+    session
+        .edit(|doc, _| {
+            let mut body = TextBody::from_text("x");
+            let mut link = Run::new("Link");
+            link.props.size = Some(40.0);
+            link.props.link = Some(Hyperlink {
+                action: Action::NextSlide,
+                tooltip: String::new(),
+                highlight_click: false,
+                sound: None,
+                stop_sound: false,
+                zoom_return: None,
+                history: None,
+                target_frame: None,
+            });
+            body.paragraphs[0].runs = vec![link];
+            let xfrm = deckcraft_geom::Xfrm::new(0.0, 0.0, doc.slide_size.width, doc.slide_size.height);
+            let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
+            slide.shapes.push(deckcraft_model::Shape { id, xfrm: Some(xfrm), text_box: true, text: Some(body), ..Default::default() });
+            Ok(())
+        })
+        .unwrap();
+    let mut harness =
+        harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(0.25), |_| {});
+    harness.state_mut().ui.presenter_view = false;
+    harness.run_steps(3);
+    harness.state_mut().start_show(0, false);
+    harness.run_steps(2);
+    assert!(harness.state().show.as_ref().is_some_and(|s| s.followed.is_empty()), "nothing is followed yet");
+    // The link's first letters, on screen.
+    let view = harness.state().show.as_ref().unwrap().view;
+    let at = view.to_screen(Point::new(30.0, 30.0));
+    harness.hover_at(at);
+    harness.run_steps(2);
+    click_at(&mut harness, at);
+    harness.run_steps(2);
+    let show = harness.state().show.as_ref().expect("the show is running");
+    assert_eq!(show.state.slide, 1, "the link was followed to the next slide");
+    let slide = harness.state().session.active().unwrap().doc.slides[0].id;
+    assert_eq!(show.followed, vec![FollowedLink { slide, shape: id, cell: None, para: 0, run: 0 }]);
+    // A new show starts with nothing followed.
+    harness.state_mut().show = None;
+    harness.state_mut().start_show(0, false);
+    harness.run_steps(2);
+    assert!(harness.state().show.as_ref().is_some_and(|s| s.followed.is_empty()), "a restarted show has no followed links");
+}
+
+/// #1937: the presenter's next-slide picture is drawn again once a link is followed, so it shows
+/// the link in the followed colour; it is not drawn again while nothing changes.
+#[test]
+fn the_next_slide_preview_is_drawn_again_when_a_link_is_followed() {
+    use deckcraft_model::text::FollowedLink;
+    let mut s = deckcraft_engine::Session::with_new();
+    s.execute("slide.new", &json!({})).unwrap();
+    let doc = s.active().unwrap().doc.clone();
+    let h = harness(s, Services::default());
+    let ctx = &h.ctx;
+    let mut show = Show::new(&doc, 0, false, false);
+    initialize_inline_frames(&mut show, ctx, &h.state().host);
+    let media = crate::media::MediaHost::default();
+    let room = vec2(96.0, 54.0);
+    let land = |show: &mut Show| {
+        for _ in 0..8 {
+            show.frames.run_inline(16);
+            let _ = prepare(show, &doc, &media, ctx, 0.0, &[], room);
+        }
+    };
+    show.frames.request_preview(ctx, doc.clone(), Some(1), &[]);
+    land(&mut show);
+    assert!(show.frames.next_texture().is_some(), "the preview lands");
+    show.frames.request_preview(ctx, doc.clone(), Some(1), &[]);
+    assert!(show.frames.next_texture().is_some(), "the same request keeps it");
+    let link = FollowedLink { slide: doc.slides[0].id, shape: ShapeId(1), cell: None, para: 0, run: 0 };
+    show.frames.request_preview(ctx, doc.clone(), Some(1), &[link]);
+    assert!(show.frames.next_texture().is_none(), "a followed link draws the preview again");
+    land(&mut show);
+    assert!(show.frames.next_texture().is_some(), "and the new one lands");
+}
+
 /// #967: hovering a clip shows its bar and a click on the bar seeks. After 3 s without moving
 /// the bar is gone, and a click where it was acts on the clip itself (play), not on the bar.
 #[test]
@@ -497,7 +585,7 @@ fn the_prefetched_frame_is_the_frame_shown_on_entry() {
     assert_eq!(show.frames.shown_slide(), Some(1));
     let got = show.frames.current_source(ctx).expect("the prefetched slide is shown");
     let got = &got.image;
-    let want = render_frame(&doc, 1, ShowState::timeline(&doc, 1), 0, 0.0, size, vec![], &[], 0, &[], &[], None);
+    let want = render_frame(&doc, 1, ShowState::timeline(&doc, 1), 0, 0.0, size, vec![], &[], 0, &[], &[], &[], None);
     assert_eq!(got.size, want.size);
     assert_eq!(got.pixels, want.pixels);
 }
@@ -548,8 +636,8 @@ fn an_animation_frame_over_the_kept_backdrop_matches_a_full_render() {
     let tl = ShowState::timeline(&doc, 0);
     assert!(!tl.is_empty());
     // Half-way through the fade, the star half see-through over the glow.
-    let fast = render_frame(&doc, 0, tl.clone(), 0, 0.25, size, vec![], &[], 0, &[], &[], Some(&back));
-    let full = render_frame(&doc, 0, tl, 0, 0.25, size, vec![], &[], 0, &[], &[], None);
+    let fast = render_frame(&doc, 0, tl.clone(), 0, 0.25, size, vec![], &[], 0, &[], &[], &[], Some(&back));
+    let full = render_frame(&doc, 0, tl, 0, 0.25, size, vec![], &[], 0, &[], &[], &[], None);
     assert_eq!(fast.size, full.size);
     let worst =
         fast.pixels.iter().zip(&full.pixels).map(|(a, b)| a.to_array().iter().zip(b.to_array()).map(|(x, y)| x.abs_diff(y)).max().unwrap_or(0)).max();
@@ -1405,7 +1493,7 @@ fn the_next_preview_shows_the_shapes_that_build_in() {
         let (x, y) = ((200.0 / doc.slide_size.width * w as f64) as usize, (150.0 / doc.slide_size.height * h as f64) as usize);
         image.pixels[y * image.size[0] + x]
     };
-    let entry = super::render::prefetch_job(doc.clone(), 1, (w as u32, h as u32))(&craft::host::queue::Cancel::default());
+    let entry = super::render::prefetch_job(doc.clone(), 1, (w as u32, h as u32), vec![])(&craft::host::queue::Cancel::default());
     assert_eq!(inside(&entry), entry.pixels[0], "the slide enters without its shape");
     assert_ne!(inside(&preview), preview.pixels[0], "the preview shows the shape that builds in");
 }

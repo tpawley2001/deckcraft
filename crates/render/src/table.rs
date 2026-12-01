@@ -5,7 +5,7 @@ use deckcraft_model::resolve::Ctx;
 use deckcraft_model::style::{ColorRef, Fill};
 use deckcraft_model::table::{Cell, Table, TableBorder, TablePart, TablePartStyle, TableStyleDef};
 use deckcraft_model::text::{Anchor, TextBody, TextDir};
-use deckcraft_model::{Presentation, Shape};
+use deckcraft_model::{Presentation, Shape, ShapeId};
 use deckcraft_text::Fields;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 use vello_cpu::peniko;
@@ -292,6 +292,19 @@ fn edges(sizes: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// A link the slide show has followed in a cell's text (`own`, as `body` was made from) is drawn
+/// in the theme's followed hyperlink colour, over the table style's text colour; a colour the run
+/// sets itself stays. Links nobody followed keep the look they had.
+fn followed_links(body: &mut TextBody, own: &TextBody, fields: &dyn Fields, owner: ShapeId) {
+    for (pi, (p, own_p)) in body.paragraphs.iter_mut().zip(&own.paragraphs).enumerate() {
+        for (ri, (run, own_run)) in p.runs.iter_mut().zip(&own_p.runs).enumerate() {
+            if own_run.props.link.is_some() && own_run.props.fill.is_none() && fields.followed(owner, pi, own_p.link_start(ri)) {
+                run.props.fill = Some(Fill::solid(ColorRef::scheme(deckcraft_color::SchemeSlot::FolHlink)));
+            }
+        }
+    }
+}
+
 /// A cell's text as drawn: its margins, anchor and direction, plus the table style's text colour and bold.
 pub fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) -> TextBody {
     cell_body_with_def(rctx, resolve_style(rctx, t), t, r, c, cell)
@@ -445,6 +458,7 @@ pub fn draw(
     _w: f64,
     _h: f64,
     fields: &dyn deckcraft_text::Fields,
+    owner: ShapeId,
     editing: bool,
 ) -> Option<kurbo::Rect> {
     let _ = pres;
@@ -538,12 +552,21 @@ pub fn draw(
         if (cell.text.is_empty() && !editing) || text_off_target(cell, *rect, m, target_view(ctx)) {
             continue;
         }
-        let body = cell_body_with_def(rctx, style_def, t, *r, *c, cell);
+        // The cell's links are told apart from the other cells' (which of them are followed).
+        let cell_fields = fields.in_cell(owner, *r, *c);
+        let cell_fields: &dyn deckcraft_text::Fields = cell_fields.as_deref().unwrap_or(fields);
+        let mut body = cell_body_with_def(rctx, style_def, t, *r, *c, cell);
+        followed_links(&mut body, &cell.text, cell_fields, owner);
         let tmp = Shape::table_cell(body.clone());
         ctx.mark(crate::canvas::Mark::Cell { row: *r, col: *c, header: t.first_row && *r == 0 });
         #[cfg(test)]
         TEXT_CELLS_DRAWN.with(|n| n.set(n.get() + 1));
-        let mut l = deckcraft_text::layout(rctx, &tmp, &body, &deckcraft_text::Opts { rect: *rect, fields, prompt_color: None, no_shrink: false });
+        let mut l = deckcraft_text::layout(
+            rctx,
+            &tmp,
+            &body,
+            &deckcraft_text::Opts { rect: *rect, fields: cell_fields, prompt_color: None, no_shrink: false },
+        );
         if editing {
             crate::preview_empty_bullets(&mut l);
         }

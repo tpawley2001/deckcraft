@@ -2,7 +2,7 @@ use super::render::{
     below_playing_video, hidden_on_entry, part_textures, prefetch_job, preview_job, quad_mesh, render_backdrop, render_frame, render_overlay,
     render_threads,
 };
-use super::{BackKey, Key, Layer, Presentation, RenderOpts, ShapeId, ShapeState, Show, ShowState, Source, state_for};
+use super::{BackKey, FollowedLink, Key, Layer, Presentation, RenderOpts, ShapeId, ShapeState, Show, ShowState, Source, state_for};
 use crate::media::MediaHost;
 use craft::behavior::{CanvasView, kurbo};
 use craft::host::Wake;
@@ -29,6 +29,8 @@ pub(super) enum FrameKey {
         slide: usize,
         /// Render resolution.
         size: (u32, u32),
+        /// How many links the show had followed.
+        followed: usize,
     },
     /// A blended transition frame and its source slide.
     Morph(Key, usize),
@@ -44,6 +46,8 @@ pub(super) enum FrameKey {
         size: (u32, u32),
         /// Old background/content, then new background/content.
         part: usize,
+        /// How many links the show had followed.
+        followed: usize,
     },
 }
 
@@ -66,6 +70,8 @@ pub(crate) struct PreviewFrame {
     pub doc: Arc<Presentation>,
     /// The slide rendered.
     pub slide: usize,
+    /// How many links the show had followed when it was rendered.
+    pub followed: usize,
     /// The rendered slide, every shape shown.
     pub image: ColorImage,
 }
@@ -98,6 +104,8 @@ struct WantedPreview {
     doc: Arc<Presentation>,
     slide: usize,
     size: (u32, u32),
+    /// The links the show has followed, drawn as followed in the preview.
+    followed: Vec<FollowedLink>,
 }
 
 struct PaintFrame {
@@ -159,14 +167,19 @@ impl ShowFrames {
     }
 
     /// Requests the latest preview; withdrawing or changing it immediately hides the previous picture.
-    pub(crate) fn request_preview(&mut self, ctx: &Context, doc: Arc<Presentation>, slide: Option<usize>) {
+    /// A link followed since the last request draws the preview again.
+    pub(crate) fn request_preview(&mut self, ctx: &Context, doc: Arc<Presentation>, slide: Option<usize>, followed: &[FollowedLink]) {
         let wanted = slide.filter(|&slide| slide < doc.slides.len()).map(|slide| WantedPreview {
             size: render_size(ctx, &doc, Vec2::new(PREVIEW_WIDTH, PREVIEW_WIDTH / slide_aspect(&doc)) * ctx.pixels_per_point()),
             doc,
             slide,
+            followed: followed.to_vec(),
         });
-        let unchanged =
-            self.wanted.as_ref().zip(wanted.as_ref()).is_some_and(|(a, b)| Arc::ptr_eq(&a.doc, &b.doc) && a.slide == b.slide && a.size == b.size);
+        let unchanged = self
+            .wanted
+            .as_ref()
+            .zip(wanted.as_ref())
+            .is_some_and(|(a, b)| Arc::ptr_eq(&a.doc, &b.doc) && a.slide == b.slide && a.size == b.size && a.followed.len() == b.followed.len());
         if !unchanged {
             self.next = None;
             if let Some(queues) = &self.queues {
@@ -181,10 +194,11 @@ impl ShowFrames {
         let (Some(wanted), Some(queues)) = (&self.wanted, &self.queues) else { return };
         // Only prepare receives finished previews; a request must not replace one before validation.
         if self.next.is_none() && !queues.previews.contains(&NextPreview) && queues.previews.counts().finished == 0 {
-            let (doc, slide, size) = (wanted.doc.clone(), wanted.slide, wanted.size);
+            let (doc, slide, size, followed) = (wanted.doc.clone(), wanted.slide, wanted.size, wanted.followed.clone());
+            let count = followed.len();
             queues.previews.submit(NextPreview, Priority::NEAR, move |cancel| {
-                let image = preview_job(doc.clone(), slide, size)(cancel);
-                PreviewFrame { doc, slide, image }
+                let image = preview_job(doc.clone(), slide, size, followed)(cancel);
+                PreviewFrame { doc, slide, followed: count, image }
             });
         }
         queues.previews.resume();
@@ -216,9 +230,11 @@ impl ShowFrames {
                 && Arc::ptr_eq(&done.result.doc, doc)
                 && Arc::ptr_eq(&done.result.doc, &wanted.doc)
                 && done.result.slide == wanted.slide
+                && done.result.followed == wanted.followed.len()
                 && done.result.image.size == [wanted.size.0 as usize, wanted.size.1 as usize]
             {
-                let key = FrameKey::Preview { doc: Arc::as_ptr(doc) as usize, slide: wanted.slide, size: wanted.size };
+                let key =
+                    FrameKey::Preview { doc: Arc::as_ptr(doc) as usize, slide: wanted.slide, size: wanted.size, followed: wanted.followed.len() };
                 let texture = put_frame(&store, ctx, key.clone(), done.result.doc, done.result.image);
                 self.next = Some((key, texture));
             }
@@ -352,8 +368,8 @@ fn render_size(ctx: &Context, doc: &Presentation, pixels: Vec2) -> (u32, u32) {
     (width.round().clamp(1.0, limit) as u32, (width / aspect).round().clamp(1.0, limit) as u32)
 }
 
-fn entry_key(doc: &Arc<Presentation>, slide: usize, size: (u32, u32)) -> Key {
-    Key { slide, step: 0, size, doc: Arc::as_ptr(doc) as usize, hidden: hidden_on_entry(doc, slide), plays: vec![], gif: 0 }
+fn entry_key(doc: &Arc<Presentation>, slide: usize, size: (u32, u32), followed: usize) -> Key {
+    Key { slide, step: 0, size, doc: Arc::as_ptr(doc) as usize, hidden: hidden_on_entry(doc, slide), plays: vec![], gif: 0, followed }
 }
 
 fn has_gifs(doc: &Presentation, slide: usize) -> bool {
@@ -414,6 +430,7 @@ pub(crate) fn prepare(
         hidden: hidden.clone(),
         plays: plays.iter().map(|play| (play.trigger, play.step)).collect(),
         gif: crate::media::gif_key(gifs),
+        followed: show.followed.len(),
     };
     let back_key = BackKey { slide, size, doc: key.doc };
     let frame_key = FrameKey::Frame(key.clone());
@@ -433,8 +450,21 @@ pub(crate) fn prepare(
     let changed = show.frames.current.as_ref().is_none_or(|(key, _)| key != &frame_key);
     let texture = texture.unwrap_or_else(|| {
         let backdrop = animating.then(|| show.frames.backdrop(ctx, doc, back_key));
-        let image =
-            render_frame(doc, slide, tl.clone(), key.step, t, size, hidden.clone(), &times, render_threads(), &plays, &stamps, backdrop.as_deref());
+        let image = render_frame(
+            doc,
+            slide,
+            tl.clone(),
+            key.step,
+            t,
+            size,
+            hidden.clone(),
+            &times,
+            render_threads(),
+            &plays,
+            &stamps,
+            &show.followed,
+            backdrop.as_deref(),
+        );
         put_frame(&store, ctx, frame_key.clone(), doc.clone(), image)
     });
     show.frames.current = Some((frame_key, texture));
@@ -452,7 +482,21 @@ pub(crate) fn prepare(
     } else {
         let overlay = FrameKey::Overlay(key.clone(), skip.clone());
         if animating || store.state(ctx, &overlay, overlay.revision()).shown().is_none() {
-            let image = render_overlay(doc, slide, tl.clone(), key.step, t, size, hidden.clone(), &skip, &times, render_threads(), &plays, &stamps);
+            let image = render_overlay(
+                doc,
+                slide,
+                tl.clone(),
+                key.step,
+                t,
+                size,
+                hidden.clone(),
+                &skip,
+                &times,
+                render_threads(),
+                &plays,
+                &stamps,
+                &show.followed,
+            );
             put_picture(&store, ctx, overlay.clone(), doc, image);
         }
         Some(overlay)
@@ -466,15 +510,16 @@ pub(crate) fn prepare(
     let wanted =
         (!animating && show.trans.is_none() && !show.preview_only).then(|| show.state.peek_next(doc)).flatten().filter(|&next| !has_gifs(doc, next));
     if let Some(queues) = &show.frames.queues {
-        let wanted = wanted.map(|slide| entry_key(doc, slide, size));
+        let wanted = wanted.map(|slide| entry_key(doc, slide, size, show.followed.len()));
         queues.next.reprioritize(|queued, priority| (wanted.as_ref() == Some(queued)).then_some(priority));
         if let Some(wanted) = wanted {
             let frame = FrameKey::Frame(wanted.clone());
             if store.state(ctx, &frame, frame.revision()).shown().is_none() && !queues.next.contains(&wanted) {
                 let doc = doc.clone();
                 let next = wanted.slide;
+                let followed = show.followed.clone();
                 queues.next.submit(wanted, Priority::BACKGROUND, move |cancel| {
-                    let image = prefetch_job(doc.clone(), next, size)(cancel);
+                    let image = prefetch_job(doc.clone(), next, size, followed)(cancel);
                     Prefetch { doc, image }
                 });
                 ctx.request_repaint();
@@ -515,6 +560,7 @@ fn prepare_transition(
             size: Some(size),
             state: Some(&state),
             threads: render_threads(),
+            followed: &show.followed,
             ..Default::default()
         };
         let text: Vec<_> = morph
@@ -539,13 +585,20 @@ fn prepare_transition(
         frame.morph = Some(key);
     } else {
         if deckcraft_anim::uses_slide_parts(&tr.kind, &tr.option) {
-            let keys: [FrameKey; 4] = std::array::from_fn(|part| FrameKey::Part { doc: frame.key.doc, from: tr.from, to: slide, size, part });
+            let keys: [FrameKey; 4] = std::array::from_fn(|part| FrameKey::Part {
+                doc: frame.key.doc,
+                from: tr.from,
+                to: slide,
+                size,
+                part,
+                followed: show.followed.len(),
+            });
             let missing = keys
                 .iter()
                 .enumerate()
                 .any(|(part, key)| (part >= 2 || tr.from.is_some()) && store.state(ctx, key, key.revision()).shown().is_none());
             if missing {
-                for (key, image) in keys.iter().zip(part_textures(doc, tr.from, slide, size)) {
+                for (key, image) in keys.iter().zip(part_textures(doc, tr.from, slide, size, &show.followed)) {
                     if let Some(image) = image {
                         put_picture(store, ctx, key.clone(), doc, image);
                     }
@@ -555,12 +608,12 @@ fn prepare_transition(
         } else if let Some(from) = tr.from {
             let timeline = ShowState::timeline(doc, from);
             let step = timeline.steps();
-            let mut key = entry_key(doc, from, size);
+            let mut key = entry_key(doc, from, size, show.followed.len());
             key.step = step;
             key.hidden.clear();
             let key = FrameKey::Frame(key);
             if store.state(ctx, &key, key.revision()).shown().is_none() {
-                let image = render_frame(doc, from, timeline, step, 0.0, size, vec![], &[], render_threads(), &[], &[], None);
+                let image = render_frame(doc, from, timeline, step, 0.0, size, vec![], &[], render_threads(), &[], &[], &show.followed, None);
                 put_frame(store, ctx, key.clone(), doc.clone(), image);
             }
             frame.old = Some(key);

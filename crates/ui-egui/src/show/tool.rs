@@ -203,9 +203,17 @@ impl CanvasTool for ShowTool<'_> {
                 self.show.cue_link_sound(&link);
             }
             self.show.media_cues.push((id, "pause".into()));
-        } else if let Some(Pick::Text(link)) = self.under.as_ref().and_then(|under| under.pick.clone()) {
+        } else if let Some(Pick::Text(link, id)) = self.under.as_ref().and_then(|under| under.pick.clone()) {
             self.show.cue_link_sound(&link);
-            match self.show.state.follow_link(self.doc, &link, self.show.last_viewed) {
+            let jump = self.show.state.follow_link(self.doc, &link, self.show.last_viewed);
+            // A click that did something marks that one link followed, until the show ends.
+            if let Some(id) = id
+                && !matches!(jump, LinkJump::None)
+                && !self.show.followed.contains(&id)
+            {
+                self.show.followed.push(id);
+            }
+            match jump {
                 LinkJump::Show(action) => self.out.actions.push(action),
                 LinkJump::Open(url) => cx.open_url(url),
                 LinkJump::Exit => self.out.keep = false,
