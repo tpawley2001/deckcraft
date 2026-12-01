@@ -15,6 +15,7 @@ mod dgm;
 mod effect_graph;
 mod maps;
 mod odp;
+pub mod odp_write;
 mod opc;
 mod png;
 pub(crate) mod read;

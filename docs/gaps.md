@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-30 · **Change:** minor (D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-11-30 · **Change:** minor (D0724: OpenDocument `.odp` presentations open and save. Scores unchanged)
 
 
 
@@ -155,15 +155,21 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Impact:** old decks open and read correctly but lose some motion.
 - **Estimate:** 6–12 h (extended timing, a corpus).
 
-### OpenDocument `.odp` is import-only
+### OpenDocument `.odp` opens and saves a subset
 - **Evidence:** PowerPoint opens and saves `.odp`. `crates/pptx/src/odp.rs` imports pages, text
   frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
   lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient and picture
   fills and backgrounds and slide transitions are read. Charts, hatches and animations are
-  dropped, and there is no `.odp` save (Save writes `.pptx`).
+  dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
+  slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
+  colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
+  and entrance, exit and motion-path animations. Lost on save: charts become pictures, shadows
+  and other effects, emphasis and triggered animations, gradient middle stops, dotted patterns
+  (a blended colour), masters and layouts as editable masters (shapes are written with explicit
+  formatting on one `Default` master).
 - **Impact:** LibreOffice users and public-sector exchange.
-- **Estimate:** 8–14 h (save the common subset, charts, animations).
+- **Estimate:** 6–10 h (charts as ODF charts, effects, emphasis animations, real master pages).
 
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
@@ -518,6 +524,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | D0724: OpenDocument `.odp` save (from storytold/deckcraft#568, #576, #581): `file.saveAs`/`file.export` with a `.odp` path, `convert x.pptx y.odp` and Save As write an ODF 1.3 package (slides, text, shapes, pictures, tables, fills, dashes, transitions, notes, media, ink, animations; charts as pictures). Tests `crates/pptx/tests/odp_write.rs`, engine `exports_odp_with_text_shapes_pictures_and_notes`. Scores unchanged |
 | 2026-11-30 | minor | D0723: OpenDocument `.odp` presentations open (from storytold/deckcraft#524, #527, #529): pages, text, shapes, pictures, tables, master pages as layouts, solid/gradient/picture fills and backgrounds, transitions, rotation and notes; recognised by the `mimetype` entry or manifest, whatever the file name. Save, charts and animations still to do. Tests `crates/pptx/tests/odp.rs`, `crates/engine/tests/it/odp_open.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0721: legacy `.ppt` media commands (Play, Pause, Stop) are read from the PowerPoint 2002+ timing tree as media animations; action verbs and the stop-all-sounds event stay left out. Tests `crates/ppt/src/tests_pp10_media.rs`. |
 | 2026-11-30 | minor | D0719: Interactive decks: sequences started by a clip ending (`onEnd`) play a step each time the show's clip plays to its natural end; stopping, pausing or looping does not end it. Tests `crates/anim/src/tests_media_end.rs`. Scores unchanged |

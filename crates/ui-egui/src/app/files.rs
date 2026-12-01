@@ -239,6 +239,7 @@ impl SlideApp {
             "potm" => ("potm", "potm", false),
             "ppsx" => ("ppsx", "ppsx", false),
             "ppsm" => ("ppsm", "ppsm", false),
+            "odp" => ("odp", "odp", false),
             "outline" | "txt" => ("txt", "outline", false),
             "rtf" => ("rtf", "rtf", false),
             "deckcraft" => ("deckcraft", "deckcraft", false),
@@ -456,7 +457,7 @@ impl SlideApp {
             return self.file_failure("A save of this presentation is still waiting".into());
         }
         let ext = match format {
-            "deckcraft" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" => format,
+            "deckcraft" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" | "odp" => format,
             // PowerPoint's own format is the default for anything else, as in PowerPoint.
             _ => "pptx",
         };

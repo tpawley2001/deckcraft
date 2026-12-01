@@ -45,6 +45,7 @@ pub(crate) fn open(app: &SlideApp, ctx: &Context, _params: &Value) -> HostedPara
                     ("potm", "PowerPoint Macro-Enabled Template (.potm)"),
                     ("ppsx", "PowerPoint Show (.ppsx)"),
                     ("ppsm", "PowerPoint Macro-Enabled Show (.ppsm)"),
+                    ("odp", "OpenDocument Presentation (.odp)"),
                     ("outline", "Outline (.txt)"),
                     ("gif", "Animated GIF (.gif)"),
                     ("rtf", "Outline/RTF (.rtf)"),

@@ -37,7 +37,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?}", has_doc, save_as),
         cmd!(noundo "file.saveTemplate", "Save as Template…", ["File"], None, "{path}", has_doc, save_as),
         cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: deckcraft|pptx} → {data: base64}", has_doc, save_bytes_cmd),
-        cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format?: png|jpeg|tiff|bmp|pptx|deckcraft|outline|rtf|pdf|gif (else by path), slide?: index, all?: bool, scale?: px per pt, layout?: slides|notes|handouts (pdf), perPage?: 1|2|3|4|6|9, paper?: letter|a4|legal|a3 (pdf), orientation?: portrait|landscape (pdf), vector? (pdf; true), dpi?, slides?: [index]|range (\"1-3,5\"), includeHidden?, textLayer?, frame?, tagged? (pdf; true: structure tags for accessibility), transparentBackground?: bool (png: leave the slide background out), width?: px 16-3840|small|medium|large|extraLarge (gif), secondsPerSlide?: 0.1-600 (gif; 5), loop?: bool (gif; true: forever)} → {path, bytes} or {files} (png, jpeg, tiff, bmp); gif adds frames, width, height, secondsPerSlide", has_doc, export),
+        cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format?: png|jpeg|tiff|bmp|pptx|odp|deckcraft|outline|rtf|pdf|gif (else by path), slide?: index, all?: bool, scale?: px per pt, layout?: slides|notes|handouts (pdf), perPage?: 1|2|3|4|6|9, paper?: letter|a4|legal|a3 (pdf), orientation?: portrait|landscape (pdf), vector? (pdf; true), dpi?, slides?: [index]|range (\"1-3,5\"), includeHidden?, textLayer?, frame?, tagged? (pdf; true: structure tags for accessibility), transparentBackground?: bool (png: leave the slide background out), width?: px 16-3840|small|medium|large|extraLarge (gif), secondsPerSlide?: 0.1-600 (gif; 5), loop?: bool (gif; true: forever)} → {path, bytes} or {files} (png, jpeg, tiff, bmp); gif adds frames, width, height, secondsPerSlide", has_doc, export),
         cmd!(
             query "file.info",
             "Info",
@@ -453,6 +453,7 @@ pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
         }
         "outline" | "txt" => Ok(deckcraft_format::slides_to_outline(doc).into_bytes()),
         "rtf" => Ok(deckcraft_format::rtf::slides_to_rtf(doc).into_bytes()),
+        "odp" => odp_bytes(doc),
         "pdf" => deckcraft_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
         "gif" => gif_bytes(doc, &Value::Null),
         "png" | "jpeg" | "jpg" | "tiff" | "tif" | "bmp" => {
@@ -460,6 +461,27 @@ pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
         }
         _ => deckcraft_format::save(doc).map_err(|e| EngineError::Other(e.to_string())),
     }
+}
+
+/// OpenDocument presentation bytes for `doc`: table cells take their table style's look and
+/// charts (and objects we only keep) are drawn as pictures by the renderer.
+fn odp_bytes(doc: &Presentation) -> Result<Vec<u8>> {
+    use deckcraft_model::resolve::{self, Ctx};
+    let look = |p: &Presentation, sl: &deckcraft_model::Slide, t: &deckcraft_model::table::Table, r: usize, c: usize| {
+        let ctx = Ctx::for_slide(p, sl)?;
+        let l = deckcraft_render::table_cell_look(&ctx, t, r, c);
+        let side = |k: usize| l.sides.get(k).copied().flatten().or(l.border);
+        Some(deckcraft_pptx::odp_write::CellLook { fill: l.fill, text: l.text, bold: l.bold, borders: [side(0), side(1), side(2), side(3)] })
+    };
+    let picture = |p: &Presentation, sl: &deckcraft_model::Slide, sh: &deckcraft_model::Shape| {
+        let mut one = sl.clone();
+        let mut s = sh.clone();
+        s.xfrm = Some(Ctx::for_slide(p, sl).map(|c| resolve::xfrm(&c, sh)).unwrap_or_default());
+        one.shapes = vec![s];
+        deckcraft_render::render_shape_tight(p, &one, sh.id, 2.0).map(|img| img.to_png())
+    };
+    let hooks = deckcraft_pptx::odp_write::Hooks { cell_look: Some(&look), picture: Some(&picture) };
+    deckcraft_pptx::odp_write::export_odp_with(doc, hooks).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// Paper sizes for notes and handouts, for the UI's Print page.
@@ -544,11 +566,30 @@ pub fn pdf_bytes(doc: &Presentation, p: &Value) -> Result<Vec<u8>> {
 }
 
 /// The output extensions [`format_for_path`] maps to a writer of that format.
-pub const WRITABLE_EXTENSIONS: &[&str] =
-    &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm", "pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif", "txt", "md", "rtf"];
+pub const WRITABLE_EXTENSIONS: &[&str] = &[
+    "deckcraft",
+    "pptx",
+    "potx",
+    "ppsx",
+    "pptm",
+    "potm",
+    "ppsm",
+    "odp",
+    "pdf",
+    "png",
+    "jpg",
+    "jpeg",
+    "tif",
+    "tiff",
+    "bmp",
+    "gif",
+    "txt",
+    "md",
+    "rtf",
+];
 
 /// The format a file named `path` is written in, or `None` when its extension names no format
-/// DeckCraft writes (`.odp`, `.svg`, no extension …): [`format_for_path`] would save
+/// DeckCraft writes (`.svg`, no extension …): [`format_for_path`] would save
 /// those as native `.deckcraft` bytes under the wrong name.
 pub fn writable_format_for_path(path: &str) -> Option<&'static str> {
     let ext = std::path::Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
@@ -574,6 +615,8 @@ pub fn format_for_path(path: &str) -> &'static str {
         "potm"
     } else if l.ends_with(".ppsm") {
         "ppsm"
+    } else if l.ends_with(".odp") {
+        "odp"
     } else if l.ends_with(".png") {
         "png"
     } else if l.ends_with(".jpg") || l.ends_with(".jpeg") {
@@ -609,7 +652,7 @@ fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
 }
 
 /// The format `file.save` writes to `path` when the caller names none: `None` when the path's
-/// extension names a file we can't write as a presentation (`.ppt`, `.odp`…). Macro-enabled
+/// extension names a file we can't write as a presentation (`.ppt`…). Macro-enabled
 /// `.pptm`, `.potm` and `.ppsm` files use their own writers. Writing our own format under an
 /// unsupported name would replace the original with a file its own app can't open.
 fn save_format_for_path(path: &str) -> Option<&'static str> {
@@ -801,7 +844,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
                 "secondsPerSlide": f64::from(out.delay_cs) / 100.0,
             }))
         }
-        "pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm" | "deckcraft" | "outline" | "txt" | "rtf" => {
+        "pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm" | "odp" | "deckcraft" | "outline" | "txt" | "rtf" => {
             let bytes = save_bytes(&st.doc, &format)?;
             write_file(&path, &bytes)?;
             Ok(json!({"path": path, "bytes": bytes.len()}))
@@ -991,7 +1034,7 @@ mod tests {
         let dir = scratch("pptm");
         let mut s = crate::Session::new();
         crate::sample::open_sample(&mut s).unwrap();
-        for ext in ["odp", "ppt"] {
+        for ext in ["ppt"] {
             let path = dir.join(format!("deck.{ext}"));
             std::fs::write(&path, b"ORIGINAL").unwrap();
             s.doc_mut().unwrap().path = Some(path.to_str().unwrap().to_string());
@@ -1004,7 +1047,7 @@ mod tests {
             assert_eq!(std::fs::read(&path).unwrap(), b"ORIGINAL", "{ext}");
         }
         // The formats we write still save in place, and an explicit format still wins.
-        for ext in ["pptx", "deckcraft"] {
+        for ext in ["pptx", "deckcraft", "odp"] {
             let path = dir.join(format!("deck.{ext}"));
             let v = s.execute("file.save", &json!({"path": path.to_str().unwrap()})).unwrap();
             assert!(v["bytes"].as_u64().unwrap_or(0) > 0, "{ext}: {v}");
