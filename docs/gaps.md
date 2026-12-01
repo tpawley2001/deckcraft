@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-29 · **Change:** minor (D0693: the single shape lock flags (noMove, noResize, noRot, noAdjustHandles, noChangeShapeType, noEditPoints, noCrop, noTextEdit, noSelect) each refuse their own edit in commands and on the canvas. Scores unchanged; earlier: D0690: the Zoom tab changes a selected zoom: Change Image / Reset Image, Zoom Background, Return to Zoom and Duration; the Zoom row is dropped. Scores unchanged; earlier: D0687: text runs' Mouse Over actions run in the slide show, and Action Settings on selected text sets them on the runs; earlier: minor, D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show; the Zoom row narrows to Change Image and Zoom Background. Scores unchanged; earlier: D0679: Reuse Slides is a docked task pane: Browse, click a slide to insert it after the current one, the pane stays open; the smaller row drops it; earlier: D0669: the Reuse Slides picker shows each slide's thumbnail; earlier: D0649: the Notes Page view draws the notes master's header, date, footer and page number in their own fonts. Scores unchanged)
+> **Last updated:** 2026-11-30 · **Change:** minor (D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
 
 
 
@@ -140,13 +140,13 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, including dim after the build and by-word /
-  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations) but leaves out
-  media commands and emphasis amounts, build sounds,
+  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop)) but leaves out
+  emphasis amounts, build sounds,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
   pictures show their bitmaps and QuickDraw vector drawing (as EMF); all QuickTime images, including JPEGs, show a white outlined box. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
-  build animations from each shape's `AnimationInfoAtom`, slide comments, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations) but leaves out
-  media commands and emphasis amounts, build sounds, dim
+  build animations from each shape's `AnimationInfoAtom`, slide comments, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands) but leaves out
+  emphasis amounts, build sounds, dim
   colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
   pictures show their bitmaps, all QuickTime images (including JPEGs) as white outlined boxes, and their QuickDraw vector drawing as EMF (invert drawing, regions and fill patterns are approximated or left out). The document's header and footer settings are read, but the automatic date
@@ -155,10 +155,15 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Impact:** old decks open and read correctly but lose some motion.
 - **Estimate:** 6–12 h (extended timing, a corpus).
 
-### No OpenDocument `.odp`
-- **Evidence:** PowerPoint opens and saves `.odp`.
+### OpenDocument `.odp` is import-only
+- **Evidence:** PowerPoint opens and saves `.odp`. `crates/pptx/src/odp.rs` imports pages, text
+  frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
+  lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
+  pages become layouts with their background and decorative shapes. Solid, gradient and picture
+  fills and backgrounds and slide transitions are read. Charts, hatches and animations are
+  dropped, and there is no `.odp` save (Save writes `.pptx`).
 - **Impact:** LibreOffice users and public-sector exchange.
-- **Estimate:** 12–20 h (read and write the common subset).
+- **Estimate:** 8–14 h (save the common subset, charts, animations).
 
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
@@ -347,7 +352,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 [animation-parity.md](animation-parity.md). 7–13 h; the pane is a
 **beta blocker**.
 
-### Interactive decks: media-action links, hover sounds and media-event triggers other than clip start
+### Interactive decks: media-action links, hover sounds and media-event triggers other than clip start and end
 - **Evidence:** the slide show plays click-triggered animations, keeps each slide's state across
   visits and ignores shapes an animation has hidden (`crates/anim/src/interact.rs`). Still open,
   found by running three classroom game decks (Jeopardy-style boards, hide-and-reveal, score
@@ -362,7 +367,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   text, ahead of its shape's own, and Insert › Action (`shape.action`) on selected text sets the
   runs' Mouse Over or Mouse Click action. A sequence's trigger event
   (`p:cond@evt`) is read and saved; sequences started by a clip starting (`onBegin`) play when the show
-  starts the clip, but those started by `onStopAudio`, `onEnd`, double-click or hover only round-trip
+  starts the clip, and those started by a clip ending (`onEnd`) when the show's clip plays to its
+  end (not when it is stopped or loops); those started by `onStopAudio`, double-click or hover only round-trip
   (`crates/pptx/tests/it/trigger_events.rs`). Slide-show click targets follow each shape's geometry (preset or custom
   path, after rotation, flips and group transforms; a shape without a fill still takes clicks
   inside its outline; lines take clicks within their stroke), not its bounding box, and follow
@@ -512,6 +518,9 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | D0723: OpenDocument `.odp` presentations open (from storytold/deckcraft#524, #527, #529): pages, text, shapes, pictures, tables, master pages as layouts, solid/gradient/picture fills and backgrounds, transitions, rotation and notes; recognised by the `mimetype` entry or manifest, whatever the file name. Save, charts and animations still to do. Tests `crates/pptx/tests/odp.rs`, `crates/engine/tests/it/odp_open.rs`. Scores unchanged |
+| 2026-11-30 | minor | D0721: legacy `.ppt` media commands (Play, Pause, Stop) are read from the PowerPoint 2002+ timing tree as media animations; action verbs and the stop-all-sounds event stay left out. Tests `crates/ppt/src/tests_pp10_media.rs`. |
+| 2026-11-30 | minor | D0719: Interactive decks: sequences started by a clip ending (`onEnd`) play a step each time the show's clip plays to its natural end; stopping, pausing or looping does not end it. Tests `crates/anim/src/tests_media_end.rs`. Scores unchanged |
 | 2026-11-30 | trivial | D0714: WMF pictures: the see-through shadow written as an R2_NOP shape, an R2_MASKPEN checker and one R2_XORPEN fill draws the checker's black cells in that XOR fill's colour, as PowerPoint does; an XOR colour no longer carries over to a later, unrelated pattern. Tests `crates/metafile/src/tests_wmf_nop_mask_xor.rs`. |
 | 2026-11-29 | minor | D0694: Proofing: typed network paths (`\\server\share`) and `file://` addresses become hyperlinks as you type, linked as typed |
 | 2026-11-29 | minor | D0693: the single `a:spLocks` flags are enforced: noMove, noResize, noRot, noAdjustHandles, noChangeShapeType, noEditPoints, noCrop and noTextEdit refuse their edit (mixed targets leave the shape out); noSelect shapes are skipped by clicks, marquee and Select All but `selection.select` still picks them |

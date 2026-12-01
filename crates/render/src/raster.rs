@@ -79,6 +79,27 @@ impl Image {
         }
         buf
     }
+    /// TIFF of this image: opaque 8-bit RGB, alpha flattened as for JPEG.
+    pub fn to_tiff(&self) -> Vec<u8> {
+        self.to_rgb_format(image::ImageFormat::Tiff)
+    }
+
+    /// BMP of this image: opaque 8-bit RGB, alpha flattened as for JPEG.
+    pub fn to_bmp(&self) -> Vec<u8> {
+        self.to_rgb_format(image::ImageFormat::Bmp)
+    }
+
+    fn to_rgb_format(&self, format: image::ImageFormat) -> Vec<u8> {
+        let straight = self.to_straight();
+        let rgb: Vec<u8> = straight.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let Some(img) = image::RgbImage::from_raw(self.width, self.height, rgb) else { return Vec::new() };
+        let mut cur = std::io::Cursor::new(Vec::new());
+        if let Err(e) = img.write_to(&mut cur, format) {
+            log::error!("{format:?} encode: {e}");
+            return Vec::new();
+        }
+        cur.into_inner()
+    }
     /// Pixel at (x, y) as straight RGBA.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let i = (y as usize * self.width as usize + x as usize) * 4;

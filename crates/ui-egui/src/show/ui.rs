@@ -1,6 +1,8 @@
 use super::commands::{ShowCommands, ShowWindow, run_command};
 use super::frames::{self, ShowFrameOptions};
-use super::media::{media_bar_height, media_bar_target, run_action_sounds, run_media_cues, run_sound_cues, shapes_under_pointer, show_media};
+use super::media::{
+    media_bar_height, media_bar_target, run_action_sounds, run_media_cues, run_media_ends, run_sound_cues, shapes_under_pointer, show_media,
+};
 use super::presenter::{PresenterTimer, presenter_pass};
 use super::tool::{Out, ShowTool};
 use super::{Blank, PresenterStart, Show, ShowZoomInputs, SlideApp, bars, grid};
@@ -310,7 +312,7 @@ fn prepare(app: &mut SlideApp, show: &mut Show, doc: &Arc<Presentation>, doc_uid
     frames::prepare(show, doc, &app.media, ctx, now, &gifs, room_px)
 }
 
-fn media_controls(app: &mut SlideApp, ui: &mut Ui, show: &Show, doc: &Presentation, doc_uid: u64, now: f64, view: CanvasView) {
+fn media_controls(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, doc: &Presentation, doc_uid: u64, now: f64, view: CanvasView) {
     if !doc.show.show_media_controls || !show.pointer_awake(now) || show.zoomed || show.zoom_arm || show.ended || show.blank.is_some() {
         return;
     }
@@ -318,7 +320,7 @@ fn media_controls(app: &mut SlideApp, ui: &mut Ui, show: &Show, doc: &Presentati
     if let Some(at) = pointer.map(|p| view.to_doc(p)) {
         let height = media_bar_height(ui.ctx(), &craft::ui::runtime::env::Env::of(ui));
         if let Some((id, clip, rect)) = media_bar_target(doc, show, view, at, height) {
-            media_bar(app, ui, doc, doc_uid, id, &clip, rect);
+            media_bar(app, ui, show, doc, doc_uid, now, id, &clip, rect);
         }
     }
     if show.pen || show.laser {
@@ -345,11 +347,14 @@ fn media_controls(app: &mut SlideApp, ui: &mut Ui, show: &Show, doc: &Presentati
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn media_bar(
     app: &mut SlideApp,
     ui: &mut Ui,
+    show: &mut Show,
     doc: &Presentation,
     doc_uid: u64,
+    now: f64,
     id: deckcraft_model::ShapeId,
     clip: &deckcraft_model::MediaClip,
     rect: Rect,
@@ -369,7 +374,12 @@ fn media_bar(
     let mut child = ui.new_child(UiBuilder::new().id_salt(("show.media", id.0)).max_rect(rect));
     let result = controls.show(&mut child);
     if result.toggle {
+        // A clip that starts (not one that resumes after a pause) sets off what its start triggers.
+        let resumes = app.media.is_playing(id) || app.media.status(id).is_some_and(|s| s.state == deckcraft_media::PlayState::Paused);
         app.media.toggle(doc_uid, doc, id, clip, crate::media::Owner::Show);
+        if !resumes && app.media.is_playing(id) {
+            show.media_started(doc, id, now);
+        }
     }
     if let Some(position) = result.seek.landed().copied().or_else(|| result.nudge.map(|dt| (position + dt).max(0.0))) {
         app.media.seek(doc_uid, doc, id, clip, position, crate::media::Owner::Show);
@@ -410,8 +420,9 @@ fn advance(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation
         show.cue_media(doc, step, now - show.step_start);
     }
     run_action_sounds(app, show, doc_uid, doc);
-    show_media(app, show, doc_uid, doc);
-    run_media_cues(app, show, doc_uid, doc);
+    show_media(app, show, doc_uid, doc, now);
+    run_media_cues(app, show, doc_uid, doc, now);
+    run_media_ends(app, show, doc, now);
     run_sound_cues(app, show, doc_uid, doc);
 }
 

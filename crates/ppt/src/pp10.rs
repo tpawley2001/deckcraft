@@ -7,7 +7,8 @@
 //! Motion paths retain their stored path; rotation and scale amounts and RGB dim after-effects
 //! are read alongside the effect.
 //!
-//! Media commands, action verbs, sounds and hide on next click
+//! Media commands (effect type 6: Play, Pause, Stop) are read as media animations, named by
+//! their preset or else by their call command. Action verbs, sounds and hide on next click
 //! are not read.
 
 use deckcraft_model::anim::{
@@ -57,6 +58,11 @@ const SUB_EFFECT: u16 = 0xF145;
 const SET_BEHAVIOR_CONTAINER: u16 = 0xF131;
 /// `RT_TimeBehaviorContainer`.
 const BEHAVIOR_CONTAINER: u16 = 0xF12A;
+/// `TimeCommandBehaviorContainer` (2.8.71) and its `TimeCommandBehaviorAtom` (2.8.72).
+const COMMAND_BEHAVIOUR: u16 = 0xF132;
+const COMMAND_ATOM: u16 = 0xF13B;
+/// `commandBehaviorType` of a call command.
+const COMMAND_CALL: u32 = 1;
 /// `RT_TimeStringListContainer`.
 const STRING_LIST: u16 = 0xF13E;
 /// `RT_VisualShapeAtom`.
@@ -175,7 +181,17 @@ impl Cx<'_> {
             2 => AnimClass::Exit,
             3 => AnimClass::Emphasis,
             4 => AnimClass::Path,
+            6 => AnimClass::Media,
             _ => return None,
+        };
+        let preset_id = p.preset.and_then(|v| u32::try_from(v).ok());
+        let media = if class == AnimClass::Media {
+            match preset_id.and_then(|id| effect_for_preset(class, id)) {
+                Some(e) => Some(e),
+                None => Some(media_call(node, 0)?),
+            }
+        } else {
+            None
         };
         let path = if class == AnimClass::Path { Some(motion_path(node)?) } else { None };
         let start = match p.node_type? {
@@ -185,8 +201,7 @@ impl Cx<'_> {
         };
         let target = target(node, 0)?;
         let shape = self.shape(target.u32(8)?)?;
-        let preset_id = p.preset.and_then(|v| u32::try_from(v).ok());
-        let effect = preset_id.and_then(|id| effect_for_preset(class, id)).unwrap_or_else(|| fallback_effect(class));
+        let effect = media.or_else(|| preset_id.and_then(|id| effect_for_preset(class, id))).unwrap_or_else(|| fallback_effect(class));
         let preset_subtype = p.dir.and_then(|v| u32::try_from(v).ok());
         let paragraph = if target.u32(0) == Some(2) { target.i32(12).and_then(|c| self.paragraph(shape, c)) } else { None };
         let duration_ms = behaviour_end(node, 0).unwrap_or_else(|| animation_info(effect, class).map_or(500, |i| i.4));
@@ -419,6 +434,42 @@ fn behaviour_end(node: &Rec, depth: usize) -> Option<u32> {
         }
     }
     end
+}
+
+/// The media effect of the first call command under a node's behaviours, depth first:
+/// `play`, `playFrom(...)` and `resume` play, `pause` and `togglePause` pause, `stop` stops.
+/// Events and OLE verbs name no media effect.
+fn media_call(node: &Rec, depth: usize) -> Option<&'static str> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    for child in node.children() {
+        if child.kind == COMMAND_BEHAVIOUR && child.is_container() {
+            let Some(a) = child.child(COMMAND_ATOM).filter(|a| a.data.len() >= 8) else { continue };
+            let flags = a.u32(0).unwrap_or(0);
+            let kind = if flags & 1 != 0 { a.u32(4).unwrap_or(COMMAND_CALL) } else { COMMAND_CALL };
+            if kind != COMMAND_CALL || flags & 2 == 0 {
+                continue;
+            }
+            let Some(cmd) = child.children_of(VARIANT).find(|v| v.instance == 1).and_then(|v| string_variant(&v)) else { continue };
+            let name = cmd.trim();
+            let name = name.split('(').next().unwrap_or(name).trim();
+            let effect = match name {
+                "play" | "playFrom" | "resume" => Some("play"),
+                "pause" | "togglePause" => Some("pause"),
+                "stop" => Some("stop"),
+                _ => None,
+            };
+            if effect.is_some() {
+                return effect;
+            }
+        } else if child.kind == EXT_TIME_NODE
+            && let Some(effect) = media_call(&child, depth + 1)
+        {
+            return Some(effect);
+        }
+    }
+    None
 }
 
 /// Read varPath from the first motion behaviour, without changing its path syntax.

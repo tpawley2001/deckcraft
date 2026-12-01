@@ -37,7 +37,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?}", has_doc, save_as),
         cmd!(noundo "file.saveTemplate", "Save as Template…", ["File"], None, "{path}", has_doc, save_as),
         cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: deckcraft|pptx} → {data: base64}", has_doc, save_bytes_cmd),
-        cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format?: png|jpeg|pptx|deckcraft|outline|rtf|pdf|gif (else by path), slide?: index, all?: bool, scale?: px per pt, layout?: slides|notes|handouts (pdf), perPage?: 1|2|3|4|6|9, paper?: letter|a4|legal|a3 (pdf), orientation?: portrait|landscape (pdf), vector? (pdf; true), dpi?, slides?: [index]|range (\"1-3,5\"), includeHidden?, textLayer?, frame?, tagged? (pdf; true: structure tags for accessibility), transparentBackground?: bool (png: leave the slide background out), width?: px 16-3840|small|medium|large|extraLarge (gif), secondsPerSlide?: 0.1-600 (gif; 5), loop?: bool (gif; true: forever)} → {path, bytes} or {files} (png, jpeg); gif adds frames, width, height, secondsPerSlide", has_doc, export),
+        cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format?: png|jpeg|tiff|bmp|pptx|deckcraft|outline|rtf|pdf|gif (else by path), slide?: index, all?: bool, scale?: px per pt, layout?: slides|notes|handouts (pdf), perPage?: 1|2|3|4|6|9, paper?: letter|a4|legal|a3 (pdf), orientation?: portrait|landscape (pdf), vector? (pdf; true), dpi?, slides?: [index]|range (\"1-3,5\"), includeHidden?, textLayer?, frame?, tagged? (pdf; true: structure tags for accessibility), transparentBackground?: bool (png: leave the slide background out), width?: px 16-3840|small|medium|large|extraLarge (gif), secondsPerSlide?: 0.1-600 (gif; 5), loop?: bool (gif; true: forever)} → {path, bytes} or {files} (png, jpeg, tiff, bmp); gif adds frames, width, height, secondsPerSlide", has_doc, export),
         cmd!(
             query "file.info",
             "Info",
@@ -173,6 +173,11 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
     }
     if deckcraft_pptx::is_encrypted(bytes) {
         return Err(EngineError::Other(format!("{name} is password-protected. Broadside can't open password-protected presentations yet.")));
+    }
+    if deckcraft_pptx::sniff_odp(bytes) {
+        let mut p = deckcraft_pptx::import_odp(bytes).map_err(|e| EngineError::Other(format!("{name}: {e}")))?;
+        deckcraft_format::repair(&mut p);
+        return Ok((p, vec![], vec![]));
     }
     if deckcraft_ppt::sniff(bytes) {
         let imported = match password {
@@ -450,7 +455,9 @@ pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
         "rtf" => Ok(deckcraft_format::rtf::slides_to_rtf(doc).into_bytes()),
         "pdf" => deckcraft_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
         "gif" => gif_bytes(doc, &Value::Null),
-        "png" | "jpeg" | "jpg" => Err(EngineError::Other("saving a presentation as a single image isn't supported; use file.export".into())),
+        "png" | "jpeg" | "jpg" | "tiff" | "tif" | "bmp" => {
+            Err(EngineError::Other("saving a presentation as a single image isn't supported; use file.export".into()))
+        }
         _ => deckcraft_format::save(doc).map_err(|e| EngineError::Other(e.to_string())),
     }
 }
@@ -538,7 +545,7 @@ pub fn pdf_bytes(doc: &Presentation, p: &Value) -> Result<Vec<u8>> {
 
 /// The output extensions [`format_for_path`] maps to a writer of that format.
 pub const WRITABLE_EXTENSIONS: &[&str] =
-    &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm", "pdf", "png", "jpg", "jpeg", "gif", "txt", "md", "rtf"];
+    &["deckcraft", "pptx", "potx", "ppsx", "pptm", "potm", "ppsm", "pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif", "txt", "md", "rtf"];
 
 /// The format a file named `path` is written in, or `None` when its extension names no format
 /// DeckCraft writes (`.odp`, `.svg`, no extension …): [`format_for_path`] would save
@@ -571,6 +578,10 @@ pub fn format_for_path(path: &str) -> &'static str {
         "png"
     } else if l.ends_with(".jpg") || l.ends_with(".jpeg") {
         "jpeg"
+    } else if l.ends_with(".tif") || l.ends_with(".tiff") {
+        "tiff"
+    } else if l.ends_with(".bmp") {
+        "bmp"
     } else if l.ends_with(".pdf") {
         "pdf"
     } else if l.ends_with(".gif") {
@@ -683,7 +694,12 @@ fn finite_scale(scale: f64) -> f64 {
 
 fn picture_bytes(img: &deckcraft_render::Image, format: &str, scale: f64) -> Vec<u8> {
     let dpi = deckcraft_render::dpi_for_scale(scale);
-    if format == "png" { img.to_png_at(dpi) } else { img.to_jpeg_at(92, Some(dpi)) }
+    match format {
+        "png" => img.to_png_at(dpi),
+        "tiff" | "tif" => img.to_tiff(),
+        "bmp" => img.to_bmp(),
+        _ => img.to_jpeg_at(92, Some(dpi)),
+    }
 }
 
 fn render(s: &mut Session, p: &Value) -> Result<Value> {
@@ -729,7 +745,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("file.export", format!("a transparent background is for PNG export, not {format}")));
     }
     match format.as_str() {
-        "png" | "jpeg" | "jpg" => {
+        "png" | "jpeg" | "jpg" | "tiff" | "tif" | "bmp" => {
             let slides: Vec<usize> = match opt_usize_param(p, "slide", "file.export")? {
                 Some(i) => vec![i],
                 None if bool_or(p, "all", false) => (0..st.doc.slides.len()).collect(),

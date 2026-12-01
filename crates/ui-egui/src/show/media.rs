@@ -53,7 +53,7 @@ pub(super) fn run_sound_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, 
 
 /// Start the media of a newly shown slide: media from the previous slide stops unless it plays
 /// across slides; media set to start automatically plays. Everything stops at the end.
-pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
+pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation, now: f64) {
     let cur = if show.ended { None } else { Some(show.state.slide) };
     if show.media_slide == cur {
         return;
@@ -91,6 +91,7 @@ pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc:
         for (id, _, clip) in crate::media::slide_media(doc, i) {
             if clip.autoplay && !keep.contains(&id) {
                 app.media.play(doc_uid, doc, id, &clip, None, crate::media::Owner::Show);
+                show.media_started(doc, id, now);
             }
         }
     }
@@ -98,15 +99,25 @@ pub(super) fn show_media(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc:
 
 /// Carry out the media effects the show's steps set off: Play starts from the beginning unless
 /// the clip is already playing, Pause toggles, Stop stops.
-pub(super) fn run_media_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation) {
+pub(super) fn run_media_cues(app: &mut SlideApp, show: &mut Show, doc_uid: u64, doc: &Presentation, now: f64) {
     for (id, effect) in std::mem::take(&mut show.media_cues) {
         let Some(clip) = crate::media::find_clip(doc, id, Some(show.state.slide)) else { continue };
         match effect.as_str() {
-            "pause" => app.media.toggle(doc_uid, doc, id, &clip, crate::media::Owner::Show),
+            "pause" => {
+                // A clip that starts (not one that resumes after a pause) sets off what its start triggers.
+                let resumes = app.media.is_playing(id) || app.media.status(id).is_some_and(|s| s.state == deckcraft_media::PlayState::Paused);
+                app.media.toggle(doc_uid, doc, id, &clip, crate::media::Owner::Show);
+                if !resumes && app.media.is_playing(id) {
+                    show.media_started(doc, id, now);
+                }
+            }
             "stop" => app.media.stop(id),
             // Already playing (it also starts automatically): leave it running.
             _ if app.media.is_playing(id) => {}
-            _ => app.media.play(doc_uid, doc, id, &clip, Some(0.0), crate::media::Owner::Show),
+            _ => {
+                app.media.play(doc_uid, doc, id, &clip, Some(0.0), crate::media::Owner::Show);
+                show.media_started(doc, id, now);
+            }
         }
     }
 }
@@ -121,6 +132,21 @@ pub(super) fn media_bar_height(ctx: &egui::Context, env: &Env) -> f32 {
             MediaControls::new(Word::plain("Media controls"), 0.0, 1.0).over_picture().show(ui)
         })
         .y
+}
+
+/// Clips of the current slide that played to their end: the sequences their end triggers play
+/// their next step. A stopped or looping clip never ends, so it never gets here.
+pub(super) fn run_media_ends(app: &mut SlideApp, show: &mut Show, doc: &Presentation, now: f64) {
+    let ended = app.media.take_ended();
+    if ended.is_empty() || show.ended {
+        return;
+    }
+    let here = crate::media::slide_media(doc, show.state.slide);
+    for id in ended {
+        if here.iter().any(|(s, ..)| *s == id) {
+            show.media_ended(doc, id, now);
+        }
+    }
 }
 
 /// Playback bar `h` high for one clip: along the bottom inside a large shape, just under a small icon.
@@ -277,6 +303,24 @@ impl Show {
         self.timeline(doc);
         if let Some((_, tl)) = &self.timeline {
             self.state.tick(tl, now);
+        }
+    }
+
+    /// The show started playing the clip of media shape `id`: the sequence its start triggers
+    /// plays its next step.
+    pub(super) fn media_started(&mut self, doc: &Presentation, id: ShapeId, now: f64) {
+        self.timeline(doc);
+        if let Some((_, tl)) = &self.timeline {
+            self.state.media_started(doc, tl, id, now);
+        }
+    }
+
+    /// The show's clip of media shape `id` played to its end: the sequence its end triggers plays
+    /// its next step.
+    pub(super) fn media_ended(&mut self, doc: &Presentation, id: ShapeId, now: f64) {
+        self.timeline(doc);
+        if let Some((_, tl)) = &self.timeline {
+            self.state.media_ended(doc, tl, id, now);
         }
     }
 

@@ -497,7 +497,7 @@ fn convert(args: &[String]) -> Result<(), String> {
     let fmt = output_format(out)?;
     let mut s = Session::new();
     open(&mut s, Some(input), false, password.as_deref())?;
-    let r = if matches!(fmt, "png" | "jpeg") {
+    let r = if matches!(fmt, "png" | "jpeg" | "tiff" | "bmp") {
         s.execute("file.export", &json!({"path": out, "slide": 0}))
     } else if fmt == "gif" {
         s.execute("file.export", &json!({"path": out}))
