@@ -628,7 +628,7 @@ pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
     ("stretch", "Stretch", AnimClass::Entrance, 17, 500, &["horz", "vert"]),
     ("swivelBasic", "Swivel", AnimClass::Entrance, 19, 5000, &["horz", "vert"]),
     ("wedge", "Wedge", AnimClass::Entrance, 20, 2000, &[]),
-    ("basicZoom", "Basic Zoom", AnimClass::Entrance, 23, 500, &["in", "out"]),
+    ("basicZoom", "Basic Zoom", AnimClass::Entrance, 23, 500, &["in", "inSlightly"]),
     ("randomEffects", "Random Effects", AnimClass::Entrance, 24, 1, &[]),
     ("boomerang", "Boomerang", AnimClass::Entrance, 25, 1000, &[]),
     ("colorReveal", "Color Reveal", AnimClass::Entrance, 27, 80, &[]),
@@ -793,7 +793,7 @@ pub const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("splitOut", SPLIT),
     ("zoom", INOUT),
     ("zoomOut", INOUT),
-    ("basicZoom", INOUT),
+    ("basicZoom", BASIC_ZOOM),
     ("basicZoomOut", INOUT),
     ("plus", INOUT),
     ("plusOut", INOUT),
@@ -834,6 +834,8 @@ const DIR8: &[(&str, u32)] = &[("b", 4), ("lb", 12), ("l", 8), ("lt", 9), ("t", 
 const DIR4: &[(&str, u32)] = &[("b", 4), ("l", 8), ("t", 1), ("r", 2)];
 const SPLIT: &[(&str, u32)] = &[("horzIn", 21), ("horzOut", 42), ("vertIn", 26), ("vertOut", 37)];
 const INOUT: &[(&str, u32)] = &[("in", 16), ("out", 32)];
+/// Basic Zoom entrance: Out (32) is kept for round trips but not offered (not measured).
+const BASIC_ZOOM: &[(&str, u32)] = &[("in", 16), ("inSlightly", 272), ("out", 32)];
 const INOUT_SHAPE: &[(&str, u32)] = &[("circleIn", 16), ("circleOut", 32)];
 const HV: &[(&str, u32)] = &[("horz", 10), ("vert", 5)];
 const WHEEL: &[(&str, u32)] = &[("1", 1), ("2", 2), ("3", 3), ("4", 4), ("8", 8)];

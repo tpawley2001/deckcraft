@@ -810,7 +810,7 @@ fn build_spec(a: &Animation, xf: Xfrm, sw: f64, sh: f64, resolve: &dyn Fn(&deckc
         slide_h: sh,
     };
     // Effects without native playback play from the behaviours kept from their file, parsed here once.
-    if !has_native_playback(&spec.effect, a.class)
+    if !(has_native_playback(&spec.effect, a.class) && crate::effects_captured::captured_option_plays(&spec.effect, &spec.option))
         && let Some(k) = &a.kept
     {
         spec.kept = crate::kept::KeptPlay::parse(&k.xml, &spec).map(Arc::new);

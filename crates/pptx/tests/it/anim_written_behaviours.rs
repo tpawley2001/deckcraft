@@ -1,4 +1,4 @@
-//! Stretch, Crawl, Spiral, Ease In and Spinner created in DeckCraft write the behaviours PowerPoint
+//! Stretch, Crawl, Spiral, Ease In, Spinner, Boomerang and Basic Zoom created in DeckCraft write the behaviours PowerPoint
 //! writes for those presets (ECMA-376 Part 1 §19.5), not a plain Fade, and read back as the same effect.
 
 use std::io::{Cursor, Read};
@@ -156,4 +156,99 @@ fn crawl_out_mirrors_crawl_and_hides_at_the_end() {
     let back = deckcraft_pptx::import(&bytes).expect("import");
     let a = back.slides[0].animations.first().expect("animation read back");
     assert_eq!((a.effect.as_str(), a.option.as_str()), ("crawlOut", "b"));
+}
+
+/// One `p:anim` of a behaviour list: attribute, keyframe values, and its `p:cTn` accel / decel / dur
+/// and start delay.
+#[derive(Debug, PartialEq)]
+struct Keyed {
+    attr: String,
+    from: String,
+    to: String,
+    accel: Option<String>,
+    decel: Option<String>,
+    dur: String,
+    delay: Option<String>,
+}
+
+fn attr_of(s: &str, name: &str) -> Option<String> {
+    let key = format!(" {name}=\"");
+    let i = s.find(&key)? + key.len();
+    Some(s[i..i + s[i..].find('"').expect("quote")].to_string())
+}
+
+/// Every `p:anim` in `block`, in order.
+fn anims(block: &str) -> Vec<Keyed> {
+    block
+        .split("<p:anim ")
+        .skip(1)
+        .map(|a| {
+            let a = &a[..a.find("</p:anim>").expect("anim end")];
+            let ctn = &a[a.find("<p:cTn ").expect("cTn")..];
+            let ctn_tag = &ctn[..ctn.find('>').expect("cTn end")];
+            let attr = a.split("<p:attrName>").nth(1).expect("attrName");
+            let vals: Vec<String> = a.split("val=\"").skip(1).map(|s| s[..s.find('"').expect("quote")].to_string()).collect();
+            Keyed {
+                attr: attr[..attr.find('<').expect("attrName end")].to_string(),
+                from: vals[0].clone(),
+                to: vals[vals.len() - 1].clone(),
+                accel: attr_of(ctn_tag, "accel"),
+                decel: attr_of(ctn_tag, "decel"),
+                dur: attr_of(ctn_tag, "dur").expect("dur"),
+                delay: a.find("<p:cond ").and_then(|c| attr_of(&a[c..], "delay")),
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn boomerang_writes_its_eased_halves() {
+    let (b, back) = written("boomerang", "", 25, 1000);
+    let k = |attr: &str, from: &str, to: &str, accel: Option<&str>, decel: Option<&str>, dur: &str, delay: Option<&str>| Keyed {
+        attr: attr.into(),
+        from: from.into(),
+        to: to.into(),
+        accel: accel.map(String::from),
+        decel: decel.map(String::from),
+        dur: dur.into(),
+        delay: delay.map(String::from),
+    };
+    let half = Some("50000");
+    assert_eq!(
+        anims(&b),
+        vec![
+            k("style.rotation", "-90", "0", None, half, "500", None),
+            k("ppt_w", "#ppt_w", "#ppt_w*.05", None, half, "500", None),
+            k("ppt_w", "#ppt_w*.05", "#ppt_w", half, None, "500", Some("500")),
+            k("ppt_h", "#ppt_h", "#ppt_h", None, None, "1000", None),
+            k("ppt_x", "#ppt_x+.4", "#ppt_x", None, half, "500", None),
+            k("ppt_y", "#ppt_y-.2", "#ppt_y+.1", None, half, "500", None),
+            k("ppt_y", "#ppt_y+.1", "#ppt_y", half, None, "500", Some("500")),
+        ],
+        "Boomerang behaviours in\n{b}"
+    );
+    let fade = &b[b.find("<p:animEffect transition=\"in\" filter=\"fade\">").unwrap_or_else(|| panic!("Boomerang fades in:\n{b}"))..];
+    let fade_ctn = &fade[fade.find("<p:cTn ").expect("fade cTn")..];
+    let fade_ctn = &fade_ctn[..fade_ctn.find('>').expect("cTn end")];
+    assert_eq!((attr_of(fade_ctn, "dur").as_deref(), attr_of(fade_ctn, "decel").as_deref()), (Some("1000"), Some("50000")), "{fade_ctn}");
+    round_trips(&back, "boomerang", "", 1000);
+}
+
+#[test]
+fn basic_zoom_grows_from_nothing_or_two_thirds_without_a_fade() {
+    for (opt, sub, w_from, h_from) in [("in", 16, "0", "0"), ("inSlightly", 272, "2/3*#ppt_w", "2/3*#ppt_h")] {
+        let p = deck("basicZoom", AnimClass::Entrance, opt, 500);
+        let bytes = deckcraft_pptx::export(&p).expect("export");
+        let xml = slide_xml(&bytes);
+        let b = effect_block(&xml, 23);
+        assert!(b.contains(&format!("presetSubtype=\"{sub}\"")), "Basic Zoom {opt} subtype {sub}:\n{b}");
+        assert!(!b.contains("filter=\"fade\""), "Basic Zoom {opt} must not fade:\n{b}");
+        let got = anims(&b);
+        assert_eq!(got.len(), 2, "{b}");
+        for (a, (attr, from, to)) in got.iter().zip([("ppt_w", w_from, "#ppt_w"), ("ppt_h", h_from, "#ppt_h")]) {
+            assert_eq!((a.attr.as_str(), a.from.as_str(), a.to.as_str()), (attr, from, to), "{b}");
+            assert_eq!((a.accel.as_deref(), a.decel.as_deref(), a.delay.as_deref(), a.dur.as_str()), (None, None, None, "500"), "{b}");
+        }
+        round_trips(&deckcraft_pptx::import(&bytes).expect("import"), "basicZoom", opt, 500);
+    }
 }

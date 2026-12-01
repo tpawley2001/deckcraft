@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-30 · **Change:** minor (D0724: OpenDocument `.odp` presentations open and save. Scores unchanged)
+> **Last updated:** 2026-12-01 · **Change:** minor (D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged; earlier: D0724: OpenDocument `.odp` presentations open and save. Scores unchanged)
 
 
 
@@ -37,7 +37,7 @@ revision history.
 | 6 | Fonts: faces beyond Regular/Bold/Italic resolve ("Calibri Light", "Segoe UI Semibold", "Roboto Black": the installed family's nearest weight, CSS rules) and the Font dialog has a Style list; the ribbon font list still shows families only (#69) | Feature | B | 1–2 | [ui-parity.md](ui-parity.md) |
 | 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
 | 8 | Presenter view isn't placed on the second display | Hardware | B | 3–5 | [slideshow-parity.md](slideshow-parity.md) |
-| 9 | Animation Pane: 138 of ~190 effects catalogued, 72 with native playback (imported ones without it play from their kept behaviours), effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
+| 9 | Animation Pane: 138 of ~190 effects catalogued, 74 with native playback (imported ones without it play from their kept behaviours), effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
 | 10 | Charts: data grid editing, elements, `chartex` types | Feature | B (data, elements) | 12–20 | [parity-checklist.md](parity-checklist.md) |
 | 11 | Format Shape pane thinner than PowerPoint's | UI/UX | B | 6–10 | [ui-parity.md](ui-parity.md) |
 | 12 | No native macOS menu bar | UI/UX | B | 3–5 | [ui-parity.md](ui-parity.md) |
@@ -527,6 +527,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | minor | D0728: Boomerang and Basic Zoom (In, In Slightly) entrances play PowerPoint's preset timing and save it to PPTX; row #9 counts 74 effects with native playback. Scores unchanged |
 | 2026-11-30 | minor | D0726 (from storytold/deckcraft#2002): a family name ending in a weight word that is not itself a family ("Roboto Light", "Open Sans Semibold Italic") draws in the installed base family's nearest weight (CSS Fonts 4 rules); names that resolved before, and names whose base is missing, resolve as before. Font dialog Style list; `format.font`/`format.fontDialog` take `style`. Tests `crates/fonts/src/tests.rs`, `font_dialog_tests.rs`. Gap 6 narrowed to the ribbon list |
 | 2026-11-30 | minor | D0724: OpenDocument `.odp` save (from storytold/deckcraft#568, #576, #581): `file.saveAs`/`file.export` with a `.odp` path, `convert x.pptx y.odp` and Save As write an ODF 1.3 package (slides, text, shapes, pictures, tables, fills, dashes, transitions, notes, media, ink, animations; charts as pictures). Tests `crates/pptx/tests/odp_write.rs`, engine `exports_odp_with_text_shapes_pictures_and_notes`. Scores unchanged |
 | 2026-11-30 | trivial | D0727 (from storytold/deckcraft#1448): Format Shape › Text Options shows Text Fill (none, solid, gradient angle), Text Outline (colour, width, dash), Text direction and Do not rotate text again on the pane rebuilt from shared UI components (#2449 had dropped them); they read the selected run and inherited body. Test `text_options_set_fill_outline_direction_and_upright`. Scores unchanged |
