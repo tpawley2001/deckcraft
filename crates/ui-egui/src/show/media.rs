@@ -1,4 +1,4 @@
-use super::{ActionSound, Click, HitShape, Hyperlink, PlacedShape, Presentation, Rect, ShapeId, Show, SlideApp, pos2, vec2};
+use super::{ActionSound, Click, FollowedLink, HitShape, Hyperlink, PlacedShape, Presentation, Rect, ShapeId, Show, SlideApp, pos2, vec2};
 use craft::behavior::kurbo::Point;
 use craft::behavior::{CanvasView, Proposal};
 use craft::timeline::ui::transport::MediaControls;
@@ -255,7 +255,7 @@ pub(super) fn media_hit(doc: &Presentation, slide: usize, at: Point) -> Option<(
 #[derive(Clone)]
 pub(super) enum Pick {
     /// A hyperlink in text.
-    Text(Hyperlink),
+    Text(Hyperlink, Option<FollowedLink>),
     /// A shape with an action or a triggered animation.
     Shape,
 }
@@ -338,7 +338,7 @@ pub(super) fn shapes_under_pointer(show: &mut Show, doc: &Presentation, at: Poin
         })
     });
     under.pick = match text {
-        Some(l) => Some(Pick::Text(l.link.clone())),
+        Some(l) => Some(Pick::Text(l.link.clone(), l.followed)),
         None => show.state.target(doc, tl, &under.shapes, &shown).map(|_| Pick::Shape),
     };
     Some(under)

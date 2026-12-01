@@ -103,7 +103,7 @@ pub(super) fn presenter_pass(ui: &mut Ui, app: &mut crate::SlideApp, show: &mut 
         }
         keep
     } else {
-        show.frames.request_preview(ui.ctx(), Arc::clone(doc), show.state.peek_next(doc));
+        show.frames.request_preview(ui.ctx(), Arc::clone(doc), show.state.peek_next(doc), &show.followed);
         let empty_notes = deckcraft_model::text::TextBody::default();
         let source = crate::thumb_source::DeckThumbs::new(Arc::clone(doc), false);
         let thumbs = crate::thumb_source::thumbnails(ui.ctx());
@@ -164,7 +164,7 @@ pub(super) fn presenter_pass(ui: &mut Ui, app: &mut crate::SlideApp, show: &mut 
             show.presenter_grid = false;
             show.presenter_viewport = None;
         }
-        show.frames.request_preview(ui.ctx(), Arc::clone(doc), if keep && !closed { show.state.peek_next(doc) } else { None });
+        show.frames.request_preview(ui.ctx(), Arc::clone(doc), if keep && !closed { show.state.peek_next(doc) } else { None }, &show.followed);
         keep
     };
     if !keep {
@@ -231,7 +231,7 @@ fn remote_pass(
         }
     }
     let next = show.state.peek_next(doc);
-    show.frames.request_preview(ui.ctx(), Arc::clone(doc), next);
+    show.frames.request_preview(ui.ctx(), Arc::clone(doc), next, &show.followed);
     if link.state() == LinkState::Open && now - show.remote_sent >= 0.2 {
         update_remote_grid(show, doc);
         let preview = |source: Option<Arc<super::frames::FrameSource>>| source.and_then(|source| Preview::from_image(&source.image));
