@@ -649,3 +649,48 @@ fn print_slides_follow_the_settings() {
     bs.print_layout = "slides";
     assert_eq!(print_page_size(&bs, &doc), (doc.slide_size.width as f32, doc.slide_size.height as f32), "slides print slide-shaped");
 }
+
+/// With printers listed by the host, File › Print preselects the default; a chosen printer gets
+/// the PDF with the copies asked for instead of the viewer opening it.
+#[test]
+fn print_sends_the_pdf_to_a_chosen_printer() {
+    let mut h = new_app();
+    let sent: Arc<std::sync::Mutex<Vec<(String, String, u32)>>> = Default::default();
+    let log = sent.clone();
+    h.state_mut().printers = crate::printing::Printers {
+        list: Some(Box::new(|| {
+            Some(crate::printing::parse_lpstat("system default destination: Lab\n", "Office_Laser accepting requests\nLab accepting requests\n"))
+        })),
+        send: Some(Box::new(move |path: &str, printer: &str, copies: u32| {
+            let pdf = std::fs::read(path).is_ok_and(|bytes| bytes.starts_with(b"%PDF"));
+            log.lock().unwrap().push((printer.to_string(), if pdf { "pdf".into() } else { path.to_string() }, copies));
+            Ok(())
+        })),
+    };
+    h.key_press_modifiers(Modifiers::COMMAND, Key::P);
+    h.run_steps(3);
+    {
+        let bs = h.state().backstage.as_ref().unwrap();
+        assert_eq!(bs.printers.as_deref(), Some(&["Office_Laser".to_string(), "Lab".to_string()][..]), "the host's printers are listed");
+        assert_eq!(bs.print_printer, "Lab", "the default printer is preselected");
+    }
+    select_option(&mut h, "Printer", "Office_Laser");
+    h.state_mut().backstage.as_mut().unwrap().print_copies = 3;
+    h.run_steps(2);
+    page_button(&h, "Print").click();
+    h.step();
+    assert_eq!(sent.lock().unwrap().as_slice(), [("Office_Laser".to_string(), "pdf".to_string(), 3)]);
+    let opened = h.output().platform_output.commands.iter().any(|command| matches!(command, egui::OutputCommand::OpenUrl(_)));
+    assert!(!opened && h.state().pending_urls.is_empty(), "no viewer opened");
+}
+
+/// Without a printer list (no CUPS, or lpstat failing) the page has no picker and prints through the viewer.
+#[test]
+fn print_without_printers_has_no_picker() {
+    let mut h = new_app();
+    h.state_mut().printers = crate::printing::Printers { list: Some(Box::new(|| None)), send: None };
+    h.key_press_modifiers(Modifiers::COMMAND, Key::P);
+    h.run_steps(3);
+    assert!(h.state().backstage.as_ref().unwrap().print_printer.is_empty());
+    assert!(h.get_by_role_and_label(Role::Group, "File view").query_by_role_and_label(Role::ComboBox, "Printer").is_none());
+}

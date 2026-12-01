@@ -204,6 +204,12 @@ pub struct Backstage {
     pub print_paper: &'static str,
     /// Uses landscape paper for notes and handouts.
     pub print_landscape: bool,
+    /// File › Print printer: empty for the PDF viewer (which has its own printer list).
+    pub print_printer: String,
+    /// Copies sent to the chosen printer.
+    pub print_copies: u32,
+    /// The system's printers, listed once per visit of the Print page.
+    pub printers: Option<Vec<String>>,
     /// Zero-based page displayed by the print preview.
     pub preview_page: usize,
     /// The selected export task.
@@ -236,6 +242,9 @@ impl Backstage {
             print_frame: true,
             print_paper: "letter",
             print_landscape: false,
+            print_printer: String::new(),
+            print_copies: 1,
+            printers: None,
             preview_page: 0,
             export: ExportTask::Pdf,
             file_type: "pptx",

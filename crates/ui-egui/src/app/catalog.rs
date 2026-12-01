@@ -63,7 +63,7 @@ pub static UI_COMMANDS: &[UiCommand] = &[
     UiCommand {
         id: "app.print",
         label: "Print",
-        params: "{layout?, perPage?, slides?, includeHidden?, frame?, paper?: letter|a4|legal|a3, orientation?: portrait|landscape}",
+        params: "{layout?, perPage?, slides?, includeHidden?, frame?, paper?: letter|a4|legal|a3, orientation?: portrait|landscape, printer?: name (Linux and macOS: sent with lp instead of opening the PDF viewer), copies?: 1..999}",
     },
     UiCommand { id: "app.zoomImageDialog", label: "Change Zoom Image…", params: "{}" },
     UiCommand { id: "app.about", label: deckcraft_engine::brand::ABOUT_LABEL, params: "{}" },

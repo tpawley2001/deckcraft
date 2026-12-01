@@ -300,7 +300,30 @@ impl SlideApp {
             o.insert("path".into(), json!(path));
             o.insert("format".into(), json!("pdf"));
         }
+        let printer = params.get("printer").and_then(Value::as_str).filter(|p| !p.is_empty()).map(str::to_string);
+        let copies = crate::printing::copies_from(params.get("copies").and_then(Value::as_f64), 1);
+        if let Some(o) = params.as_object_mut() {
+            o.remove("printer");
+            o.remove("copies");
+        }
         match self.run("file.export", params) {
+            Ok(_) if printer.is_some() => {
+                let printer = printer.unwrap_or_default();
+                let sent = match self.printers.send.as_mut() {
+                    Some(send) => send(&path, &printer, copies),
+                    None => Err("this system can't send a print job to a printer".to_string()),
+                };
+                match sent {
+                    Ok(()) => {
+                        self.set_status(format!("Sent to {printer}"));
+                        true
+                    }
+                    Err(e) => {
+                        self.set_status(format!("Couldn't print on {printer}: {e}"));
+                        false
+                    }
+                }
+            }
             Ok(_) => {
                 self.open_url(&format!("file:///{}", path.replace('\\', "/").trim_start_matches('/')));
                 self.set_status("Opened the presentation as a PDF to print");
