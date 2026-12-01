@@ -2610,6 +2610,7 @@ dependencies = [
  "craft-drawingml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=cff5af869dbf6926801c9ac63a927d155202ba3b)",
  "craft-opc",
  "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=82ae5969349f2f70175011e01983eea32e4ae905)",
+ "deckcraft-anim",
  "deckcraft-color",
  "deckcraft-engine",
  "deckcraft-geom",
