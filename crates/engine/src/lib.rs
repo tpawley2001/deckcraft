@@ -528,6 +528,8 @@ pub struct Session {
     pub anim_painter: Option<(u64, Vec<deckcraft_model::anim::Animation>, bool)>,
     /// Set as Default Shape: the look new shapes get.
     pub default_look: Option<cmd::format::Painted>,
+    /// The font and size picked with nothing selected: what new text boxes start with.
+    pub text_default: deckcraft_model::text::RunProps,
     /// Nesting of commands run by commands: only the outermost one is an undo step and a journal
     /// entry.
     depth: u32,
@@ -576,6 +578,7 @@ impl Session {
             tool: tools::ToolState::default(),
             untitled: 0,
             default_look: None,
+            text_default: Default::default(),
             painter: None,
             anim_painter: None,
             depth: 0,

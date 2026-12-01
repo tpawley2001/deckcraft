@@ -5333,7 +5333,7 @@ fn what_a_command_acts_on_names_only_keys_it_takes() {
     assert_eq!(acts("shape.resize").as_deref(), Some("Acts on the shapes in `ids`, else on the selected shapes."));
     assert_eq!(acts("table.style").as_deref(), Some("Acts on the shape in `id`, else on the selected shapes."));
     assert_eq!(acts("shape.setDefault").as_deref(), Some("Acts on the selected shapes."));
-    assert_eq!(acts("format.size").as_deref(), Some("Acts on the selected text or shapes."));
+    assert_eq!(acts("format.grow").as_deref(), Some("Acts on the selected text or shapes."));
     assert_eq!(acts("slide.new"), None);
 }
 
@@ -8270,4 +8270,93 @@ fn exports_odp_with_text_shapes_pictures_and_notes() {
     assert!(styles.contains("<draw:hatch ") && content.contains("draw:fill=\"hatch\""));
     assert!(content.contains("presentation:preset-id=\"ooo-entrance-fade-in\"") && content.contains("smil:targetElement=\"shape"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_empty_text_box_takes_and_shows_a_font() {
+    // Picking a font for a selected empty text box looked like it did nothing (#493).
+    let mut s = Session::with_new();
+    s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    let id = s.execute("insert.textBox", &json!({"rect": [100, 100, 200, 50]})).unwrap()["id"].as_u64().unwrap();
+    s.execute("edit.select", &json!({"ids": [id]})).unwrap();
+    s.execute("format.font", &json!({"family": "Lora"})).unwrap();
+    assert_eq!(s.execute("format.state", &json!({})).unwrap()["font"], "Lora", "the ribbon shows the empty box's font");
+    s.execute("text.edit", &json!({"id": id})).unwrap();
+    s.execute("text.insert", &json!({"text": "Hi"})).unwrap();
+    let sh = s.doc().unwrap().current_slide().unwrap().shapes.iter().find(|x| u64::from(x.id.0) == id).unwrap().clone();
+    assert_eq!(sh.text.unwrap().paragraphs[0].runs[0].props.font.as_deref(), Some("Lora"));
+}
+
+#[test]
+fn a_font_picked_with_nothing_selected_starts_the_next_text_boxes() {
+    let mut s = Session::with_new();
+    s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    s.execute("edit.select", &json!({"ids": []})).unwrap();
+    assert!(find_command("format.font").is_some_and(|c| (c.enabled)(&s).is_ok()));
+    let theme = s.execute("format.state", &json!({})).unwrap()["font"].clone();
+    s.execute("format.font", &json!({"family": "Caveat"})).unwrap();
+    s.execute("format.size", &json!({"size": 28})).unwrap();
+    let st = s.execute("format.state", &json!({})).unwrap();
+    assert_ne!(st["font"], theme);
+    assert_eq!((st["font"].as_str(), st["size"].as_f64()), (Some("Caveat"), Some(28.0)));
+    // Typed into a new box, and given to a box created with text, on any slide.
+    s.execute("insert.textBox", &json!({"rect": [100, 100, 200, 50]})).unwrap();
+    s.execute("text.insert", &json!({"text": "Typed"})).unwrap();
+    s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    s.execute("insert.textBox", &json!({"rect": [100, 200, 200, 50], "text": "Given"})).unwrap();
+    for slide in s.doc().unwrap().doc.slides.iter().rev().take(2) {
+        let sh = slide.shapes.last().unwrap();
+        let r = &sh.text.as_ref().unwrap().paragraphs[0].runs[0].props;
+        assert_eq!((r.font.as_deref(), r.size), (Some("Caveat"), Some(28.0)));
+    }
+    // Existing text is untouched.
+    let caveat = |sh: &model::Shape| {
+        sh.text.as_ref().is_some_and(|t| t.paragraphs.iter().any(|p| p.runs.iter().any(|r| r.props.font.as_deref() == Some("Caveat"))))
+    };
+    assert!(!s.doc().unwrap().doc.slides[0].shapes.iter().any(caveat));
+}
+
+#[test]
+fn a_text_box_being_edited_moves_by_its_edge_and_rotates() {
+    // Once typing in a text box, it could not be rotated (#493).
+    use crate::tools::box_handles;
+    let mut s = Session::with_new();
+    s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    let id = s.execute("insert.textBox", &json!({"rect": [100, 100, 200, 60], "text": "Hello"})).unwrap()["id"].as_u64().unwrap();
+    let ev = |kind, x, y| PointerEvent { kind, x, y, mods: Mods::default(), tol: 4.0, pressure: None };
+    let shape = |s: &Session| s.doc().unwrap().current_slide().unwrap().shapes.iter().find(|x| u64::from(x.id.0) == id).unwrap().clone();
+    let xf = |s: &Session| shape(s).xfrm.unwrap();
+    let text = |s: &Session| shape(s).text.unwrap().text();
+    let drag = |s: &mut Session, from: (f64, f64), to: (f64, f64)| {
+        s.pointer(ev(PointerKind::Down, from.0, from.1)).unwrap();
+        s.pointer(ev(PointerKind::Drag, to.0, to.1)).unwrap();
+        s.pointer(ev(PointerKind::Up, to.0, to.1)).unwrap();
+    };
+    let (h, before, words) = (xf(&s).h, xf(&s), text(&s));
+    // A press 10 points inside the edge places the caret; the box stays put.
+    s.execute("text.edit", &json!({"id": id})).unwrap();
+    let caret = s.doc().unwrap().selection.text.clone().unwrap().caret;
+    s.pointer(ev(PointerKind::Down, 110.0, 100.0 + h / 2.0)).unwrap();
+    s.pointer(ev(PointerKind::Up, 110.0, 100.0 + h / 2.0)).unwrap();
+    assert_eq!((xf(&s).x, xf(&s).y), (before.x, before.y));
+    let after = s.doc().unwrap().selection.text.clone().expect("still typing in the box");
+    assert_ne!(after.caret, caret, "the caret moved to the press");
+    // Dragging inside the text selects text.
+    drag(&mut s, (110.0, 100.0 + h / 2.0), (160.0, 100.0 + h / 2.0));
+    assert_eq!((xf(&s).x, xf(&s).y), (before.x, before.y));
+    assert!(s.doc().unwrap().selection.text.as_ref().is_some_and(|t| t.is_range()));
+    // Dragging the top edge (away from the handles) moves the box by the drag, text unchanged,
+    // as one undo step.
+    s.execute("text.edit", &json!({"id": id})).unwrap();
+    let undo = s.doc().unwrap().history.undo.len();
+    drag(&mut s, (150.0, 101.0), (200.0, 151.0));
+    assert_eq!((xf(&s).x - before.x, xf(&s).y - before.y), (50.0, 50.0));
+    assert_eq!(text(&s), words);
+    assert_eq!(s.doc().unwrap().history.undo.len(), undo + 1);
+    // The rotation handle turns it while editing.
+    s.execute("text.edit", &json!({"id": id})).unwrap();
+    let (_, rot) = box_handles(&xf(&s));
+    let c = xf(&s).center();
+    drag(&mut s, (rot.x, rot.y), (c.x + 100.0, c.y));
+    assert!((xf(&s).rot - 90.0).abs() < 1.0, "rot {}", xf(&s).rot);
 }
