@@ -215,7 +215,15 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
                                 Key::Section(_) => None,
                             })
                             .collect();
-                        let _ = app.run("slide.move", json!({"ids": ids, "to": movement.to}));
+                        let mut params = json!({"ids": ids, "to": movement.to});
+                        // Just under a header the slides start that section, not end the one before.
+                        let starts: Vec<_> = heads.iter().map(|head| (head.key, head.start)).collect();
+                        if let Some(edit) = edit.value()
+                            && let Some(Key::Section(index)) = crate::thumbs::header_before(&keys, &starts, &edit.keys, edit.to)
+                        {
+                            params["section"] = json!(index);
+                        }
+                        let _ = app.run("slide.move", params);
                     }
                 }
                 _ => {}

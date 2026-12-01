@@ -2533,3 +2533,23 @@ fn picture_saturation_survives_a_save_with_and_without_an_artistic_effect() {
         matches!(&by_name(r.slides.last().expect("picture slide"), "Plain").kind, ShapeKind::Picture { fill } if fill.adjust.saturation == Some(2.5))
     );
 }
+
+/// A section left empty by moving its only slide away is a `p14:section` with an empty
+/// `p14:sldIdLst`; it survives save and reopen, empty and in its place.
+#[test]
+fn an_emptied_section_survives_a_round_trip() {
+    let mut s = deckcraft_engine::Session::with_new();
+    for _ in 0..2 {
+        s.execute("slide.new", &serde_json::json!({})).expect("new slide");
+    }
+    s.execute("section.add", &serde_json::json!({"name": "A", "at": 0})).expect("A");
+    s.execute("section.add", &serde_json::json!({"name": "B", "at": 2})).expect("B");
+    s.execute("section.add", &serde_json::json!({"name": "C", "at": 2})).expect("C at B's only slide");
+    let ids: Vec<SlideId> = s.doc().expect("doc").doc.slides.iter().map(|x| x.id).collect();
+    s.execute("slide.move", &serde_json::json!({"ids": [ids[2].0], "to": 1, "section": 0})).expect("into A");
+    let p = &s.doc().expect("doc").doc;
+    let shape = |p: &Presentation| p.sections.iter().map(|x| (x.name.clone(), x.slides.len())).collect::<Vec<_>>();
+    assert_eq!(shape(p), [("A".to_string(), 3), ("B".to_string(), 0), ("C".to_string(), 0)]);
+    let q = round(p);
+    assert_eq!(shape(&q), shape(p), "empty sections keep their place across save and reopen");
+}
