@@ -14,11 +14,11 @@ fn fixture(name: &str) -> Bytes {
     Arc::new(std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
 }
 
-fn sine(rate: u32, secs: f64) -> Vec<f32> {
+pub(super) fn sine(rate: u32, secs: f64) -> Vec<f32> {
     (0..(rate as f64 * secs) as usize).map(|i| (i as f64 * 440.0 * std::f64::consts::TAU / rate as f64).sin() as f32 * 0.125).collect()
 }
 
-fn wav(rate: u32, channels: u16, samples: &[f32]) -> Vec<u8> {
+pub(super) fn wav(rate: u32, channels: u16, samples: &[f32]) -> Vec<u8> {
     let data: Vec<u8> = samples.iter().flat_map(|s| ((s * 32767.0) as i16).to_le_bytes()).collect();
     let mut b = Vec::new();
     b.extend_from_slice(b"RIFF");

@@ -366,6 +366,23 @@ impl Player {
         self.with(|m| m.voices.clear());
     }
 
+    /// The listener's level for `key` (0.0..=1.0, clamped), on top of the clip's own volume and fades.
+    /// No-op for an unknown key. Kept through pause, seek and `play` again of the same key.
+    pub fn set_volume(&mut self, key: u64, volume: f32) {
+        let _ = (key, volume); // TODO(#2533): stub for the acceptance tests.
+    }
+
+    /// Mutes or unmutes `key` without losing its level. No-op for an unknown key.
+    pub fn set_muted(&mut self, key: u64, muted: bool) {
+        let _ = (key, muted); // TODO(#2533): stub for the acceptance tests.
+    }
+
+    /// `(level, muted)` for `key`; `None` for an unknown key. A new voice starts at `(1.0, false)`.
+    pub fn volume(&self, key: u64) -> Option<(f32, bool)> {
+        let _ = key; // TODO(#2533): stub for the acceptance tests.
+        None
+    }
+
     /// Move voice `key` to `t` seconds (clamped to its played range).
     pub fn seek(&mut self, key: u64, t: f64) {
         self.with(|m| {
