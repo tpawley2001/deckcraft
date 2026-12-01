@@ -1034,7 +1034,7 @@ mod tests {
         let dir = scratch("pptm");
         let mut s = crate::Session::new();
         crate::sample::open_sample(&mut s).unwrap();
-        for ext in ["ppt"] {
+        for ext in ["ppt", "pps"] {
             let path = dir.join(format!("deck.{ext}"));
             std::fs::write(&path, b"ORIGINAL").unwrap();
             s.doc_mut().unwrap().path = Some(path.to_str().unwrap().to_string());
