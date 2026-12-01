@@ -1920,9 +1920,8 @@ fn put_texts(cells: &mut BTreeMap<(usize, usize), Cell>, column: usize, values: 
 }
 
 /// The smallest style sheet a workbook needs: one font, the two reserved fills, one border and
-/// the `Normal` cell style (ECMA-376 Part 1, §18.8).
+/// the `Normal` cell style (ECMA-376 Part 1, §18.8). The XML declaration comes from [`W::new`].
 const STYLES_XML: &str = concat!(
-    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
     "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">",
     "<fonts count=\"1\"><font><sz val=\"11\"/></font></fonts>",
     "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>",
@@ -2021,7 +2020,9 @@ pub(crate) fn workbook_xlsx(c: &Chart) -> Option<Vec<u8>> {
     pkg.xml_part("xl/workbook.xml", CT_WORKBOOK, book.finish());
     pkg.rels("xl/workbook.xml", &rels);
     pkg.xml_part("xl/worksheets/sheet1.xml", CT_WORKSHEET, sheet.finish());
-    pkg.xml_part("xl/styles.xml", CT_STYLES, STYLES_XML.as_bytes().to_vec());
+    let mut styles = W::new();
+    styles.raw(STYLES_XML);
+    pkg.xml_part("xl/styles.xml", CT_STYLES, styles.finish());
     let mut root = RelsOut::default();
     root.add("officeDocument", "xl/workbook.xml", false);
     pkg.rels("", &root);
