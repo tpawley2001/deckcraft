@@ -566,18 +566,26 @@ fn picture_fill_options(app: &mut SlideApp, ui: &mut Ui, picture: &deckcraft_mod
 }
 
 fn text_tab(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
-    use deckcraft_model::text::{Anchor, AutoFit};
-    Section::fixed(Word::plain("Text Fill")).id_salt("text-fill").show(ui, |ui, _| {
-        color_row(app, ui, &format!("shape:{}:text-fill", sh.id.0), "Color", None, |app, pick| {
-            if let Some(color) = pick {
-                run(app, "format.color", json!({"color": cref_param(&color)}));
-            }
-        });
-        text_transparency_slider(app, ui, sh);
-    });
+    use deckcraft_model::text::{Anchor, AutoFit, TextDir};
+    Section::fixed(Word::plain("Text Fill")).id_salt("text-fill").show(ui, |ui, _| text_fill_options(app, ui, sh));
+    Section::fixed(Word::plain("Text Outline")).id_salt("text-outline").show(ui, |ui, _| text_outline_options(app, ui, sh));
     text_effects_section(app, ui, sh);
-    let body = sh.text.as_ref().map(|text| text.body.clone()).unwrap_or_default();
+    let body = effective_body(app, sh);
     Section::fixed(Word::plain("Text Box")).id_salt("text-box").show(ui, |ui, _| {
+        let dir = match body.vert {
+            None | Some(TextDir::Horizontal) => "horizontal",
+            Some(TextDir::Vertical270) => "rotate270",
+            Some(TextDir::Stacked | TextDir::StackedRtl) => "stacked",
+            Some(_) => "rotate90",
+        };
+        if let Some(dir) = select(
+            ui,
+            "Text direction",
+            dir,
+            &[("Horizontal", "horizontal"), ("Rotate all text 90°", "rotate90"), ("Rotate all text 270°", "rotate270"), ("Stacked", "stacked")],
+        ) {
+            run(app, "format.direction", json!({"dir": dir}));
+        }
         let anchor = match body.anchor.unwrap_or(Anchor::Top) {
             Anchor::Top => "top",
             Anchor::Middle => "middle",
@@ -600,6 +608,9 @@ fn text_tab(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
             &[("Do not Autofit", "none"), ("Shrink text on overflow", "shrink"), ("Resize shape to fit text", "resize")],
         ) {
             run(app, "format.autofit", json!({"mode": mode}));
+        }
+        if let Some(on) = checkbox(ui, "Do not rotate text", body.upright == Some(true)) {
+            run(app, "format.upright", json!({"on": on}));
         }
         if let Some(wrap) = checkbox(ui, "Wrap text in shape", body.wrap.unwrap_or(true)) {
             run(app, "format.wrap", json!({"on": wrap}));
@@ -663,10 +674,104 @@ fn picture_tab(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
     }
 }
 
-/// The transparency (0–1) of a shape's first text run as stored on it.
-pub(crate) fn text_transparency_of(sh: &deckcraft_model::Shape) -> f64 {
-    let run = sh.text.as_ref().and_then(|t| t.paragraphs.iter().flat_map(|p| p.runs.iter()).next());
-    match run.and_then(|r| r.props.fill.as_ref()) {
+/// The effective body properties shown by Text Options, including placeholder inheritance.
+fn effective_body(app: &SlideApp, sh: &Shape) -> deckcraft_model::text::BodyProps {
+    let local = || sh.text.as_ref().map(|t| t.body.clone()).unwrap_or_default();
+    let Some(st) = app.session.active() else { return local() };
+    let Some(ctx) = selection_context(st) else { return local() };
+    deckcraft_model::resolve::body(&ctx, sh)
+}
+
+/// The inheritance context of the page the selection is on.
+fn selection_context(st: &deckcraft_engine::DocState) -> Option<deckcraft_model::resolve::Ctx<'_>> {
+    use deckcraft_engine::Target;
+    use deckcraft_model::resolve::Ctx;
+    match st.selection.target {
+        Target::Slides => st.current_slide().and_then(|slide| Ctx::for_slide(&st.doc, slide)),
+        Target::Master { master } => st.doc.masters.get(master).map(|m| Ctx::for_master(&st.doc, m)),
+        Target::Layout { master, layout } => st.doc.masters.get(master).and_then(|m| m.layouts.get(layout).map(|l| Ctx::for_layout(&st.doc, m, l))),
+        target @ (Target::Handout | Target::NotesMaster) => deckcraft_engine::page_master(&st.doc, target).map(|m| Ctx::for_master(&st.doc, m)),
+    }
+}
+
+/// The selected run's effective props, or the first run's for a shape-level selection.
+pub(crate) fn first_run_props(app: &SlideApp, sh: &Shape) -> Option<deckcraft_model::text::RunProps> {
+    let st = app.session.active()?;
+    let ctx = selection_context(st)?;
+    let shape = if let Some(t) = st.selection.text.as_ref() { st.shape(t.shape)? } else { sh };
+    let (para, run) = if let Some(t) = st.selection.text.as_ref() {
+        let body = deckcraft_engine::cmd::text::body_of(st, t)?;
+        let (a, _) = t.ordered();
+        let para = body.paragraphs.get(a.0)?;
+        let pos = if t.is_range() { (a.0, a.1.saturating_add(1)) } else { a };
+        (para, deckcraft_model::edit::props_at(body, pos))
+    } else {
+        let body = sh.text.as_ref()?;
+        let para = body.paragraphs.iter().find(|p| !p.runs.is_empty()).or_else(|| body.paragraphs.first())?;
+        let run = para.runs.first().map(|r| r.props.clone()).unwrap_or_default();
+        (para, run)
+    };
+    Some(deckcraft_model::resolve::run(&ctx, shape, para, &run))
+}
+
+/// Text Fill: No fill, Solid fill or Gradient fill (with its angle), the colour and the transparency.
+fn text_fill_options(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
+    use deckcraft_model::style::GradientShape;
+    let fill = first_run_props(app, sh).and_then(|r| r.fill);
+    let (kind, angle) = match &fill {
+        Some(Fill::None) => ("none", 0.0),
+        Some(Fill::Gradient(g)) => ("gradient", if let GradientShape::Linear { angle, .. } = g.shape { angle } else { 0.0 }),
+        _ => ("solid", 0.0),
+    };
+    if let Some(mode) = radios(ui, "Text fill type", kind, &[("No fill", "none"), ("Solid fill", "solid"), ("Gradient fill", "gradient")]) {
+        run(app, "format.textFill", json!({"mode": mode}));
+    }
+    if kind == "solid" {
+        color_row(app, ui, &format!("shape:{}:text-fill", sh.id.0), "Color", None, |app, pick| {
+            if let Some(color) = pick {
+                run(app, "format.color", json!({"color": cref_param(&color)}));
+            }
+        });
+    }
+    if kind == "gradient"
+        && let Some(angle) = number(ui, "Angle", angle, 15.0, UnitKind::Degrees)
+    {
+        run(app, "format.textFill", json!({"mode": "gradient", "angle": angle}));
+    }
+    if kind != "none" {
+        text_transparency_slider(app, ui, fill.as_ref());
+    }
+}
+
+/// Text Outline: No line or Solid line, with its colour, width and dash.
+fn text_outline_options(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
+    let line = first_run_props(app, sh).and_then(|r| r.outline).filter(|l| !matches!(l.fill, Some(Fill::None)));
+    let kind = if line.is_some() { "solid" } else { "none" };
+    if let Some(picked) = radios(ui, "Text outline type", kind, &[("No line", "none"), ("Solid line", "solid")]) {
+        let params = if picked == "none" { json!({"none": true}) } else { json!({"width": 0.75}) };
+        run(app, "format.textOutline", params);
+    }
+    let Some(line) = line else { return };
+    color_row(app, ui, &format!("shape:{}:text-outline", sh.id.0), "Color", Some("No Outline"), |app, pick| {
+        let params = pick.map_or_else(|| json!({"none": true}), |color| json!({"color": cref_param(&color)}));
+        run(app, "format.textOutline", params);
+    });
+    if let Some(width) = number(ui, "Width", line.width.unwrap_or(0.75), 0.25, UnitKind::Points) {
+        run(app, "format.textOutline", json!({"width": width.clamp(0.0, 1584.0)}));
+    }
+    let dash = match &line.dash {
+        None => "solid",
+        Some(deckcraft_model::style::Dash::Preset { name }) => name.as_str(),
+        Some(deckcraft_model::style::Dash::Custom { .. }) => "custom",
+    };
+    if let Some(dash) = dash_samples(ui, dash) {
+        run(app, "format.textOutline", json!({"dash": dash}));
+    }
+}
+
+/// The transparency (0–1) of the effective text fill shown by Text Options.
+pub(crate) fn text_transparency_of(fill: Option<&Fill>) -> f64 {
+    match fill {
         Some(Fill::Solid { color }) => 1.0 - color.alpha(),
         Some(Fill::Gradient(g)) => g.stops.first().map_or(0.0, |s| 1.0 - s.color.alpha()),
         _ => 0.0,
@@ -674,8 +779,8 @@ pub(crate) fn text_transparency_of(sh: &deckcraft_model::Shape) -> f64 {
 }
 
 /// Edits the selected text's transparency without a draft shared across shapes.
-pub(crate) fn text_transparency_slider(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape) {
-    if let Some(value) = slider(ui, "Transparency", text_transparency_of(sh) * 100.0, 0.0..=100.0, UnitKind::Percent, TRANSPARENCY_DECIMALS) {
+pub(crate) fn text_transparency_slider(app: &mut SlideApp, ui: &mut Ui, fill: Option<&Fill>) {
+    if let Some(value) = slider(ui, "Transparency", text_transparency_of(fill) * 100.0, 0.0..=100.0, UnitKind::Percent, TRANSPARENCY_DECIMALS) {
         run(app, "format.textTransparency", json!({"value": value / 100.0}));
     }
 }

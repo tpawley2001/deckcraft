@@ -215,6 +215,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | trivial | Format Shape › Text Options: Text Fill, Text Outline with dash, Text direction and Do not rotate text restored on the shared-component pane (from #1448); scores unchanged |
 | 2026-11-29 | minor | Shortcut audit (from #325): platform keys for new, duplicate and move slide, group, order, animation painter, rotate, nudge, resize, select first object, media play/pause, clear formatting, quit, and show keys for hidden slides, the pointer and media. Scores unchanged |
 | 2026-11-29 | trivial | Round Dot (`sysDot`, round cap) and Square Dot (`sysDash`, flat cap) mean the same in the Home Shape Outline Dashes menu and the Format Shape Line list, and a PowerPoint deck's `sysDot` line shows as Round Dot; scores unchanged |
 | 2026-11-29 | trivial | Insert › Object: the Insert Object dialog (Create from file, Link, Display as icon always on); dialogs 42 → 43 |
