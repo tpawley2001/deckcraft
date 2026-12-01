@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-30 · **Change:** minor (D0719: Interactive decks: sequences started by a clip ending (`onEnd`) play when the clip plays to its end in the show. Scores unchanged)
+> **Last updated:** 2026-11-30 · **Change:** minor (D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
 
 
 
@@ -155,10 +155,15 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Impact:** old decks open and read correctly but lose some motion.
 - **Estimate:** 6–12 h (extended timing, a corpus).
 
-### No OpenDocument `.odp`
-- **Evidence:** PowerPoint opens and saves `.odp`.
+### OpenDocument `.odp` is import-only
+- **Evidence:** PowerPoint opens and saves `.odp`. `crates/pptx/src/odp.rs` imports pages, text
+  frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
+  lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
+  pages become layouts with their background and decorative shapes. Solid, gradient and picture
+  fills and backgrounds and slide transitions are read. Charts, hatches and animations are
+  dropped, and there is no `.odp` save (Save writes `.pptx`).
 - **Impact:** LibreOffice users and public-sector exchange.
-- **Estimate:** 12–20 h (read and write the common subset).
+- **Estimate:** 8–14 h (save the common subset, charts, animations).
 
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
@@ -514,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | D0723: OpenDocument `.odp` presentations open (from storytold/deckcraft#524, #527, #529): pages, text, shapes, pictures, tables, master pages as layouts, solid/gradient/picture fills and backgrounds, transitions, rotation and notes; recognised by the `mimetype` entry or manifest, whatever the file name. Save, charts and animations still to do. Tests `crates/pptx/tests/odp.rs`, `crates/engine/tests/it/odp_open.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0721: legacy `.ppt` media commands (Play, Pause, Stop) are read from the PowerPoint 2002+ timing tree as media animations; action verbs and the stop-all-sounds event stay left out. Tests `crates/ppt/src/tests_pp10_media.rs`. |
 | 2026-11-30 | minor | D0719: Interactive decks: sequences started by a clip ending (`onEnd`) play a step each time the show's clip plays to its natural end; stopping, pausing or looping does not end it. Tests `crates/anim/src/tests_media_end.rs`. Scores unchanged |
 | 2026-11-30 | trivial | D0714: WMF pictures: the see-through shadow written as an R2_NOP shape, an R2_MASKPEN checker and one R2_XORPEN fill draws the checker's black cells in that XOR fill's colour, as PowerPoint does; an XOR colour no longer carries over to a later, unrelated pattern. Tests `crates/metafile/src/tests_wmf_nop_mask_xor.rs`. |
