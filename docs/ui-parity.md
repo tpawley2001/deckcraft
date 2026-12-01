@@ -1,6 +1,6 @@
 # UI parity with PowerPoint
 
-> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-11-29 · **Change:** minor (shortcut audit against PowerPoint's Windows and Mac lists: platform keys for slides, order, group, rotate, nudge, resize, media and the show, from #325; scores unchanged; earlier: Format Shape Line: every dash type in one list, separate arrowhead width and length; scores unchanged; earlier: Format Painter paints text in another box: drag across it, double-click a word or triple-click a paragraph, #1216; Text Options, #1448; earlier: File › Export › Change File Type and Save As export every slide as PNG or JPEG, #2019; scores unchanged; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged; earlier: Microsoft 365; earlier: locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-12-01 · **Change:** trivial (Slide Sorter: the status-bar zoom controls, View ▸ Zoom and the Zoom dialog size the thumbnails, from #1848; scores unchanged; earlier: shortcut audit against PowerPoint's Windows and Mac lists: platform keys for slides, order, group, rotate, nudge, resize, media and the show, from #325; scores unchanged; earlier: Format Shape Line: every dash type in one list, separate arrowhead width and length; scores unchanged; earlier: Format Painter paints text in another box: drag across it, double-click a word or triple-click a paragraph, #1216; Text Options, #1448; earlier: File › Export › Change File Type and Save As export every slide as PNG or JPEG, #2019; scores unchanged; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged; earlier: Microsoft 365; earlier: locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
 
 How DeckCraft looks and feels next to PowerPoint: the shell, the ribbon, menus, panes, dialogs,
 direct manipulation, keyboard and precision. Observations of PowerPoint are kept locally in
@@ -26,7 +26,7 @@ ends and are omitted from thumbnails, slide shows and exports.
 | Contextual tabs: Shape Format, Picture Format, Table Design, Table Layout, Chart Design, Chart Format, Video/Audio Format and Playback | yes | most; checklist P0 row partial | Chart Format, media tabs thinner |
 | File tab (Backstage): Home, New, Open, Info, Save, Save As, Print, Share, Export, Close, Account, Options | yes | yes (#76), see [File tab](#file-tab-backstage); no Share (cloud) | Video/GIF/CD exports, templates beyond the built-in themes |
 | Start screen: new, themes, templates, recent, open | yes, the same page as File › Home | yes: File › Home with Home, New, Open, About and Options (#76) | |
-| Status bar: slide counter, language, notes, comments, views, zoom slider | yes | yes | |
+| Status bar: slide counter, language, notes, comments, views, zoom slider | yes | yes; in the Slide Sorter the zoom controls (and View ▸ Zoom) size the thumbnails and leave the editing zoom alone (#1753) | |
 | Command search (Tell Me) | yes | command palette | |
 | Light / dark appearance | follows the system | light or dark; doesn't follow the system (#41) | 1–2 h |
 | One window per presentation, New Window, Arrange All | yes | New Window opens one more window on the same presentation (its own slide, live with edits); tabs stay in the first window; no Arrange All | Arrange All |
@@ -215,6 +215,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | trivial | Slide Sorter: the status-bar zoom slider, Zoom In/Out, the percent (Zoom dialog), View ▸ Zoom and Fit size the thumbnails (50 %–300 %) and leave the editing zoom alone (from storytold/deckcraft#1848); scores unchanged |
 | 2026-11-30 | minor | Font dialog: Style list with the family's faces (Light, Semibold, Black…); "<family> <weight>" names draw in that face (from storytold/deckcraft#2002) |
 | 2026-11-30 | trivial | Format Shape › Text Options: Text Fill, Text Outline with dash, Text direction and Do not rotate text restored on the shared-component pane (from #1448); scores unchanged |
 | 2026-11-29 | minor | Shortcut audit (from #325): platform keys for new, duplicate and move slide, group, order, animation painter, rotate, nudge, resize, select first object, media play/pause, clear formatting, quit, and show keys for hidden slides, the pointer and media. Scores unchanged |
