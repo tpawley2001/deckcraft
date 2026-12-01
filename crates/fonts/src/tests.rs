@@ -515,3 +515,170 @@ fn missing_brush_script_std_draws_italic_and_lucida_sans_upright() {
         assert!(!db.document_face(family, "Regular").italic, "{family}");
     }
 }
+
+#[test]
+fn split_family_style_parses_qualifiers() {
+    assert_eq!(split_family_style("Calibri Light"), Some(("Calibri", "Light", 300.0, false)));
+    assert_eq!(split_family_style("Calibri Light Italic"), Some(("Calibri", "Light Italic", 300.0, true)));
+    assert_eq!(split_family_style("Segoe UI Semibold"), Some(("Segoe UI", "SemiBold", 600.0, false)));
+    assert_eq!(split_family_style("Segoe UI SemiBold"), Some(("Segoe UI", "SemiBold", 600.0, false)));
+    assert_eq!(split_family_style("Montserrat ExtraBold"), Some(("Montserrat", "ExtraBold", 800.0, false)));
+    assert_eq!(split_family_style("Roboto Thin"), Some(("Roboto", "Thin", 100.0, false)));
+    assert_eq!(split_family_style("Roboto Thin Italic"), Some(("Roboto", "Thin Italic", 100.0, true)));
+    assert_eq!(split_family_style("Open Sans Extra Light"), Some(("Open Sans", "Extra Light", 200.0, false)));
+    assert_eq!(split_family_style("Open Sans ExtraLight"), Some(("Open Sans", "ExtraLight", 200.0, false)));
+    assert_eq!(split_family_style("Helvetica Neue Medium"), Some(("Helvetica Neue", "Medium", 500.0, false)));
+    assert_eq!(split_family_style("Arial Black"), Some(("Arial", "Black", 900.0, false)));
+    assert_eq!(split_family_style("Noto Sans Heavy"), Some(("Noto Sans", "Heavy", 900.0, false)));
+
+    // Non-qualifiers or single words without a base family should return None
+    assert_eq!(split_family_style("Times New Roman"), None);
+    assert_eq!(split_family_style("Calibri"), None);
+    assert_eq!(split_family_style("Arial"), None);
+    assert_eq!(split_family_style("Light"), None);
+    assert_eq!(split_family_style("Regular"), None);
+    assert_eq!(split_family_style("Bold"), None);
+    assert_eq!(split_family_style(""), None);
+
+    // Non-ASCII and CJK family names (must not panic on UTF-8 character boundaries)
+    assert_eq!(split_family_style("游ゴシック"), None);
+    assert_eq!(split_family_style("游ゴシック Light"), Some(("游ゴシック", "Light", 300.0, false)));
+    assert_eq!(split_family_style("Noto Sans CJK JP Medium"), Some(("Noto Sans CJK JP", "Medium", 500.0, false)));
+
+    // The weight words of the task, any case, with or without the space.
+    for (name, weight) in [
+        ("Foo ExtraLight", 200.0),
+        ("Foo ultralight", 200.0),
+        ("Foo BOOK", 400.0),
+        ("Foo Normal", 400.0),
+        ("Foo Demibold", 600.0),
+        ("Foo Semi Bold", 600.0),
+        ("Foo Bold", 700.0),
+        ("Foo Ultra Bold", 800.0),
+        ("Foo Black", 900.0),
+    ] {
+        assert_eq!(split_family_style(name).map(|(base, _, w, _)| (base, w)), Some(("Foo", weight)), "{name}");
+    }
+}
+
+#[test]
+fn extended_font_weights_resolution() {
+    let db = FontDb::with_font_dirs(Vec::new());
+    db.set_system_fallback(false);
+
+    // Using fixture fonts
+    assert_eq!(db.add_font(include_bytes!("../tests/fixtures/legacy-semibold.ttf").to_vec()), 1);
+    assert_eq!(db.add_font(include_bytes!("../tests/fixtures/legacy-regular.ttf").to_vec()), 1);
+
+    // Compound family-weight name resolves to base family with that weight
+    assert!(db.has_family("DeckCraft Legacy Semibold"));
+    assert_eq!(db.face("DeckCraft Legacy Semibold", "Regular").weight, 600.0);
+    assert_eq!(db.face("DeckCraft Legacy", "Semibold").weight, 600.0);
+    assert_eq!(db.face("DeckCraft Legacy", "Regular").weight, 400.0);
+
+    // Stricter availability check: absent weights (e.g. Medium 500 or Thin 100) or mismatched italic state
+    // must not falsely report present when only Semibold (600) and Regular (400) exist
+    assert!(!db.has_family("DeckCraft Legacy Medium"));
+    assert!(!db.has_family("DeckCraft Legacy Thin"));
+    assert!(!db.has_family("DeckCraft Legacy Semibold Italic"));
+
+    // Variable font instance lookup if Montserrat or Inter is loaded
+    if db.is_loaded("Montserrat") {
+        assert!(db.has_family("Montserrat SemiBold"));
+        assert_eq!(db.face("Montserrat SemiBold", "Regular").weight, 600.0);
+        assert_eq!(db.face("Montserrat Light", "Regular").weight, 300.0);
+    }
+
+    // Global FontDb check for system fonts when available on the OS
+    let global = FontDb::global();
+    if global.has_family("Segoe UI") {
+        assert!(global.has_family("Segoe UI Semibold"));
+        assert_eq!(global.face("Segoe UI Semibold", "Regular").weight, 600.0);
+        assert_eq!(global.face("Segoe UI", "Semibold").weight, 600.0);
+    }
+}
+
+/// The fixture's Regular face renamed to style `style` (seven characters, padded with spaces,
+/// as "Regular" is) at OS/2 weight `weight`: another face of "DeckCraft Legacy".
+fn legacy_face_as(style: &str, weight: u16) -> Vec<u8> {
+    let mut font = include_bytes!("../tests/fixtures/legacy-regular.ttf").to_vec();
+    let padded = format!("{style:<7}");
+    assert_eq!(padded.len(), 7);
+    let replace = |font: &mut Vec<u8>, from: &[u8], to: &[u8]| {
+        let mut i = 0;
+        while i + from.len() <= font.len() {
+            if &font[i..i + from.len()] == from {
+                font[i..i + from.len()].copy_from_slice(to);
+            }
+            i += 1;
+        }
+    };
+    replace(&mut font, b"Regular", padded.as_bytes());
+    let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>();
+    replace(&mut font, &utf16("Regular"), &utf16(&padded));
+    let tables = u16::from_be_bytes([font[4], font[5]]) as usize;
+    let os2 = (0..tables).map(|i| 12 + 16 * i).find(|&r| &font[r..r + 4] == b"OS/2").unwrap();
+    let off = u32::from_be_bytes([font[os2 + 8], font[os2 + 9], font[os2 + 10], font[os2 + 11]]) as usize;
+    font[off + 4..off + 6].copy_from_slice(&weight.to_be_bytes());
+    font
+}
+
+#[test]
+fn a_family_plus_weight_name_resolves_to_that_weight_of_the_installed_family() {
+    let db = FontDb::with_font_dirs(Vec::new());
+    db.set_system_fallback(false);
+    assert_eq!(db.add_font(include_bytes!("../tests/fixtures/legacy-regular.ttf").to_vec()), 1);
+    assert_eq!(db.add_font(legacy_face_as("Light", 300)), 1);
+    assert_eq!(db.add_font(legacy_face_as("Bold", 700)), 1);
+    assert!(db.styles("DeckCraft Legacy").len() >= 3);
+    // "<Family> Light" with a Light face: that face, in the document and the plain lookup.
+    for f in [db.face("DeckCraft Legacy Light", "Regular"), db.document_face("DeckCraft Legacy Light", "Regular")] {
+        assert_eq!((f.family.as_str(), f.weight), ("DeckCraft Legacy", 300.0));
+    }
+    // "<Family> Semibold" with only Regular, Light and Bold: Bold (600 looks heavier first).
+    for name in ["DeckCraft Legacy Semibold", "DeckCraft Legacy SemiBold", "DeckCraft Legacy semi bold"] {
+        for f in [db.face(name, "Regular"), db.document_face(name, "Regular")] {
+            assert_eq!((f.family.as_str(), f.weight), ("DeckCraft Legacy", 700.0), "{name}");
+        }
+    }
+    // Below 400 looks lighter first, then heavier: Thin has nothing lighter, so Light.
+    assert_eq!(db.document_face("DeckCraft Legacy Thin", "Regular").weight, 300.0);
+    // Medium looks lighter before heavier.
+    assert_eq!(db.document_face("DeckCraft Legacy Medium", "Regular").weight, 400.0);
+}
+
+#[test]
+fn an_unknown_family_plus_weight_falls_back_as_before() {
+    let db = FontDb::global();
+    // The base family is not installed either: the same face a name without the weight word
+    // falls back to, and the document's missing-family face in the style the name implies.
+    assert_eq!(db.face("Qqq Nonexistent Black", "Regular").id(), db.face("Qqq Nonexistent", "Regular").id());
+    assert_eq!(db.document_face("Qqq Nonexistent Black", "Regular").id(), db.document_face("Qqq Nonexistent", "Bold").id());
+    assert_eq!(db.document_face("Qqq Nonexistent Light", "Regular").id(), db.document_face("Qqq Nonexistent", "Regular").id());
+}
+
+#[test]
+fn names_that_resolve_today_keep_their_face() {
+    let db = FontDb::global();
+    // Calibri, and Calibri Light despite its weight word, are drawn in the metric stand-in, not
+    // in a weight of some installed "Calibri".
+    if db.is_loaded("Carlito") && !db.has_family("Calibri") {
+        let carlito = db.face("Carlito", "Regular");
+        for name in ["Calibri", "Calibri Light"] {
+            assert_eq!(db.document_face(name, "Regular").id(), carlito.id(), "{name}");
+            assert_eq!(db.face(name, "Regular").id(), carlito.id(), "{name}");
+        }
+    }
+    // Tahoma's configured condensed stand-in.
+    if db.is_loaded("DejaVu Sans") && !db.has_family("Tahoma") {
+        let f = db.document_face("Tahoma", "Regular");
+        assert_eq!(f.family, "DejaVu Sans");
+        assert!(f.x_scale() < 1.0);
+    }
+    // A Windows weight family (its own legacy name) keeps its own face.
+    let legacy = FontDb::with_font_dirs(Vec::new());
+    legacy.set_system_fallback(false);
+    legacy.add_font(include_bytes!("../tests/fixtures/legacy-semibold.ttf").to_vec());
+    legacy.add_font(legacy_face_as("Bold", 700));
+    assert_eq!(legacy.document_face("DeckCraft Legacy Semibold", "Regular").weight, 600.0);
+}

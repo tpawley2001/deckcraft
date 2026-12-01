@@ -63,8 +63,37 @@ fn typeface_param(p: &Value, key: &str) -> Result<Option<String>> {
     Ok(Some(t.to_string()))
 }
 
+/// The run font and bold/italic flags for `family` in a Font dialog style: Regular, Bold, Italic
+/// and Bold Italic set the flags on `family`; any other style (Light, Semibold, Black Italic…)
+/// names the face the way Windows does, "Calibri Light", with bold off.
+fn resolve_font_and_style(family: &str, style: &str) -> (String, bool, bool) {
+    let s = style.to_ascii_lowercase();
+    let is_ribbi = matches!(s.as_str(), "regular" | "book" | "roman" | "normal" | "bold" | "italic" | "oblique" | "bold italic" | "bold oblique");
+    let named = is_ribbi || family.to_ascii_lowercase().ends_with(&s);
+    let font = if named { family.to_string() } else { format!("{family} {style}") };
+    let bold = s == "bold" || s == "bold italic" || s == "bold oblique";
+    let italic = deckcraft_fonts::style_is_italic(style);
+    (font, bold, italic)
+}
+
+/// An optional `style` parameter, trimmed; None when absent or blank.
+fn style_param(p: &Value, cmd: &str) -> Result<Option<String>> {
+    match p.get("style") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(v)) => {
+            let t = v.trim();
+            if t.chars().count() > 100 {
+                return Err(bad(cmd, "`style` must be at most 100 characters"));
+            }
+            Ok((!t.is_empty()).then(|| t.to_string()))
+        }
+        Some(_) => Err(bad(cmd, "`style` must be a string")),
+    }
+}
+
 pub(super) fn font(s: &mut Session, p: &Value) -> Result<Value> {
     let f = typeface_param(p, "family")?.ok_or_else(|| bad("format.font", "missing `family`"))?;
+    let style = style_param(p, "format.font")?;
     // A run carries a typeface per script (ECMA-376 §21.1.2.3): `a:latin`, `a:ea` and `a:cs`.
     // Setting only the Latin one leaves a CJK run drawing -- and saving -- in whatever `a:ea`
     // named before, so the two are settable (#786). Left out, they keep their value, which is
@@ -72,7 +101,15 @@ pub(super) fn font(s: &mut Session, p: &Value) -> Result<Value> {
     let ea = typeface_param(p, "eastAsia")?;
     let cs = typeface_param(p, "complexScript")?;
     format_run(s, &move |r| {
-        r.font = Some(f.clone());
+        match &style {
+            None => r.font = Some(f.clone()),
+            Some(st) => {
+                let (font_name, bold, italic) = resolve_font_and_style(&f, st);
+                r.font = Some(font_name);
+                r.bold = Some(bold);
+                r.italic = Some(italic);
+            }
+        }
         if let Some(a) = &mut r.font_attrs {
             a.latin = None;
         }
@@ -362,6 +399,8 @@ pub(super) fn spacing(s: &mut Session, p: &Value) -> Result<Value> {
 /// Character formatting applied together, so the Font dialog is one undo step.
 struct FontEdits {
     family: Option<String>,
+    /// A style of `family` (Light, Semibold…); `bold` and `italic`, when given, win over it.
+    style: Option<String>,
     size: Option<f64>,
     bold: Option<bool>,
     italic: Option<bool>,
@@ -389,7 +428,15 @@ impl FontEdits {
 
     fn write(&self, r: &mut RunProps) {
         if let Some(f) = &self.family {
-            r.font = Some(f.clone());
+            match &self.style {
+                Some(st) => {
+                    let (font_name, bold, italic) = resolve_font_and_style(f, st);
+                    r.font = Some(font_name);
+                    r.bold = Some(bold);
+                    r.italic = Some(italic);
+                }
+                None => r.font = Some(f.clone()),
+            }
             if let Some(a) = &mut r.font_attrs {
                 a.latin = None;
             }
@@ -506,7 +553,23 @@ fn font_edits(p: &Value) -> Result<FontEdits> {
             Some(n.clamp(-100.0, 400.0))
         }
     };
-    Ok(FontEdits { family, size, bold: font_bool(p, "bold")?, italic: font_bool(p, "italic")?, underline, color, strike, baseline, caps, spacing })
+    let style = style_param(p, "format.fontDialog")?;
+    if style.is_some() && family.is_none() {
+        return Err(bad("format.fontDialog", "`style` requires `family`"));
+    }
+    Ok(FontEdits {
+        family,
+        style,
+        size,
+        bold: font_bool(p, "bold")?,
+        italic: font_bool(p, "italic")?,
+        underline,
+        color,
+        strike,
+        baseline,
+        caps,
+        spacing,
+    })
 }
 
 /// A colour as a `format.fontDialog` / `format.color` parameter, including transforms.
@@ -534,13 +597,33 @@ fn color_command_value(c: &deckcraft_model::ColorRef) -> Value {
     }
 }
 
+/// The Font dialog's family and style for a run font: "Calibri Light" is Calibri in its Light
+/// style when the installed Calibri lists a Light style; any other name is the family itself, in
+/// the style its bold and italic flags make.
+fn dialog_family_style(raw_family: &str, bold: bool, italic: bool) -> (String, String) {
+    if let Some((base, qualifier, _, _)) = deckcraft_fonts::split_family_style(raw_family) {
+        let db = deckcraft_fonts::FontDb::global();
+        let wanted: String = qualifier.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+        let listed = db
+            .styles(base)
+            .into_iter()
+            .find(|st| st.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>() == wanted);
+        if let Some(style) = listed {
+            return (base.to_string(), style);
+        }
+    }
+    (raw_family.to_string(), deckcraft_fonts::style_from_flags(bold, italic).to_string())
+}
+
 fn font_dialog_params(s: &Session) -> Value {
     let r = current_run(s);
-    let family =
+    let raw_family =
         s.doc().ok().and_then(|st| crate::cmd::text::ctx_for(&st.doc, &st.selection).map(|c| resolve::font_family(&c, &r))).unwrap_or_default();
+    let (family, style) = dialog_family_style(&raw_family, r.bold.unwrap_or(false), r.italic.unwrap_or(false));
     let baseline = r.baseline.unwrap_or(0.0);
     let mut v = json!({
         "family": family,
+        "style": style,
         "size": r.size.unwrap_or(18.0),
         "bold": r.bold.unwrap_or(false),
         "italic": r.italic.unwrap_or(false),

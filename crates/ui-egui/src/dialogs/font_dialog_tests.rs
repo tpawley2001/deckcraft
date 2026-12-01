@@ -82,3 +82,43 @@ fn ok_keeps_a_scheme_colour_that_the_colour_box_still_shows_unchanged() {
     assert_ne!(after.italic, before.italic);
     assert_eq!(after.italic, Some(false));
 }
+
+#[test]
+fn font_dialog_shows_style_selection() {
+    let mut h = harness();
+    h.get_by_label("Font…").click();
+    h.run_steps(2);
+    assert!(crate::dialogs::open_keys(&h.ctx).iter().any(|key| key == "font"));
+    let _ = h.get_by_role(egui::Role::Dialog).get_by_label("Style");
+    // Choosing Bold ticks the Bold box, and clears Italic.
+    let ctx = h.ctx.clone();
+    crate::dialogs::control(h.state_mut(), &ctx, "ui.dialog.set", &json!({"dialog": "top", "field": "style", "value": "Bold"})).unwrap().unwrap();
+    h.run_steps(1);
+    crate::dialogs::control(h.state_mut(), &ctx, "ui.dialog.confirm", &json!({"dialog": "top"})).unwrap().unwrap();
+    h.run_steps(3);
+    let after = props(&h);
+    assert_eq!((after.bold, after.italic), (Some(true), Some(false)));
+}
+
+#[test]
+fn font_dialog_applies_a_light_style_of_an_installed_family() {
+    let db = deckcraft_fonts::FontDb::global();
+    let Some(family) = db.families().into_iter().find(|f| db.styles(f).iter().any(|s| s == "Light")) else {
+        return; // no installed family lists a Light face
+    };
+    let mut h = harness();
+    h.state_mut().run("format.fontDialog", json!({})).unwrap();
+    h.run_steps(3);
+    let ctx = h.ctx.clone();
+    crate::dialogs::control(h.state_mut(), &ctx, "ui.dialog.set", &json!({"dialog": "top", "field": "family", "value": family})).unwrap().unwrap();
+    h.run_steps(1);
+    crate::dialogs::control(h.state_mut(), &ctx, "ui.dialog.set", &json!({"dialog": "top", "field": "style", "value": "Light"})).unwrap().unwrap();
+    h.run_steps(1);
+    crate::dialogs::control(h.state_mut(), &ctx, "ui.dialog.confirm", &json!({"dialog": "top"})).unwrap().unwrap();
+    h.run_steps(3);
+    let after = props(&h);
+    assert_eq!(after.font, Some(format!("{family} Light")));
+    assert_eq!(after.bold, Some(false));
+    let face = db.document_face(&format!("{family} Light"), "Regular");
+    assert!(face.weight < 400.0, "{family} Light drew at weight {}", face.weight);
+}

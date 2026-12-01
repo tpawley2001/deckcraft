@@ -34,7 +34,7 @@ revision history.
 | 3 | SVG pictures don't render (EMF/WMF do) | File format | B | 4–8 | [file-format-parity.md](file-format-parity.md) |
 | 4 | No localization: English only | Localization | B (infra + 5 languages) | 55–90 | [localization-parity.md](localization-parity.md) |
 | 5 | No printing | Feature | B | 5–8 | [file-format-parity.md](file-format-parity.md) |
-| 6 | Fonts: only Regular, Bold and Italic faces (#69) | Feature | B | 3–5 | [ui-parity.md](ui-parity.md) |
+| 6 | Fonts: faces beyond Regular/Bold/Italic resolve ("Calibri Light", "Segoe UI Semibold", "Roboto Black": the installed family's nearest weight, CSS rules) and the Font dialog has a Style list; the ribbon font list still shows families only (#69) | Feature | B | 1–2 | [ui-parity.md](ui-parity.md) |
 | 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
 | 8 | Presenter view isn't placed on the second display | Hardware | B | 3–5 | [slideshow-parity.md](slideshow-parity.md) |
 | 9 | Animation Pane: 138 of ~190 effects catalogued, 72 with native playback (imported ones without it play from their kept behaviours), effect options (timeline and Play From done) | Feature | B (pane) | 7–13 | [animation-parity.md](animation-parity.md) |
@@ -527,6 +527,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | D0726 (from storytold/deckcraft#2002): a family name ending in a weight word that is not itself a family ("Roboto Light", "Open Sans Semibold Italic") draws in the installed base family's nearest weight (CSS Fonts 4 rules); names that resolved before, and names whose base is missing, resolve as before. Font dialog Style list; `format.font`/`format.fontDialog` take `style`. Tests `crates/fonts/src/tests.rs`, `font_dialog_tests.rs`. Gap 6 narrowed to the ribbon list |
 | 2026-11-30 | minor | D0724: OpenDocument `.odp` save (from storytold/deckcraft#568, #576, #581): `file.saveAs`/`file.export` with a `.odp` path, `convert x.pptx y.odp` and Save As write an ODF 1.3 package (slides, text, shapes, pictures, tables, fills, dashes, transitions, notes, media, ink, animations; charts as pictures). Tests `crates/pptx/tests/odp_write.rs`, engine `exports_odp_with_text_shapes_pictures_and_notes`. Scores unchanged |
 | 2026-11-30 | trivial | D0727 (from storytold/deckcraft#1448): Format Shape › Text Options shows Text Fill (none, solid, gradient angle), Text Outline (colour, width, dash), Text direction and Do not rotate text again on the pane rebuilt from shared UI components (#2449 had dropped them); they read the selected run and inherited body. Test `text_options_set_fill_outline_direction_and_upright`. Scores unchanged |
 | 2026-11-30 | minor | File › Print chooses a printer and copies on Linux and macOS (CUPS `lpstat` / `lp`; from storytold/deckcraft#561); `app.print` takes `printer` and `copies`. Tests `crates/ui-egui/src/printing.rs`, `crates/ui-egui/src/backstage/tests.rs`. Scores unchanged |
