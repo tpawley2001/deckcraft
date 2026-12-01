@@ -125,5 +125,12 @@ fn editing_chart_after_native_reopen_does_not_export_a_stale_workbook() {
     let bytes = save(&mut s, "pptx");
     let back = deckcraft_pptx::import(&bytes).expect("PPTX");
     assert_eq!(chart(&back).series[0].values[0], Some(99.0));
-    assert!(chart(&back).kept.parts.is_empty(), "stale source workbook must not be attached to edited chart data");
+    let kept = &chart(&back).kept;
+    assert!(kept.parts.iter().all(|p| p.bytes != WORKBOOK), "stale source workbook must not be attached to edited chart data");
+    // The edited chart gets a workbook of its own data instead, which Edit Data opens.
+    let book = kept.workbook().expect("a workbook holding the edited data");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(book.bytes.as_slice())).expect("xlsx");
+    let mut sheet = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("xl/worksheets/sheet1.xml").expect("sheet"), &mut sheet).expect("read");
+    assert!(sheet.contains("<v>99</v>"), "{sheet}");
 }
