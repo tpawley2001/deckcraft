@@ -181,9 +181,34 @@ fn tx_pr_sized(w: &mut W, c: &Chart, size: Option<f64>) {
     w.close("c:txPr");
 }
 
+/// The label size to write for a chart made here (`Chart::implicit_format` false): its own
+/// `text_size`, which [`fill_drawn_text_sizes`] sets to the size it is drawn at. `None` for an
+/// imported chart, whose text keeps the sizes its file gave (or none).
+fn own_text_size(c: &Chart) -> Option<f64> {
+    c.text_size.filter(|_| !c.implicit_format)
+}
+
+/// Gives a chart made here (`Chart::implicit_format` false) the text sizes it is drawn at in a
+/// `w` × `h` pt frame where it sets none, as `render::chart` picks them: labels at the frame's
+/// shorter side / 22 (7 to 18 pt), the title at 1.2 times the whole chart's text size, else
+/// 18 pt. Without them PowerPoint draws the chart's text at 10 pt. A chart read from a file is
+/// left as it is.
+pub(crate) fn fill_drawn_text_sizes(c: &mut Chart, w: f64, h: f64) {
+    if c.implicit_format {
+        return;
+    }
+    if c.text_size.is_none() && c.style_text_sizes.labels().is_none() {
+        let base = (h.min(w) / 22.0).clamp(7.0, 18.0);
+        c.text_size = base.is_finite().then_some(base);
+    }
+    if c.title_size.is_none() && c.style_text_sizes.title.is_none() {
+        c.title_size = Some(c.chart_text_size.filter(|s| s.is_finite()).map_or(18.0, |s| s * 1.2));
+    }
+}
+
 fn axis_tx_pr(w: &mut W, c: &Chart, text: &deckcraft_model::chart::AxisLabelText) {
     if text == &deckcraft_model::chart::AxisLabelText::default() {
-        tx_pr(w, c);
+        tx_pr_sized(w, c, own_text_size(c));
         return;
     }
     text_tx_pr(w, c, text, c.text_size);
@@ -1648,7 +1673,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         }
         legend_layout_xml(&mut w, c);
         w.val("c:overlay", u8::from(c.legend_overlay));
-        tx_pr_sized(&mut w, c, c.legend_text_size);
+        tx_pr_sized(&mut w, c, c.legend_text_size.or_else(|| own_text_size(c)));
         w.close("c:legend");
     }
     w.val("c:plotVisOnly", 1);
@@ -2057,6 +2082,79 @@ mod tests {
     use deckcraft_color::{ColorTransform, Rgba};
     use deckcraft_model::ColorRef;
     use deckcraft_model::chart::{Chart, ChartType, Series};
+
+    /// Gridlines and the category axis are written as they are drawn; the value axis has no line.
+    #[test]
+    fn gridlines_and_axis_lines_are_styled() {
+        let mut c = Chart::sample(ChartType::Column);
+        c.gridlines = true;
+        c.minor_gridlines = true;
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        assert!(xml.contains(r#"<c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="D9D9D9"/>"#), "{xml}");
+        assert!(xml.contains(r#"<c:minorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="F2F2F2"/>"#), "{xml}");
+        assert_eq!(xml.matches("<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>").count(), 1, "{xml}");
+    }
+
+    #[test]
+    fn scatter_x_axis_is_styled_and_value_axis_is_hidden() {
+        let xml = String::from_utf8(super::chart_xml(&Chart::sample(ChartType::Scatter)).0).unwrap();
+        assert_eq!(xml.matches("<a:noFill/>").count(), 1, "{xml}");
+        let x_axis = xml.split("<c:valAx>").nth(1).unwrap_or_default();
+        assert!(!x_axis.split("</c:valAx>").next().unwrap_or_default().contains("<a:noFill/>"), "the X axis keeps its line: {xml}");
+    }
+
+    /// A chart made here gets the sizes it is drawn at, scaled to its frame, where it sets none;
+    /// its own sizes and an imported chart's are kept.
+    #[test]
+    fn drawn_text_sizes_fill_only_the_gaps() {
+        let mut c = Chart::sample(ChartType::Column);
+        super::fill_drawn_text_sizes(&mut c, 440.0, 220.0);
+        assert_eq!((c.text_size, c.title_size), (Some(10.0), Some(18.0)));
+        let mut big = Chart::sample(ChartType::Column);
+        super::fill_drawn_text_sizes(&mut big, 880.0, 440.0);
+        assert!(big.text_size > c.text_size, "a larger frame draws larger labels");
+        let mut c = Chart::sample(ChartType::Column);
+        c.text_size = Some(12.0);
+        c.chart_text_size = Some(15.0);
+        super::fill_drawn_text_sizes(&mut c, 440.0, 220.0);
+        assert_eq!((c.text_size, c.title_size), (Some(12.0), Some(18.0)), "15 pt chart text: title at 1.2 times");
+        let mut c = Chart { implicit_format: true, ..Chart::sample(ChartType::Column) };
+        super::fill_drawn_text_sizes(&mut c, 440.0, 220.0);
+        assert_eq!((c.text_size, c.title_size), (None, None));
+        let mut c = Chart::sample(ChartType::Column);
+        super::fill_drawn_text_sizes(&mut c, f64::NAN, f64::NAN);
+        assert!(c.text_size.is_none_or(f64::is_finite));
+    }
+
+    /// The label size goes in the axes' and legend's `c:txPr` and the title size in its runs, and
+    /// both read back as written.
+    #[test]
+    fn chart_text_sizes_are_written_and_read_back() {
+        let mut c = Chart::sample(ChartType::Column);
+        c.title = Some("Chart title".into());
+        c.legend = Some("r".into());
+        c.title_size = Some(24.0);
+        c.text_size = Some(11.0);
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        let title = xml.split("<c:title>").nth(1).and_then(|t| t.split("</c:title>").next()).unwrap_or_default();
+        assert!(title.contains(r#"sz="2400""#), "{xml}");
+        for tag in ["c:catAx", "c:valAx", "c:legend"] {
+            let part = xml.split(&format!("<{tag}>")).nth(1).and_then(|t| t.split(&format!("</{tag}>")).next()).unwrap_or_default();
+            assert!(part.contains(r#"sz="1100""#), "{tag}: {xml}");
+        }
+        let back = crate::read::chart::read_chart_xml(xml.as_bytes()).unwrap();
+        assert_eq!((back.text_size, back.title_size), (c.text_size, c.title_size));
+    }
+
+    /// Pie data labels keep the colour they are drawn in, the chart's text colour.
+    #[test]
+    fn pie_data_labels_keep_their_drawn_colour() {
+        let mut c = Chart::sample(ChartType::Pie);
+        c.data_labels = true;
+        let xml = String::from_utf8(super::chart_xml(&c).0).unwrap();
+        let labels = xml.split("<c:dLbls>").nth(1).and_then(|t| t.split("</c:dLbls>").next()).unwrap_or_default();
+        assert!(labels.contains(r#"<a:schemeClr val="tx1"><a:lumMod val="65000"/>"#), "{labels}");
+    }
 
     #[test]
     fn manual_plot_layout_round_trips() {
