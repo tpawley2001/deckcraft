@@ -104,7 +104,7 @@ menu colours taken from the theme tokens (menu `chrome`, page `card`).
 | Format Painter onto text in another box: drag across it, double-click a word, triple-click a paragraph | yes | yes, also in a table cell; a plain click on that text puts the caret there and the painter waits, and the box's frame (or a shape without text) takes the formatting whole (#1216) |
 | Slide Sorter sections: a bar per section, add, rename in place, collapse, drag the whole section (its slides move with it) | yes | yes |
 | Image paste from the clipboard | yes | macOS pastes a picture when the paste carries no text (TIFF), and rich text copies and pastes as HTML (bold, italic, underline). Windows image paste stays open (#1414) |
-| Font menu: every installed family with its faces | yes | families yes; only Regular/Bold/Italic faces (#69) |
+| Font menu: every installed family with its faces | yes | families yes; the Font dialog's Style list offers every face (Light, Semibold, Black…) and documents naming one draw with it; the ribbon list shows families only (#69) |
 | Home › Font Size takes a typed size (37, 10.5, 18pt) | yes | Enter, Tab or a click elsewhere applies; Escape drops the typed text; text that is not a size changes nothing and the status bar says so (#1863) |
 
 ## Keyboard shortcuts
@@ -215,6 +215,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | Font dialog: Style list with the family's faces (Light, Semibold, Black…); "<family> <weight>" names draw in that face (from storytold/deckcraft#2002) |
 | 2026-11-29 | minor | Shortcut audit (from #325): platform keys for new, duplicate and move slide, group, order, animation painter, rotate, nudge, resize, select first object, media play/pause, clear formatting, quit, and show keys for hidden slides, the pointer and media. Scores unchanged |
 | 2026-11-29 | trivial | Round Dot (`sysDot`, round cap) and Square Dot (`sysDash`, flat cap) mean the same in the Home Shape Outline Dashes menu and the Format Shape Line list, and a PowerPoint deck's `sysDot` line shows as Round Dot; scores unchanged |
 | 2026-11-29 | trivial | Insert › Object: the Insert Object dialog (Create from file, Link, Display as icon always on); dialogs 42 → 43 |

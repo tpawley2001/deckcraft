@@ -71,7 +71,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font",
             ["Home", "Font"],
             None,
-            "{family, eastAsia?: family, complexScript?: family} — `family` is the Latin typeface (`a:latin`); the other two set the East Asian (`a:ea`) and complex-script (`a:cs`) typefaces, which are left alone when not given",
+            "{family, style?: string, eastAsia?: family, complexScript?: family} — `family` is the Latin typeface (`a:latin`); the other two set the East Asian (`a:ea`) and complex-script (`a:cs`) typefaces, which are left alone when not given. `style` (Regular, Bold, Italic, Bold Italic, Light, Semibold…) sets bold and italic, and names a weight face as \"<family> <style>\"",
             has_text_or_shapes,
             font
         ),
@@ -141,7 +141,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font…",
             ["Home", "Font"],
             Some("Cmd+T"),
-            "{family?, size?: pt, bold?: bool, italic?: bool, underline?: none|sng|dbl|heavy|dotted|dash|wavy, color?, strike?: none|sng|dbl, baseline?: none|super|sub|<fraction>, caps?: none|small|all, spacing?: pt} — with none of these, opens the Font dialog",
+            "{family?, style?: string, size?: pt, bold?: bool, italic?: bool, underline?: none|sng|dbl|heavy|dotted|dash|wavy, color?, strike?: none|sng|dbl, baseline?: none|super|sub|<fraction>, caps?: none|small|all, spacing?: pt} — with none of these, opens the Font dialog; `style` requires `family`, and `bold`/`italic` win over it",
             has_text_or_shapes,
             font_dialog
         ),
@@ -544,6 +544,64 @@ mod tests {
         assert!(props(&s).underline.is_none());
         s.execute("edit.deselect", &json!({})).unwrap();
         assert!(s.execute("format.fontDialog", &json!({"bold": true})).is_err());
+    }
+
+    #[test]
+    fn font_dialog_applies_style_qualifiers() {
+        let mut s = shape();
+        s.execute("format.fontDialog", &json!({"family": "Calibri", "style": "Light"})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Calibri Light"));
+
+        s.execute("format.fontDialog", &json!({"family": "Segoe UI", "style": "Semibold"})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Segoe UI Semibold"));
+
+        s.execute("format.fontDialog", &json!({"family": "Calibri", "style": "Regular"})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Calibri"));
+
+        // style without family is rejected
+        assert!(s.execute("format.fontDialog", &json!({"style": "Bold"})).is_err());
+
+        // format.font handles Bold Italic and clears appropriately
+        s.execute("format.font", &json!({"family": "Calibri", "style": "Bold Italic"})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Calibri"));
+        assert_eq!(props(&s).bold, Some(true));
+        assert_eq!(props(&s).italic, Some(true));
+
+        s.execute("format.font", &json!({"family": "Calibri", "style": "Light"})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Calibri Light"));
+        assert_eq!(props(&s).bold, Some(false));
+        assert_eq!(props(&s).italic, Some(false));
+
+        // format.font trims styles and ignores whitespace-only style
+        s.execute("format.font", &json!({"family": "Calibri", "style": "  Bold  "})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Calibri"));
+        assert_eq!(props(&s).bold, Some(true));
+
+        s.execute("format.font", &json!({"family": "Arial", "style": "   "})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Arial"));
+        assert_eq!(props(&s).bold, Some(true)); // bold preserved when style is whitespace-only
+    }
+
+    #[test]
+    fn font_dialog_explicit_bold_wins_over_the_style() {
+        let mut s = shape();
+        s.execute("format.fontDialog", &json!({"family": "Calibri", "style": "Light", "bold": true})).unwrap();
+        assert_eq!(props(&s).font.as_deref(), Some("Calibri Light"));
+        assert_eq!(props(&s).bold, Some(true));
+        // The dialog opens on the run's family and a style.
+        s.execute("format.font", &json!({"family": "Arial", "style": "Italic"})).unwrap();
+        s.execute("format.fontDialog", &json!({})).unwrap();
+        let params = s
+            .ui_requests
+            .iter()
+            .rev()
+            .find_map(|r| match r {
+                crate::UiRequest::Dialog { id, params } if id == "font" => Some(params.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(params["family"], "Arial");
+        assert_eq!(params["style"], "Italic");
     }
 
     #[test]

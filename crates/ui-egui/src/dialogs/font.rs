@@ -26,10 +26,43 @@ fn color_label(value: &Value) -> String {
 /// The sizes the sample shows at: small enough to fit the form, large enough to read.
 const SAMPLE_PT: std::ops::RangeInclusive<f32> = 12.0..=28.0;
 
+/// The styles the chosen family offers (Regular, Light, Semibold…), or Regular, Bold, Italic and
+/// Bold Italic when it lists none; the current style stays listed.
+fn style_options(fields: &DialogFields) -> Vec<(String, craft::ui::runtime::env::Label)> {
+    let family = fields.text("family").unwrap_or_default().trim().to_owned();
+    let mut styles = deckcraft_fonts::FontDb::global().styles(&family);
+    if styles.is_empty() {
+        styles = ["Regular", "Bold", "Italic", "Bold Italic"].map(String::from).to_vec();
+    }
+    if let Some(current) = fields.text("style").filter(|s| !s.is_empty())
+        && !styles.iter().any(|s| s.eq_ignore_ascii_case(current))
+    {
+        styles.push(current.to_owned());
+    }
+    styles.into_iter().map(|s| (s.clone(), s.into())).collect()
+}
+
+/// A chosen style sets the Bold and Italic boxes it implies (a Light or Semibold face is not
+/// made bold).
+fn style_sets_flags(fields: &mut DialogFields) {
+    let style = fields.text("style").unwrap_or("Regular").to_ascii_lowercase();
+    let bold = matches!(style.as_str(), "bold" | "bold italic" | "bold oblique");
+    let italic = deckcraft_fonts::style_is_italic(&style);
+    fields.set("bold", bold);
+    fields.set("italic", italic);
+}
+
+/// Ticking Bold or Italic picks the matching Regular, Bold, Italic or Bold Italic style.
+fn flags_set_style(fields: &mut DialogFields) {
+    let style = deckcraft_fonts::style_from_flags(fields.bool("bold").unwrap_or(false), fields.bool("italic").unwrap_or(false));
+    fields.set("style", style);
+}
+
 /// Opens the font form over the engine's resolved selection formatting.
 pub(crate) fn open(app: &SlideApp, ctx: &egui::Context, params: &Value) -> HostedParamDialog {
     let mut fields = DialogFields::new();
     fields.set("family", params["family"].as_str().unwrap_or(""));
+    fields.set("style", params["style"].as_str().filter(|s| !s.is_empty()).unwrap_or("Regular"));
     fields.set("size", params["size"].as_f64().unwrap_or(18.0));
     fields.set("spacing", params["spacing"].as_f64().unwrap_or(0.0));
     for key in ["bold", "italic"] {
@@ -59,9 +92,10 @@ pub(crate) fn open(app: &SlideApp, ctx: &egui::Context, params: &Value) -> Hoste
                 }
                 output.edit.response
             }),
+            Param::new("style", "Style", ParamKind::choice(style_options(fields), Some("Regular".into()))).on_change(style_sets_flags),
             Param::number("size", "Size", 18.0, 1.0, 2).unit(UnitKind::Points),
-            Param::new("bold", "Bold", ParamKind::bool(false)),
-            Param::new("italic", "Italic", ParamKind::bool(false)),
+            Param::new("bold", "Bold", ParamKind::bool(false)).on_change(flags_set_style),
+            Param::new("italic", "Italic", ParamKind::bool(false)).on_change(flags_set_style),
         ];
         for (key, label, options) in [
             (
@@ -144,6 +178,7 @@ pub(crate) fn finish(app: &mut SlideApp, result: &ParamResult, _host: &mut Dialo
     let fields = &result.fields;
     let mut params = json!({
         "family": fields.text("family").unwrap_or_default().trim(),
+        "style": fields.text("style").unwrap_or("Regular"),
         "size": fields.number("size"),
         "bold": fields.bool("bold").unwrap_or(false),
         "italic": fields.bool("italic").unwrap_or(false),

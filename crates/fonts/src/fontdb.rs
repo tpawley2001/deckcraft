@@ -1266,6 +1266,106 @@ fn style_italic(style: &str) -> bool {
     s.contains("italic") || s.contains("oblique") || s == "it"
 }
 
+/// Does the style name describe an italic or oblique face?
+pub fn style_is_italic(style: &str) -> bool {
+    style_italic(style)
+}
+
+/// Does the style name describe a face of weight 600 or more?
+pub fn style_is_bold(style: &str) -> bool {
+    style_weight(style) >= 600.0
+}
+
+/// The Regular/Bold/Italic/Bold Italic style name for bold and italic flags.
+pub fn style_from_flags(bold: bool, italic: bool) -> &'static str {
+    match (bold, italic) {
+        (true, true) => "Bold Italic",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (false, false) => "Regular",
+    }
+}
+
+/// A family name ending in a weight word ("Calibri Light", "Segoe UI Semibold", "Arial Black",
+/// "Roboto Thin Italic"), split into (base family, the weight words spelled as listed here with
+/// " Italic" for an italic or oblique name, weight, italic).
+/// Case-insensitive, with or without the space inside two-word weights ("Semi Bold"). None when
+/// the name ends in no weight word or is nothing but one.
+pub fn split_family_style(family: &str) -> Option<(&str, &str, f32, bool)> {
+    const WEIGHTS: &[(&str, &str, f32)] = &[
+        ("Extra Light", "Extra Light Italic", 200.0),
+        ("ExtraLight", "ExtraLight Italic", 200.0),
+        ("Ultra Light", "Ultra Light Italic", 200.0),
+        ("UltraLight", "UltraLight Italic", 200.0),
+        ("Extra Bold", "Extra Bold Italic", 800.0),
+        ("ExtraBold", "ExtraBold Italic", 800.0),
+        ("Ultra Bold", "Ultra Bold Italic", 800.0),
+        ("UltraBold", "UltraBold Italic", 800.0),
+        ("Semi Bold", "Semi Bold Italic", 600.0),
+        ("SemiBold", "SemiBold Italic", 600.0),
+        ("Demi Bold", "Demi Bold Italic", 600.0),
+        ("DemiBold", "DemiBold Italic", 600.0),
+        ("Thin", "Thin Italic", 100.0),
+        ("Hairline", "Hairline Italic", 100.0),
+        ("Light", "Light Italic", 300.0),
+        ("Medium", "Medium Italic", 500.0),
+        ("Black", "Black Italic", 900.0),
+        ("Heavy", "Heavy Italic", 900.0),
+        ("Regular", "Regular Italic", 400.0),
+        ("Normal", "Normal Italic", 400.0),
+        ("Book", "Book Italic", 400.0),
+        ("Bold", "Bold Italic", 700.0),
+    ];
+    // The longest suffix that matches wins, so "Extra Bold" is not read as "Bold".
+    fn strip_suffix_ci<'a>(s: &'a str, suffix: &str) -> Option<&'a str> {
+        let cut = s.len().checked_sub(suffix.len())?;
+        let (head, tail) = (s.get(..cut)?, s.get(cut..)?);
+        (tail.eq_ignore_ascii_case(suffix) && head.ends_with(' ')).then(|| head.trim_end())
+    }
+    let trimmed = family.trim();
+    let (rest, italic) = match strip_suffix_ci(trimmed, "Italic").or_else(|| strip_suffix_ci(trimmed, "Oblique")) {
+        Some(head) => (head, true),
+        None => (trimmed, false),
+    };
+    for &(words, italic_words, weight) in WEIGHTS {
+        if let Some(base) = strip_suffix_ci(rest, words)
+            && !base.is_empty()
+        {
+            return Some((base, if italic { italic_words } else { words }, weight, italic));
+        }
+    }
+    None
+}
+
+/// The face among `cands` the CSS Fonts 4 §5.2 weight rules pick for `weight`: an exact weight,
+/// else for 400-500 the next heavier up to 500, then lighter ones, then heavier ones; below 400
+/// lighter ones first, then heavier; above 500 heavier ones first, then lighter.
+fn css_weight_match<'a>(cands: &[&'a Arc<FontFace>], weight: f32) -> Option<&'a Arc<FontFace>> {
+    let rank = |w: f32| -> (u8, f32) {
+        let d = (w - weight).abs();
+        if d < 0.5 {
+            (0, 0.0)
+        } else if (400.0..=500.0).contains(&weight) {
+            if w > weight && w <= 500.0 {
+                (1, d)
+            } else if w < weight {
+                (2, d)
+            } else {
+                (3, d)
+            }
+        } else if (weight < 400.0) == (w < weight) {
+            (1, d)
+        } else {
+            (2, d)
+        }
+    };
+    cands.iter().copied().min_by(|a, b| {
+        let (ga, da) = rank(a.weight);
+        let (gb, db) = rank(b.weight);
+        ga.cmp(&gb).then(da.total_cmp(&db))
+    })
+}
+
 impl FontDb {
     /// A database holding the bundled fonts, then the craft-fonts Japanese faces (Mincho first,
     /// so they are the fallback for Japanese text after the requested and bundled fonts; empty
@@ -1527,6 +1627,9 @@ impl FontDb {
                 return f;
             }
         }
+        if let Some(f) = self.weighted_base_face(family, style) {
+            return f;
+        }
         for sub in [FALLBACK_FAMILY, "Helvetica Neue", "Arial", "Liberation Sans", "DejaVu Sans", "Segoe UI"] {
             if let Some(f) = self.try_family(sub, style) {
                 return f;
@@ -1608,8 +1711,48 @@ impl FontDb {
             let narrowing = stand_in_outline_scale(family, &face.family, requested_style);
             return self.narrowed(&face, face.x_scale, narrowing, requested_line_split(family));
         }
+        // Only a name nothing above knows: "<installed family> <weight>" ("Roboto Light") is
+        // that family's face nearest the weight.
+        if let Some(face) = self.weighted_base_face(family, requested_style) {
+            return face;
+        }
         let face = self.face(MISSING_FONT_FAMILY, style);
         self.condensed(&face, face.x_scale, requested_line_split(family))
+    }
+
+    /// The face for a family name that is an installed family plus a weight word ("Roboto
+    /// Light", "Open Sans Semibold Italic"), for a name not found as a family itself: the base
+    /// family's face nearest the weight ([`css_weight_match`]), italic when the name or `style`
+    /// says so (a bold `style` keeps the named weight, as for a Windows weight family). A
+    /// variable face whose `wght` axis covers the weight gives that instance. None when the
+    /// name has no weight word or the base family is not installed.
+    fn weighted_base_face(&self, family: &str, style: &str) -> Option<Arc<FontFace>> {
+        let (base, _, weight, named_italic) = split_family_style(family)?;
+        let italic = named_italic || style_italic(style);
+        // Loads the base family's files; None when it is not installed.
+        self.try_family(base, if italic { "Italic" } else { "Regular" })?;
+        let picked = {
+            let faces = self.read_faces();
+            let in_family: Vec<&Arc<FontFace>> = faces
+                .iter()
+                .filter(|f| !f.style.contains('{'))
+                .filter(|f| f.family.eq_ignore_ascii_case(base) || f.legacy.as_ref().is_some_and(|(lf, _)| lf.eq_ignore_ascii_case(base)))
+                .collect();
+            let same_slant: Vec<&Arc<FontFace>> = in_family.iter().copied().filter(|f| f.italic == italic).collect();
+            let cands = if same_slant.is_empty() { in_family } else { same_slant };
+            css_weight_match(&cands, weight).cloned()
+        }?;
+        if (picked.weight - weight).abs() < 0.5 {
+            return Some(picked);
+        }
+        let axis = picked.skrifa().and_then(|f| f.axes().iter().find(|a| a.tag().to_be_bytes() == *b"wght").map(|a| (a.min_value(), a.max_value())));
+        if let Some((lo, hi)) = axis
+            && (lo..=hi).contains(&weight)
+            && let Some(f) = self.find(&picked.family, &format!("{} {{wght:{weight}}}", base_style(&picked.style)))
+        {
+            return Some(f);
+        }
+        Some(picked)
     }
 
     /// A copy of `face` drawn at horizontal scale `scale` ([`FontFace::x_scale`]), with its own id

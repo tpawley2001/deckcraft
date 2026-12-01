@@ -23,7 +23,8 @@ pub use cs_widths::{has_measured_cs_widths, measured_cs_advance};
 pub use fallback::{bundled_families, covers_cluster, is_emoji_cluster, ligature_carets};
 pub use fontdb::{
     CjkClass, FALLBACK_FAMILY, FaceRef, FontDb, FontFace, LAST_RESORT_FAMILY, MISSING_FONT_FAMILY, base_style, bundled, cjk_family_class,
-    design_look_alike, is_monospace_family, is_serif_measured_family, substitutes, system_font_dirs,
+    design_look_alike, is_monospace_family, is_serif_measured_family, split_family_style, style_from_flags, style_is_bold, style_is_italic,
+    substitutes, system_font_dirs,
 };
 pub use harfrust::Feature;
 use harfrust::Tag;
