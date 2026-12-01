@@ -60,11 +60,10 @@ pub(crate) fn show_controls(app: &mut SlideApp, ui: &mut Ui, space: &CanvasSpace
     let duration = status.as_ref().map(|s| s.duration).filter(|d| *d > 0.0).unwrap_or(clip.duration_ms as f64 / 1000.0);
     let playing = status.as_ref().is_some_and(|s| matches!(s.state, PlayState::Playing | PlayState::Loading));
     let error = status.as_ref().and_then(|s| s.error.as_ref()).map(|err| format!("No sound: {err}"));
-    // Clips with sound get the Mute button and its volume slider just right of the bar, in the same room.
+    // Clips with sound get the Mute button and its volume slider just right of the bar.
     let sound = app.media.has_sound(&doc, &clip);
     let button = if sound { crate::media::volume_button_size(ui) } else { vec2(0.0, 0.0) };
-    let bar_room = if sound { Rect::from_min_max(room.min, pos2((room.max.x - button.x - 4.0).max(room.min.x), room.max.y)) } else { room };
-    let scope = ui.scope_builder(UiBuilder::new().id_salt(("media_controls", id.0)).max_rect(bar_room), |ui| {
+    let scope = ui.scope_builder(UiBuilder::new().id_salt(("media_controls", id.0)).max_rect(room), |ui| {
         ui.set_clip_rect(ui.clip_rect().intersect(space.view.rect));
         let controls = MediaControls::new(name, position, duration)
             .over_picture()
@@ -79,7 +78,7 @@ pub(crate) fn show_controls(app: &mut SlideApp, ui: &mut Ui, space: &CanvasSpace
     let mut volume = crate::media::VolumeInput::default();
     if sound {
         let bar = scope.response.rect;
-        let at = Rect::from_center_size(pos2(room.max.x - button.x / 2.0, bar.center().y), button);
+        let at = Rect::from_center_size(pos2(bar.max.x + 4.0 + button.x / 2.0, bar.center().y), button);
         let level = app.media.volume(id).unwrap_or((1.0, false));
         let mut child = ui.new_child(UiBuilder::new().id_salt(("media_volume", id.0)).max_rect(ui.max_rect()));
         child.set_clip_rect(ui.clip_rect().intersect(space.view.rect));

@@ -381,17 +381,16 @@ fn media_bar(
     if let Some(error) = status.as_ref().and_then(|s| s.error.as_ref()) {
         controls = controls.error(error.clone());
     }
-    // Clips with sound get the Mute button and its volume slider just right of the bar, in the same room.
+    // Clips with sound get the Mute button and its volume slider just right of the bar.
     let sound = app.media.has_sound(doc, clip);
     let button = if sound { crate::media::volume_button_size(ui) } else { egui::Vec2::ZERO };
-    let bar = if sound { Rect::from_min_max(rect.min, pos2((rect.max.x - button.x - 4.0).max(rect.min.x), rect.max.y)) } else { rect };
-    let mut child = ui.new_child(UiBuilder::new().id_salt(("show.media", id.0)).max_rect(bar));
+    let mut child = ui.new_child(UiBuilder::new().id_salt(("show.media", id.0)).max_rect(rect));
     let result = controls.show(&mut child);
     if sound {
-        let at = Rect::from_center_size(pos2(rect.max.x - button.x / 2.0, rect.center().y), button);
+        let at = Rect::from_center_size(pos2(rect.max.x + 4.0 + button.x / 2.0, rect.center().y), button);
         let level = app.media.volume(id).unwrap_or((1.0, false));
         let (input, area) = crate::media::volume_control(ui, ("show.media.volume", id.0), at, level);
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(SHOW_VOLUME_AREA), (id.0, area)));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(SHOW_VOLUME_AREA), (id.0, area.union(rect))));
         crate::media::apply_volume(&mut app.media, id, input);
     }
     if result.toggle {
