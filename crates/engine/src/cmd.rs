@@ -899,4 +899,32 @@ mod tests {
         assert_eq!(at_cap.map(|c| c.mods), Some(vec![ColorTransform::Inv; MAX_COLOR_MODS]));
         assert_eq!(color_value(&json!({"preset": "red", "mods": vec![json!({"op": "inv"}); MAX_COLOR_MODS + 1]})), None);
     }
+
+    #[test]
+    fn ordered_color_mods_use_the_color_transform_shape() {
+        use deckcraft_color::ColorTransform;
+        use serde_json::json;
+
+        let color = color_value(&json!({
+            "scheme": "accent1",
+            "mods": [{"op": "lumMod", "val": 60_000}, {"op": "lumOff", "val": 40_000}, {"op": "inv"}]
+        }));
+        assert_eq!(color.map(|c| c.mods), Some(vec![ColorTransform::LumMod(60_000), ColorTransform::LumOff(40_000), ColorTransform::Inv]));
+    }
+
+    #[test]
+    fn invalid_keyed_color_mods_are_skipped_not_zeroed() {
+        use deckcraft_color::ColorTransform;
+        use serde_json::json;
+
+        for bad in [json!("75000"), json!(75000.0), json!(0.75), json!(3_000_000_000i64)] {
+            let color = color_value(&json!({"scheme": "accent1", "lumMod": bad}));
+            assert_eq!(color.map(|c| c.mods), Some(vec![]), "{bad}");
+        }
+        let color = color_value(&json!({"scheme": "accent1", "lumMod": 75_000, "inv": null}));
+        let mods = color.map(|c| c.mods).unwrap_or_default();
+        assert_eq!(mods.len(), 2);
+        assert!(mods.contains(&ColorTransform::LumMod(75_000)));
+        assert!(mods.contains(&ColorTransform::Inv));
+    }
 }
