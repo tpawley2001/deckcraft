@@ -90,6 +90,8 @@ struct Voice {
     spec: VoiceSpec,
     t: f64,
     state: PlayState,
+    /// The listener's gain (the media bar's level, 0 when muted), on top of the clip's own gain.
+    listener: f32,
 }
 
 impl Voice {
@@ -149,7 +151,7 @@ impl Mixer {
                                 break;
                             }
                         }
-                        let g = v.spec.clip.gain(v.t, dur);
+                        let g = v.spec.clip.gain(v.t, dur) * v.listener;
                         let x = v.t * pcm.rate as f64;
                         let k = x as usize;
                         if g > 0.0 && k < n_src {
@@ -239,14 +241,12 @@ pub struct Player {
 struct Listener {
     level: f32,
     muted: bool,
-    /// The clip's own volume, as last given to `play`.
-    clip_volume: f32,
 }
 
 impl Listener {
-    /// The volume the mixer plays: the clip's own, times the level (0 when muted).
-    fn mixed(&self) -> f32 {
-        if self.muted { 0.0 } else { self.clip_volume * self.level }
+    /// The gain the mixer applies on top of the clip's own: the level, or 0 when muted.
+    fn gain(&self) -> f32 {
+        if self.muted { 0.0 } else { self.level }
     }
 }
 
@@ -312,10 +312,7 @@ impl Player {
     /// paused voice when `from` is `None` and `media_key` is unchanged. A different `media_key`
     /// replaces the decoded audio and starts the new clip (at `from`, or at its start).
     pub fn play(&mut self, key: u64, media_key: u64, bytes: &Bytes, spec: VoiceSpec, from: Option<f64>) {
-        let listener = self.levels.entry(key).or_insert(Listener { level: 1.0, muted: false, clip_volume: 1.0 });
-        listener.clip_volume = spec.clip.volume;
-        let mut spec = spec;
-        spec.clip.volume = listener.mixed();
+        let listener = self.levels.entry(key).or_insert(Listener { level: 1.0, muted: false }).gain();
         let audio = spec.audio.then(|| self.slot(media_key, bytes));
         self.with(|m| {
             if let Some(v) = m.voices.iter_mut().find(|v| v.key == key) {
@@ -336,9 +333,10 @@ impl Player {
                     v.t = from.unwrap_or_else(|| spec.clip.range(spec.duration).0);
                 }
                 v.state = PlayState::Playing;
+                v.listener = listener;
             } else {
                 let t = from.unwrap_or_else(|| spec.clip.range(spec.duration).0);
-                m.voices.push(Voice { key, media_key, audio, spec, t, state: PlayState::Playing });
+                m.voices.push(Voice { key, media_key, audio, spec, t, state: PlayState::Playing, listener });
             }
         });
         self.ensure_stream();
@@ -396,23 +394,23 @@ impl Player {
     pub fn set_volume(&mut self, key: u64, volume: f32) {
         let Some(l) = self.levels.get_mut(&key) else { return };
         l.level = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
-        let mixed = l.mixed();
-        self.apply_level(key, mixed);
+        let gain = l.gain();
+        self.apply_level(key, gain);
     }
 
     /// Mutes or unmutes `key` without losing its level. No-op for an unknown key.
     pub fn set_muted(&mut self, key: u64, muted: bool) {
         let Some(l) = self.levels.get_mut(&key) else { return };
         l.muted = muted;
-        let mixed = l.mixed();
-        self.apply_level(key, mixed);
+        let gain = l.gain();
+        self.apply_level(key, gain);
     }
 
-    /// Hand voice `key`'s mixed volume to the mixer; the clock and position are untouched.
-    fn apply_level(&mut self, key: u64, volume: f32) {
+    /// Hand voice `key`'s listener gain to the mixer; the clock and position are untouched.
+    fn apply_level(&mut self, key: u64, gain: f32) {
         self.with(|m| {
             if let Some(v) = m.voices.iter_mut().find(|v| v.key == key) {
-                v.spec.clip.volume = volume;
+                v.listener = gain;
             }
         });
     }

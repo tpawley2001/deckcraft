@@ -63,6 +63,7 @@ fn mixer_applies_volume_fade_and_channel_mapping() {
             spec: VoiceSpec { clip, looping: false, duration: 1.0, audio: true },
             t: 0.0,
             state: PlayState::Playing,
+            listener: 1.0,
         }],
     };
     let mut buf = vec![0.0f32; 2 * 12];
