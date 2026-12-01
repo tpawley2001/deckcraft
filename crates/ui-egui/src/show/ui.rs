@@ -396,6 +396,8 @@ fn begin_show(show: &mut Show, doc: &Presentation, now: f64) {
         show.show_start = now;
         show.timer = PresenterTimer::start(now);
         show.last_move = now;
+        // The show opens on the first slide's transition, from black (#2085).
+        show.opening_transition(doc, now);
         show.after_enter(doc, now);
     }
 }
