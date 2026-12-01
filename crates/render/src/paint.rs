@@ -3,7 +3,7 @@
 use deckcraft_color::Rgba;
 use deckcraft_geom::preset::FillMode;
 use deckcraft_model::resolve::Ctx;
-use deckcraft_model::style::{ColorRef, Fill, GradientShape, PictureAdjust, PictureFill, PictureMode};
+use deckcraft_model::style::{ColorRef, Fill, GradientFlip, GradientShape, PictureAdjust, PictureFill, PictureMode};
 use deckcraft_model::{PhType, Presentation};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use vello_cpu::peniko;
@@ -60,12 +60,20 @@ pub fn fill_path(
                 && matches!(kind.as_str(), "rect" | "shape")
             {
                 let ramp = crate::ramp::expand(&stops);
-                if kind == "rect" && ctx.raster().is_none() {
+                let untiled = g.tile.iter().all(|v| *v == 0.0);
+                if kind == "rect" && untiled && ctx.raster().is_none() {
                     crate::rectgrad::fill_vector(ctx, *focus, &ramp, bounds, path, alpha);
                     return;
                 }
                 let area = m.transform_rect_bbox(path.bounding_box());
-                canvas::pixels(ctx, area, &mut |v, pre| crate::pathgrad::fill(v, kind, *focus, &ramp, bounds, path, pre * m, alpha));
+                if untiled {
+                    canvas::pixels(ctx, area, &mut |v, pre| crate::pathgrad::fill(v, kind, *focus, &ramp, bounds, path, pre * m, alpha));
+                } else {
+                    let flip = g.flip.unwrap_or(GradientFlip::None);
+                    canvas::pixels(ctx, area, &mut |v, pre| {
+                        crate::pathgrad::fill_tiled_flipped(v, kind, *focus, &ramp, bounds, tile, flip, path, pre * m, alpha)
+                    });
+                }
                 return;
             }
             ctx.set_paint(gradient_in(&g.shape, stops, bounds, tile, alpha));

@@ -365,7 +365,7 @@ fn shape_cells(
             }
         }
     }
-    // Items: maximal ranges of one level, face, script and shaping style (case mapping, language).
+    // Items: maximal ranges of one level, face, script and shaping style (case mapping, language, a:sym symbol font).
     let upper = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).is_some_and(|st| st.caps != Caps::None);
     let lang = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).and_then(|st| st.lang.as_deref());
     let kern = |i: usize| styles.get(char_style.get(i).copied().unwrap_or(0)).is_some_and(|st| st.kern);

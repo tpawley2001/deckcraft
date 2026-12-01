@@ -860,6 +860,7 @@ pub fn map_symbol_bullet(c: &str, font: Option<&str>) -> String {
             return m.to_string();
         }
         let m = match code {
+            0xf0 if f.contains("wingdings") => '⇨',
             0xa7 => '▪',
             0xd8 => '➢',
             0xfc => '✓',

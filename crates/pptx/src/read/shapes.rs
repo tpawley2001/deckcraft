@@ -918,11 +918,41 @@ fn vml_shape(imp: &mut Imp, part: &Part, spid: &str) -> Option<(String, String)>
     None
 }
 
+/// `bytes` without Office's conditional-comment markers: `<!--[if …]>`, `<![if …]>` and
+/// `<![endif]>` / `<![endif]-->`. Everything else is kept as it is.
+fn strip_vml_conditionals(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    let starts = |at: usize| [&b"<!--[if"[..], b"<![if", b"<![endif"].iter().any(|m| bytes[at..].starts_with(m));
+    if !(0..bytes.len()).any(|i| bytes[i] == b'<' && starts(i)) {
+        return std::borrow::Cow::Borrowed(bytes);
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<' && starts(i) {
+            let Some(end) = bytes[i..].iter().position(|b| *b == b'>') else {
+                out.extend_from_slice(&bytes[i..]);
+                break;
+            };
+            i += end + 1;
+            if bytes[i..].starts_with(b"-->") {
+                i += 3;
+            }
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// Every shape id in a VML drawing with a picture, mapped to that picture's part and the shape's
 /// `style`: parsed once per drawing however many objects look it up.
 fn vml_index(pkg: &crate::opc::Package, vml: &str) -> std::collections::HashMap<String, (String, String)> {
     let mut out = std::collections::HashMap::new();
-    let Some(doc) = pkg.xml(vml) else { return out };
+    let Some(raw) = pkg.xml_bytes(vml) else { return out };
+    // Office wraps VML shapes in conditional comments (`<!--[if gte vml 1]>` … `<![endif]-->`);
+    // drop the markers so the shapes inside are parsed rather than skipped as a comment.
+    let Ok(doc) = crate::xml::parse(&strip_vml_conditionals(raw)) else { return out };
     let rels = pkg.rels(vml);
     let mut shapes = vec![];
     doc.root.find_all("shape", &mut shapes);
