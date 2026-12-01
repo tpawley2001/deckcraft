@@ -186,8 +186,22 @@ fn tgt(w: &mut W, spid: u32, para: Option<u32>, chart: Option<ChartTarget>) {
 }
 
 fn cbhvr(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, delay: Option<u32>, attrs: &[&str], additive: Option<&str>) {
+    cbhvr_eased(w, ids, e, Timed { dur, delay, accel: None, decel: None }, attrs, additive);
+}
+
+/// A behaviour's own timing: duration and delay in ms, accel / decel in 1/1000 % (`p:cTn`).
+#[derive(Clone, Copy)]
+struct Timed {
+    dur: u32,
+    delay: Option<u32>,
+    accel: Option<u32>,
+    decel: Option<u32>,
+}
+
+fn cbhvr_eased(w: &mut W, ids: &mut Ids, e: &Eff, t: Timed, attrs: &[&str], additive: Option<&str>) {
+    let Timed { dur, delay, accel, decel } = t;
     w.open("p:cBhvr", A::new().o("additive", additive));
-    let a = A::new().a("id", ids.next()).a("dur", dur.max(1)).a("fill", "hold");
+    let a = A::new().a("id", ids.next()).a("dur", dur.max(1)).o("accel", accel).o("decel", decel).a("fill", "hold");
     match delay {
         Some(d) => {
             w.open("p:cTn", a);
@@ -264,6 +278,59 @@ fn anim_vals(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, attr: &str, (from, to)
     }
     w.close("p:tavLst");
     w.close("p:anim");
+}
+
+/// A two-keyframe `p:anim` with its own timing (Boomerang's eased halves).
+fn anim_timed(w: &mut W, ids: &mut Ids, e: &Eff, t: Timed, attr: &str, (from, to): (V, V)) {
+    w.open("p:anim", A::new().a("calcmode", "lin").a("valueType", "num"));
+    cbhvr_eased(w, ids, e, t, &[attr], Some("base"));
+    w.open0("p:tavLst");
+    for (tm, v) in [(0, from), (100_000, to)] {
+        w.open("p:tav", A::new().a("tm", tm));
+        w.open0("p:val");
+        match v {
+            V::F(n) => w.val("p:fltVal", n),
+            V::S(s) => w.val("p:strVal", s),
+        }
+        w.close("p:val");
+        w.close("p:tav");
+    }
+    w.close("p:tavLst");
+    w.close("p:anim");
+}
+
+/// Boomerang and Basic Zoom entrances as PowerPoint writes them. `false` when `effect` is neither
+/// (or is a Basic Zoom option that was not measured).
+fn captured_entrance(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, effect: &str, option: &str) -> bool {
+    match (effect, option) {
+        ("boomerang", _) => {
+            let half = (dur / 2).max(1);
+            let rest = dur.saturating_sub(half).max(1);
+            let first = Timed { dur: half, delay: None, accel: None, decel: Some(50_000) };
+            let second = Timed { dur: rest, delay: Some(half), accel: Some(50_000), decel: None };
+            let whole = Timed { dur, delay: None, accel: None, decel: None };
+            anim_timed(w, ids, e, first, "style.rotation", (V::F(-90.0), V::F(0.0)));
+            anim_timed(w, ids, e, first, "ppt_w", (V::S("#ppt_w"), V::S("#ppt_w*.05")));
+            anim_timed(w, ids, e, second, "ppt_w", (V::S("#ppt_w*.05"), V::S("#ppt_w")));
+            anim_timed(w, ids, e, whole, "ppt_h", (V::S("#ppt_h"), V::S("#ppt_h")));
+            anim_timed(w, ids, e, first, "ppt_x", (V::S("#ppt_x+.4"), V::S("#ppt_x")));
+            anim_timed(w, ids, e, first, "ppt_y", (V::S("#ppt_y-.2"), V::S("#ppt_y+.1")));
+            anim_timed(w, ids, e, second, "ppt_y", (V::S("#ppt_y+.1"), V::S("#ppt_y")));
+            w.open("p:animEffect", A::new().a("transition", "in").a("filter", "fade"));
+            cbhvr_eased(w, ids, e, Timed { decel: Some(50_000), ..whole }, &[], None);
+            w.close("p:animEffect");
+        }
+        ("basicZoom", "" | "in") => {
+            anim_vals(w, ids, e, dur, "ppt_w", (V::F(0.0), V::S("#ppt_w")), None);
+            anim_vals(w, ids, e, dur, "ppt_h", (V::F(0.0), V::S("#ppt_h")), None);
+        }
+        ("basicZoom", "inSlightly") => {
+            anim_vals(w, ids, e, dur, "ppt_w", (V::S("2/3*#ppt_w"), V::S("#ppt_w")), None);
+            anim_vals(w, ids, e, dur, "ppt_h", (V::S("2/3*#ppt_h"), V::S("#ppt_h")), None);
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// Stretch, Crawl, Ease In, Spiral and Spinner as PowerPoint writes them; an exit (`out`) runs the
@@ -441,6 +508,11 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                 }
                 "stretch" | "crawl" | "easeIn" | "spiral" | "spinner" => {
                     moving_entrance(w, ids, e, dur, &a.effect, &a.option, false);
+                }
+                "boomerang" | "basicZoom" => {
+                    if !captured_entrance(w, ids, e, dur, &a.effect, &a.option) {
+                        anim_effect(w, ids, e, dur, filter_for(&a.effect, &a.option), false);
+                    }
                 }
                 "zoom" | "grow" | "expand" => {
                     anim_prop(w, ids, e, dur, "ppt_w", "0", "#ppt_w");

@@ -89,6 +89,8 @@ pub fn supports_animation_playback(effect: &str, class: deckcraft_model::AnimCla
                     | "crawl"
                     | "spiral"
                     | "easeIn"
+                    | "boomerang"
+                    | "basicZoom"
                     // Revealed through their patterns (Dissolve still fades).
                     | "wheel"
                     | "randomBars"

@@ -101,7 +101,7 @@ fn a_behaviour_starts_at_its_own_delay() {
 #[test]
 fn keyframe_formulas_use_the_dollar_value() {
     let b = format!("{}{}", set_visible(), anim(7, "ppt_x", "0", "1", 0, 1000, Some("#ppt_x+$*0.2")));
-    close(state(AnimClass::Entrance, "boomerang", &b, 0.5).offset_x, 0.1 * W, "#ppt_x + 0.5 * 0.2");
+    close(state(AnimClass::Entrance, "pinwheel", &b, 0.5).offset_x, 0.1 * W, "#ppt_x + 0.5 * 0.2");
 }
 
 #[test]

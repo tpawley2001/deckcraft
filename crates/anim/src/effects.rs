@@ -377,7 +377,8 @@ pub(crate) fn has_native_playback(effect: &str, class: AnimClass) -> bool {
                     | "strips"
                     | "expand"
                     | "spinner"
-            ) || crate::effects_captured::captured_entrance(effect, "", 0.5, Xfrm::new(0.0, 0.0, 1.0, 1.0), 1.0, 1.0).is_some()
+            ) || (crate::effects_captured::captured_entrance(effect, "", 0.5, Xfrm::new(0.0, 0.0, 1.0, 1.0), 1.0, 1.0).is_some()
+                && !(class == AnimClass::Exit && crate::effects_captured::entrance_only(effect)))
         }
         AnimClass::Emphasis => matches!(
             effect,
