@@ -44,6 +44,7 @@ use design::design;
 pub use design::paint_theme_tile;
 use draw::draw;
 pub use galleries::{cref_param, preset_outline};
+pub(crate) use galleries::{layout_groups, layout_menu_items};
 use home::home;
 use insert::insert;
 use masters::{handout_master, notes_master, slide_master};
@@ -253,6 +254,8 @@ pub(crate) fn scroll_position(app: &SlideApp, ctx: &egui::Context) -> craft::beh
     Ribbon::<TabKey>::scroll_position(ctx, ribbon_id(), &current_key(app))
 }
 
+#[cfg(test)]
+mod master_groups_tests;
 #[cfg(test)]
 mod master_layout_tests;
 

@@ -121,7 +121,15 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
                 let is_title = cur.and_then(|l| doc.layout(l)).is_some_and(|(_, l)| l.kind == LayoutType::Title);
                 match cur {
                     Some(l) if !is_title => l,
-                    _ => defaults::layout_of_kind(doc, LayoutType::TitleAndContent).or(cur).unwrap_or_default(),
+                    // Title and Content from the current slide's own master, then the first master's.
+                    _ => doc
+                        .masters
+                        .get(master)
+                        .and_then(|m| m.layouts.iter().find(|l| l.kind == LayoutType::TitleAndContent))
+                        .map(|l| l.id)
+                        .or_else(|| defaults::layout_of_kind(doc, LayoutType::TitleAndContent))
+                        .or(cur)
+                        .unwrap_or_default(),
                 }
             }
         };
@@ -1138,5 +1146,68 @@ mod tests {
         let sel = &s.doc().expect("doc").selection;
         assert!(sel.cells.is_none());
         assert_eq!(sel.target, crate::Target::Slides);
+    }
+
+    /// A new deck with a second master: theme "Second Theme", layouts renamed "B: <name>", fresh ids.
+    fn two_masters() -> Session {
+        let mut s = Session::with_new();
+        s.edit(|doc, _| {
+            let mut second = (*doc.masters[0]).clone();
+            second.id = deckcraft_model::MasterId(doc.alloc_id().expect("id"));
+            second.theme.name = "Second Theme".into();
+            for layout in &mut second.layouts {
+                layout.id = deckcraft_model::LayoutId(doc.alloc_id().expect("id"));
+                layout.name = format!("B: {}", layout.name);
+            }
+            doc.masters.push(Arc::new(second));
+            Ok(())
+        })
+        .expect("add master");
+        s
+    }
+
+    fn layout_named(s: &Session, name: &str) -> deckcraft_model::LayoutId {
+        let doc = &s.doc().expect("doc").doc;
+        doc.masters.iter().flat_map(|m| m.layouts.iter()).find(|l| l.name == name).map(|l| l.id).expect("layout")
+    }
+
+    fn master_of(s: &Session, id: deckcraft_model::LayoutId) -> usize {
+        let doc = &s.doc().expect("doc").doc;
+        doc.masters.iter().position(|m| m.layout(id).is_some()).expect("master")
+    }
+
+    fn current_layout(s: &Session) -> deckcraft_model::LayoutId {
+        let st = s.doc().expect("doc");
+        st.doc.slides[st.selection.slide].layout
+    }
+
+    #[test]
+    fn new_and_layout_take_a_second_masters_layout() {
+        let mut s = two_masters();
+        let content = layout_named(&s, "B: Title and Content");
+        s.execute("slide.new", &json!({"layout": content.0})).expect("new");
+        assert_eq!(current_layout(&s), content);
+        assert_eq!(master_of(&s, content), 1);
+
+        let blank = layout_named(&s, "B: Blank");
+        s.execute("slide.go", &json!({"index": 0})).expect("go");
+        s.execute("slide.layout", &json!({"layout": blank.0})).expect("layout");
+        assert_eq!(s.doc().expect("doc").doc.slides[0].layout, blank);
+    }
+
+    #[test]
+    fn plain_new_after_a_title_slide_stays_on_its_master() {
+        let mut s = two_masters();
+        let title = layout_named(&s, "B: Title Slide");
+        s.execute("slide.layout", &json!({"layout": title.0})).expect("layout");
+        s.execute("slide.new", &json!({})).expect("new");
+        assert_eq!(current_layout(&s), layout_named(&s, "B: Title and Content"));
+
+        let mut single = Session::with_new();
+        let title = layout_named(&single, "Title Slide");
+        single.execute("slide.layout", &json!({"layout": title.0})).expect("layout");
+        single.execute("slide.new", &json!({})).expect("new");
+        assert_eq!(current_layout(&single), layout_named(&single, "Title and Content"));
+        assert_eq!(master_of(&single, current_layout(&single)), 0);
     }
 }
