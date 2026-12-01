@@ -50,38 +50,9 @@ pub struct Tokens {
     pub control_hover: Color32,
     pub control_pressed: Color32,
     pub shadow: Color32,
-    /// The deep-sea band behind the title bar and the ribbon tabs, and its text.
-    pub band: Color32,
-    pub band_text: Color32,
-    /// The accent under the pointer (brass brightening to gold).
-    pub accent_hover: Color32,
-    /// Destructive actions and errors (oxblood).
-    pub danger: Color32,
-    /// The accent as text on the chrome and cards (links, the current backstage page): brass
-    /// darkened until it reads on parchment.
-    pub accent_ink: Color32,
-}
-
-/// Marks `ui` (and the widgets added to it) as drawn on the navy band: [`Tokens::for_ui`] gives
-/// them [`Tokens::on_band`]. Popups open from the context's style, so they keep the normal tokens.
-pub fn mark_band(ui: &mut egui::Ui) {
-    let band = Tokens::get(ui.ctx()).on_band();
-    ui.visuals_mut().override_text_color = Some(band.text);
-    ui.visuals_mut().widgets.noninteractive.fg_stroke.color = band.text;
-    ui.visuals_mut().widgets.inactive.fg_stroke.color = band.text;
-}
-
-/// Whether `ui` was marked by [`mark_band`]. On light chrome the band's text colour differs from
-/// the normal text, so the override says so; in dark mode the two match and nothing changes.
-pub fn is_band(ui: &egui::Ui) -> bool {
-    let t = Tokens::get(ui.ctx());
-    t.band_text != t.text && ui.visuals().override_text_color == Some(t.band_text)
 }
 
 impl Tokens {
-    /// "Parchment", Jolly Roger Office's light palette (PIRATE_SPEC.md; keep identical across the
-    /// suite): parchment chrome, a deep-sea navy band (title bar and tab row), brass accents, ink
-    /// text, weathered-wood borders.
     pub fn light() -> Self {
         Tokens {
             dark: false,
@@ -112,14 +83,8 @@ impl Tokens {
             control_hover: Color32::from_rgb(0xBD, 0xA5, 0x74),
             control_pressed: Color32::from_rgb(0xB0, 0x97, 0x66),
             shadow: Color32::from_rgba_unmultiplied(0x2B, 0x1D, 0x0E, 34),
-            band: Color32::from_rgb(0x1F, 0x3A, 0x4D),
-            band_text: Color32::from_rgb(0xF4, 0xE9, 0xD0),
-            accent_hover: Color32::from_rgb(0xD4, 0xA0, 0x17),
-            danger: Color32::from_rgb(0x8B, 0x1E, 0x1E),
-            accent_ink: Color32::from_rgb(0x6F, 0x52, 0x07),
         }
     }
-    /// "Midnight Sea", the dark palette (PIRATE_SPEC.md).
     pub fn dark() -> Self {
         Tokens {
             dark: true,
@@ -150,31 +115,7 @@ impl Tokens {
             control_hover: Color32::from_rgb(0x2C, 0x43, 0x51),
             control_pressed: Color32::from_rgb(0x36, 0x50, 0x60),
             shadow: Color32::from_black_alpha(110),
-            band: Color32::from_rgb(0x0A, 0x14, 0x1B),
-            band_text: Color32::from_rgb(0xE8, 0xDC, 0xC0),
-            accent_hover: Color32::from_rgb(0xE3, 0xB4, 0x3A),
-            danger: Color32::from_rgb(0xC0, 0x39, 0x2B),
-            accent_ink: Color32::from_rgb(0xD4, 0xA0, 0x17),
         }
-    }
-    /// These tokens for controls drawn on the navy band (title bar and tab row): band-coloured
-    /// text, and hover and pressed fills a step lighter than the band.
-    pub fn on_band(mut self) -> Self {
-        self.text = self.band_text;
-        self.text_dim = self.band_text.gamma_multiply(0.85);
-        self.text_faint = self.band_text.gamma_multiply(0.6);
-        let lift = |c: Color32, by: u8| Color32::from_rgb(c.r().saturating_add(by), c.g().saturating_add(by), c.b().saturating_add(by));
-        self.hover = lift(self.band, 0x1A);
-        self.pressed = lift(self.band, 0x2A);
-        self.selected = lift(self.band, 0x24);
-        self.contextual = self.accent_hover;
-        self
-    }
-    /// The tokens for `ui`: [`Tokens::get`], or [`Tokens::on_band`] inside a `ui` marked with
-    /// [`mark_band`].
-    pub fn for_ui(ui: &egui::Ui) -> Self {
-        let t = Self::get(ui.ctx());
-        if is_band(ui) { t.on_band() } else { t }
     }
     pub fn for_brightness(b: Brightness) -> Self {
         match b {
@@ -200,7 +141,7 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
     v.menu_corner_radius = CornerRadius::same(8);
     v.selection.bg_fill = t.accent.gamma_multiply(0.85);
     v.selection.stroke = Stroke::new(1.0, t.accent_text);
-    v.hyperlink_color = t.accent_ink;
+    v.hyperlink_color = t.accent;
     v.override_text_color = Some(t.text);
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = CornerRadius::same(5);
@@ -238,7 +179,7 @@ pub fn install_fonts(ctx: &egui::Context) {
 /// installed or embedded faces that draw text the interface faces lack (Hangul, Simplified
 /// Chinese, Devanagari…, #101). See [`crate::uifonts`].
 pub fn install_fonts_with(ctx: &egui::Context, extra: &[std::sync::Arc<deckcraft_fonts::FontFace>]) {
-    craft_ui::fonts::load(ctx, font_definitions(extra));
+    ctx.set_fonts(font_definitions(extra));
 }
 
 /// The interface font definitions; see [`install_fonts_with`].
@@ -272,10 +213,6 @@ pub fn font_definitions(extra: &[std::sync::Arc<deckcraft_fonts::FontFace>]) -> 
     // A bold family for headings and selected tabs.
     let mut bold: Vec<String> = names.iter().filter(|(fam, st, _)| *fam == "Inter" && *st == "SemiBold").map(|(_, _, n)| n.clone()).collect();
     bold.extend(defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
-    // The framework's dialogs draw their titles in the semibold family and signatures in the
-    // signature family; DeckCraft's SemiBold chain and its proportional chain are those.
-    defs.families.insert(FontFamily::Name(craft_ui::fonts::SEMIBOLD.into()), bold.clone());
-    defs.families.insert(craft_ui::fonts::FontRef::signature().family(), defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
     defs.families.insert(FontFamily::Name("bold".into()), bold);
     // Hack is already bundled for Monospace and covers the interface's arrows and triangles.
     // Keep it after every proportional face so ordinary text metrics stay unchanged.
@@ -326,6 +263,43 @@ pub fn font(size: f32) -> egui::FontId {
 
 pub fn to_color32(c: deckcraft_color::Rgba) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+}
+
+/// DeckCraft's overrides of the suite's size sets (`sizes.json`): its interface type scale, title and status bar heights, surface rounding, File page column and the slide's fit margin (0.19's 28 points). One
+/// shared value, so every root that carries it keeps one identity for the token cache.
+pub fn app_sizes() -> std::sync::Arc<craft::theme::AppSizes> {
+    static SIZES: std::sync::LazyLock<std::sync::Arc<craft::theme::AppSizes>> =
+        std::sync::LazyLock::new(|| std::sync::Arc::new(craft::theme::AppSizes::parse_or_default(include_bytes!("sizes.json"))));
+    SIZES.clone()
+}
+
+/// The app's root values before the frame's own: [`RootEnv`](craft::ui::runtime::env::RootEnv) with DeckCraft's sizes,
+/// and number fields that write their number and unit as one run at their start, to two decimals ("1.39″", "0.75 pt")
+/// and whole percents, as the old app's fields did. Value menus (Zoom, Change Colors, Paste) mark their current value
+/// with the selection fill and no radio circles, as the old app's plain lists did.
+/// Jolly Roger Office's palettes ("Parchment" light, "Midnight Sea" dark; keep identical across
+/// the suite): parchment chrome, brass accents, ink text, weathered-wood borders.
+pub fn app_theme() -> Option<std::sync::Arc<craft::theme::ThemeDef>> {
+    static THEME: std::sync::LazyLock<Option<std::sync::Arc<craft::theme::ThemeDef>>> = std::sync::LazyLock::new(|| {
+        craft::theme::format::parse(include_bytes!("broadside_theme.json"))
+            .map(|file| std::sync::Arc::new(file.theme))
+            .map_err(|errors| log::error!("the app theme is invalid: {errors:?}"))
+            .ok()
+    });
+    THEME.clone()
+}
+
+pub fn root_env() -> craft::ui::runtime::env::RootEnv {
+    let mut root = craft::ui::runtime::env::RootEnv::new();
+    if let Some(theme) = app_theme() {
+        root = root.library_theme(theme);
+    }
+    root.sizes = app_sizes();
+    root.values.set(craft::ui::text::NumberLook::Inline);
+    root.values.set(craft::ui::text::NumberPrecision::Hundredths);
+    root.values.set(craft::ui::runtime::env::InchSpelling::Mark);
+    root.values.set(craft::ui::menu::ValueMark::Fill);
+    root
 }
 
 #[cfg(test)]
@@ -544,5 +518,12 @@ mod tests {
         for (c, size, ink) in drawn("\u{2013}\u{2014}-_\u{2026}\u{2022}\u{00b7}\u{2018}\u{2019}\u{201c}\u{201d}=~") {
             assert!(ink, "{c:?} ({:04X}) draws nothing at {size} px", c as u32);
         }
+    }
+
+    /// A path or value the size sets reject would make the app fall back to the suite's sizes with only a log line.
+    #[test]
+    fn the_apps_sizes_file_is_accepted() {
+        let sizes = craft::theme::AppSizes::parse(include_bytes!("sizes.json")).expect("sizes.json is valid");
+        assert!(!sizes.is_empty());
     }
 }

@@ -1,4 +1,4 @@
-use super::autonum::autonum;
+use super::autonum;
 use super::run::{RunEffects, TextReflection, TextShadow};
 use super::style::{Cell, Opts, ParaShaped, PictureBulletShaped, Style, face_chain, make_style, scaled_size};
 use super::symbol::{

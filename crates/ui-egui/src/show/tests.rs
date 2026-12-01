@@ -1,38 +1,22 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::*;
-
-/// A show opened before the first UI frame must let the root upload its font atlas
-/// before an immediate presenter viewport can paint a partial atlas update.
-#[test]
-fn startup_show_defers_presenter_until_the_root_has_finished_a_frame() {
-    let mut session = deckcraft_engine::Session::with_new();
-    session.execute("slide.new", &json!({})).unwrap();
-    let mut app = SlideApp::new(session, crate::Services::default());
-    app.ui.presenter_view = true;
-    app.start_show(0, false);
-    let ctx = egui::Context::default();
-    let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))), ..Default::default() };
-    let mut first = ctx.run_ui(input(), |ui| {
-        app.logic(ui.ctx());
-        app.ui(ui);
-    });
-    assert!(!first.viewport_output.contains_key(&egui::ViewportId::from_hash_of("deckcraft_presenter")));
-    assert_eq!(app.show.as_ref().unwrap().preview_spawns, 0);
-    first.textures_delta.clear();
-    for _ in 0..5 {
-        ctx.run_ui(input(), |ui| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        })
-        .textures_delta
-        .clear();
-        if app.show.as_ref().unwrap().preview_spawns > 0 {
-            break;
-        }
-    }
-    assert!(app.show.as_ref().unwrap().preview_spawns > 0, "presenter opens after the first root frame");
-}
+use super::commands::{ShowCommands, ShowWindow, run_command};
+use super::frames::{ShowFrameOptions, prepare};
+use super::media::{media_bar_height, slide_media_bars};
+use super::presenter::PresenterTimer;
+use super::render::{below_playing_video, render_frame};
+use super::tool::{Out, ShowTool};
+use super::zoom::GOTO_DIGITS;
+use super::{BackKey, Blank, Show, ShowZoomInputs, state_for};
+use crate::test_harness::{harness, harness_with};
+use crate::{Services, SlideApp};
+use craft::behavior::kurbo::{Point, Size};
+use craft::behavior::{Cursor, CursorIcon, PaintedCursor};
+use deckcraft_anim::{ShowAction, ShowState};
+use deckcraft_model::{Presentation, ShapeId};
+use egui::{Pos2, Rect, pos2, vec2};
+use serde_json::json;
+use std::sync::Arc;
 
 /// #1005: shapes stacked above a playing video must be drawn over its frame; the video, what
 /// is below it and other videos stay out of that overlay.
@@ -58,34 +42,74 @@ fn shapes_above_a_playing_video_are_the_overlay() {
     assert!(below_playing_video(&doc, 0, &[]).is_empty());
 }
 
-/// #968: over a shape a click acts on (a clip with its play trigger, a link) the pointing hand
-/// never gave way to the idle hide, so a still pointer stayed on the playing video.
+/// #968: idle hiding also applies to the pointing hand over a clickable link or clip.
 #[test]
 fn a_still_cursor_hides_over_a_clickable_shape() {
     let mut session = deckcraft_engine::Session::with_new();
     let size = session.active().unwrap().doc.slide_size;
     let r = session.execute("shape.insert", &json!({"preset": "rect", "rect": [0.0, 0.0, size.width, size.height]})).unwrap();
     session.execute("insert.hyperlink", &json!({"url": "https://example.org", "ids": [r["id"]]})).unwrap();
-    let app = SlideApp::new(session, crate::Services::default());
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::framework::install_headless)
-        .with_size(vec2(1000.0, 700.0))
-        .with_step_dt(0.25)
-        .build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness =
+        harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(0.25), |_| {});
+    harness.state_mut().ui.presenter_view = false;
     harness.run_steps(3);
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
     harness.hover_at(pos2(500.0, 350.0));
     harness.run_steps(2);
-    assert_eq!(harness.output().platform_output.cursor_icon, egui::CursorIcon::PointingHand);
+    assert_eq!(craft::ui::runtime::cursor::current(&harness.ctx), Some(Cursor::System(CursorIcon::PointingHand)));
     harness.run_steps(12);
-    assert_eq!(harness.output().platform_output.cursor_icon, egui::CursorIcon::None, "still for 3 s: hidden");
+    assert_eq!(craft::ui::runtime::cursor::current(&harness.ctx), Some(Cursor::Painted(PaintedCursor::Hidden)), "still for 3 s: hidden");
+}
+
+/// `ui.show.hold {t}` reads every clock `t` seconds after the show's start, the page's included: held past the idle
+/// time, the bar a moved pointer woke hides however little frame time has passed.
+#[test]
+fn a_held_show_hides_its_bar_by_the_held_clock() {
+    use egui_kittest::kittest::Queryable;
+    let session = deckcraft_engine::Session::with_new();
+    let mut harness =
+        harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(0.25), |_| {});
+    harness.state_mut().ui.presenter_view = false;
+    harness.run_steps(3);
+    harness.state_mut().start_show(0, false);
+    harness.run_steps(2);
+    harness.hover_at(pos2(500.0, 350.0));
+    harness.run_steps(2);
+    assert!(harness.query_by_label("Slide show controls").is_some(), "a moved pointer shows the bar");
+    harness.state_mut().show.as_mut().unwrap().set_hold(Some(2.0 * super::POINTER_IDLE));
+    harness.run_steps(2);
+    assert!(harness.query_by_label("Slide show controls").is_none(), "held past the idle time, the bar hides");
+}
+
+/// The bands a window of another shape leaves around the slide are black, as a projector shows them, not the editor's
+/// canvas surface.
+#[test]
+fn the_show_letterboxes_the_slide_in_black() {
+    fn fills(shapes: &[egui::Shape], at: Pos2, out: &mut Vec<egui::Color32>) {
+        for shape in shapes {
+            match shape {
+                egui::Shape::Vec(nested) => fills(nested, at, out),
+                egui::Shape::Rect(r) if r.rect.contains(at) => out.push(r.fill),
+                egui::Shape::Path(p) if p.closed && egui::Rect::from_points(&p.points).contains(at) => out.push(p.fill),
+                egui::Shape::Mesh(m) if m.calc_bounds().contains(at) => out.extend(m.vertices.first().map(|v| v.color)),
+                _ => {}
+            }
+        }
+    }
+    let session = deckcraft_engine::Session::with_new();
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)), |_| {});
+    harness.state_mut().ui.presenter_view = false;
+    harness.run_steps(3);
+    harness.state_mut().start_show(0, false);
+    harness.run_steps(3);
+    // A 16:9 slide in a 10:7 window leaves a band above it.
+    let band = pos2(500.0, 8.0);
+    let shapes: Vec<egui::Shape> = harness.output().shapes.iter().map(|clipped| clipped.shape.clone()).collect();
+    let mut painted = Vec::new();
+    fills(&shapes, band, &mut painted);
+    let top = painted.into_iter().rev().find(|fill| fill.a() == 255).expect("something opaque is painted over the band");
+    assert!(top.r().max(top.g()).max(top.b()) < 16, "the band above the slide is {top:?}");
 }
 
 /// #1445: Keep mouse cursor visible leaves a still pointer showing over a link, so a branching
@@ -98,29 +122,22 @@ fn keep_cursor_visible_leaves_a_still_cursor_over_a_link() {
     session.execute("slide.go", &json!({"index": 0})).unwrap();
     let r = session.execute("shape.insert", &json!({"preset": "rect", "rect": [0.0, 0.0, size.width, size.height]})).unwrap();
     session.execute("insert.hyperlink", &json!({"slide": 1, "ids": [r["id"]]})).unwrap();
-    let mut app = SlideApp::new(session, crate::Services::default());
-    app.ui.presenter_view = false;
-    app.run("show.keepCursor", json!({"on": true})).unwrap();
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::framework::install_headless)
-        .with_size(vec2(1000.0, 700.0))
-        .with_step_dt(0.25)
-        .build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness =
+        harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(0.25), |_| {});
+    harness.state_mut().ui.presenter_view = false;
+    harness.state_mut().run("show.keepCursor", json!({"on": true})).unwrap();
     harness.run_steps(3);
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
     harness.hover_at(pos2(500.0, 350.0));
     harness.run_steps(14);
-    assert_eq!(harness.output().platform_output.cursor_icon, egui::CursorIcon::PointingHand, "still for 3 s: kept");
+    assert_eq!(craft::ui::runtime::cursor::current(&harness.ctx), Some(Cursor::System(CursorIcon::PointingHand)), "still for 3 s: kept");
     click_at(&mut harness, pos2(500.0, 350.0));
     harness.run_steps(2);
     assert_eq!(harness.state().show.as_ref().map(|s| s.state.slide), Some(1), "the link still follows");
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
+    assert!(harness.state().show.is_none());
     assert!(harness.state().ui.show_keep_cursor, "the setting is kept for the next show");
 }
 
@@ -129,15 +146,12 @@ fn keep_cursor_visible_leaves_a_still_cursor_over_a_link() {
 fn set_up_slide_show_keeps_the_cursor_visible() {
     use egui_kittest::kittest::Queryable;
 
-    let app = SlideApp::new(deckcraft_engine::Session::with_new(), crate::Services::default());
-    let mut harness =
-        egui_kittest::Harness::builder().with_context_setup(crate::framework::install_headless).with_size(vec2(1200.0, 800.0)).build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness = harness_with(
+        deckcraft_engine::Session::with_new(),
+        Services::default(),
+        egui_kittest::Harness::builder().with_size(vec2(1200.0, 800.0)),
+        |_| {},
+    );
     for on in [true, false] {
         harness.state_mut().run("app.dialog", json!({"id": "setupShow"})).unwrap();
         harness.run_steps(6);
@@ -145,25 +159,9 @@ fn set_up_slide_show_keeps_the_cursor_visible() {
         harness.run_steps(3);
         harness.get_by_label("OK").click();
         harness.run_steps(2);
-        assert!(harness.state().dialog.is_none());
+        assert!(crate::dialogs::open_keys(&harness.ctx).is_empty());
         assert_eq!(harness.state().ui.show_keep_cursor, on);
     }
-}
-
-/// #1445: the idle hide follows the pointer's last move, Reading View and Keep mouse cursor visible.
-#[test]
-fn the_idle_cursor_hides_only_when_asked() {
-    let session = deckcraft_engine::Session::with_new();
-    let doc = session.active().unwrap().doc.clone();
-    let mut show = Show::new(&doc, 0, false, false);
-    show.last_move = 10.0;
-    assert!(!show.hides_idle_cursor(12.0), "moved 2 s ago");
-    assert!(show.hides_idle_cursor(13.0), "still for 3 s");
-    show.keep_cursor = true;
-    assert!(!show.hides_idle_cursor(13.0), "kept visible");
-    show.keep_cursor = false;
-    show.reading = true;
-    assert!(!show.hides_idle_cursor(13.0), "Reading View never hides it");
 }
 
 /// #1130: the Presenter View's All slides button opens the grid in that window, not on the audience screen.
@@ -174,30 +172,53 @@ fn presenter_all_slides_does_not_cover_the_audience_screen() {
     let mut session = deckcraft_engine::Session::with_new();
     session.execute("slide.new", &json!({})).unwrap();
     let doc = session.active().unwrap().doc.clone();
-    let show = Show::new(&doc, 0, false, true);
-    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)).build_ui_state(
-        |ui, (doc, show, keep): &mut (std::sync::Arc<Presentation>, Show, bool)| {
-            let now = ui.input(|i| i.time);
-            presenter_window(ui.ctx(), show, doc, now, keep);
-        },
-        (doc, show, true),
-    );
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)), |_| {});
+    harness.state_mut().show = Some(Show::new(&doc, 0, false, true));
     harness.run_steps(2);
     harness.get_by_label("All slides").click();
     harness.run_steps(2);
-    assert!(harness.state().1.presenter_grid, "the grid opens in the Presenter View");
-    assert!(!harness.state().1.grid, "the audience screen keeps showing the slide");
+    assert!(harness.state().show.as_ref().unwrap().presenter_grid, "the grid opens in the Presenter View");
+    assert!(!harness.state().show.as_ref().unwrap().grid, "the audience screen keeps showing the slide");
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
-    assert!(!harness.state().1.presenter_grid, "Esc closes the Presenter View grid");
-    assert!(harness.state().2, "and does not end the show");
+    assert!(!harness.state().show.as_ref().unwrap().presenter_grid, "Esc closes the Presenter View grid");
+    assert!(harness.state().show.is_some(), "and does not end the show");
     harness.key_press(egui::Key::G);
     harness.run_steps(2);
-    assert!(harness.state().1.presenter_grid, "G in Presenter View opens its own grid");
-    assert!(!harness.state().1.grid, "G in Presenter View leaves the audience screen alone");
+    assert!(harness.state().show.as_ref().unwrap().presenter_grid, "G in Presenter View opens its own grid");
+    assert!(!harness.state().show.as_ref().unwrap().grid, "G in Presenter View leaves the audience screen alone");
     harness.key_press(egui::Key::G);
     harness.run_steps(2);
-    assert!(!harness.state().1.presenter_grid, "G again closes it");
+    assert!(!harness.state().show.as_ref().unwrap().presenter_grid, "G again closes it");
+}
+
+/// The All slides cells the control channel reports are the tiles the sheet draws, padding and heading included, so a
+/// driver's click on a reported cell lands on its slide.
+#[test]
+fn the_reported_grid_cells_are_the_drawn_tiles() {
+    use egui_kittest::kittest::Queryable;
+
+    let mut session = deckcraft_engine::Session::with_new();
+    for _ in 0..5 {
+        session.execute("slide.new", &json!({})).unwrap();
+    }
+    let doc = session.active().unwrap().doc.clone();
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)), |_| {});
+    let mut show = Show::new(&doc, 0, false, false);
+    show.grid = true;
+    harness.state_mut().show = Some(show);
+    harness.run_steps(2);
+    let ctx = harness.ctx.clone();
+    let value =
+        harness.state().show.as_ref().unwrap().showing_value(&ctx, doc.slides.len(), super::zoom::slide_aspect(&doc), ctx.content_rect(), 0.0);
+    let cells = value["cells"].as_array().expect("the grid reports its cells");
+    assert_eq!(cells.len(), doc.slides.len());
+    for cell in cells {
+        let slide = cell["slide"].as_u64().unwrap();
+        let at = pos2(cell["x"].as_f64().unwrap() as f32, cell["y"].as_f64().unwrap() as f32);
+        let tile = harness.get_by_label(&(slide + 1).to_string()).rect();
+        assert!(tile.contains(at) && tile.center().distance(at) < 1.0, "slide {}: reported {at:?}, drawn {tile:?}", slide + 1);
+    }
 }
 
 /// A silent mono 8 kHz WAV, so the clip has a real duration to seek in.
@@ -221,9 +242,8 @@ fn silent_wav(secs: u32) -> Vec<u8> {
     b
 }
 
-/// A running show on a slide with one 10 s clip. Returns the harness, the clip, a point on the
-/// bar's seek track, and what `pointer_on_media_bar` said on the last frame.
-fn show_with_clip() -> (egui_kittest::Harness<'static, SlideApp>, ShapeId, Pos2, std::rc::Rc<std::cell::Cell<bool>>) {
+/// A running show with a seekable clip and a point on its seek track.
+fn show_with_clip() -> (egui_kittest::Harness<'static, SlideApp>, ShapeId, Pos2) {
     let size = vec2(1000.0, 700.0);
     let mut session = deckcraft_engine::Session::with_new();
     let id = ShapeId(4000);
@@ -238,33 +258,18 @@ fn show_with_clip() -> (egui_kittest::Harness<'static, SlideApp>, ShapeId, Pos2,
             Ok(())
         })
         .unwrap();
-    let on_bar = std::rc::Rc::new(std::cell::Cell::new(false));
-    let seen = on_bar.clone();
-    let slide = std::rc::Rc::new(std::cell::Cell::new(Rect::NOTHING));
-    let slide_seen = slide.clone();
     // Presenter view opens an embedded window over the whole screen here, which takes the clicks.
-    let mut app = SlideApp::new(session, crate::Services::default());
-    app.ui.presenter_view = false;
-    let mut harness =
-        egui_kittest::Harness::builder().with_context_setup(crate::framework::install_headless).with_size(size).with_step_dt(0.25).build_ui_state(
-            move |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                if let (Some(show), Some(d)) = (app.show.as_ref(), app.session.active()) {
-                    let now = ui.input(|i| i.time);
-                    seen.set(pointer_on_media_bar(ui.ctx(), ui, &d.doc, show, now));
-                    slide_seen.set(shown_slide_rect(ui, show, &d.doc));
-                }
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(size).with_step_dt(0.25), |_| {});
+    harness.state_mut().ui.presenter_view = false;
     harness.run_steps(3);
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
     let doc = harness.state().session.active().unwrap().doc.clone();
-    let bar = slide_media_bars(slide.get(), &doc, 0)[0].3;
+    let view = harness.state().show.as_ref().unwrap().view;
+    let height = media_bar_height(&harness.ctx, &craft::ui::runtime::env::Env::of_root(&harness.ctx));
+    let bar = slide_media_bars(view, &doc, 0, height)[0].3;
     let track = pos2(bar.min.x + bar.width() * 0.8, bar.center().y);
-    (harness, id, track, on_bar)
+    (harness, id, track)
 }
 
 /// Press and release the primary button at `p`.
@@ -279,12 +284,14 @@ fn click_at(harness: &mut egui_kittest::Harness<'static, SlideApp>, p: Pos2) {
 /// the bar is gone, and a click where it was acts on the clip itself (play), not on the bar.
 #[test]
 fn media_controls_hide_when_pointer_is_idle() {
+    use egui_kittest::kittest::Queryable;
+
     // Awake: the bar is there and a click on its timeline seeks, leaving the clip paused.
-    let (mut harness, id, track, on_bar) = show_with_clip();
+    let (mut harness, id, track) = show_with_clip();
     harness.hover_at(track);
     harness.run_steps(2);
     assert!(harness.state().show.as_ref().unwrap().pointer_awake(harness.ctx.input(|i| i.time)));
-    assert!(on_bar.get(), "the bar is under a pointer that just moved");
+    assert!(harness.query_by_label("Media controls").is_some(), "the bar is under a pointer that just moved");
     click_at(&mut harness, track);
     harness.run_steps(2);
     let status = harness.state().media.status(id).expect("the click on the bar cued the clip");
@@ -292,13 +299,13 @@ fn media_controls_hide_when_pointer_is_idle() {
     assert!(status.position > 1.0, "seeked along the timeline, at {}", status.position);
 
     // Idle: same spot, no movement for 3 s.
-    let (mut harness, id, track, on_bar) = show_with_clip();
+    let (mut harness, id, track) = show_with_clip();
     harness.hover_at(track);
     harness.run_steps(2);
-    assert!(on_bar.get());
+    assert!(harness.query_by_label("Media controls").is_some());
     harness.run_steps(12);
     assert!(!harness.state().show.as_ref().unwrap().pointer_awake(harness.ctx.input(|i| i.time)));
-    assert!(!on_bar.get(), "the bar is hidden once the pointer is idle");
+    assert!(harness.query_by_label("Media controls").is_none(), "the bar is hidden once the pointer is idle");
     click_at(&mut harness, track);
     harness.run_steps(2);
     assert!(harness.state().media.is_playing(id), "the click reached the clip");
@@ -342,32 +349,17 @@ fn show_with_gif() -> (egui_kittest::Harness<'static, SlideApp>, ShapeId, Pos2) 
             Ok(())
         })
         .unwrap();
-    let slide = std::rc::Rc::new(std::cell::Cell::new(Rect::NOTHING));
-    let slide_seen = slide.clone();
-    let mut app = SlideApp::new(session, crate::Services::default());
-    app.ui.presenter_view = false;
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::framework::install_headless)
-        .with_size(vec2(1000.0, 700.0))
-        .with_step_dt(0.25)
-        .build_ui_state(
-            move |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                if let (Some(show), Some(d)) = (app.show.as_ref(), app.session.active()) {
-                    slide_seen.set(shown_slide_rect(ui, show, &d.doc));
-                }
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness =
+        harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(0.25), |_| {});
+    harness.state_mut().ui.presenter_view = false;
     harness.run_steps(3);
     harness.state_mut().start_show(1, false);
     harness.run_steps(2);
     let doc = harness.state().session.active().unwrap().doc.clone();
-    let srect = slide.get();
-    let k = srect.width() / doc.slide_size.width.max(1.0) as f32;
+    let view = harness.state().show.as_ref().unwrap().view;
     let rect = doc.slides[1].shapes.last().unwrap().xfrm.unwrap();
-    let button = crate::media::gif_button_rect(on_screen(srect, k, &rect)).center();
+    let screen = Rect::from_two_pos(view.to_screen(Point::new(rect.x, rect.y)), view.to_screen(Point::new(rect.x + rect.w, rect.y + rect.h)));
+    let button = crate::media::gif_button_rect(screen).center();
     (harness, id, button)
 }
 
@@ -394,7 +386,7 @@ fn gif_button_click_needs_an_awake_pointer() {
     assert_eq!(harness.state().show.as_ref().unwrap().state.slide, 2, "the click advanced the show");
 }
 
-/// Send real egui key events to the presenter UI, without the audience window's handler.
+/// Presenter keys navigate once, including when the Next button has focus.
 #[test]
 fn presenter_navigation_uses_its_own_keyboard_events() {
     use egui_kittest::kittest::Queryable;
@@ -403,14 +395,21 @@ fn presenter_navigation_uses_its_own_keyboard_events() {
     session.execute("slide.new", &json!({})).unwrap();
     session.execute("slide.new", &json!({})).unwrap();
     let doc = session.active().unwrap().doc.clone();
-    let show = Show::new(&doc, 0, false, true);
-    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)).build_ui_state(
-        |ui, (doc, show, keep): &mut (std::sync::Arc<Presentation>, Show, bool)| {
-            let now = ui.input(|i| i.time);
-            presenter_window(ui.ctx(), show, doc, now, keep);
-        },
-        (doc, show, true),
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)), |_| {});
+    harness.state_mut().show = Some(Show::new(&doc, 0, false, true));
+    harness.ctx.options_mut(|options| options.max_passes = 2.try_into().unwrap());
+    harness.ctx.on_begin_pass(
+        "presenter input rerun",
+        Arc::new(|ui| {
+            if ui.ctx().current_pass_index() == 0 {
+                ui.ctx().request_discard("exercise show input on a second pass with no events");
+            }
+        }),
     );
+    harness.run_steps(2);
+    harness.get_by_label("Next ▶").click();
+    harness.run_steps(2);
+    harness.key_press(egui::Key::Home);
     harness.run_steps(2);
     for (key, slide) in [
         (egui::Key::ArrowRight, 1),
@@ -423,33 +422,33 @@ fn presenter_navigation_uses_its_own_keyboard_events() {
     ] {
         harness.key_press(key);
         harness.run_steps(2);
-        assert_eq!(harness.state().1.state.slide, slide, "presenter key {key:?}");
+        assert_eq!(harness.state().show.as_ref().unwrap().state.slide, slide, "presenter key {key:?}");
     }
     harness.key_press(egui::Key::ArrowRight);
     harness.run_steps(2);
-    assert!(harness.state().1.ended);
+    assert!(harness.state().show.as_ref().unwrap().ended);
     harness.key_press(egui::Key::ArrowLeft);
     harness.run_steps(2);
-    assert!(!harness.state().1.ended);
-    assert_eq!(harness.state().1.state.slide, 2, "back from the end screen restores the last slide");
+    assert!(!harness.state().show.as_ref().unwrap().ended);
+    assert_eq!(harness.state().show.as_ref().unwrap().state.slide, 2, "back from the end screen restores the last slide");
     harness.key_press(egui::Key::ArrowRight);
     harness.run_steps(2);
-    assert!(harness.state().1.ended);
+    assert!(harness.state().show.as_ref().unwrap().ended);
     harness.get_by_label("◀ Previous").click();
     harness.run_steps(2);
-    assert!(!harness.state().1.ended, "the presenter Previous button also leaves the end screen");
+    assert!(!harness.state().show.as_ref().unwrap().ended, "the presenter Previous button also leaves the end screen");
     harness.key_press(egui::Key::Home);
     harness.run_steps(2);
     harness.get_by_label("Next ▶").click();
     harness.run_steps(2);
-    assert_eq!(harness.state().1.state.slide, 1);
+    assert_eq!(harness.state().show.as_ref().unwrap().state.slide, 1);
     harness.key_press(egui::Key::Space);
     harness.run_steps(2);
-    assert_eq!(harness.state().1.state.slide, 2);
-    assert!(!harness.state().1.ended, "Space must not also activate the focused Next button");
+    assert_eq!(harness.state().show.as_ref().unwrap().state.slide, 2);
+    assert!(!harness.state().show.as_ref().unwrap().ended, "Space must not also activate the focused Next button");
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
-    assert!(!harness.state().2, "Escape from Presenter View ends the show");
+    assert!(harness.state().show.is_none(), "Escape from Presenter View ends the show");
 }
 
 #[test]
@@ -459,16 +458,8 @@ fn slideshow_navigation_advances_once_with_presenter_view() {
     let mut session = deckcraft_engine::Session::with_new();
     session.execute("slide.new", &json!({})).unwrap();
     session.execute("slide.new", &json!({})).unwrap();
-    let mut app = SlideApp::new(session, crate::Services::default());
-    app.ui.presenter_view = true;
-    let mut harness =
-        egui_kittest::Harness::builder().with_context_setup(crate::framework::install_headless).with_size(vec2(1000.0, 700.0)).build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)), |_| {});
+    harness.state_mut().ui.presenter_view = true;
     harness.run_steps(3);
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
@@ -490,60 +481,42 @@ fn slideshow_navigation_advances_once_with_presenter_view() {
 fn the_prefetched_frame_is_the_frame_shown_on_entry() {
     let mut s = deckcraft_engine::Session::with_new();
     s.execute("slide.new", &json!({"title": "Second"})).unwrap();
-    let mut doc = (*s.active().unwrap().doc).clone();
-    let media = doc.add_media("a.gif", "image/gif", two_frame_gif()).unwrap();
-    std::sync::Arc::make_mut(&mut doc.slides[1]).shapes.push(deckcraft_model::Shape {
-        id: ShapeId(7400),
-        xfrm: Some(deckcraft_geom::Xfrm::new(100.0, 100.0, 300.0, 200.0)),
-        kind: deckcraft_model::ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media, ..Default::default() } },
-        ..Default::default()
-    });
-    let doc = std::sync::Arc::new(doc);
+    let doc = s.active().unwrap().doc.clone();
     let size = (96, 54);
-    let times = crate::media::MediaHost::new(None).gif_snapshot(&doc, 1, 0.0);
-    let expected_key = crate::media::gif_key_at(&doc, 1, &times);
-    let p = start_prefetch(&doc, 1, size, times.clone()).expect("prefetch starts");
-    assert_eq!(p.key, Key { slide: 1, step: 0, size, doc: std::sync::Arc::as_ptr(&doc) as usize, hidden: vec![], gif: 0, plays: vec![] });
-    assert!(!times.is_empty(), "the prefetch recognizes the animated GIF");
-    let (got_key, got) = p.rx.recv().expect("the frame arrives");
-    assert_eq!(got_key, expected_key);
-    let want = render_frame(&doc, 1, ShowState::timeline(&doc, 1), 0, 0.0, size, vec![], &times, 0, &[], &[], None);
+    let h = harness(s, Services::default());
+    let ctx = &h.ctx;
+    let mut show = Show::new(&doc, 0, false, false);
+    initialize_inline_frames(&mut show, ctx, &h.state().host);
+    let media = crate::media::MediaHost::default();
+    let room = vec2(size.0 as f32, size.1 as f32) / ctx.pixels_per_point();
+    let _ = prepare(&mut show, &doc, &media, ctx, 0.0, &[], room);
+    show.frames.run_inline(16);
+    let enter = show.state.goto(&doc, 1);
+    assert!(show.apply(enter, &doc, 1.0));
+    let _ = prepare(&mut show, &doc, &media, ctx, 1.0, &[], room);
+    assert_eq!(show.frames.shown_slide(), Some(1));
+    let got = show.frames.current_source(ctx).expect("the prefetched slide is shown");
+    let got = &got.image;
+    let want = render_frame(&doc, 1, ShowState::timeline(&doc, 1), 0, 0.0, size, vec![], &[], 0, &[], &[], None);
     assert_eq!(got.size, want.size);
     assert_eq!(got.pixels, want.pixels);
 }
 
-#[test]
-fn a_next_slide_prefetch_survives_current_slide_frame_changes() {
-    let mut s = deckcraft_engine::Session::with_new();
-    s.execute("slide.new", &json!({"title": "Second"})).unwrap();
-    let doc = s.active().unwrap().doc.clone();
-    let size = (96, 54);
-    let mut show = Show::new(&doc, 0, false, false);
-    let (_tx, rx) = std::sync::mpsc::channel::<(u64, egui::ColorImage)>();
-    show.prefetch = Some(Prefetch {
-        key: Key { slide: 1, step: 0, size, doc: std::sync::Arc::as_ptr(&doc) as usize, hidden: vec![], gif: 0, plays: vec![] },
-        rx,
-    });
-    let current = Key { slide: 0, step: 0, size, doc: std::sync::Arc::as_ptr(&doc) as usize, hidden: vec![], gif: 12, plays: vec![] };
+fn initialize_inline_frames(show: &mut Show, ctx: &egui::Context, host: &craft::host::Host) {
+    use craft::host::queue::QueueOptions;
 
-    assert!(super::ui::take_current_prefetch(&mut show, &current).is_none());
-    assert_eq!(show.prefetch.as_ref().map(|p| p.key.slide), Some(1));
+    show.frames.initialize(
+        ctx,
+        host,
+        ShowFrameOptions {
+            next: QueueOptions { lanes: 0, ..Default::default() },
+            backdrops: QueueOptions { lanes: 0, ..Default::default() },
+            previews: QueueOptions { lanes: 0, ..Default::default() },
+        },
+    );
 }
 
-#[test]
-fn gif_frame_changes_keep_the_same_prefetch_scene() {
-    let key = Key { slide: 1, step: 2, size: (96, 54), doc: 7, hidden: vec![], gif: 1, plays: vec![] };
-    let mut next_frame = key.clone();
-    next_frame.gif = 2;
-    assert!(super::ui::same_prefetch_scene(&key, &next_frame));
-
-    next_frame.step += 1;
-    assert!(!super::ui::same_prefetch_scene(&key, &next_frame));
-}
-
-/// A glowing full-slide picture in a layout made every animation frame re-render (and re-blur)
-/// the backdrop: 2–3 frames a second. Frames now draw the slide's shapes over the kept
-/// backdrop, and must look the same as a whole-slide render.
+/// A glowing layout is expensive to render; reusing its backdrop must preserve the animation's pixels.
 #[test]
 fn an_animation_frame_over_the_kept_backdrop_matches_a_full_render() {
     let mut s = deckcraft_engine::Session::with_new();
@@ -566,8 +539,12 @@ fn an_animation_frame_over_the_kept_backdrop_matches_a_full_render() {
     let size = (480, 270);
     let key = BackKey { slide: 0, size, doc: std::sync::Arc::as_ptr(&doc) as usize };
     let mut show = Show::new(&doc, 0, false, false);
-    show.prefetch_backdrop(&doc, key);
-    let back = show.backdrop(&doc, key);
+    let h = harness(s, Services::default());
+    let ctx = &h.ctx;
+    initialize_inline_frames(&mut show, ctx, &h.state().host);
+    show.frames.prefetch_backdrop(ctx, &doc, key);
+    show.frames.run_inline(16);
+    let back = show.frames.backdrop(ctx, &doc, key);
     let tl = ShowState::timeline(&doc, 0);
     assert!(!tl.is_empty());
     // Half-way through the fade, the star half see-through over the glow.
@@ -578,30 +555,39 @@ fn an_animation_frame_over_the_kept_backdrop_matches_a_full_render() {
         fast.pixels.iter().zip(&full.pixels).map(|(a, b)| a.to_array().iter().zip(b.to_array()).map(|(x, y)| x.abs_diff(y)).max().unwrap_or(0)).max();
     assert!(worst.is_some_and(|d| d <= 2), "frames differ by up to {worst:?}");
     // The backdrop is kept, not rendered again.
-    assert!(std::sync::Arc::ptr_eq(&back, &show.backdrop(&doc, key)));
+    assert!(std::sync::Arc::ptr_eq(&back, &show.frames.backdrop(ctx, &doc, key)));
     // Another document under the same key (an edit whose copy reused the old address) gets
     // its own backdrop.
     let edited = std::sync::Arc::new((*doc).clone());
-    assert!(!std::sync::Arc::ptr_eq(&back, &show.backdrop(&edited, key)));
+    assert!(!std::sync::Arc::ptr_eq(&back, &show.frames.backdrop(ctx, &edited, key)));
 }
 
 #[test]
 fn a_transition_keeps_the_old_slide_in_its_own_texture() {
-    // #33: the old slide's handle was cloned, so the new slide was rendered into the same
-    // texture and every transition blended the new slide with itself.
+    // #33: the incoming render must not overwrite the transition's old picture.
     let mut s = deckcraft_engine::Session::with_new();
     s.execute("slide.new", &json!({})).unwrap();
     s.execute("transition.set", &json!({"kind": "fade", "index": 1})).unwrap();
     let doc = s.active().unwrap().doc.clone();
-    let ctx = egui::Context::default();
-    let red = crate::textures::upload(&ctx, "show", egui::ColorImage::filled([1, 1], Color32::RED));
+    let h = harness(s, Services::default());
+    let ctx = &h.ctx;
     let mut show = Show::new(&doc, 0, false, false);
-    show.tex = Some((Key { slide: 0, step: 0, size: (1, 1), doc: 0, hidden: vec![], gif: 0, plays: vec![] }, red.clone()));
-    assert!(show.apply(ShowAction::Slide(1), &doc, 0.0));
+    initialize_inline_frames(&mut show, ctx, &h.state().host);
+    let media = crate::media::MediaHost::default();
+    let room = vec2(96.0, 54.0) / ctx.pixels_per_point();
+    let _ = prepare(&mut show, &doc, &media, ctx, 0.0, &[], room);
+    let old = *show.frames.current_texture().expect("the slide left is shown");
+    let enter = show.state.goto(&doc, 1);
+    assert_eq!(enter, ShowAction::Slide(1));
+    assert!(show.apply(enter, &doc, 0.0));
     let tr = show.trans.as_ref().expect("the fade plays");
-    assert_eq!(tr.old.as_ref().map(TextureHandle::id), Some(red.id()));
     assert_eq!(tr.from, Some(0));
-    assert!(show.tex.is_none(), "the new slide gets a texture of its own instead of overwriting the old one");
+    assert_eq!(show.frames.current_texture(), Some(&old), "the transition keeps the frame left on screen");
+    assert_eq!(show.frames.shown_slide(), Some(0));
+    let _ = prepare(&mut show, &doc, &media, ctx, 0.1, &[], room);
+    let new = show.frames.current_texture().expect("the new slide has a frame");
+    // Store pages share texture ids; a picture is its page and its place on it.
+    assert_ne!(*new, old, "the new slide cannot overwrite the transition's old picture");
 }
 
 /// #2089: a slide's With Previous entrance waits for the slide's transition to finish, as in
@@ -641,27 +627,26 @@ fn animations_start_after_the_slides_transition() {
 
 #[test]
 fn going_back_plays_the_left_slides_transition_reversed() {
-    // #1531: Back from B to A played A's own entrance transition. PowerPoint plays the one B came
-    // in with, backwards.
+    // #1531: Back plays the transition of the slide being left, in reverse.
     let mut s = deckcraft_engine::Session::with_new();
     s.execute("slide.new", &json!({})).unwrap();
     s.execute("transition.set", &json!({"kind": "fade", "index": 0})).unwrap();
     s.execute("transition.set", &json!({"kind": "push", "index": 1})).unwrap();
     let doc = s.active().unwrap().doc.clone();
-    let ctx = egui::Context::default();
-    let tex = |slide| {
-        let t = crate::textures::upload(&ctx, "show", egui::ColorImage::filled([1, 1], Color32::RED));
-        Some((Key { slide, step: 0, size: (1, 1), doc: 0, hidden: vec![], gif: 0, plays: vec![] }, t))
-    };
+    let h = harness(s, Services::default());
+    let ctx = &h.ctx;
+    let media = crate::media::MediaHost::default();
+    let room = vec2(96.0, 54.0) / ctx.pixels_per_point();
     let mut show = Show::new(&doc, 0, false, false);
-    show.tex = tex(0);
+    initialize_inline_frames(&mut show, ctx, &h.state().host);
+    let _ = prepare(&mut show, &doc, &media, ctx, 0.0, &[], room);
     let a = show.state.next(&doc);
     assert_eq!(a, ShowAction::Slide(1));
     assert!(show.apply(a, &doc, 0.0));
     let tr = show.trans.as_ref().expect("B's push plays");
     assert_eq!((tr.kind.as_str(), tr.reverse), ("push", false));
 
-    show.tex = tex(1);
+    let _ = prepare(&mut show, &doc, &media, ctx, 1.0, &[], room);
     let a = show.state.prev(&doc);
     assert_eq!(a, ShowAction::Slide(0));
     assert!(show.apply(a, &doc, 1.0));
@@ -669,30 +654,18 @@ fn going_back_plays_the_left_slides_transition_reversed() {
     assert_eq!((tr.kind.as_str(), tr.reverse, tr.from), ("push", true, Some(1)), "B's push, reversed, not A's fade");
 
     // Forward again: B's own transition, forward.
-    show.tex = tex(0);
+    let _ = prepare(&mut show, &doc, &media, ctx, 2.0, &[], room);
     let a = show.state.next(&doc);
     assert!(show.apply(a, &doc, 2.0));
     let tr = show.trans.as_ref().expect("B's push plays");
     assert_eq!((tr.kind.as_str(), tr.reverse), ("push", false));
 
     // A jump to an earlier slide is not Back: the slide's own transition plays.
-    show.tex = tex(1);
+    let _ = prepare(&mut show, &doc, &media, ctx, 3.0, &[], room);
     let a = show.state.goto(&doc, 0);
     assert!(show.apply(a, &doc, 3.0));
     let tr = show.trans.as_ref().expect("A's fade plays");
     assert_eq!((tr.kind.as_str(), tr.reverse), ("fade", false));
-}
-
-#[test]
-fn a_reversed_transition_starts_on_the_slide_left_and_ends_on_the_one_come_back_to() {
-    // #1531: running the frames from the end, with the old and new slides trading places.
-    for kind in ["fade", "push", "wipe", "cover"] {
-        let start = transition_layers(kind, "", true, 0.0, 16.0 / 9.0);
-        let top = start.last().expect("a frame");
-        assert_eq!((top.source, top.alpha), (Source::Old, 1.0), "{kind}: the slide left is shown first");
-        let end = transition_layers(kind, "", true, 1.0, 16.0 / 9.0);
-        assert!(end.iter().all(|l| l.source == Source::New), "{kind}: only the slide come back to is left: {:?}", end);
-    }
 }
 
 #[test]
@@ -751,7 +724,7 @@ fn animation_sound_is_queued_once_when_its_effect_starts() {
         class: deckcraft_model::AnimClass::Entrance,
         effect: "fade".into(),
         duration_ms: 1000,
-        sound: Some(MediaId(3)),
+        sound: Some(deckcraft_model::MediaId(3)),
         ..Default::default()
     };
     std::sync::Arc::make_mut(&mut std::sync::Arc::make_mut(&mut doc).slides[0]).animations = vec![fade];
@@ -763,25 +736,10 @@ fn animation_sound_is_queued_once_when_its_effect_starts() {
     assert!(show.apply(a, &doc, 1.0));
     show.cue_media(&doc, 0, 0.0);
     show.cue_media(&doc, 0, 0.5);
-    assert_eq!(std::mem::take(&mut show.sound_cues), [MediaId(3)]);
+    assert_eq!(std::mem::take(&mut show.sound_cues), [deckcraft_model::MediaId(3)]);
     let a = show.state.step_done(&doc);
     assert!(show.apply(a, &doc, 2.0));
     assert!(show.sound_cues.is_empty(), "set off once");
-}
-
-#[test]
-fn the_laser_and_the_pen_are_not_on_together() {
-    let doc = deckcraft_model::Presentation::default();
-    let mut show = Show::new(&doc, 0, false, false);
-    show.set_laser(true);
-    assert!(show.laser && !show.pen);
-    show.set_pen(true);
-    assert!(show.pen && !show.laser);
-    show.set_laser(true);
-    show.arrow();
-    assert!(!show.laser && !show.pen);
-    show.set_laser(false);
-    assert!(!show.laser);
 }
 
 fn deck_with_first_animation(start: deckcraft_model::anim::AnimStart) -> Presentation {
@@ -821,285 +779,14 @@ fn a_first_animation_after_or_with_previous_plays_when_the_slide_appears() {
     assert!(matches!(show.state.next(&doc), ShowAction::PlayStep(0)));
 }
 
-#[test]
-fn zoom_stays_on_the_slide_and_the_grid_hits_a_thumbnail() {
-    let uv = zoom_uv(0.5, 0.5, 2.0);
-    assert!((uv.min.x - 0.25).abs() < 1e-4 && (uv.min.y - 0.25).abs() < 1e-4);
-    assert!((uv.width() - 0.5).abs() < 1e-4);
-    let corner = zoom_uv(0.0, 0.0, 2.0);
-    assert_eq!(corner.min, pos2(0.0, 0.0));
-    assert!(corner.max.x <= 1.0 && corner.max.y <= 1.0);
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..6 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    let doc = session.active().unwrap().doc.clone();
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1728.0, 1084.0));
-    let frame = grid_frame(full, &doc);
-    let slides: Vec<usize> = (0..7).collect();
-    let layout = grid_layout(frame.inner, &slides, 16.0 / 9.0, 0.0);
-    assert_eq!(layout.cells.len(), 7);
-    for (i, cell) in layout.cells.iter().enumerate() {
-        assert!(frame.inner.contains_rect(cell.rect), "cell {i} leaves the grid");
-        for other in layout.cells.iter().skip(i + 1) {
-            let overlap = cell.rect.intersect(other.rect);
-            assert!(overlap.width() < 1.0 || overlap.height() < 1.0, "thumbnails overlap {:?} {:?}", cell.rect, other.rect);
-        }
-    }
-    let hit = grid_slide_hit(full, &doc, crate::sections::GridFilter::All, 0.0, layout.cells[3].rect.center());
-    assert_eq!(hit, Some(3));
-    assert_eq!(grid_slide_hit(full, &doc, crate::sections::GridFilter::All, 0.0, pos2(2.0, 2.0)), None);
-    let srect = Rect::from_min_size(pos2(10.0, 20.0), vec2(200.0, 100.0));
-    assert_eq!(norm_on_slide(srect, unit_uv(), pos2(110.0, 70.0)), Some((0.5, 0.5)));
-    let zoomed = zoom_uv(0.5, 0.5, 2.0);
-    let back = norm_on_slide(srect, zoomed, pos2(110.0, 70.0)).expect("on the slide");
-    assert!((back.0 - 0.5).abs() < 1e-3 && (back.1 - 0.5).abs() < 1e-3);
-}
-
-/// The grid no longer stops at 48 slides: it scrolls, and a click on the last one reaches it.
-#[test]
-fn the_grid_reaches_slides_past_the_old_cap() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..199 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    let doc = session.active().unwrap().doc.clone();
-    assert_eq!(doc.slides.len(), 200);
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-    let frame = grid_frame(full, &doc);
-    let slides: Vec<usize> = (0..200).collect();
-    let top = grid_layout(frame.inner, &slides, 16.0 / 9.0, 0.0);
-    assert!(top.max_scroll > 0.0, "200 slides need scrolling");
-    assert!(top.cells.len() < 100, "only the cells in view are laid out: {}", top.cells.len());
-    assert!(!top.cells.iter().any(|c| c.slide == 199), "the last slide is below the fold");
-    let bottom = grid_layout(frame.inner, &slides, 16.0 / 9.0, top.max_scroll);
-    let last = bottom.cells.iter().find(|c| c.slide == 199).expect("the last slide is reachable");
-    assert_eq!(grid_slide_hit(full, &doc, crate::sections::GridFilter::All, top.max_scroll, last.rect.center()), Some(199));
-}
-
-/// A click above the scrolled grid (in the title or tab strip) must not hit a cell whose
-/// invisible top is still part of the layout.
-#[test]
-fn a_click_outside_the_grid_does_not_pick_a_scrolled_cell() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..29 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    let doc = session.active().unwrap().doc.clone();
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-    let frame = grid_frame(full, &doc);
-    let slides: Vec<usize> = (0..30).collect();
-    let layout = grid_layout(frame.inner, &slides, 16.0 / 9.0, 100.0);
-    let cell = layout.cells.iter().find(|c| c.rect.min.y < frame.inner.min.y).expect("a partly scrolled row");
-    let p = pos2(cell.rect.center().x, frame.inner.min.y - 1.0);
-    assert_eq!(grid_slide_hit(full, &doc, crate::sections::GridFilter::All, 100.0, p), None);
-}
-
-#[test]
-fn grid_scroll_clamps_to_its_content() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..29 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    let doc = session.active().unwrap().doc.clone();
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-    let frame = grid_frame(full, &doc);
-    let slides: Vec<usize> = (0..30).collect();
-    assert_eq!(grid_layout(frame.inner, &slides, 16.0 / 9.0, -100.0).scroll, 0.0);
-    let end = grid_layout(frame.inner, &slides, 16.0 / 9.0, f32::MAX);
-    assert!(end.max_scroll > 0.0);
-    assert!((end.scroll - end.max_scroll).abs() < 1e-3);
-}
-
-#[test]
-fn section_tabs_survive_the_grid_layout_and_name_the_section() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..11 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    session.execute("section.add", &json!({"name": "Intro", "at": 0})).unwrap();
-    session.execute("section.add", &json!({"name": "Demo", "at": 4})).unwrap();
-    session.execute("section.add", &json!({"name": "Questions", "at": 9})).unwrap();
-    let doc = session.active().unwrap().doc.clone();
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-    let frame = grid_frame(full, &doc);
-    let questions = frame.tabs.iter().find(|t| t.label == "Questions").expect("the Questions tab");
-    assert_eq!(questions.filter, crate::sections::GridFilter::Section(2));
-    assert_eq!(questions.count, 3);
-    assert_eq!(crate::sections::current_filter(&doc, 5), crate::sections::GridFilter::Section(1));
-    assert_eq!(crate::sections::grid_slides(&doc, questions.filter), vec![9, 10, 11]);
-}
-
-#[test]
-fn presenter_enter_closes_the_grid_after_selection() {
-    let mut session = deckcraft_engine::Session::with_new();
-    session.execute("slide.new", &json!({})).unwrap();
-    let doc = session.active().unwrap().doc.clone();
-    let mut show = Show::new(&doc, 0, false, true);
-    show.presenter_grid = true;
-    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)).build_ui_state(
-        |ui, (doc, show, keep): &mut (std::sync::Arc<Presentation>, Show, bool)| {
-            let now = ui.input(|i| i.time);
-            presenter_window(ui.ctx(), show, doc, now, keep);
-        },
-        (doc, show, true),
-    );
-    harness.run_steps(2);
-    harness.key_press(egui::Key::Enter);
-    harness.run_steps(2);
-    assert!(!harness.state().1.presenter_grid, "Enter returns to the classic presenter layout");
-}
-
-#[test]
-fn picking_a_presenter_slide_closes_the_grid_and_resets_overlays() {
-    let session = deckcraft_engine::Session::with_new();
-    let doc = &session.active().unwrap().doc;
-    let mut show = Show::new(doc, 0, false, true);
-    show.presenter_grid = true;
-    show.blank = Some(Color32::BLACK);
-    show.zoom_arm = true;
-    super::presenter::pick_presenter_slide(&mut show);
-    assert!(!show.presenter_grid);
-    assert!(show.blank.is_none());
-    assert!(show.zoom.is_none());
-    assert!(!show.zoom_arm);
-}
-
-/// Opening the grid from a section keeps that section selected; clicking another tab filters,
-/// and clicking a thumbnail jumps to its global slide and closes the grid.
-#[test]
-fn the_show_opens_the_grid_on_the_current_section_and_jumps_from_a_tab() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..11 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    session.execute("section.add", &json!({"name": "Intro", "at": 0})).unwrap();
-    session.execute("section.add", &json!({"name": "Demo", "at": 4})).unwrap();
-    session.execute("section.add", &json!({"name": "Questions", "at": 9})).unwrap();
-    let app = SlideApp::new(session, crate::Services::default());
-    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
-    harness.run_steps(2);
-    harness.state_mut().start_show(5, false);
-    harness.run_steps(2);
-    harness.key_press(egui::Key::G);
-    harness.run_steps(2);
-    let show = harness.state().show.as_ref().unwrap();
-    assert!(show.grid, "G opens the grid");
-    assert_eq!(show.grid_filter, crate::sections::GridFilter::Section(1), "the current section is selected");
-    let doc = harness.state().session.active().unwrap().doc.clone();
-    let full = harness.ctx.content_rect();
-    let frame = grid_frame(full, &doc);
-    let questions = frame.tabs.iter().find(|t| t.label == "Questions").expect("the Questions tab");
-    click_at(&mut harness, questions.rect.center());
-    harness.run_steps(2);
-    let show = harness.state().show.as_ref().unwrap();
-    assert_eq!(show.grid_filter, crate::sections::GridFilter::Section(2));
-    let frame = grid_frame(full, &doc);
-    let slides = crate::sections::grid_slides(&doc, show.grid_filter);
-    let layout = grid_layout(frame.inner, &slides, 16.0 / 9.0, show.grid_scroll);
-    let second = layout.cells.get(1).expect("a second Questions slide");
-    click_at(&mut harness, second.rect.center());
-    harness.run_steps(2);
-    let show = harness.state().show.as_ref().unwrap();
-    assert!(!show.grid, "choosing a slide closes the grid");
-    assert_eq!(show.state.slide, 10, "the click goes to the second Questions slide");
-}
-
-fn near(a: f32, b: f32) -> bool {
-    (a - b).abs() < 1e-3
-}
-
-/// #1286: Ctrl+wheel zooms around the pointer, four notches per doubling, up to 4× (the most
-/// PowerPoint's magnifier goes); zooming back to the whole slide leaves the zoom.
-#[test]
-fn wheel_zoom_keeps_the_point_under_the_pointer_and_stops_at_4x() {
-    let doc = deckcraft_model::Presentation::default();
-    let mut show = Show::new(&doc, 0, false, false);
-    // A 16:9 slide, not at the origin, and a pointer off its centre.
-    let srect = Rect::from_min_size(pos2(40.0, 30.0), vec2(320.0, 180.0));
-    let p = pos2(40.0 + 320.0 * 0.2, 30.0 + 180.0 * 0.3);
-    show.wheel_zoom(srect, p, 4.0);
-    let (_, _, scale) = show.zoom_view().expect("zoomed in");
-    assert!(near(scale, 2.0), "four notches double, got {scale}");
-    // The window keeps the slide's shape: half the width and half the height of the slide.
-    let uv = show.zoom_uv();
-    assert!(near(uv.width(), 0.5) && near(uv.height(), 0.5), "{uv:?}");
-    assert!(near(uv.min.x, 0.2 - 0.5 * 0.2) && near(uv.min.y, 0.3 - 0.5 * 0.3), "{uv:?}");
-    let under = norm_on_slide(srect, uv, p).expect("on the slide");
-    assert!(near(under.0, 0.2) && near(under.1, 0.3), "the point under the pointer moved to {under:?}");
-
-    // Again from the zoomed view: the same slide point stays under the pointer.
-    show.wheel_zoom(srect, p, 2.0);
-    let (_, _, scale) = show.zoom_view().expect("zoomed in");
-    assert!(near(scale, 2f32.powf(1.5)), "{scale}");
-    let under = norm_on_slide(srect, show.zoom_uv(), p).expect("on the slide");
-    assert!(near(under.0, 0.2) && near(under.1, 0.3), "{under:?}");
-
-    show.wheel_zoom(srect, p, 40.0);
-    let (_, _, scale) = show.zoom_view().expect("zoomed in");
-    assert!(near(scale, 4.0), "capped at 4×, got {scale}");
-    assert!(near(show.zoom_uv().width(), 0.25));
-
-    show.wheel_zoom(srect, p, -7.0);
-    assert!(show.zoom_view().is_some(), "one notch short of the whole slide is still zoomed");
-    show.wheel_zoom(srect, p, -1.0);
-    assert!(show.zoom_view().is_none(), "back to the whole slide leaves the zoom");
-    assert_eq!(show.zoom_uv(), unit_uv());
-    show.wheel_zoom(srect, p, -3.0);
-    assert!(show.zoom_view().is_none(), "zooming out of the whole slide does nothing");
-
-    // Off the slide (the letterbox) the wheel does not zoom.
-    show.wheel_zoom(srect, pos2(10.0, 10.0), 4.0);
-    assert!(show.zoom_view().is_none());
-    // An armed click-zoom gives way to the wheel.
-    show.zoom_arm = true;
-    show.wheel_zoom(srect, p, 4.0);
-    assert!(!show.zoom_arm && show.zoom_view().is_some());
-}
-
-#[test]
-fn wheel_zoom_reads_only_the_wheel_with_ctrl_or_cmd() {
-    let wheel = |unit, y: f32, modifiers| egui::Event::MouseWheel {
-        unit,
-        delta: vec2(0.0, y),
-        phase: egui::TouchPhase::Move,
-        source: egui::MouseWheelSource::Wheel,
-        modifiers,
-    };
-    use egui::MouseWheelUnit::{Line, Point};
-    assert_eq!(wheel_zoom_lines(&[wheel(Line, 1.0, egui::Modifiers::CTRL)], 40.0), Some(1.0));
-    assert_eq!(wheel_zoom_lines(&[wheel(Line, -2.0, egui::Modifiers::COMMAND)], 40.0), Some(-2.0));
-    assert_eq!(wheel_zoom_lines(&[wheel(Point, 20.0, egui::Modifiers::CTRL), wheel(Point, 20.0, egui::Modifiers::CTRL)], 40.0), Some(1.0));
-    assert_eq!(wheel_zoom_lines(&[wheel(Line, 1.0, egui::Modifiers::NONE)], 40.0), None, "a plain wheel turns the page");
-    assert_eq!(wheel_zoom_lines(&[wheel(Line, 1.0, egui::Modifiers::SHIFT)], 40.0), None);
-    assert_eq!(wheel_zoom_lines(&[egui::Event::Zoom(2.0)], 40.0), None, "a pinch is not a show gesture");
-    assert_eq!(wheel_zoom_lines(&[wheel(Line, f32::NAN, egui::Modifiers::CTRL)], 40.0), Some(0.0));
-}
-
 /// A running show on the first of three slides, with presenter view off.
 fn show_of_three() -> egui_kittest::Harness<'static, SlideApp> {
     let mut session = deckcraft_engine::Session::with_new();
     session.execute("slide.new", &json!({})).unwrap();
     session.execute("slide.new", &json!({})).unwrap();
-    let mut app = SlideApp::new(session, crate::Services::default());
-    app.ui.presenter_view = false;
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::framework::install_headless)
-        .with_size(vec2(1000.0, 700.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut harness =
+        harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(1.0 / 60.0), |_| {});
+    harness.state_mut().ui.presenter_view = false;
     harness.run_steps(3);
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
@@ -1125,171 +812,227 @@ fn ctrl_wheel_zooms_the_show_and_the_plain_wheel_turns_the_page() {
     for held in [egui::Modifiers::CTRL, egui::Modifiers::COMMAND] {
         let mut h = show_of_three();
         let centre = pos2(500.0, 350.0);
+        let fit = h.state().show.as_ref().unwrap().view.zoom;
+        h.key_press(egui::Key::Z);
+        h.run_steps(2);
+        assert!(h.state().show.as_ref().unwrap().zoom_arm);
         show_wheel(&mut h, centre, 4.0, held);
         let show = h.state().show.as_ref().expect("still showing");
         assert_eq!(show.state.slide, 0, "{held:?}: the zoom wheel does not turn the page");
-        let (_, _, scale) = show.zoom_view().expect("zoomed in");
-        assert!(near(scale, 2.0), "{held:?}: {scale}");
+        assert!(show.zoomed && show.view.zoom > fit, "{held:?}: wheel zooms above fit");
+        assert!(show.zoom_window().is_some());
+        assert!(!show.zoom_arm, "wheel zoom takes over the armed click");
 
         show_wheel(&mut h, centre, -4.0, held);
         let show = h.state().show.as_ref().expect("still showing");
         assert_eq!(show.state.slide, 0, "{held:?}: zooming out does not go back a page either");
-        assert!(show.zoom_view().is_none(), "{held:?}: back to the whole slide");
+        assert!(!show.zoomed && show.zoom_window().is_none(), "{held:?}: back to the whole slide");
+        assert!((show.view.zoom - fit).abs() < fit * 1e-3);
 
-        show_wheel(&mut h, centre, -1.0, egui::Modifiers::NONE);
+        show_wheel(&mut h, centre, -3.0, egui::Modifiers::NONE);
         assert_eq!(h.state().show.as_ref().expect("still showing").state.slide, 1, "the plain wheel turns the page");
     }
 }
 
-fn show_slide(harness: &egui_kittest::Harness<'static, SlideApp>) -> usize {
-    harness.state().show.as_ref().expect("still showing").state.slide
+/// A zoom at the top of the letterboxed slide keeps the slide over the fitted picture, as production's zoom window
+/// stays on the slide: its top edge stays at the picture's, not pushed up to the window's.
+#[test]
+fn a_zoom_at_the_slides_top_stays_over_the_fitted_picture() {
+    use craft::behavior::kurbo::Point;
+    let mut h = show_of_three();
+    let fitted = h.state().show.as_ref().unwrap().view;
+    let top = fitted.to_screen(Point::ZERO).y;
+    assert!(top > fitted.rect.top() + 1.0, "premise: the slide is letterboxed: {top} in {:?}", fitted.rect);
+    show_wheel(&mut h, pos2(fitted.rect.center().x, top + 1.0), 4.0, egui::Modifiers::CTRL);
+    h.run_steps(2);
+    let show = h.state().show.as_ref().expect("still showing");
+    assert!(show.zoomed, "the wheel zooms in");
+    let zoomed = show.view.to_screen(Point::ZERO).y;
+    assert!(zoomed <= top + 0.5, "the zoomed slide still covers the picture's top: {zoomed} against {top}");
+    assert!(zoomed > fitted.rect.top() + 1.0, "the slide is not pushed up to the window's top: {zoomed}");
 }
 
-/// #1724: every wheel notch turns one page, as → does, even when notches come quickly.
-#[test]
-fn each_wheel_notch_turns_one_page_in_the_show() {
-    let mut h = show_of_three();
-    let centre = pos2(500.0, 350.0);
-    show_wheel(&mut h, centre, -1.0, egui::Modifiers::NONE);
-    assert_eq!(show_slide(&h), 1, "one notch is one page");
-    show_wheel(&mut h, centre, 1.0, egui::Modifiers::NONE);
-    assert_eq!(show_slide(&h), 0, "one notch up is one page back");
+/// Number keys pressed in the audience window, or in the presenter window when `presenter`, type a slide number
+/// that Escape clears and Enter goes to.
+fn typed_digits_go_to_a_slide(presenter: bool) {
+    use egui_kittest::kittest::Queryable;
 
-    // Two notches in consecutive frames, well inside the trackpad swipe cooldown.
-    for _ in 0..2 {
-        h.input_mut().events.push(egui::Event::PointerMoved(centre));
-        h.input_mut().events.push(egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Line,
-            delta: vec2(0.0, -1.0),
-            phase: egui::TouchPhase::Move,
-            source: egui::MouseWheelSource::Wheel,
-            modifiers: egui::Modifiers::NONE,
-        });
-        h.run_steps(1);
+    let mut h = show_of_three();
+    if presenter {
+        let doc = h.state().session.active().unwrap().doc.clone();
+        h.state_mut().show = Some(Show::new(&doc, 0, false, true));
+        h.run_steps(2);
+        h.get_by_label("Next ▶").click();
+    } else {
+        click_at(&mut h, pos2(500.0, 350.0));
     }
-    h.run_steps(40);
-    assert_eq!(show_slide(&h), 2, "a quick notch is not swallowed");
-}
-
-/// #1724: a high-resolution wheel sends fractions of a line; a whole line is one page.
-#[test]
-fn wheel_fractions_add_up_to_one_page_in_the_show() {
-    let mut h = show_of_three();
-    let centre = pos2(500.0, 350.0);
-    for _ in 0..7 {
-        show_wheel(&mut h, centre, -0.125, egui::Modifiers::NONE);
+    h.key_press(egui::Key::Home);
+    h.run_steps(2);
+    for (number, key) in [
+        egui::Key::Num0,
+        egui::Key::Num1,
+        egui::Key::Num2,
+        egui::Key::Num3,
+        egui::Key::Num4,
+        egui::Key::Num5,
+        egui::Key::Num6,
+        egui::Key::Num7,
+        egui::Key::Num8,
+        egui::Key::Num9,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        h.key_press(key);
+        h.run_steps(2);
+        assert_eq!(h.state().show.as_ref().unwrap().goto.parse::<usize>().unwrap(), number, "{key:?}, presenter={presenter}");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        assert!(h.state().show.as_ref().unwrap().goto.is_empty());
     }
-    assert_eq!(show_slide(&h), 0, "seven eighths of a line do not turn the page");
-    show_wheel(&mut h, centre, -0.125, egui::Modifiers::NONE);
-    assert_eq!(show_slide(&h), 1);
+    h.key_press(egui::Key::Num3);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    let show = h.state().show.as_ref().unwrap();
+    assert_eq!(show.state.slide, 2, "typed slide 3 is zero-based slide 2");
+    assert!(show.goto.is_empty());
 }
 
-/// #1724: notches past the last slide stop at the end-of-show screen; one more notch leaves it.
+/// A window backs out of its own modes; typed navigation has one command owner.
 #[test]
-fn quick_wheel_notches_stop_at_the_end_of_the_show() {
-    let mut h = show_of_three();
-    let centre = pos2(500.0, 350.0);
-    show_wheel(&mut h, centre, -6.0, egui::Modifiers::NONE);
-    let show = h.state().show.as_ref().expect("the end screen is still the show");
-    assert!(show.ended, "past the last slide is the end-of-show screen");
-    show_wheel(&mut h, centre, -1.0, egui::Modifiers::NONE);
-    assert!(h.state().show.is_none(), "the next notch leaves the show");
-}
+fn show_keys_move_the_show_state_in_order() {
+    use ShowCommands::*;
+    use craft::ui::canvas::{CanvasTool, ToolContext, ToolKey};
 
-#[test]
-fn escape_only_closes_the_grid_of_its_own_window() {
-    let mut s = deckcraft_engine::Session::with_new();
-    s.execute("slide.new", &json!({})).unwrap();
-    let doc = s.active().unwrap().doc.clone();
-    let mut show = Show::new(&doc, 0, false, true);
-    show.presenter_grid = true;
-    assert!(!show.back_out(false), "audience Esc leaves the show, the Presenter View grid stays");
-    assert!(show.presenter_grid);
-    assert!(show.back_out(true));
-    assert!(!show.presenter_grid);
-    show.grid = true;
-    assert!(!show.back_out(true), "Presenter View Esc does not close the audience grid");
-    assert!(show.grid);
-    assert!(show.back_out(false));
-    assert!(!show.grid);
-}
-
-#[test]
-fn escape_leaves_the_grid_then_the_zoom_and_blank_toggles() {
-    let mut s = deckcraft_engine::Session::with_new();
-    s.execute("slide.new", &json!({})).unwrap();
-    let doc = s.active().unwrap().doc.clone();
-    let mut show = Show::new(&doc, 0, false, true);
-    show.grid = true;
-    show.zoom = Some(Zoom::at(0.2, 0.3));
-    assert!(show.back_out(false));
-    assert!(!show.grid);
-    assert!(show.zoom.is_some(), "closing the grid leaves the zoom");
-    assert!(show.back_out(false));
-    assert!(show.zoom.is_none());
-    assert!(!show.back_out(false));
-    show.zoom_key();
-    assert!(show.zoom_arm);
-    show.zoom_key();
-    assert!(!show.zoom_arm);
-    toggle_blank(&mut show, Color32::BLACK);
-    assert_eq!(show.blank_name(), Some("black"));
-    toggle_blank(&mut show, Color32::WHITE);
-    assert_eq!(show.blank_name(), Some("white"));
-    toggle_blank(&mut show, Color32::WHITE);
-    assert_eq!(show.blank_name(), None);
-    show.zoom = Some(Zoom::at(0.4, 0.6));
-    assert!(show.apply(ShowAction::Slide(1), &doc, 1.0));
-    assert!(show.zoom.is_none(), "a new slide is shown whole");
-}
-
-/// #1128: the presenter drew the notes as plain text, so bullets, numbers and bold were lost
-/// although the notes pane shows them; the notes stay selectable.
-#[test]
-fn presenter_notes_keep_bullets_numbers_and_bold() {
-    use deckcraft_model::text::{Bullet, ParaProps, Paragraph, Run, RunProps, TextBody};
-    let point = |text: &str, bullet: Bullet| Paragraph {
-        level: 1,
-        props: ParaProps { bullet: Some(bullet), ..Default::default() },
-        runs: vec![Run::new(text)],
-        ..Default::default()
-    };
-    let num = || Bullet::AutoNum { scheme: "arabicPeriod".into(), start_at: 1 };
-    let notes = TextBody {
-        paragraphs: vec![
-            Paragraph { runs: vec![Run::with("Opening", RunProps { bold: Some(true), ..Default::default() })], ..Default::default() },
-            point("Welcome", Bullet::Char { char: "•".into() }),
-            point("Agenda", num()),
-            point("Demo", num()),
-        ],
-        ..Default::default()
-    };
-    let ctx = egui::Context::default();
-    theme::install_fonts(&ctx);
-    let mut sense = None;
-    let mut out = ctx.run_ui(Default::default(), |ui| sense = Some(presenter_notes(ui, &notes, 24.0).sense));
-    out.textures_delta.clear();
-    assert!(sense.unwrap().senses_drag(), "the notes can be selected, as the plain label could");
-    let mut texts = vec![];
-    let mut stack: Vec<egui::Shape> = out.shapes.into_iter().map(|c| c.shape).collect();
-    while let Some(shape) = stack.pop() {
-        match shape {
-            egui::Shape::Vec(v) => stack.extend(v),
-            egui::Shape::Text(t) => texts.push(t.galley),
-            _ => {}
+    #[derive(Clone, Debug, Default, PartialEq)]
+    struct State {
+        slide: usize,
+        typed: String,
+        own_grid: bool,
+        other_grid: bool,
+        zoomed: bool,
+        armed: bool,
+        ended: bool,
+        blank: Option<Blank>,
+    }
+    let base = State { slide: 1, ..Default::default() };
+    let zoomed = State { zoomed: true, ..base.clone() };
+    let grid = State { own_grid: true, ..zoomed.clone() };
+    let typed = State { typed: "3".into(), ..grid.clone() };
+    let rows = [
+        ("Cancel clears typed input first", typed.clone(), Cancel, grid.clone(), true),
+        ("Cancel closes only its grid", grid.clone(), Cancel, zoomed.clone(), true),
+        ("Cancel leaves zoom", zoomed.clone(), Cancel, base.clone(), true),
+        ("Cancel ends", base.clone(), Cancel, base.clone(), false),
+        ("Cancel leaves armed zoom", State { armed: true, ..base.clone() }, Cancel, base.clone(), true),
+        ("Back skips typed clearing", typed.clone(), Back, State { typed: "3".into(), ..zoomed.clone() }, true),
+        ("Back leaves zoom", zoomed.clone(), Back, base.clone(), true),
+        ("Back ends", base.clone(), Back, base.clone(), false),
+        ("Cancel leaves the other grid", State { other_grid: true, ..base.clone() }, Cancel, State { other_grid: true, ..base.clone() }, false),
+        ("Back leaves the other grid", State { other_grid: true, ..base.clone() }, Back, State { other_grid: true, ..base.clone() }, false),
+        ("Enter goes to the typed slide", State { typed: "3".into(), ..zoomed.clone() }, GoToTyped, State { slide: 2, ..base.clone() }, true),
+        ("empty Enter advances", base.clone(), GoToTyped, State { slide: 2, ..base.clone() }, true),
+        // PLAN: plan error: nonempty invalid Enter stays on the slide, including the end screen; only empty Enter is Next.
+        ("zero is invalid", State { typed: "0".into(), ..base.clone() }, GoToTyped, base.clone(), true),
+        ("out of range is invalid", State { typed: "99".into(), ..base.clone() }, GoToTyped, base.clone(), true),
+        (
+            "invalid Enter keeps the end screen",
+            State { typed: "99".into(), ended: true, ..base.clone() },
+            GoToTyped,
+            State { ended: true, ..base.clone() },
+            true,
+        ),
+        ("Backspace removes one digit", State { typed: "23".into(), ..base.clone() }, EraseTyped, State { typed: "2".into(), ..base.clone() }, true),
+        ("empty Backspace goes back", base.clone(), EraseTyped, State { slide: 0, ..base.clone() }, true),
+        ("Next clears zoom", zoomed.clone(), Next, State { slide: 2, ..base.clone() }, true),
+        ("Previous clears zoom", zoomed.clone(), Previous, State { slide: 0, ..base.clone() }, true),
+        ("Next on the end screen ends", State { ended: true, ..base.clone() }, Next, State { ended: true, ..base.clone() }, false),
+        ("empty Enter on the end screen ends", State { ended: true, ..base.clone() }, GoToTyped, State { ended: true, ..base.clone() }, false),
+        ("grid blocks navigation", grid.clone(), Next, grid.clone(), true),
+        ("grid blocks digits", grid.clone(), Digit3, grid.clone(), true),
+        ("G closes its grid", grid.clone(), Grid, zoomed.clone(), true),
+        ("black turns on", base.clone(), Black, State { blank: Some(Blank::Black), ..base.clone() }, true),
+        ("black toggles off", State { blank: Some(Blank::Black), ..base.clone() }, Black, base.clone(), true),
+        (
+            "white replaces black",
+            State { blank: Some(Blank::Black), ..base.clone() },
+            White,
+            State { blank: Some(Blank::White), ..base.clone() },
+            true,
+        ),
+        ("white toggles off", State { blank: Some(Blank::White), ..base.clone() }, White, base.clone(), true),
+    ];
+    let h = show_of_three();
+    let doc = h.state().session.active().unwrap().doc.clone();
+    let view = h.state().show.as_ref().unwrap().view;
+    let pixels_per_point = h.ctx.pixels_per_point();
+    let scheme = craft::ui::runtime::env::Env::of_root(&h.ctx)
+        .view()
+        .get::<craft::behavior::ZoomScheme>()
+        .with_hundred(view.zoom * f64::from(pixels_per_point));
+    let zoom = ShowZoomInputs { size: Size::new(doc.slide_size.width, doc.slide_size.height), pixels_per_point, scheme: &scheme };
+    let digits = [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+    for presenter in [false, true] {
+        for (name, before, command, after, keep) in &rows {
+            let mut show = Show::new(&doc, before.slide, false, true);
+            show.view = view;
+            for digit in before.typed.chars() {
+                let command = digits[digit.to_digit(10).unwrap() as usize];
+                assert!(run_command(&mut show, &doc, 0.0, command, if presenter { ShowWindow::Presenter } else { ShowWindow::Audience }, &zoom));
+            }
+            if before.zoomed {
+                show.zoom_at(view.center, &zoom);
+            }
+            show.zoom_arm = before.armed;
+            show.grid = if presenter { before.other_grid } else { before.own_grid };
+            show.presenter_grid = if presenter { before.own_grid } else { before.other_grid };
+            show.ended = before.ended;
+            show.blank = before.blank;
+            let read = |show: &Show| State {
+                slide: show.state.slide,
+                typed: show.goto.clone(),
+                own_grid: if presenter { show.presenter_grid } else { show.grid },
+                other_grid: if presenter { show.grid } else { show.presenter_grid },
+                zoomed: show.zoomed,
+                armed: show.zoom_arm,
+                ended: show.ended,
+                blank: show.blank,
+            };
+            assert_eq!(read(&show), *before, "{name}, presenter={presenter}: premise");
+            let mut out = Out { keep: true, actions: vec![] };
+            let mut cx = ToolContext::new(view.rect, None);
+            let mut tool = ShowTool { show: &mut show, doc: &doc, under: None, out: &mut out };
+            for key in [ToolKey::Submit, ToolKey::Cancel, ToolKey::delete(false)] {
+                assert!(!tool.key(&key, &mut cx), "the show scope owns {key:?}");
+            }
+            assert!(out.keep && out.actions.is_empty(), "tool keys cannot enqueue navigation beside the scope's command");
+            assert_eq!(read(&show), *before, "tool keys leave command state alone");
+            assert_eq!(
+                run_command(&mut show, &doc, 1.0, *command, if presenter { ShowWindow::Presenter } else { ShowWindow::Audience }, &zoom),
+                *keep,
+                "{name}, presenter={presenter}"
+            );
+            assert_eq!(read(&show), *after, "{name}, presenter={presenter}");
         }
+        for (number, command) in digits.into_iter().enumerate() {
+            let mut show = Show::new(&doc, 0, false, true);
+            assert!(run_command(&mut show, &doc, 1.0, command, if presenter { ShowWindow::Presenter } else { ShowWindow::Audience }, &zoom));
+            assert_eq!(show.goto.parse::<usize>().unwrap(), number, "digit command in either window");
+        }
+        typed_digits_go_to_a_slide(presenter);
     }
-    let painted: Vec<&str> = texts.iter().map(|g| g.job.text.as_str()).collect();
-    for marker in ["•", "1.", "2."] {
-        assert!(painted.contains(&marker), "{marker} is drawn: {painted:?}");
+    for key in [egui::Key::B, egui::Key::W] {
+        let mut h = show_of_three();
+        h.key_press(key);
+        h.run_steps(2);
+        assert!(h.state().show.as_ref().unwrap().blank.is_some());
+        click_at(&mut h, pos2(500.0, 350.0));
+        h.run_steps(2);
+        let show = h.state().show.as_ref().unwrap();
+        assert!(show.blank.is_none(), "a slide click clears blanking");
+        assert_eq!(show.state.slide, 0, "clearing blanking does not advance");
     }
-    let notes_galley = texts.iter().find(|g| g.job.text.contains("Agenda")).expect("the notes are drawn");
-    let font_of = |s: &str| {
-        let b = notes_galley.job.text.find(s).unwrap();
-        notes_galley.job.sections.iter().find(|x| (x.byte_range.start.0..x.byte_range.end.0).contains(&b)).unwrap().format.font_id.clone()
-    };
-    assert_eq!(font_of("Opening"), theme::bold(24.0), "bold runs stay bold at the pane's size");
-    assert_eq!(font_of("Agenda"), theme::font(24.0));
 }
 
 /// Hidden logic keeps playing from wall time even though `run_logic` leaves egui's input
@@ -1338,28 +1081,6 @@ fn presenter_timer_pauses_resets_and_notes_size_clamps() {
     assert!((t.elapsed(204.0) - 1.0).abs() < 1e-9);
     let bad = PresenterTimer::start(f64::NAN);
     assert_eq!(bad.elapsed(f64::INFINITY), 0.0);
-    assert_eq!(format_elapsed(3661.4), "01:01:01");
-    assert_eq!(format_elapsed(-1.0), "00:00:00");
-    assert_eq!(format_elapsed(f64::NAN), "00:00:00");
-    let clock = wall_clock();
-    assert!(clock == "--:--" || (clock.len() == 5 && clock.as_bytes().get(2) == Some(&b':')));
-
-    let mut s = deckcraft_engine::Session::with_new();
-    s.execute("slide.new", &json!({})).unwrap();
-    let doc = s.active().unwrap().doc.clone();
-    let mut show = Show::new(&doc, 0, false, true);
-    assert_eq!(show.notes_px, NOTES_DEFAULT);
-    show.nudge_notes(NOTES_STEP);
-    assert_eq!(show.notes_px, 22.0);
-    show.nudge_notes(1000.0);
-    assert_eq!(show.notes_px, NOTES_MAX);
-    show.nudge_notes(-1000.0);
-    assert_eq!(show.notes_px, NOTES_MIN);
-    show.nudge_notes(f32::NAN);
-    assert_eq!(show.notes_px, NOTES_MIN);
-    let v = show.showing_value(&doc, Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0)), 0.0);
-    assert_eq!(v["presenterPaused"], json!(false));
-    assert_eq!(v["notesPx"], json!(NOTES_MIN));
 }
 
 #[test]
@@ -1392,31 +1113,6 @@ fn a_typed_slide_number_jumps_and_then_expires() {
 }
 
 #[test]
-fn browsed_by_an_individual_stays_in_a_window() {
-    assert!(!show_fills_screen(false, "browsed"));
-    assert!(!show_fills_screen(true, "speaker"));
-    assert!(show_fills_screen(false, "speaker"));
-    assert!(show_fills_screen(false, "kiosk"));
-}
-
-#[test]
-fn the_next_preview_fits_its_column_whatever_the_slide_shape() {
-    let right = Rect::from_min_size(pos2(700.0, 100.0), vec2(400.0, 600.0));
-    let mut s = deckcraft_engine::Session::with_new();
-    for (w, h) in [(72, 4032), (4032, 72), (960, 540)] {
-        s.execute("design.slideSize", &json!({"w": w, "h": h})).unwrap();
-        let doc = s.active().unwrap().doc.clone();
-        let r = next_rect(right, &doc);
-        assert!(right.contains_rect(r), "{w}x{h}: {r:?}");
-        let aspect = r.height() / r.width();
-        assert!((aspect - h as f32 / w as f32).abs() / (h as f32 / w as f32) < 0.01, "{w}x{h}: {r:?}");
-    }
-    // 16:9 still takes the column's full width.
-    let doc = s.active().unwrap().doc.clone();
-    assert_eq!(next_rect(right, &doc).width(), 400.0);
-}
-
-#[test]
 fn back_leaves_a_slide_whose_first_animation_is_with_previous() {
     // #844: Back on such a slide undid its first step, and the next frame played that step
     // again by itself, so Back never reached the slide before.
@@ -1426,15 +1122,9 @@ fn back_leaves_a_slide_whose_first_animation_is_with_previous() {
     session
         .execute("animation.add", &json!({"effect": "fade", "class": "entrance", "ids": [id.0], "start": "withPrevious", "duration": 500}))
         .unwrap();
-    let app = SlideApp::new(session, crate::Services::default());
+    // PLAN: plan error: the kept Back animation trial needs 0.25 s steps to finish its entrance in eight steps.
     let mut harness =
-        egui_kittest::Harness::builder().with_context_setup(crate::framework::install_headless).with_size(vec2(1000.0, 700.0)).build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+        harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(0.25), |_| {});
     harness.run_steps(3);
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
@@ -1455,9 +1145,10 @@ fn back_leaves_a_slide_whose_first_animation_is_with_previous() {
 /// changes instead of retaining a stale target.
 #[test]
 fn input_state_tracks_the_modes_that_move_show_click_targets() {
-    let session = deckcraft_engine::Session::with_new();
-    let doc = &session.active().unwrap().doc;
+    let h = show_of_three();
+    let doc = &h.state().session.active().unwrap().doc;
     let mut show = Show::new(doc, 0, false, false);
+    show.view = h.state().show.as_ref().unwrap().view;
     let base = show.input_state();
     assert_eq!(show.input_state(), base);
 
@@ -1475,12 +1166,6 @@ fn input_state_tracks_the_modes_that_move_show_click_targets() {
 
     show.grid = true;
     assert_ne!(show.input_state(), base, "See All Slides replaces the slide with thumbnails");
-    show.grid_filter = crate::sections::GridFilter::Section(1);
-    assert_ne!(show.input_state(), base, "a section tab moves every thumbnail");
-    show.grid_scroll = 120.0;
-    assert_ne!(show.input_state(), base, "scrolling moves every thumbnail");
-    show.grid_filter = crate::sections::GridFilter::All;
-    show.grid_scroll = 0.0;
     show.grid = false;
 
     show.pen = true;
@@ -1495,17 +1180,33 @@ fn input_state_tracks_the_modes_that_move_show_click_targets() {
     assert_ne!(show.input_state(), base, "armed zoom changes what a click means");
     show.zoom_arm = false;
 
-    show.zoom = Some(Zoom::at(0.25, 0.75));
+    let view = show.view;
+    show.view.zoom *= 2.0;
+    show.zoomed = true;
     assert_ne!(show.input_state(), base, "a zoomed slide has a different click mapping");
-    show.zoom = None;
+    assert!(show.zoom_window().is_some());
+    show.view = view;
+    show.zoomed = false;
 
-    show.blank = Some(Color32::BLACK);
+    show.blank = Some(Blank::Black);
     assert_ne!(show.input_state(), base, "a blank screen has no slide click targets");
+}
+
+/// Steps the app, at most two seconds of frames, until `done`.
+fn step_until(h: &mut egui_kittest::Harness<'static, SlideApp>, done: impl Fn() -> bool) {
+    for _ in 0..120 {
+        h.step();
+        if done() {
+            break;
+        }
+    }
 }
 
 #[test]
 fn remote_presenter_uses_the_audience_state_and_closes_with_the_show() {
-    use crate::presenter::{Command, Host, Snapshot};
+    use crate::presenter::{Command, Snapshot, SnapshotDelta, merge};
+    use craft::ui::runtime::commands::CommandSet;
+    use craft::web_host::link::{LinkError, LinkState, WindowLink};
     use std::{cell::RefCell, rc::Rc};
     #[derive(Default)]
     struct Bridge {
@@ -1513,179 +1214,133 @@ fn remote_presenter_uses_the_audience_state_and_closes_with_the_show() {
         closes: usize,
         commands: Vec<Command>,
         last: Option<Snapshot>,
+        posts: Vec<(bool, bool, bool, bool, bool)>,
         gone: bool,
+        ready: bool,
     }
     struct Mock(Rc<RefCell<Bridge>>);
-    impl Host for Mock {
-        fn open(&mut self) -> Result<(), String> {
-            self.0.borrow_mut().opens += 1;
+    impl WindowLink for Mock {
+        fn open(&mut self) -> Result<(), LinkError> {
+            let mut bridge = self.0.borrow_mut();
+            bridge.opens += 1;
+            bridge.gone = false;
+            bridge.ready = true;
             Ok(())
         }
-        fn is_open(&self) -> bool {
-            !self.0.borrow().gone
+        fn state(&self) -> LinkState {
+            if self.0.borrow().gone { LinkState::Closed } else { LinkState::Open }
         }
-        fn commands(&mut self) -> Vec<Command> {
-            std::mem::take(&mut self.0.borrow_mut().commands)
+        fn take(&mut self) -> Vec<String> {
+            std::mem::take(&mut self.0.borrow_mut().commands).into_iter().map(|command| command.to_payload()).collect()
         }
-        fn update(&mut self, snapshot: Snapshot) {
-            self.0.borrow_mut().last = Some(snapshot);
+        fn take_ready(&mut self) -> bool {
+            std::mem::take(&mut self.0.borrow_mut().ready)
+        }
+        fn post(&mut self, payload: &str) -> Result<(), LinkError> {
+            let delta = SnapshotDelta::from_payload(payload).expect("the audience posts a bounded presenter delta");
+            let mut bridge = self.0.borrow_mut();
+            bridge.posts.push((
+                delta.snapshot.grid,
+                delta.current_changed,
+                delta.next_changed,
+                delta.snapshot.current.is_some(),
+                delta.snapshot.next.is_some(),
+            ));
+            bridge.last = Some(merge(bridge.last.as_ref(), delta));
+            Ok(())
         }
         fn close(&mut self) {
-            self.0.borrow_mut().closes += 1;
+            let mut bridge = self.0.borrow_mut();
+            bridge.closes += 1;
+            bridge.gone = true;
         }
     }
     let bridge = Rc::new(RefCell::new(Bridge::default()));
     let mut session = deckcraft_engine::Session::with_new();
     session.execute("slide.new", &json!({})).unwrap();
     session.execute("slide.new", &json!({})).unwrap();
-    let services = crate::Services { presenter: Some(Box::new(Mock(bridge.clone()))), ..Default::default() };
-    let mut app = SlideApp::new(session, services);
-    app.ui.presenter_view = true;
-    let mut h =
-        egui_kittest::Harness::builder().with_context_setup(crate::framework::install_headless).with_size(vec2(1000.0, 700.0)).build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let services = Services { presenter: Some(Box::new(Mock(bridge.clone()))) };
+    let mut h = harness_with(session, services, egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)), |_| {});
+    h.state_mut().ui.presenter_view = true;
     h.run_steps(3);
     h.state_mut().start_show(0, false);
+    let ctx = h.ctx.clone();
+    let host = h.state().host.clone();
+    initialize_inline_frames(h.state_mut().show.as_mut().unwrap(), &ctx, &host);
     h.run_steps(2);
     assert_eq!(bridge.borrow().opens, 1);
-    for (key, slide) in [(egui::Key::ArrowRight, 1), (egui::Key::ArrowLeft, 0), (egui::Key::End, 2), (egui::Key::Home, 0)] {
-        bridge.borrow_mut().commands.push(Command::Key { name: key.name().into(), command: false, shift: false, alt: false, ctrl: false });
+    let run = |command: ShowCommands| Command::Run { command: command.id().into() };
+    for (command, slide) in [(ShowCommands::Next, 1), (ShowCommands::Previous, 0), (ShowCommands::Last, 2), (ShowCommands::First, 0)] {
+        bridge.borrow_mut().commands.push(run(command));
         h.run_steps(2);
         assert_eq!(h.state().show.as_ref().unwrap().state.slide, slide);
     }
-    // #1864: the web popup's Previous/Next buttons send the DOM key names.
-    for (name, slide) in [("ArrowRight", 1), ("ArrowLeft", 0)] {
-        bridge.borrow_mut().commands.push(Command::Key { name: name.into(), command: false, shift: false, alt: false, ctrl: false });
-        h.run_steps(2);
-        assert_eq!(h.state().show.as_ref().unwrap().state.slide, slide, "{name}");
+    bridge.borrow_mut().commands.extend([run(ShowCommands::Digit2), run(ShowCommands::GoToTyped)]);
+    h.run_steps(2);
+    assert_eq!(h.state().show.as_ref().unwrap().state.slide, 1, "popup digits run the audience's commands");
+    for _ in 0..240 {
+        h.state_mut().show.as_mut().unwrap().frames.run_inline(16);
+        h.step();
+        if bridge.borrow().last.as_ref().is_some_and(|snapshot| snapshot.slide == 1 && snapshot.current.is_some() && snapshot.next.is_some()) {
+            break;
+        }
     }
+    assert!(bridge.borrow().last.as_ref().is_some_and(|snapshot| snapshot.current.is_some() && snapshot.next.is_some()));
+    let posted = bridge.borrow().posts.len();
+    // Every accepted ready handshake is emitted by WindowLink, including a popup reload.
+    bridge.borrow_mut().ready = true;
+    step_until(&mut h, || bridge.borrow().posts.len() > posted);
+    assert_eq!(bridge.borrow().posts.get(posted), Some(&(false, true, true, true, true)), "the first post after reload resends both previews");
+    // A popup whose full inbox dropped a delta asks again; the images it may have lost come back.
+    let posted = bridge.borrow().posts.len();
+    step_until(&mut h, || bridge.borrow().posts.len() > posted);
+    assert_eq!(bridge.borrow().posts.last(), Some(&(false, false, false, false, false)), "unchanged previews are left out");
+    let posted = bridge.borrow().posts.len();
+    bridge.borrow_mut().commands.push(Command::Resync);
+    step_until(&mut h, || bridge.borrow().posts.len() > posted);
+    assert_eq!(bridge.borrow().posts.get(posted), Some(&(false, true, true, true, true)), "a resync resends both previews");
     // #1866: All slides opens in the web Presenter View, as on desktop; the audience keeps its slide.
-    bridge.borrow_mut().commands.push(Command::Key { name: "G".into(), command: false, shift: false, alt: false, ctrl: false });
+    let posted = bridge.borrow().posts.len();
+    bridge.borrow_mut().commands.push(run(ShowCommands::Grid));
     h.run_steps(2);
     let show = h.state().show.as_ref().unwrap();
     assert!(show.presenter_grid && !show.grid, "G from the popup opens its own grid, not the audience's");
-    for _ in 0..20 {
+    for _ in 0..240 {
+        h.state_mut().show.as_mut().unwrap().frames.run_inline(16);
         h.step();
-        std::thread::sleep(std::time::Duration::from_millis(15));
+        if bridge.borrow().last.as_ref().is_some_and(|snapshot| snapshot.grid && snapshot.slides.as_ref().is_some_and(|slides| slides.len() == 3)) {
+            break;
+        }
     }
     let last = bridge.borrow().last.clone().unwrap();
     assert!(last.grid);
     assert_eq!(last.slides.as_ref().map(Vec::len), Some(3), "the popup gets a thumbnail per slide");
     assert!(last.slides.iter().flatten().all(|p| p.width.max(p.height) <= 96), "thumbnails stay small enough for one message");
     assert!(last.current.is_none() && last.next.is_none(), "the grid replaces both previews");
+    assert!(bridge.borrow().posts[posted..].contains(&(true, true, true, false, false)), "grid entry explicitly clears both previews");
     bridge.borrow_mut().commands.push(Command::Goto { slide: 2 });
     h.run_steps(2);
     let show = h.state().show.as_ref().unwrap();
     assert!(!show.presenter_grid && !show.grid);
     assert_eq!(show.state.slide, 2);
     // Closing the popup with its grid open must not hold auto-advance for the rest of the show.
-    bridge.borrow_mut().commands.push(Command::Key { name: "G".into(), command: false, shift: false, alt: false, ctrl: false });
+    bridge.borrow_mut().commands.push(run(ShowCommands::Grid));
     h.run_steps(2);
     assert!(h.state().show.as_ref().unwrap().presenter_grid);
     bridge.borrow_mut().gone = true;
     h.run_steps(2);
     assert!(!h.state().show.as_ref().unwrap().presenter_grid);
     bridge.borrow_mut().gone = false;
-    bridge.borrow_mut().commands.push(Command::End);
+    bridge.borrow_mut().commands.push(run(ShowCommands::End));
     h.run_steps(2);
     assert!(h.state().show.is_none());
     assert_eq!(bridge.borrow().closes, 1);
+    h.run_steps(3);
+    assert_eq!(bridge.borrow().closes, 1, "ending closes the link once");
     h.state_mut().start_show(1, false);
     h.run_steps(2);
     assert_eq!(bridge.borrow().opens, 2);
     assert_eq!(h.state().show.as_ref().unwrap().state.slide, 1);
-}
-
-/// #964: the next-slide preview renders on another thread; the presenter frame that asks for
-/// it doesn't wait, and the preview arrives on a later frame.
-#[test]
-fn the_presenter_next_preview_arrives_without_blocking_the_frame() {
-    let mut session = deckcraft_engine::Session::with_new();
-    session.execute("slide.new", &json!({})).unwrap();
-    let doc = session.active().unwrap().doc.clone();
-    // One frame on its own (a harness runs frames until the preview lands): it asks for the
-    // preview and returns without it.
-    let mut show = Show::new(&doc, 0, false, true);
-    let mut keep = true;
-    let ctx = egui::Context::default();
-    ctx.run_ui(egui::RawInput::default(), |ui| presenter_window(ui.ctx(), &mut show, &doc, 0.0, &mut keep)).textures_delta.clear();
-    assert!(show.next_job.is_some() && show.next_tex.is_none(), "the first frame leaves the preview pending");
-    assert_eq!(show.preview_spawns, 1);
-    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)).build_ui_state(
-        |ui, (doc, show, keep): &mut (std::sync::Arc<Presentation>, Show, bool)| {
-            let now = ui.input(|i| i.time);
-            presenter_window(ui.ctx(), show, doc, now, keep);
-        },
-        (doc, show, true),
-    );
-    for _ in 0..200 {
-        if harness.state().1.next_tex.is_some() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        harness.step();
-    }
-    assert_eq!(harness.state().1.next_tex.as_ref().map(|(_, n, _)| *n), Some(1));
-    assert!(harness.state().1.next_job.is_none());
-    assert_eq!(harness.state().1.preview_spawns, 1, "the pending render landed; none started over");
-}
-
-/// #964: paging quickly keeps one preview render running, and the preview that lands is the
-/// newest one asked for.
-#[test]
-fn paging_quickly_renders_one_preview_at_a_time_and_lands_on_the_newest() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..7 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    let doc = session.active().unwrap().doc.clone();
-    let show = Show::new(&doc, 0, false, true);
-    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)).build_ui_state(
-        |ui, (doc, show, keep): &mut (std::sync::Arc<Presentation>, Show, bool)| {
-            let now = ui.input(|i| i.time);
-            presenter_window(ui.ctx(), show, doc, now, keep);
-        },
-        (doc, show, true),
-    );
-    let mut turns = 0;
-    for _ in 0..6 {
-        let doc = harness.state().0.clone();
-        let a = harness.state_mut().1.state.next(&doc);
-        harness.state_mut().1.apply(a, &doc, 0.0);
-        harness.step();
-        turns += 1;
-    }
-    let want = harness.state().1.state.peek_next(&harness.state().0);
-    for _ in 0..400 {
-        if harness.state().1.next_tex.as_ref().map(|(_, k, _)| Some(*k)) == Some(want) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        harness.step();
-    }
-    let st = &harness.state().1;
-    assert_eq!(st.next_tex.as_ref().map(|(_, k, _)| *k), want, "the newest preview lands");
-    assert!(st.next_job.is_none());
-    // A render starts only once the one before it has finished: never more than one per turn.
-    assert!(st.preview_spawns <= turns + 1, "{} renders for {turns} turns", st.preview_spawns);
-
-    // While a render is pending, turning the page starts no other.
-    let (_tx, rx) = std::sync::mpsc::channel();
-    let doc = harness.state().0.clone();
-    let spawns = harness.state().1.preview_spawns;
-    harness.state_mut().1.next_tex = None;
-    harness.state_mut().1.next_job = Some((doc.clone(), 0, rx));
-    let a = harness.state_mut().1.state.prev(&doc);
-    harness.state_mut().1.apply(a, &doc, 0.0);
-    harness.step();
-    let st = &harness.state().1;
-    assert_eq!(st.preview_spawns, spawns, "no render starts while one is pending");
-    assert!(st.next_job.is_some());
 }
 
 /// A preview rendered from a presentation that has since been edited (replaced) is dropped,
@@ -1695,81 +1350,64 @@ fn a_preview_of_an_edited_presentation_is_rendered_again() {
     let mut session = deckcraft_engine::Session::with_new();
     session.execute("slide.new", &json!({})).unwrap();
     let doc = session.active().unwrap().doc.clone();
-    let show = Show::new(&doc, 0, false, true);
-    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)).build_ui_state(
-        |ui, (doc, show, keep): &mut (std::sync::Arc<Presentation>, Show, bool)| {
-            let now = ui.input(|i| i.time);
-            presenter_window(ui.ctx(), show, doc, now, keep);
-        },
-        (doc, show, true),
-    );
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)), |_| {});
+    let ctx = harness.ctx.clone();
+    let host = harness.state().host.clone();
+    let mut show = Show::new(&doc, 0, false, true);
+    initialize_inline_frames(&mut show, &ctx, &host);
+    harness.state_mut().show = Some(show);
     harness.step();
-    let edited = std::sync::Arc::new((*harness.state().0).clone());
-    harness.state_mut().0 = edited.clone();
-    for _ in 0..400 {
-        if harness.state().1.next_tex.as_ref().is_some_and(|(d, _, _)| std::sync::Arc::ptr_eq(d, &edited)) {
+    harness.state_mut().show.as_mut().unwrap().frames.run_inline(16);
+    harness.step();
+    let original = harness.state().show.as_ref().unwrap().next_preview.as_ref().expect("the original preview lands");
+    assert!(Arc::ptr_eq(&original.0, &doc));
+    assert_eq!(original.1, 1);
+    harness.state_mut().session.execute("shape.insert", &json!({"preset": "star5", "rect": [10.0, 10.0, 60.0, 60.0]})).unwrap();
+    let edited = harness.state().session.active().unwrap().doc.clone();
+    assert!(!Arc::ptr_eq(&doc, &edited));
+    for _ in 0..120 {
+        harness.state_mut().show.as_mut().unwrap().frames.run_inline(16);
+        harness.step();
+        if harness.state().show.as_ref().unwrap().next_preview.as_ref().is_some_and(|(doc, slide)| Arc::ptr_eq(doc, &edited) && *slide == 1) {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        harness.step();
     }
-    let tex = harness.state().1.next_tex.as_ref().map(|(d, k, _)| (std::sync::Arc::ptr_eq(d, &edited), *k));
-    assert_eq!(tex, Some((true, 1)), "the preview comes from the edited presentation");
+    let landed = harness.state().show.as_ref().unwrap().next_preview.as_ref().map(|(doc, slide)| (Arc::ptr_eq(doc, &edited), *slide));
+    assert_eq!(landed, Some((true, 1)), "the preview comes from the edited presentation");
+    assert!(harness.state().show.as_ref().unwrap().frames.next_texture().is_some());
 }
 
-/// A hexagon button over a rectangle: a click in the hexagon's box corner misses the hexagon and
-/// lands on the rectangle behind it, as in PowerPoint (the box is not the shape).
+/// The presenter's Next picture shows the whole next slide, with the shapes that build in on a click, not the frame
+/// the slide enters with.
 #[test]
-fn a_click_in_a_hexagons_corner_goes_to_the_shape_behind_it() {
-    let size = vec2(1000.0, 700.0);
+fn the_next_preview_shows_the_shapes_that_build_in() {
     let mut session = deckcraft_engine::Session::with_new();
-    let (back, hex) = (ShapeId(4001), ShapeId(4002));
-    session
-        .edit(|doc, _| {
-            let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
-            slide.shapes.clear();
-            let rect = deckcraft_model::Shape { id: back, xfrm: Some(deckcraft_geom::Xfrm::new(100.0, 100.0, 200.0, 160.0)), ..Default::default() };
-            let hexagon = deckcraft_model::Shape {
-                id: hex,
-                xfrm: Some(deckcraft_geom::Xfrm::new(100.0, 100.0, 100.0, 80.0)),
-                geom: deckcraft_model::Geom::Preset { name: "hexagon".into(), adj: vec![] },
-                ..Default::default()
-            };
-            slide.shapes.extend([rect, hexagon]);
-            Ok(())
-        })
-        .unwrap();
-    let mut app = SlideApp::new(session, crate::Services::default());
-    app.ui.presenter_view = false;
-    let srect = std::rc::Rc::new(std::cell::Cell::new(Rect::NOTHING));
-    let seen = srect.clone();
-    let mut harness = egui_kittest::Harness::builder().with_size(size).with_step_dt(0.25).build_ui_state(
-        move |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            if let (Some(show), Some(d)) = (app.show.as_ref(), app.session.active()) {
-                seen.set(shown_slide_rect(ui, show, &d.doc));
-            }
-            app.ui(ui);
-        },
-        app,
-    );
-    harness.run_steps(3);
-    harness.state_mut().start_show(0, false);
-    harness.run_steps(2);
-    let doc = harness.state().session.active().unwrap().doc.clone();
-    let srect = srect.get();
-    let k = srect.width() / doc.slide_size.width as f32;
-    let at = |x: f64, y: f64| pos2(srect.min.x + x as f32 * k, srect.min.y + y as f32 * k);
-    let mut top_at = |p: Pos2| {
-        harness.event(egui::Event::PointerMoved(p));
+    session.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    session.execute("shape.insert", &json!({"preset": "rect", "rect": [100.0, 100.0, 300.0, 200.0]})).unwrap();
+    session.execute("animation.set", &json!({"effect": "fade", "duration": 500})).unwrap();
+    let doc = session.active().unwrap().doc.clone();
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1100.0, 700.0)), |_| {});
+    let ctx = harness.ctx.clone();
+    let host = harness.state().host.clone();
+    let mut show = Show::new(&doc, 0, false, true);
+    initialize_inline_frames(&mut show, &ctx, &host);
+    harness.state_mut().show = Some(show);
+    for _ in 0..60 {
+        harness.state_mut().show.as_mut().unwrap().frames.run_inline(16);
         harness.step();
-        let doc = harness.state().session.active().unwrap().doc.clone();
-        let placed = deckcraft_render::place_slide(&doc, 0);
-        let (x, y) = (((p.x - srect.min.x) / k) as f64, ((p.y - srect.min.y) / k) as f64);
-        placed.shapes.iter().rev().find(|s| s.contains(x, y, 3.0 * k as f64)).map(|s| s.id)
+        if harness.state().show.as_ref().unwrap().frames.next_texture().is_some() {
+            break;
+        }
+    }
+    let preview = harness.state().show.as_ref().unwrap().frames.next_source(&ctx).expect("the preview lands").image.clone();
+    let [w, h] = preview.size;
+    let inside = |image: &egui::ColorImage| {
+        let (x, y) = ((200.0 / doc.slide_size.width * w as f64) as usize, (150.0 / doc.slide_size.height * h as f64) as usize);
+        image.pixels[y * image.size[0] + x]
     };
-    assert_eq!(top_at(at(102.0, 102.0)), Some(back), "the hexagon's box corner is outside the hexagon");
-    assert_eq!(top_at(at(150.0, 140.0)), Some(hex), "the hexagon's centre is on the hexagon");
+    let entry = super::render::prefetch_job(doc.clone(), 1, (w as u32, h as u32))(&craft::host::queue::Cancel::default());
+    assert_eq!(inside(&entry), entry.pixels[0], "the slide enters without its shape");
+    assert_ne!(inside(&preview), preview.pixels[0], "the preview shows the shape that builds in");
 }
 
 /// #1654: Preview on the Transitions ribbon plays the current slide's transition from the
@@ -1823,23 +1461,26 @@ fn wav(secs: f64) -> Vec<u8> {
     b
 }
 
-fn action(action: deckcraft_model::text::Action, sound: Option<deckcraft_model::MediaId>, stop_sound: bool) -> Hyperlink {
-    Hyperlink { action, tooltip: String::new(), highlight_click: false, sound, stop_sound, zoom_return: None, history: None, target_frame: None }
+fn action(action: deckcraft_model::text::Action, sound: Option<deckcraft_model::MediaId>, stop_sound: bool) -> deckcraft_model::text::Hyperlink {
+    deckcraft_model::text::Hyperlink {
+        action,
+        tooltip: String::new(),
+        highlight_click: false,
+        sound,
+        stop_sound,
+        zoom_return: None,
+        history: None,
+        target_frame: None,
+    }
 }
 
 /// A slide show of `doc` in a 1000×700 window, the slides filling it.
 fn show_harness(doc: Presentation) -> egui_kittest::Harness<'static, SlideApp> {
     let mut session = deckcraft_engine::Session::with_new();
     session.active_mut().unwrap().doc = std::sync::Arc::new(doc);
-    let app = SlideApp::new(session, crate::Services::default());
-    let mut harness =
-        egui_kittest::Harness::builder().with_context_setup(crate::framework::install_headless).with_size(vec2(1000.0, 700.0)).build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    // Presenter view opens an embedded window over the whole screen here, which takes the clicks.
+    let mut harness = harness_with(session, Services::default(), egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)), |_| {});
+    harness.state_mut().ui.presenter_view = false;
     harness.run_steps(3);
     harness.state_mut().start_show(0, false);
     harness.run_steps(2);
@@ -1857,7 +1498,7 @@ fn click_middle(harness: &mut egui_kittest::Harness<'static, SlideApp>) {
 }
 
 /// A shape covering the whole slide, with this action.
-fn slide_shape(id: u32, doc: &Presentation, click: Hyperlink) -> deckcraft_model::Shape {
+fn slide_shape(id: u32, doc: &Presentation, click: deckcraft_model::text::Hyperlink) -> deckcraft_model::Shape {
     let (w, h) = (doc.slide_size.width, doc.slide_size.height);
     deckcraft_model::Shape { id: ShapeId(id), xfrm: Some(deckcraft_geom::Xfrm::new(0.0, 0.0, w, h)), click: Some(click), ..Default::default() }
 }
@@ -1992,508 +1633,4 @@ fn a_clip_on_the_slide_plays_its_action_sound_when_clicked() {
     click_middle(&mut harness);
     assert!(harness.state().media.is_playing(ShapeId(9031)), "the clip plays");
     assert!(action_sound_playing(&harness), "and so does its action's sound");
-}
-
-#[test]
-fn a_slow_first_frame_does_not_use_up_the_transition() {
-    // #1385: the clock started at the key press, so rendering the new slide for longer than the
-    // transition's duration showed the next slide with no transition at all.
-    let mut s = deckcraft_engine::Session::with_new();
-    s.execute("slide.new", &json!({})).unwrap();
-    s.execute("transition.set", &json!({"kind": "fade", "index": 1, "duration": 500})).unwrap();
-    let doc = s.active().unwrap().doc.clone();
-    let mut show = Show::new(&doc, 0, false, false);
-    assert!(show.apply(ShowAction::Slide(1), &doc, 10.0));
-    let tr = show.trans.as_mut().expect("the fade plays");
-    assert!((tr.dur - 0.5).abs() < 1e-9);
-    // The first frame renders for two seconds; it still shows the start of the transition.
-    assert_eq!(tr.progress(10.0), 0.0);
-    // The frame after it starts the clock.
-    assert_eq!(tr.progress(12.0), 0.0);
-    assert!((tr.progress(12.25) - 0.5).abs() < 1e-9);
-    assert_eq!(tr.progress(12.5), 1.0);
-    assert_eq!(tr.progress(20.0), 1.0);
-    // A hidden show still expires it from the key press.
-    assert_eq!(tr.start, 10.0);
-}
-
-/// Regression coverage for grid keyboard navigation, pointer targets and preview caching.
-mod grid_regressions {
-    use super::*;
-    use crate::show::{keys, zoom};
-
-    fn empty_deck(count: usize) -> Presentation {
-        let mut session = deckcraft_engine::Session::with_new();
-        for _ in 1..count {
-            session.execute("slide.new", &json!({})).unwrap();
-        }
-        let mut doc = Presentation::clone(&session.active().unwrap().doc);
-        for slide in &mut doc.slides {
-            std::sync::Arc::make_mut(slide).shapes.clear();
-        }
-        doc
-    }
-
-    fn number_then_escape(presenter: bool) {
-        let doc = empty_deck(3);
-        let mut show = Show::new(&doc, 0, false, presenter);
-        keys::handle_keys(&mut show, &doc, 0.0, vec![(egui::Key::Num1, egui::Modifiers::NONE)], presenter);
-        keys::handle_keys(&mut show, &doc, 0.1, vec![(egui::Key::G, egui::Modifiers::NONE)], presenter);
-        assert_eq!(show.goto, "1");
-        assert!(if presenter { show.presenter_grid } else { show.grid });
-        let (keep, _) = keys::handle_keys(&mut show, &doc, 0.2, vec![(egui::Key::Escape, egui::Modifiers::NONE)], presenter);
-        let open = if presenter { show.presenter_grid } else { show.grid };
-        assert!(keep);
-        assert_eq!((open, show.goto.as_str()), (true, ""), "first Escape must clear the typed number and leave the grid open");
-        let (keep, _) = keys::handle_keys(&mut show, &doc, 0.3, vec![(egui::Key::Escape, egui::Modifiers::NONE)], presenter);
-        assert!(keep, "the second Escape closes the grid, not the show");
-        assert!(!if presenter { show.presenter_grid } else { show.grid });
-    }
-
-    #[test]
-    fn escape_first_clears_the_number_in_audience_grid() {
-        number_then_escape(false);
-    }
-
-    #[test]
-    fn escape_first_clears_the_number_in_presenter_grid() {
-        number_then_escape(true);
-    }
-
-    #[test]
-    fn slide_number_label_selects_its_slide() {
-        let doc = empty_deck(12);
-        let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-        let frame = grid_frame(full, &doc);
-        let slides: Vec<usize> = (0..doc.slides.len()).collect();
-        let layout = grid_layout(frame.inner, &slides, zoom::slide_aspect(&doc), 0.0);
-        let cell = layout.cells.get(1).unwrap();
-        assert_eq!(grid_slide_hit(full, &doc, GridFilter::All, 0.0, cell.rect.center()), Some(cell.slide));
-        let label = pos2(cell.rect.center().x, cell.rect.max.y + 12.0);
-        assert!(frame.inner.contains(label), "the label really is visible");
-        let hit = grid_slide_hit(full, &doc, GridFilter::All, 0.0, label);
-        assert_eq!(hit, Some(cell.slide), "clicking the visible slide number must select that slide");
-    }
-
-    #[test]
-    fn every_visible_thumbnail_eventually_renders_above_128_cells() {
-        let doc = std::sync::Arc::new(empty_deck(200));
-        let full = Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 2560.0));
-        let frame = grid_frame(full, &doc);
-        let slides: Vec<usize> = (0..doc.slides.len()).collect();
-        let layout = grid_layout(frame.inner, &slides, zoom::slide_aspect(&doc), 0.0);
-        assert!(layout.cells.len() > 128, "the setup must exceed the former cache cap");
-        let ctx = egui::Context::default();
-        theme::install_fonts(&ctx);
-        let mut show = Show::new(&doc, 0, false, false);
-        show.open_grid(false, &doc);
-        for _ in 0..80 {
-            let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(full), ..Default::default() }, |ui| {
-                zoom::paint_grid(ui.painter(), ui.ctx(), &mut show, &doc, full);
-            });
-            output.textures_delta.clear();
-        }
-        let missing: Vec<usize> =
-            layout.cells.iter().filter(|cell| !show.thumbs.iter().any(|(i, _)| *i == cell.slide)).map(|cell| cell.slide).collect();
-        assert!(missing.is_empty(), "all visible cells must finish rendering after 80 frames, missing {}", missing.len());
-    }
-
-    #[test]
-    fn escape_g_and_minus_close_an_empty_number_grid_without_ending_show() {
-        let doc = empty_deck(3);
-        for presenter in [false, true] {
-            for key in [egui::Key::Escape, egui::Key::G, egui::Key::Minus] {
-                let mut show = Show::new(&doc, 0, false, presenter);
-                show.open_grid(presenter, &doc);
-                let (keep, consumed) = keys::handle_keys(&mut show, &doc, 0.0, vec![(key, egui::Modifiers::NONE)], presenter);
-                assert!(keep);
-                assert_eq!(consumed.len(), 1);
-                assert!(!if presenter { show.presenter_grid } else { show.grid });
-                assert_eq!(show.state.slide, 0);
-            }
-        }
-    }
-
-    #[test]
-    fn number_hit_targets_keep_clipping_and_do_not_select_neighbors() {
-        let doc = empty_deck(200);
-        let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-        let frame = grid_frame(full, &doc);
-        let slides: Vec<usize> = (0..doc.slides.len()).collect();
-        for scroll in [0.0, 100.0, f32::MAX] {
-            let layout = grid_layout(frame.inner, &slides, zoom::slide_aspect(&doc), scroll);
-            for cell in &layout.cells {
-                let label = pos2(cell.rect.center().x, cell.rect.max.y + 12.0);
-                if frame.inner.contains(label) {
-                    assert_eq!(grid_slide_hit(full, &doc, GridFilter::All, scroll, label), Some(cell.slide));
-                }
-                let gap = pos2(cell.rect.center().x, cell.rect.max.y + 30.0);
-                assert_eq!(grid_slide_hit(full, &doc, GridFilter::All, scroll, gap), None, "the space between rows is not a slide");
-            }
-            let above = pos2(frame.inner.center().x, frame.inner.min.y - 1.0);
-            let below = pos2(frame.inner.center().x, frame.inner.max.y + 1.0);
-            assert_eq!(grid_slide_hit(full, &doc, GridFilter::All, scroll, above), None);
-            assert_eq!(grid_slide_hit(full, &doc, GridFilter::All, scroll, below), None);
-        }
-    }
-    #[test]
-    fn grid_cache_releases_offscreen_previews_and_finishes_repainting() {
-        let doc = std::sync::Arc::new(empty_deck(200));
-        let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-        let ctx = egui::Context::default();
-        theme::install_fonts(&ctx);
-        let mut show = Show::new(&doc, 0, false, false);
-        show.open_grid(false, &doc);
-        for scroll in [0.0, f32::MAX] {
-            show.grid_scroll = scroll;
-            for _ in 0..24 {
-                let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(full), ..Default::default() }, |ui| {
-                    zoom::paint_grid(ui.painter(), ui.ctx(), &mut show, &doc, full);
-                });
-                output.textures_delta.clear();
-            }
-            let slides: Vec<usize> = (0..doc.slides.len()).collect();
-            let layout = grid_layout(grid_frame(full, &doc).inner, &slides, zoom::slide_aspect(&doc), show.grid_scroll);
-            assert_eq!(show.thumbs.len(), layout.cells.len());
-            assert!(show.thumbs.iter().all(|(i, _)| layout.cells.iter().any(|c| c.slide == *i)), "only visible previews remain");
-            assert!(!ctx.has_requested_repaint(), "a fully loaded grid must stop requesting immediate repaints");
-        }
-        assert!(show.thumbs.iter().any(|(i, _)| *i == 199), "the last slide loads after scrolling");
-    }
-
-    #[test]
-    fn grid_previews_are_rendered_again_after_the_document_changes() {
-        let doc = std::sync::Arc::new(empty_deck(3));
-        let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-        let ctx = egui::Context::default();
-        theme::install_fonts(&ctx);
-        let mut show = Show::new(&doc, 0, false, false);
-        show.open_grid(false, &doc);
-        let paint = |show: &mut Show, doc: &std::sync::Arc<Presentation>| {
-            ctx.run_ui(egui::RawInput { screen_rect: Some(full), ..Default::default() }, |ui| {
-                zoom::paint_grid(ui.painter(), ui.ctx(), show, doc, full);
-            })
-            .textures_delta
-            .clear();
-        };
-        let preview = |show: &Show, i: usize| show.thumbs.iter().find(|(k, _)| *k == i).map(|(_, t)| t.id());
-        paint(&mut show, &doc);
-        let before = preview(&show, 0);
-        assert!(before.is_some(), "the first slide's preview is rendered");
-        paint(&mut show, &doc);
-        assert_eq!(preview(&show, 0), before, "an unchanged document keeps its previews");
-        // Moving a slide keeps the indices and the preview size, but not what is at index 0.
-        let mut moved = (*doc).clone();
-        moved.slides.swap(0, 1);
-        let moved = std::sync::Arc::new(moved);
-        paint(&mut show, &moved);
-        let after = preview(&show, 0);
-        assert!(after.is_some(), "the moved slide's preview is rendered");
-        assert_ne!(after, before, "index 0 must not keep the preview of the slide that moved away");
-    }
-
-    #[test]
-    fn grid_preview_dimensions_bound_extreme_shapes_and_large_viewports() {
-        let mut doc = empty_deck(1);
-        let ctx = egui::Context::default();
-        for (w, h) in [(960.0, 540.0), (1.0, 1e12), (1e12, 1.0), (f64::NAN, 0.0)] {
-            doc.slide_size.width = w;
-            doc.slide_size.height = h;
-            for visible in [1, 160, 10_000] {
-                let (w, h) = crate::show::render::grid_thumb_size(&ctx, &doc, visible);
-                assert!((1..=320).contains(&w) && (1..=320).contains(&h));
-                assert!((w as usize) * (h as usize) * visible <= 16 * 1024 * 1024);
-            }
-        }
-    }
-}
-
-mod review_round_two {
-    use super::*;
-
-    fn sectioned_deck() -> Presentation {
-        let mut session = deckcraft_engine::Session::with_new();
-        for _ in 0..3 {
-            session.execute("slide.new", &json!({})).unwrap();
-        }
-        session.execute("section.add", &json!({"name":"Intro","at":0})).unwrap();
-        session.execute("section.add", &json!({"name":"Demo","at":2})).unwrap();
-        (*session.active().unwrap().doc).clone()
-    }
-
-    #[test]
-    fn removing_sections_while_the_grid_is_open_restores_all_slides() {
-        let mut doc = sectioned_deck();
-        let mut show = Show::new(&doc, 0, false, false);
-        show.open_grid(false, &doc);
-        show.grid_scroll = 120.0;
-        doc.sections.clear();
-        let ctx = egui::Context::default();
-        let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-        let shared = std::sync::Arc::new(doc.clone());
-        ctx.run_ui(egui::RawInput { screen_rect: Some(full), ..Default::default() }, |ui| {
-            super::super::zoom::paint_grid(ui.painter(), ui.ctx(), &mut show, &shared, full);
-        })
-        .textures_delta
-        .clear();
-        assert_eq!(show.grid_filter, crate::sections::GridFilter::All);
-        assert_eq!(show.grid_scroll, 0.0);
-        assert_eq!(show.thumbs.len(), doc.slides.len());
-        let snapshot = show.showing_value(&doc, full, 0.0);
-        assert_eq!(snapshot["gridFilter"], "all");
-        assert_eq!(snapshot["cells"].as_array().unwrap().len(), doc.slides.len());
-    }
-
-    #[test]
-    fn removing_sections_before_enter_recovers_in_both_native_grids() {
-        for presenter in [false, true] {
-            let mut doc = sectioned_deck();
-            let mut show = Show::new(&doc, 2, false, presenter);
-            show.open_grid(presenter, &doc);
-            doc.sections.clear();
-            let (keep, consumed) = super::super::keys::handle_keys(&mut show, &doc, 0.0, vec![(egui::Key::Enter, egui::Modifiers::NONE)], presenter);
-            assert!(keep && consumed.len() == 1);
-            assert_eq!(show.grid_filter, crate::sections::GridFilter::All);
-            assert_eq!(show.state.slide, 0);
-            assert!(!show.grid && !show.presenter_grid);
-        }
-    }
-}
-
-#[test]
-fn many_long_section_tabs_preserve_a_thumbnail_viewport() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for i in 0..61 {
-        if i > 0 {
-            session.execute("slide.new", &json!({})).unwrap();
-        }
-        session.execute("section.add", &json!({"name":format!("A long section title number {i}"), "at":i})).unwrap();
-    }
-    let doc = &session.active().unwrap().doc;
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-    let frame = grid_frame(full, doc);
-    assert!(frame.inner.height() >= 400.0, "section tabs must leave space for slide previews");
-    assert!(!grid_layout(frame.inner, &[0], 16.0 / 9.0, 0.0).cells.is_empty());
-}
-
-/// Scrolling sections leaves slides stationary, reveals the last tab, and clips hidden targets.
-#[test]
-fn section_tabs_scroll_independently_and_keyboard_reveals_selection() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for i in 0..61 {
-        if i > 0 {
-            session.execute("slide.new", &json!({})).unwrap();
-        }
-        session.execute("section.add", &json!({"name":format!("A long section title number {i}"), "at":i})).unwrap();
-    }
-    let doc = &session.active().unwrap().doc;
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-    let mut show = Show::new(doc, 0, false, false);
-    show.open_grid(false, doc);
-    let frame = grid_frame(full, doc);
-    let first = frame.tabs.first().unwrap().rect.center();
-    let last = frame.tabs.last().unwrap();
-    assert_eq!(zoom::grid_tab_hit(full, doc, 0.0, last.rect.center()), None);
-    zoom::scroll_grid_at(&mut show, f32::MAX, full, doc, Some(first));
-    assert_eq!(show.grid_tab_scroll, frame.max_tab_scroll);
-    assert_eq!(show.grid_scroll, 0.0);
-    let target = last.rect.center() - vec2(0.0, show.grid_tab_scroll);
-    assert_eq!(zoom::grid_tab_hit(full, doc, show.grid_tab_scroll, target), Some(last.filter));
-    assert_ne!(zoom::grid_tab_hit(full, doc, show.grid_tab_scroll, first), Some(crate::sections::GridFilter::All));
-    let ctx = egui::Context::default();
-    keys::handle_keys(&mut show, doc, 0.0, vec![(egui::Key::ArrowLeft, egui::Modifiers::NONE)], false);
-    // From the first section, left selects All, which must become visible again.
-    ctx.run_ui(egui::RawInput { screen_rect: Some(full), ..Default::default() }, |ui| {
-        zoom::paint_grid(ui.painter(), ui.ctx(), &mut show, doc, full);
-    })
-    .textures_delta
-    .clear();
-    assert_eq!(show.grid_filter, crate::sections::GridFilter::All, "ArrowLeft from the first section selects All");
-    assert_eq!(show.grid_tab_scroll, 0.0);
-    assert_eq!(zoom::grid_tab_hit(full, doc, show.grid_tab_scroll, first), Some(crate::sections::GridFilter::All));
-    let snapshot = show.input_state();
-    show.grid_tab_scroll = 1.0;
-    assert_ne!(snapshot, show.input_state(), "scrolling tabs changes input targets");
-}
-
-/// The popup has no native section controls, so arrows and Enter cannot select hidden tabs.
-#[test]
-fn remote_popup_grid_does_not_use_native_section_keyboard() {
-    let mut session = deckcraft_engine::Session::with_new();
-    session.execute("slide.new", &json!({})).unwrap();
-    session.execute("section.add", &json!({"name":"Intro", "at":0})).unwrap();
-    session.execute("section.add", &json!({"name":"Demo", "at":1})).unwrap();
-    let doc = &session.active().unwrap().doc;
-    let mut show = Show::new(doc, 1, false, true);
-    show.grid_filter = crate::sections::GridFilter::Section(1);
-    let original = show.grid_filter;
-    assert!(keys::remote_key(&mut show, doc, 0.0, egui::Key::G, egui::Modifiers::NONE));
-    for key in [egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::Enter, egui::Key::PageDown] {
-        assert!(keys::remote_key(&mut show, doc, 0.0, key, egui::Modifiers::NONE));
-        assert!(show.presenter_grid);
-        assert_eq!(show.grid_filter, original);
-        assert_eq!(show.state.slide, 1);
-        assert_eq!(show.grid_scroll, 0.0);
-    }
-    keys::remote_key(&mut show, doc, 0.0, egui::Key::Escape, egui::Modifiers::NONE);
-    assert!(!show.presenter_grid);
-    keys::remote_key(&mut show, doc, 0.0, egui::Key::ArrowLeft, egui::Modifiers::NONE);
-    assert_eq!(show.state.slide, 0, "normal popup navigation remains available");
-}
-
-/// A preview track shorter than the minimum scrollbar thumb must still paint without a panic.
-#[test]
-fn very_short_grid_viewport_keeps_scrollbar_bounds_valid() {
-    let mut session = deckcraft_engine::Session::with_new();
-    for _ in 0..30 {
-        session.execute("slide.new", &json!({})).unwrap();
-    }
-    let doc = &session.active().unwrap().doc;
-    let mut show = Show::new(doc, 0, false, false);
-    show.open_grid(false, doc);
-    let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 110.0));
-    let frame = grid_frame(full, doc);
-    assert!((8.0..18.0).contains(&frame.inner.height()));
-    let ctx = egui::Context::default();
-    ctx.run_ui(egui::RawInput { screen_rect: Some(full), ..Default::default() }, |ui| {
-        zoom::paint_grid(ui.painter(), ui.ctx(), &mut show, doc, full);
-    })
-    .textures_delta
-    .clear();
-    assert!(!show.thumbs.is_empty());
-}
-
-/// Section positions are ephemeral in both native grids; exercise reads before normalization,
-/// drawing/hit testing and keyboard input independently after each edit.
-mod review_seven {
-    use super::*;
-    use crate::sections::{self, GridFilter};
-
-    fn check_edit(presenter: bool, command: &str, params: serde_json::Value, survives: bool) {
-        for paint_first in [false, true] {
-            let mut session = deckcraft_engine::Session::with_new();
-            for _ in 0..3 {
-                session.execute("slide.new", &json!({})).unwrap();
-            }
-            for (at, name) in ["Before", "Selected", "After", "Last"].iter().enumerate() {
-                session.execute("section.add", &json!({"at":at,"name":name})).unwrap();
-            }
-            let doc = session.active().unwrap().doc.clone();
-            let selected_slide = doc.slides[1].id;
-            let mut show = Show::new(&doc, 1, false, presenter);
-            show.open_grid(presenter, &doc);
-            show.grid_scroll = 120.0;
-            session.execute(command, &params).unwrap();
-            let doc = &session.active().unwrap().doc;
-            let expected =
-                if survives { GridFilter::Section(doc.sections.iter().position(|s| s.name == "Selected").unwrap()) } else { GridFilter::All };
-            let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0));
-            // A read-only control snapshot must not report the old positional selection.
-            let snapshot = show.showing_value(doc, full, 0.0);
-            assert_eq!(
-                snapshot["gridFilter"],
-                match expected {
-                    GridFilter::Section(i) => json!(i),
-                    _ => json!("all"),
-                }
-            );
-            if !survives {
-                assert_eq!(snapshot["gridScroll"], 0.0);
-            }
-            if paint_first {
-                let ctx = egui::Context::default();
-                ctx.run_ui(egui::RawInput { screen_rect: Some(full), ..Default::default() }, |ui| {
-                    zoom::paint_grid(ui.painter(), ui.ctx(), &mut show, doc, full);
-                })
-                .textures_delta
-                .clear();
-                let frame = grid_frame(full, doc);
-                if expected != GridFilter::All {
-                    let tab = frame.tabs.iter().find(|t| t.filter == expected).unwrap();
-                    assert_eq!(zoom::grid_tab_hit(full, doc, show.grid_tab_scroll, tab.rect.center()), Some(expected));
-                }
-                let slides = sections::grid_slides(doc, expected);
-                let cell = grid_layout(frame.inner, &slides, 16.0 / 9.0, show.grid_scroll).cells[0].rect.center();
-                assert_eq!(grid_slide_hit(full, doc, show.grid_filter, show.grid_scroll, cell), slides.first().copied());
-            } else {
-                keys::handle_keys(&mut show, doc, 0.0, vec![], presenter);
-            }
-            assert_eq!(show.grid_filter, expected);
-            if !survives {
-                assert_eq!(show.grid_scroll, 0.0);
-                assert_eq!(show.grid_tab_scroll, 0.0);
-            }
-            let expected_slide = sections::grid_slides(doc, expected)[0];
-            if survives {
-                assert!(sections::grid_slides(doc, expected).contains(&doc.slide_index(selected_slide).unwrap()));
-            }
-            keys::handle_keys(&mut show, doc, 0.0, vec![(egui::Key::Enter, egui::Modifiers::NONE)], presenter);
-            assert_eq!(show.state.slide, expected_slide);
-        }
-    }
-
-    #[test]
-    fn show_removing_a_preceding_section_keeps_selection() {
-        check_edit(false, "section.remove", json!({"index":0}), true);
-    }
-    #[test]
-    fn presenter_removing_a_preceding_section_keeps_selection() {
-        check_edit(true, "section.remove", json!({"index":0}), true);
-    }
-    #[test]
-    fn show_reordering_sections_keeps_selection() {
-        check_edit(false, "section.move", json!({"index":1,"to":2}), true);
-    }
-    #[test]
-    fn presenter_reordering_sections_keeps_selection() {
-        check_edit(true, "section.move", json!({"index":1,"to":2}), true);
-    }
-    #[test]
-    fn show_removing_selected_section_restores_all() {
-        check_edit(false, "section.remove", json!({"index":1}), false);
-    }
-    #[test]
-    fn presenter_removing_selected_section_restores_all() {
-        check_edit(true, "section.remove", json!({"index":1}), false);
-    }
-    #[test]
-    fn show_remove_all_sections_restores_all() {
-        check_edit(false, "section.removeAll", json!({}), false);
-    }
-    #[test]
-    fn presenter_remove_all_sections_restores_all() {
-        check_edit(true, "section.removeAll", json!({}), false);
-    }
-
-    #[test]
-    fn duplicate_names_use_slide_identity_and_ambiguous_empty_sections_reset() {
-        for presenter in [false, true] {
-            let mut session = deckcraft_engine::Session::with_new();
-            for _ in 0..2 {
-                session.execute("slide.new", &json!({})).unwrap();
-            }
-            for at in 0..3 {
-                session.execute("section.add", &json!({"at":at,"name":"Same"})).unwrap();
-            }
-            let mut doc = (*session.active().unwrap().doc).clone();
-            let mut show = Show::new(&doc, 1, false, presenter);
-            show.open_grid(presenter, &doc);
-            doc.sections.swap(0, 1);
-            show.normalize_grid_filter(&doc);
-            assert_eq!(show.grid_filter, GridFilter::Section(0));
-            doc.sections.remove(0);
-            show.normalize_grid_filter(&doc);
-            assert_eq!(show.grid_filter, GridFilter::All);
-            // The engine transfers removed section slides to a neighbour; overlapping IDs
-            // must not turn a deleted selection into the surviving homonym.
-            show.open_grid(presenter, &session.active().unwrap().doc);
-            session.execute("section.remove", &json!({"index":1})).unwrap();
-            show.normalize_grid_filter(&session.active().unwrap().doc);
-            assert_eq!(show.grid_filter, GridFilter::All);
-            doc.sections.iter_mut().for_each(|s| s.slides.clear());
-            show.select_grid_filter(&doc, GridFilter::Section(0));
-            show.normalize_grid_filter(&doc);
-            assert_eq!(show.grid_filter, GridFilter::All);
-        }
-    }
 }

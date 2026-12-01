@@ -446,8 +446,7 @@ agile encryption and an open-password prompt; RC4 CryptoAPI `.ppt` files already
 
 Detail in [ui-parity.md](ui-parity.md).
 
-- **No native macOS menu bar.** `menus::menu_tree()` exists but nothing installs it. 3–5 h. **Beta
-  blocker.**
+- **No native macOS menu bar.** 3–5 h. **Beta blocker.**
 - **Format Shape pane thinner than PowerPoint's** (Fill/Line/Effects/Size/Text Box pages, picture
   and texture options, 3-D; Text Options has Text Fill, Text Outline with dash, Text direction and
   Do not rotate text, but no Text Effects page). 6–10 h. **Beta blocker.**

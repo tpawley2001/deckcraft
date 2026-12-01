@@ -3,9 +3,10 @@
 //! and Macro-Enabled Show (`.ppsm`), as PowerPoint's Save As type list does.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::path::Path;
+use std::sync::Arc;
 
+use craft::host::ScriptedFiles;
 use serde_json::json;
 
 use super::{Services, SlideApp};
@@ -31,57 +32,53 @@ fn save_as_ooxml_variants_are_listed_after_pptx_in_powerpoints_order() {
     }
 }
 
+/// The app on a file service that answers every Save with the suggested name, on the web
+/// (`browser`: a download) or the desktop (a save picker).
+fn scripted(browser: bool) -> (egui_kittest::Harness<'static, SlideApp>, Arc<ScriptedFiles>) {
+    let files = ScriptedFiles::new().saving_suggested();
+    let files = Arc::new(if browser { files.in_browser() } else { files });
+    let installed = files.clone();
+    let h = crate::test_harness::harness_with(Session::with_new(), Services::default(), egui_kittest::Harness::builder(), move |platform| {
+        platform.host = platform.host.with_files(installed)
+    });
+    (h, files)
+}
+
 #[test]
 fn save_as_ooxml_variants_download_under_their_own_extension_on_the_web() {
-    let got: Rc<RefCell<Vec<(String, Vec<u8>)>>> = Rc::default();
-    let log = got.clone();
-    let services = Services {
-        download: Some(Box::new(move |name: &str, b: &[u8]| log.borrow_mut().push((name.to_string(), b.to_vec())))),
-        ..Default::default()
-    };
-    let mut app = SlideApp::new(Session::with_new(), services);
+    let (mut h, got) = scripted(true);
+    let app = h.state_mut();
     let title = app.session.active().unwrap().title();
     assert!(app.export_as("pptx", json!({})));
     for (id, _) in VARIANTS {
         assert!(app.export_as(id, json!({})), "export_as({id}) hands over a file");
     }
-    let got = got.borrow();
-    assert_eq!(got.len(), 1 + VARIANTS.len());
-    let pptx = &got[0].1;
+    let names: Vec<String> = got.requests().into_iter().map(|r| r.file_name.unwrap_or_default()).collect();
+    assert_eq!(names.len(), 1 + VARIANTS.len());
+    let pptx = got.file(Path::new(&names[0])).unwrap();
     for (i, (id, _)) in VARIANTS.iter().enumerate() {
-        let (name, bytes) = &got[i + 1];
+        let name = &names[i + 1];
         assert_eq!(name, &format!("{title}.{id}"));
+        let bytes = got.file(Path::new(name)).unwrap_or_else(|| panic!("{name} handed over"));
         assert!(bytes.starts_with(b"PK"), "{id} is a zip package");
         assert_ne!(bytes, pptx, "{id} is not written as a plain .pptx (its main content type differs)");
-        deckcraft_engine::cmd::file::open_presentation(name, bytes).unwrap_or_else(|e| panic!("{id} reopens: {e}"));
+        deckcraft_engine::cmd::file::open_presentation(name, &bytes).unwrap_or_else(|e| panic!("{id} reopens: {e}"));
     }
 }
 
 #[test]
 fn save_as_ooxml_variants_suggest_and_write_their_own_extension_on_the_desktop() {
-    let dir = std::env::temp_dir().join(format!("save_as_ooxml_variants_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let suggested: Rc<RefCell<Vec<String>>> = Rc::default();
-    let log = suggested.clone();
-    let out = dir.clone();
-    let services = Services {
-        pick_save: Some(Box::new(move |name: &str| {
-            log.borrow_mut().push(name.to_string());
-            Some(out.join(name).to_string_lossy().into_owned())
-        })),
-        ..Default::default()
-    };
-    let mut app = SlideApp::new(Session::with_new(), services);
+    let (mut h, got) = scripted(false);
+    let app = h.state_mut();
     let title = app.session.active().unwrap().title();
     for (id, _) in VARIANTS {
         assert!(app.export_as(id, json!({})), "export_as({id}) writes a file");
     }
-    let suggested = suggested.borrow();
+    let suggested: Vec<String> = got.requests().into_iter().map(|r| r.file_name.unwrap_or_default()).collect();
     for (i, (id, _)) in VARIANTS.iter().enumerate() {
         let name = format!("{title}.{id}");
         assert_eq!(suggested[i], name);
-        let bytes = std::fs::read(dir.join(&name)).unwrap_or_else(|e| panic!("{name} written: {e}"));
+        let bytes = got.file(Path::new(&name)).unwrap_or_else(|| panic!("{name} written"));
         assert!(bytes.starts_with(b"PK"), "{id} is a zip package");
     }
-    std::fs::remove_dir_all(&dir).ok();
 }

@@ -5,7 +5,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::{Services, SlideApp};
+use crate::Services;
 
 #[test]
 fn font_dropdown_on_ribbon_opens_and_selects_font() {
@@ -14,19 +14,19 @@ fn font_dropdown_on_ribbon_opens_and_selects_font() {
     let id = res["id"].as_u64().unwrap();
     session.execute("edit.select", &json!({"ids": [id]})).unwrap();
 
-    let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        SlideApp::new(session, Services::default()),
+    let mut harness = crate::test_harness::harness_with(
+        session,
+        Services::default(),
+        egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)),
+        |_| {},
     );
     harness.run_steps(2);
 
     harness.get_by_role_and_label(Role::ComboBox, "Font").click();
     harness.run_steps(2);
 
-    harness.get_by_label("Inter (Headings)").click();
+    // The row and its name both carry the label; the first is the row.
+    harness.query_all_by_label("Inter (Headings)").next().expect("the theme heading font row").click();
     harness.run_steps(2);
 
     let cur_font = harness.state_mut().session.execute("format.state", &json!({})).unwrap()["font"].as_str().unwrap().to_string();

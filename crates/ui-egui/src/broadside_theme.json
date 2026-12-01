@@ -1,0 +1,52 @@
+{
+  "schema": "craft-design-theme",
+  "schema_version": 1,
+  "id": "broadside.parchment",
+  "name": "Parchment and Midnight Sea",
+  "version": 1,
+  "variants": "both",
+  "contrast_intent": "standard",
+  "seeds": {
+    "accent": "#b8860b",
+    "neutral": "#8c6d46",
+    "status": {
+      "bad": "#8b1e1e",
+      "good": "#4e712e",
+      "info": "#1f3a4d",
+      "warn": "#b8860b"
+    }
+  },
+  "shape": null,
+  "light": {
+    "accent.solid": "#b8860b",
+    "accent.text": "#6f5207",
+    "line.border": "#8c6d46",
+    "line.divider": "#cfba8f",
+    "state.hover": "#e0cda3",
+    "state.pressed": "#d5bf90",
+    "surface.background": "#f4e9d0",
+    "surface.canvas": "#e4d4af",
+    "surface.panel": "#eadbb8",
+    "surface.sunken": "#fbf5e6",
+    "status.bad.fg": "#8b1e1e",
+    "text.faint": "#6b5a43",
+    "text.muted": "#5a452e",
+    "text.normal": "#2b1d0e"
+  },
+  "dark": {
+    "accent.solid": "#d4a017",
+    "accent.text": "#d4a017",
+    "line.border": "#3a4f5c",
+    "line.divider": "#2c3f4b",
+    "state.hover": "#1f3441",
+    "state.pressed": "#294252",
+    "surface.background": "#0f1b24",
+    "surface.canvas": "#0b151c",
+    "surface.panel": "#16262f",
+    "surface.sunken": "#0c161d",
+    "status.bad.fg": "#e37b6e",
+    "text.faint": "#9aa29c",
+    "text.muted": "#bcb095",
+    "text.normal": "#e8dcc0"
+  }
+}

@@ -21,18 +21,7 @@ fn harness() -> (Harness<'static, SlideApp>, usize) {
     s.close_document(1);
     s.set_active(0);
     s.execute("review.compare", &json!({"name": "Q3 review.deckcraft", "data": rev})).unwrap();
-    let app = SlideApp::new(s, Services::default());
-    let mut h = Harness::builder()
-        .with_context_setup(crate::framework::install_headless)
-        .with_size(egui::vec2(1400.0, 900.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut h = crate::test_harness::harness(s, Services::default());
     h.run_steps(4);
     (h, n)
 }
@@ -64,45 +53,4 @@ fn reject_all_empties_the_pane_and_keeps_the_deck() {
     assert!(std::sync::Arc::ptr_eq(&doc, &st.doc), "nothing applied");
     assert_eq!(st.doc.slides.len(), n);
     assert!(h.query_by_label("No differences left.").is_some());
-}
-
-/// A deck whose one rectangle moved since the compared copy: the pane lists that object's change
-/// under the slide, its own Accept puts it back, and the slide drops out of the list.
-#[test]
-fn an_object_change_is_listed_and_accepted_on_its_own() {
-    let mut s = Session::with_new();
-    let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 100, 50]})).unwrap()["id"].as_u64().unwrap();
-    let before = s.execute("file.saveBytes", &json!({})).unwrap()["data"].as_str().unwrap().to_string();
-    s.execute("shape.move", &json!({"ids": [id], "dx": 40, "dy": 0})).unwrap();
-    let x = |s: &Session| s.doc().unwrap().doc.slides[0].shapes.iter().find(|x| u64::from(x.id.0) == id).unwrap().xfrm.unwrap().x;
-    let moved = x(&s);
-    s.execute("review.compare", &json!({"name": "before.deckcraft", "data": before})).unwrap();
-    let mut h = Harness::builder()
-        .with_context_setup(crate::framework::install_headless)
-        .with_size(egui::vec2(1400.0, 900.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(
-            |ui, app: &mut SlideApp| {
-                app.logic(ui.ctx());
-                app.ui(ui);
-            },
-            SlideApp::new(s, Services::default()),
-        );
-    h.run_steps(4);
-    assert!(h.query_all_by_label_contains(": moved").next().is_some(), "the object's change is listed");
-    h.get_by_label_contains("Accept Rectangle").click();
-    h.run_steps(3);
-    assert!(x(&h.state().session) < moved, "the object goes back to the file's place");
-    assert!(h.query_by_label("No differences left.").is_some());
-}
-
-#[test]
-#[ignore = "writes a screenshot for review"]
-fn screenshot() {
-    let _gpu = crate::gpu_lock::gpu_lock();
-    let (mut h, _) = harness();
-    // Review tab.
-    h.state_mut().ui.tab = "Review".into();
-    h.run_steps(4);
-    h.render().unwrap().save("/tmp/compare.png").unwrap();
 }

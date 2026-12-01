@@ -11,7 +11,9 @@
 //! settings or the network; the GPU (or a software adapter) renders through wgpu.
 
 use deckcraft_engine::Session;
-use deckcraft_ui_egui::{Services, SlideApp};
+use std::sync::Arc;
+
+use deckcraft_ui_egui::{Platform, SlideApp};
 use serde_json::json;
 
 type Setup = fn(&mut SlideApp);
@@ -50,6 +52,45 @@ fn scenes() -> Vec<(&'static str, Setup)> {
     ]
 }
 
+/// The window as the desktop app builds it, with settings in memory and no file service.
+fn platform() -> Platform {
+    let host = craft::host::Host::builder(craft::host::AppInfo {
+        id: "deckcraft",
+        name: deckcraft_ui_egui::flavor::app_name(),
+        version: deckcraft_ui_egui::flavor::version(),
+    })
+    .files(Arc::new(craft::host::ScriptedFiles::new()))
+    .build();
+    let clipboard = craft::platform::clipboard::Clipboard::new(craft::platform::clipboard::MemoryClipboard::default());
+    Platform {
+        install: craft::ui::runtime::InstallSpec::new(Default::default(), Arc::new(craft::window::system::SystemWindows))
+            .app_id("deckcraft")
+            .clipboard(clipboard),
+        host,
+        settings: craft::settings::Location::Memory,
+        intake: None,
+        audio_out: None,
+        control: None,
+        frame: craft::window::policy::Frame::Native,
+        at_exit: None,
+    }
+}
+
+/// The window as the desktop app runs it: input hook, logic, then the whole window.
+struct Shot(SlideApp);
+
+impl eframe::App for Shot {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.0.raw_input_hook(ctx, raw);
+    }
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.0.logic(ctx);
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.0.ui(ui);
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let dir = std::path::PathBuf::from(args.next().unwrap_or_else(|| ".".into()));
@@ -60,25 +101,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if only.as_deref().is_some_and(|o| o != name) {
             continue;
         }
-        let mut app = SlideApp::new(Session::new(), Services::default());
-        setup(&mut app);
         let mut h = egui_kittest::Harness::builder()
             .with_size(egui::vec2(1440.0, 900.0))
             .with_pixels_per_point(1.0)
             .with_step_dt(1.0 / 30.0)
             .wgpu()
-            .build_ui_state(
-                |ui, app: &mut SlideApp| {
-                    app.logic(ui.ctx());
-                    // The harness frames its UI with an 8 pt margin; the desktop app's root UI is
-                    // the whole window, so draw there.
-                    let whole = ui.ctx().content_rect();
-                    let mut root = ui.new_child(egui::UiBuilder::new().max_rect(whole));
-                    root.set_clip_rect(whole);
-                    app.ui(&mut root);
-                },
-                app,
-            );
+            .build_eframe(move |cc| {
+                let mut app = SlideApp::new(&cc.egui_ctx, platform()).unwrap_or_else(|e| panic!("window: {e}"));
+                app.session = Session::new();
+                setup(&mut app);
+                Shot(app)
+            });
         // Thumbnails and slide pictures arrive over a few frames.
         h.run_steps(40);
         let image = h.render()?;
