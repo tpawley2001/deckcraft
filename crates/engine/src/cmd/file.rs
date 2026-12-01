@@ -1255,14 +1255,16 @@ mod tests {
             assert!(s.execute("file.save", &json!({"path": path.to_str().unwrap()})).is_err(), "{ext}: an explicit path is refused");
             assert_eq!(std::fs::read(&path).unwrap(), b"ORIGINAL", "{ext}");
         }
-        // The formats we write still save in place, and an explicit format still wins.
+        // The formats we write still save in place; an explicit format must match the extension
+        // (pptx bytes under a .pptm name would lie about the file type).
         for ext in ["pptx", "deckcraft", "odp"] {
             let path = dir.join(format!("deck.{ext}"));
             let v = s.execute("file.save", &json!({"path": path.to_str().unwrap()})).unwrap();
             assert!(v["bytes"].as_u64().unwrap_or(0) > 0, "{ext}: {v}");
         }
         let odd = dir.join("deck.pptm");
-        assert!(s.execute("file.save", &json!({"path": odd.to_str().unwrap(), "format": "pptx"})).is_ok());
+        assert!(s.execute("file.save", &json!({"path": odd.to_str().unwrap(), "format": "pptm"})).is_ok());
+        assert!(s.execute("file.save", &json!({"path": odd.to_str().unwrap(), "format": "pptx"})).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

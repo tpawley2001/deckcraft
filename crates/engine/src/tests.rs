@@ -8196,9 +8196,11 @@ fn unsupported_extensionless_save_is_refused_even_with_an_explicit_format() {
 fn save_bytes_rejects_an_unknown_format() {
     let mut s = Session::new();
     sample::open_sample(&mut s).unwrap();
-    let err = s.execute("file.saveBytes", &json!({"format": "odp"})).unwrap_err();
+    // `odp` is a format this fork writes, so use one no writer handles.
+    let err = s.execute("file.saveBytes", &json!({"format": "svg"})).unwrap_err();
     assert!(err.to_string().contains("unknown save format"), "{err}");
     assert!(s.execute("file.saveBytes", &json!({"format": "deckcraft"})).is_ok());
+    assert!(s.execute("file.saveBytes", &json!({"format": "odp"})).is_ok());
 }
 
 #[test]
