@@ -205,7 +205,7 @@ pub(crate) fn show_editor(app: &mut SlideApp, ui: &mut Ui) {
 /// stay as they are.
 fn follow_selection(app: &mut SlideApp, ctx: &egui::Context) {
     let selected: Vec<u32> = app.session.active().map(|d| d.selected_shapes().iter().map(|s| s.id.0).collect()).unwrap_or_default();
-    let key = egui::Id::new("format-pane-follows-selection");
+    let key = egui::Id::unique("deckcraft.format-pane-follows-selection");
     let previous = ctx.data_mut(|d| d.get_temp::<Vec<u32>>(key));
     if previous.as_ref() == Some(&selected) {
         return;
