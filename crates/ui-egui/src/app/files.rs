@@ -217,7 +217,7 @@ impl SlideApp {
     }
 
     /// Exports the active presentation as `fmt` (`pdf`, `png`, `pngAll`, `jpeg`, `jpegAll`, `pptx`,
-    /// `deckcraft`, `outline`) through the installed file service. `extra` supplies export options.
+    /// `picture-presentation`, `deckcraft`, `outline`, `rtf`, `gif`) through the installed file service. `extra` supplies export options.
     /// The presentation keeps its own file; a pending ticket returns false until it settles.
     pub fn export_as(&mut self, fmt: &str, extra: Value) -> bool {
         succeeded(&self.export_copies(fmt, extra, None))
@@ -239,6 +239,7 @@ impl SlideApp {
             "potm" => ("potm", "potm", false),
             "ppsx" => ("ppsx", "ppsx", false),
             "ppsm" => ("ppsm", "ppsm", false),
+            "picture-presentation" => ("pptx", "picture-presentation", false),
             "odp" => ("odp", "odp", false),
             "outline" | "txt" => ("txt", "outline", false),
             "rtf" => ("rtf", "rtf", false),

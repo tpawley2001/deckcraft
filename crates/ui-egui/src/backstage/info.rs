@@ -20,13 +20,18 @@ use craft::ui::style::{TypeRole, Variant};
 use craft::ui::text::TextField;
 
 /// Save As and Change File Type: (id for [`SlideApp::export_as`], label, detail).
-pub const SAVE_TYPES: [(&str, &str, &str); 15] = [
+pub const SAVE_TYPES: [(&str, &str, &str); 16] = [
     ("pptx", "PowerPoint Presentation (*.pptx)", "Opens in PowerPoint and other presentation apps"),
     ("pptm", "PowerPoint Macro-Enabled Presentation (*.pptm)", "A presentation that can keep its macros"),
     ("potx", "PowerPoint Template (*.potx)", "A template new presentations can start from"),
     ("potm", "PowerPoint Macro-Enabled Template (*.potm)", "A template that can keep its macros"),
     ("ppsx", "PowerPoint Show (*.ppsx)", "Opens straight into the slide show"),
     ("ppsm", "PowerPoint Macro-Enabled Show (*.ppsm)", "A slide show that can keep its macros"),
+    (
+        "picture-presentation",
+        "PowerPoint Picture Presentation (*.pptx)",
+        "Each slide becomes one picture, so fonts and layout look the same everywhere",
+    ),
     ("deckcraft", "Broadside Presentation (*.deckcraft)", "Broadside's own format (the DeckCraft format): everything is kept"),
     ("odp", "OpenDocument Presentation (*.odp)", "Opens in LibreOffice Impress and other ODF apps; some effects are lost"),
     ("pdf", "PDF (*.pdf)", "A fixed copy that keeps its layout on any device"),
