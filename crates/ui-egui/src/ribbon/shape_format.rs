@@ -186,7 +186,8 @@ pub(crate) fn shape_format(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
                 }
                 if let Some(sh) = app.session.active().and_then(|d| d.selected_shapes().first().map(|s| (*s).clone())) {
                     Divider::horizontal().show(ui);
-                    crate::panes::text_transparency_slider(app, ui, &sh);
+                    let fill = crate::panes::first_run_props(app, &sh).and_then(|r| r.fill);
+                    crate::panes::text_transparency_slider(app, ui, fill.as_ref());
                 }
             });
             let response = Button::new("Text Outline")

@@ -521,6 +521,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | trivial | D0727 (from storytold/deckcraft#1448): Format Shape › Text Options shows Text Fill (none, solid, gradient angle), Text Outline (colour, width, dash), Text direction and Do not rotate text again on the pane rebuilt from shared UI components (#2449 had dropped them); they read the selected run and inherited body. Test `text_options_set_fill_outline_direction_and_upright`. Scores unchanged |
 | 2026-11-30 | minor | File › Print chooses a printer and copies on Linux and macOS (CUPS `lpstat` / `lp`; from storytold/deckcraft#561); `app.print` takes `printer` and `copies`. Tests `crates/ui-egui/src/printing.rs`, `crates/ui-egui/src/backstage/tests.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0723: OpenDocument `.odp` presentations open (from storytold/deckcraft#524, #527, #529): pages, text, shapes, pictures, tables, master pages as layouts, solid/gradient/picture fills and backgrounds, transitions, rotation and notes; recognised by the `mimetype` entry or manifest, whatever the file name. Save, charts and animations still to do. Tests `crates/pptx/tests/odp.rs`, `crates/engine/tests/it/odp_open.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0721: legacy `.ppt` media commands (Play, Pause, Stop) are read from the PowerPoint 2002+ timing tree as media animations; action verbs and the stop-all-sounds event stay left out. Tests `crates/ppt/src/tests_pp10_media.rs`. |

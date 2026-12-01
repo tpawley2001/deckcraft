@@ -296,3 +296,67 @@ fn picture_sliders_share_one_column() -> TestResult {
     assert!(starts.windows(2).all(|pair| (pair[0] - pair[1]).abs() < 0.5), "the sliders start in one column: {starts:?}");
     Ok(())
 }
+
+/// Format Shape ▸ Text Options: Text Fill none and gradient, Text Outline width and dash, text
+/// direction and Do not rotate text act on the selected shape's text.
+#[test]
+fn text_options_set_fill_outline_direction_and_upright() -> TestResult {
+    use deckcraft_model::style::{Dash, GradientShape};
+    use deckcraft_model::text::TextDir;
+    let mut s = Session::with_new();
+    s.execute("slide.new", &json!({"layout": "blank"}))?;
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [40.0, 40.0, 240.0, 80.0], "text": "Hi"}))?["id"]
+        .as_u64()
+        .ok_or("shape.insert did not return an id")?;
+    let id = u32::try_from(id)?;
+    s.execute("edit.select", &json!({"ids": [id]}))?;
+    s.execute("text.edit", &json!({"id": id}))?;
+    s.execute("text.select", &json!({"anchor": [0, 1], "caret": [0, 2]}))?;
+    s.execute("format.textFill", &json!({"mode": "solid"}))?;
+    s.execute("format.textTransparency", &json!({"value": 0.37}))?;
+    let mut h = pane(s);
+    h.state_mut().ui.format_tab = "text".into();
+    h.run_steps(3);
+    assert!((transparency(&h)? - 37.0).abs() < 0.5, "the selected run shows 37% text transparency");
+    h.state_mut().session.execute("text.select", &json!({"anchor": [0, 0], "caret": [0, 1]}))?;
+    h.run_steps(2);
+    let text = |h: &Harness<'_, SlideApp>| -> TestResult<deckcraft_model::text::TextBody> {
+        Ok(h.state().session.active().ok_or("no active document")?.shape(ShapeId(id)).ok_or("shape is absent")?.text.clone().ok_or("no text")?)
+    };
+    let run_props = |h: &Harness<'_, SlideApp>| -> TestResult<deckcraft_model::text::RunProps> {
+        Ok(text(h)?.paragraphs.first().and_then(|p| p.runs.first()).ok_or("no run")?.props.clone())
+    };
+    let click = |h: &mut Harness<'_, SlideApp>, role: Role, label: &str| {
+        h.get_by_role_and_label(role, label).click();
+        h.run_steps(3);
+    };
+
+    // The outline controls wait for a solid line.
+    assert!(h.query_by_role_and_label(Role::Button, "Long dash").is_none());
+    click(&mut h, Role::RadioButton, "Gradient fill");
+    let Some(Fill::Gradient(g)) = run_props(&h)?.fill else { return Err("gradient fill expected".into()) };
+    assert_eq!(g.shape, GradientShape::Linear { angle: 0.0, scaled: false });
+    click(&mut h, Role::RadioButton, "No fill");
+    assert_eq!(run_props(&h)?.fill, Some(Fill::None));
+    // No fill: nothing left to make transparent.
+    assert!(h.query_by_role_and_label(Role::Slider, "Transparency").is_none());
+
+    click(&mut h, Role::RadioButton, "Solid line");
+    assert_eq!(run_props(&h)?.outline.as_ref().and_then(|l| l.width), Some(0.75));
+    click(&mut h, Role::Button, "Long dash");
+    assert_eq!(run_props(&h)?.outline.ok_or("no outline")?.dash, Some(Dash::Preset { name: "lgDash".into() }));
+
+    h.get_by_role_and_label(Role::ComboBox, "Text direction").click();
+    h.run_steps(3);
+    h.get_by_label("Stacked").click();
+    h.run_steps(3);
+    assert_eq!(text(&h)?.body.vert, Some(TextDir::Stacked));
+
+    click(&mut h, Role::CheckBox, "Do not rotate text");
+    assert_eq!(text(&h)?.body.upright, Some(true));
+    click(&mut h, Role::CheckBox, "Do not rotate text");
+    assert_eq!(text(&h)?.body.upright, Some(false));
+    click(&mut h, Role::RadioButton, "No line");
+    assert_eq!(run_props(&h)?.outline, Some(deckcraft_model::Line::none()));
+    Ok(())
+}
