@@ -23,6 +23,7 @@ mod ruler;
 mod text_effects;
 
 pub use font::SIZES;
+pub(crate) use font::apply_text_default;
 use font::{
     bold, caps, clear, color, font, font_dialog, grow, highlight, italic, language, language_all, shrink, size, spacing, strike, subscript,
     superscript, text_fill, text_transparency, underline,
@@ -71,11 +72,19 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font",
             ["Home", "Font"],
             None,
-            "{family, style?: string, eastAsia?: family, complexScript?: family} — `family` is the Latin typeface (`a:latin`); the other two set the East Asian (`a:ea`) and complex-script (`a:cs`) typefaces, which are left alone when not given. `style` (Regular, Bold, Italic, Bold Italic, Light, Semibold…) sets bold and italic, and names a weight face as \"<family> <style>\"",
-            has_text_or_shapes,
+            "{family, style?: string, eastAsia?: family, complexScript?: family} — `family` is the Latin typeface (`a:latin`); the other two set the East Asian (`a:ea`) and complex-script (`a:cs`) typefaces, which are left alone when not given. `style` (Regular, Bold, Italic, Bold Italic, Light, Semibold…) sets bold and italic, and names a weight face as \"<family> <style>\". With nothing selected, `family` becomes the font new text boxes start with",
+            has_doc,
             font
         ),
-        cmd!("format.size", "Font Size", ["Home", "Font"], None, "{size: pt}", has_text_or_shapes, size),
+        cmd!(
+            "format.size",
+            "Font Size",
+            ["Home", "Font"],
+            None,
+            "{size: pt} (with nothing selected: the size new text boxes start with)",
+            has_doc,
+            size
+        ),
         cmd!("format.grow", "Increase Font Size", ["Home", "Font"], Some("Cmd+Shift+."), "{}", has_text_or_shapes, grow),
         cmd!("format.shrink", "Decrease Font Size", ["Home", "Font"], Some("Cmd+Shift+,"), "{}", has_text_or_shapes, shrink),
         cmd!("format.color", "Font Color", ["Home", "Font"], None, "{color: #RRGGBB|accent1..6|tx1…|{scheme, lumMod…}}", has_text_or_shapes, color),
@@ -315,7 +324,8 @@ fn current_run_with(s: &Session, without_own_effects: bool) -> RunProps {
             (st.shape(t.shape).cloned().unwrap_or_default(), para, rp)
         }
         None => {
-            let Some(sh) = st.selected_shapes().first().map(|x| (*x).clone()) else { return RunProps::default() };
+            // Nothing selected: what the next text box starts with.
+            let Some(sh) = st.selected_shapes().first().map(|x| (*x).clone()) else { return s.text_default.clone() };
             // A selected table reads its first selected cell (the whole table without a range: its first cell).
             let body = match &sh.kind {
                 deckcraft_model::ShapeKind::Table(tb) => {

@@ -100,6 +100,11 @@ pub(super) fn font(s: &mut Session, p: &Value) -> Result<Value> {
     // what `format.font` has always done.
     let ea = typeface_param(p, "eastAsia")?;
     let cs = typeface_param(p, "complexScript")?;
+    if nothing_selected(s) {
+        // The font new text boxes start with, for this session (on every slide).
+        s.text_default.font = Some(f);
+        return ok();
+    }
     format_run(s, &move |r| {
         match &style {
             None => r.font = Some(f.clone()),
@@ -124,7 +129,33 @@ pub(super) fn font(s: &mut Session, p: &Value) -> Result<Value> {
 
 pub(super) fn size(s: &mut Session, p: &Value) -> Result<Value> {
     let v = f64_param(p, "size").ok_or_else(|| bad("format.size", "missing `size`"))?.clamp(1.0, 4000.0);
+    if nothing_selected(s) {
+        s.text_default.size = Some(v);
+        return ok();
+    }
     format_run(s, &move |r| r.size = Some(v))
+}
+
+/// No text and no shapes selected: a font or size picked then sets up the next text box.
+fn nothing_selected(s: &Session) -> bool {
+    s.active().is_none_or(|d| d.selection.text.is_none() && d.selection.shapes.is_empty())
+}
+
+/// Give a new text box's text the font and size picked with nothing selected; existing text
+/// keeps its own.
+pub(crate) fn apply_text_default(s: &Session, body: &mut deckcraft_model::text::TextBody) {
+    let d = s.text_default.clone();
+    if d.font.is_none() && d.size.is_none() {
+        return;
+    }
+    ed::format_all(body, &move |r| {
+        if d.font.is_some() {
+            r.font.clone_from(&d.font);
+        }
+        if d.size.is_some() {
+            r.size = d.size;
+        }
+    });
 }
 
 /// PowerPoint's font size list, as the Font Size box lists it (grow/shrink steps through it).
