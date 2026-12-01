@@ -230,6 +230,24 @@ pub struct Player {
     failures: u32,
     /// `pulls` when the current stream started: callbacks beyond it mean the device is running.
     pulls_at_start: u64,
+    /// The listener's level per voice (the media bar's volume slider and Mute button).
+    levels: HashMap<u64, Listener>,
+}
+
+/// The listener's setting for one voice, applied on top of the clip's own volume.
+#[derive(Clone, Copy, Debug)]
+struct Listener {
+    level: f32,
+    muted: bool,
+    /// The clip's own volume, as last given to `play`.
+    clip_volume: f32,
+}
+
+impl Listener {
+    /// The volume the mixer plays: the clip's own, times the level (0 when muted).
+    fn mixed(&self) -> f32 {
+        if self.muted { 0.0 } else { self.clip_volume * self.level }
+    }
 }
 
 impl Player {
@@ -246,6 +264,7 @@ impl Player {
             pulls_seen: None,
             failures: 0,
             pulls_at_start: 0,
+            levels: HashMap::new(),
         }
     }
 
@@ -293,6 +312,10 @@ impl Player {
     /// paused voice when `from` is `None` and `media_key` is unchanged. A different `media_key`
     /// replaces the decoded audio and starts the new clip (at `from`, or at its start).
     pub fn play(&mut self, key: u64, media_key: u64, bytes: &Bytes, spec: VoiceSpec, from: Option<f64>) {
+        let listener = self.levels.entry(key).or_insert(Listener { level: 1.0, muted: false, clip_volume: 1.0 });
+        listener.clip_volume = spec.clip.volume;
+        let mut spec = spec;
+        spec.clip.volume = listener.mixed();
         let audio = spec.audio.then(|| self.slot(media_key, bytes));
         self.with(|m| {
             if let Some(v) = m.voices.iter_mut().find(|v| v.key == key) {
@@ -359,28 +382,44 @@ impl Player {
 
     /// Remove voice `key`.
     pub fn stop(&mut self, key: u64) {
+        self.levels.remove(&key);
         self.with(|m| m.voices.retain(|v| v.key != key));
     }
 
     pub fn stop_all(&mut self) {
+        self.levels.clear();
         self.with(|m| m.voices.clear());
     }
 
     /// The listener's level for `key` (0.0..=1.0, clamped), on top of the clip's own volume and fades.
     /// No-op for an unknown key. Kept through pause, seek and `play` again of the same key.
     pub fn set_volume(&mut self, key: u64, volume: f32) {
-        let _ = (key, volume); // TODO(#2533): stub for the acceptance tests.
+        let Some(l) = self.levels.get_mut(&key) else { return };
+        l.level = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+        let mixed = l.mixed();
+        self.apply_level(key, mixed);
     }
 
     /// Mutes or unmutes `key` without losing its level. No-op for an unknown key.
     pub fn set_muted(&mut self, key: u64, muted: bool) {
-        let _ = (key, muted); // TODO(#2533): stub for the acceptance tests.
+        let Some(l) = self.levels.get_mut(&key) else { return };
+        l.muted = muted;
+        let mixed = l.mixed();
+        self.apply_level(key, mixed);
+    }
+
+    /// Hand voice `key`'s mixed volume to the mixer; the clock and position are untouched.
+    fn apply_level(&mut self, key: u64, volume: f32) {
+        self.with(|m| {
+            if let Some(v) = m.voices.iter_mut().find(|v| v.key == key) {
+                v.spec.clip.volume = volume;
+            }
+        });
     }
 
     /// `(level, muted)` for `key`; `None` for an unknown key. A new voice starts at `(1.0, false)`.
     pub fn volume(&self, key: u64) -> Option<(f32, bool)> {
-        let _ = key; // TODO(#2533): stub for the acceptance tests.
-        None
+        self.levels.get(&key).map(|l| (l.level, l.muted))
     }
 
     /// Move voice `key` to `t` seconds (clamped to its played range).
