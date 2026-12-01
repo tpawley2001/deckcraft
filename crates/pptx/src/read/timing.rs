@@ -91,6 +91,8 @@ struct Found<'a> {
     trigger: Option<u32>,
     /// The event on `trigger` that starts the effect's interactive sequence.
     trigger_event: TriggerEvent,
+    /// With a media-bookmark trigger: the bookmark's name (`p14:bmkTgt@bmkName`).
+    trigger_bookmark: Option<&'a str>,
     /// Click group the effect sits in: a new one starts at every time node whose start is `indefinite`.
     group: usize,
     /// Sum of the start delays of the time nodes between the click group and the effect, in ms.
@@ -101,9 +103,10 @@ struct Found<'a> {
 
 /// Where `collect` is in the time tree: the click group and the delay accumulated inside it.
 #[derive(Clone, Copy, Default)]
-struct At {
+struct At<'a> {
     trigger: Option<u32>,
     trigger_event: TriggerEvent,
+    trigger_bookmark: Option<&'a str>,
     main_seq_id: Option<u32>,
     group: usize,
     offset: u32,
@@ -136,14 +139,22 @@ fn is_main_seq_auto(st: &El, main_seq_id: Option<u32>) -> bool {
         && st.children_named("cond").all(|d| is_indefinite(d) || is_main_seq_on_begin(d))
 }
 
-fn collect<'a>(e: &'a El, at: At, groups: &mut usize, out: &mut Vec<Found<'a>>, depth: usize) {
+fn collect<'a>(e: &'a El, at: At<'a>, groups: &mut usize, out: &mut Vec<Found<'a>>, depth: usize) {
     if depth > 64 || out.len() > 10_000 {
         return;
     }
     for c in e.elements() {
         if c.is("cTn") && c.has_attr("presetClass") {
             let deferred = at.deferred || c.child("stCondLst").is_some_and(defers_start);
-            out.push(Found { ctn: c, trigger: at.trigger, trigger_event: at.trigger_event, group: at.group, offset: at.offset, deferred });
+            out.push(Found {
+                ctn: c,
+                trigger: at.trigger,
+                trigger_event: at.trigger_event,
+                trigger_bookmark: at.trigger_bookmark,
+                group: at.group,
+                offset: at.offset,
+                deferred,
+            });
             continue;
         }
         let mut at = at;
@@ -156,6 +167,16 @@ fn collect<'a>(e: &'a El, at: At, groups: &mut usize, out: &mut Vec<Found<'a>>, 
             let cond = ctn.child("stCondLst").and_then(|st| st.children_named("cond").find(|d| d.path(&["tgtEl", "spTgt"]).is_some()));
             at.trigger = cond.and_then(|d| d.path(&["tgtEl", "spTgt"])).and_then(|s| s.u32("spid"));
             at.trigger_event = cond.and_then(|d| d.attr("evt")).and_then(TriggerEvent::from_evt).unwrap_or_default();
+            at.trigger_bookmark = None;
+            // Without a shape target, a clip's bookmark ([MS-PPTX] `p14:bmkTgt`) may start it.
+            if cond.is_none()
+                && let Some(bmk) = ctn.child("stCondLst").and_then(|st| st.children_named("cond").find_map(|d| d.path(&["tgtEl", "bmkTgt"])))
+                && let (Some(spid), Some(name)) = (bmk.u32("spid"), bmk.attr("bmkName"))
+            {
+                at.trigger = Some(spid);
+                at.trigger_event = TriggerEvent::MediaBookmark;
+                at.trigger_bookmark = Some(name);
+            }
             at.main_seq_id = None;
         }
         if c.is("cTn") {
@@ -466,6 +487,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             iterate: iteration(c),
             trigger: f.trigger.and_then(|t| ctx.lookup(t)),
             trigger_event: f.trigger_event,
+            trigger_bookmark: f.trigger_bookmark.map(str::to_string),
             preset_id: Some(preset),
             preset_subtype: Some(sub),
             // PowerPoint's "Auto-reverse" is `autoRev` on the behaviour nodes (`p:cBhvr/p:cTn`); Color Pulse,
@@ -529,7 +551,12 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
     // the timeline plays that back exactly: PowerPoint lets each paragraph keep its own start and
     // effect, and other shapes' effects can sit between them (#844).
     let same_build = |x: &(Animation, u32, String, bool, usize, u32), y: &(Animation, u32, String, bool, usize, u32)| {
-        x.3 && y.3 && x.1 == y.1 && x.2 == y.2 && x.0.trigger == y.0.trigger && x.0.trigger_event == y.0.trigger_event
+        x.3 && y.3
+            && x.1 == y.1
+            && x.2 == y.2
+            && x.0.trigger == y.0.trigger
+            && x.0.trigger_event == y.0.trigger_event
+            && x.0.trigger_bookmark == y.0.trigger_bookmark
     };
     let mut anims = Vec::with_capacity(out.len());
     for run in out.chunk_by(same_build) {

@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-11-30 · **Change:** minor (D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-12-01 · **Change:** minor (D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged)
 
 
 
@@ -368,7 +368,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
   runs' Mouse Over or Mouse Click action. A sequence's trigger event
   (`p:cond@evt`) is read and saved; sequences started by a clip starting (`onBegin`) play when the show
   starts the clip, and those started by a clip ending (`onEnd`) when the show's clip plays to its
-  end (not when it is stopped or loops); those started by `onStopAudio`, double-click or hover only round-trip
+  end (not when it is stopped or loops); those started by a clip's bookmark (`p14:bmkTgt`) are read,
+  saved and play when the show's clip plays past the bookmark (`trigger_bookmark.rs`); those started by `onStopAudio`, double-click or hover only round-trip
   (`crates/pptx/tests/it/trigger_events.rs`). Slide-show click targets follow each shape's geometry (preset or custom
   path, after rotation, flips and group transforms; a shape without a fill still takes clicks
   inside its outline; lines take clicks within their stroke), not its bounding box, and follow
@@ -518,6 +519,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | minor | D0729: Interactive decks: sequences started when a clip reaches a bookmark (`onMediaBookmark`, `p14:bmkTgt`) no longer save as click triggers: they are read, saved inside `mc:AlternateContent` and played when the show's clip plays past the bookmark. Tests `crates/pptx/tests/it/trigger_bookmark.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0723: OpenDocument `.odp` presentations open (from storytold/deckcraft#524, #527, #529): pages, text, shapes, pictures, tables, master pages as layouts, solid/gradient/picture fills and backgrounds, transitions, rotation and notes; recognised by the `mimetype` entry or manifest, whatever the file name. Save, charts and animations still to do. Tests `crates/pptx/tests/odp.rs`, `crates/engine/tests/it/odp_open.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0721: legacy `.ppt` media commands (Play, Pause, Stop) are read from the PowerPoint 2002+ timing tree as media animations; action verbs and the stop-all-sounds event stay left out. Tests `crates/ppt/src/tests_pp10_media.rs`. |
 | 2026-11-30 | minor | D0719: Interactive decks: sequences started by a clip ending (`onEnd`) play a step each time the show's clip plays to its natural end; stopping, pausing or looping does not end it. Tests `crates/anim/src/tests_media_end.rs`. Scores unchanged |

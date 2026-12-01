@@ -357,6 +357,10 @@ pub struct Animation {
     /// What happens to `trigger` that starts this effect's sequence (PPTX `p:cond@evt`).
     #[serde(default, skip_serializing_if = "TriggerEvent::is_click")]
     pub trigger_event: TriggerEvent,
+    /// With [`TriggerEvent::MediaBookmark`]: the name of the bookmark in `trigger`'s clip that
+    /// starts this effect's sequence (PPTX `p14:bmkTgt@bmkName`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger_bookmark: Option<String>,
     /// Emphasis amount: spin degrees, grow/shrink scale (1.5 = 150%), transparency…
     pub amount: Option<f64>,
     /// Emphasis colour (fill/line/font colour change).
@@ -447,6 +451,9 @@ pub enum TriggerEvent {
     DoubleClick,
     MouseOver,
     MouseOut,
+    /// The trigger shape's clip reaches the bookmark named by `Animation::trigger_bookmark`
+    /// ([MS-PPTX] 2.3.3.13, `p14:bmkTgt`).
+    MediaBookmark,
 }
 
 impl TriggerEvent {
@@ -464,6 +471,7 @@ impl TriggerEvent {
             "onDblClick" => TriggerEvent::DoubleClick,
             "onMouseOver" => TriggerEvent::MouseOver,
             "onMouseOut" => TriggerEvent::MouseOut,
+            "onMediaBookmark" => TriggerEvent::MediaBookmark,
             _ => return None,
         })
     }
@@ -478,6 +486,7 @@ impl TriggerEvent {
             TriggerEvent::DoubleClick => "onDblClick",
             TriggerEvent::MouseOver => "onMouseOver",
             TriggerEvent::MouseOut => "onMouseOut",
+            TriggerEvent::MediaBookmark => "onMediaBookmark",
         }
     }
 }
@@ -540,6 +549,7 @@ impl Animation {
             rewind: false,
             trigger: None,
             trigger_event: TriggerEvent::Click,
+            trigger_bookmark: None,
             after: None,
             smooth_start: 0.0,
             smooth_end: 0.0,
@@ -578,6 +588,7 @@ impl Default for Animation {
             path: None,
             trigger: None,
             trigger_event: TriggerEvent::Click,
+            trigger_bookmark: None,
             amount: None,
             color: None,
             preset_id: None,

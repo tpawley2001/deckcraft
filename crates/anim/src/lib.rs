@@ -36,6 +36,8 @@ mod tests_interact;
 #[cfg(test)]
 mod tests_iterate;
 #[cfg(test)]
+mod tests_media_bookmark;
+#[cfg(test)]
 mod tests_media_end;
 #[cfg(test)]
 mod tests_sound;
@@ -52,7 +54,7 @@ pub use morph::{MorphFrame, MorphPath, MorphText, morph_crop, morph_frame, morph
 pub use path::{MotionPath, default_path};
 pub use reveal::{BLINDS_SLATS, CHECKER_CELLS, RANDOM_BAR_LINES, Reveal};
 pub use show::{LinkJump, ShowAction, ShowState, safe_url, show_order};
-pub use timeline::{EffectTiming, Sequence, StepStamp, TextUnit, Timeline, TriggerPlay};
+pub use timeline::{EffectTiming, NO_BOOKMARK, Sequence, StepStamp, TextUnit, Timeline, TriggerPlay};
 pub use transition::{DEFAULT_ASPECT, Layer, Source, transition_frame, transition_layers, uses_slide_parts};
 
 /// Whether the slide show evaluator has a real animation for this catalog entry.

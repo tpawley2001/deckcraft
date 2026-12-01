@@ -25,8 +25,15 @@ pub enum Sequence {
     /// The slide's main click sequence.
     Main,
     /// An interactive sequence started by this event on this shape (a click, its clip starting…).
-    Trigger(ShapeId, TriggerEvent),
+    /// The number tells a clip's bookmark sequences apart: with [`TriggerEvent::MediaBookmark`],
+    /// the bookmark's index in the clip's list ([`NO_BOOKMARK`] for a name the clip doesn't
+    /// have); 0 for every other event.
+    Trigger(ShapeId, TriggerEvent, u32),
 }
+
+/// The bookmark index of a [`Sequence::Trigger`] whose bookmark the clip doesn't have: nothing
+/// starts it.
+pub const NO_BOOKMARK: u32 = u32::MAX;
 
 /// Timing of one (sub-)effect, for the Animation Pane timeline and the UI.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +68,8 @@ pub struct TriggerPlay {
     pub trigger: ShapeId,
     /// The event on `trigger` that starts the sequence.
     pub event: TriggerEvent,
+    /// The bookmark index of a media-bookmark sequence (see [`Sequence::Trigger`]).
+    pub bookmark: u32,
     pub step: usize,
     pub t: f64,
 }
@@ -73,6 +82,8 @@ pub struct StepStamp {
     pub trigger: ShapeId,
     /// The event on `trigger` that starts the sequence.
     pub event: TriggerEvent,
+    /// The bookmark index of a media-bookmark sequence (see [`Sequence::Trigger`]).
+    pub bookmark: u32,
     pub step: usize,
     pub at: u64,
 }
@@ -135,7 +146,7 @@ pub struct TextUnit {
 pub struct Timeline {
     effects: Vec<Effect>,
     main: Vec<StepInfo>,
-    triggers: Vec<((ShapeId, TriggerEvent), Vec<StepInfo>)>,
+    triggers: Vec<((ShapeId, TriggerEvent, u32), Vec<StepInfo>)>,
     /// Base fill colour per shape (for colour emphasis).
     colors: Vec<(ShapeId, Rgba)>,
     /// By-paragraph builds animate first-level paragraphs; deeper paragraphs follow their parent:
@@ -253,7 +264,7 @@ impl Timeline {
         let mut seqs: Vec<(Sequence, Vec<usize>)> = vec![(Sequence::Main, Vec::new())];
         let mut seq_index: HashMap<Sequence, usize> = HashMap::from([(Sequence::Main, 0)]);
         for (ai, a) in slide.animations.iter().enumerate() {
-            let s = a.trigger.map(|t| Sequence::Trigger(t, a.trigger_event)).unwrap_or(Sequence::Main);
+            let s = a.trigger.map(|t| Sequence::Trigger(t, a.trigger_event, bookmark_index(&shapes, t, a))).unwrap_or(Sequence::Main);
             if let (Sequence::Main, Some(sound)) = (s, a.sound) {
                 tl.sounds.insert(ai, sound);
             }
@@ -390,7 +401,7 @@ impl Timeline {
             }
             match seq {
                 Sequence::Main => tl.main = steps,
-                Sequence::Trigger(s, ev) => tl.triggers.push(((s, ev), steps)),
+                Sequence::Trigger(s, ev, b) => tl.triggers.push(((s, ev, b), steps)),
             }
         }
         // Base colours of animated shapes.
@@ -498,7 +509,7 @@ impl Timeline {
 
     /// Shapes that start an interactive sequence when clicked.
     pub fn trigger_shapes(&self) -> Vec<ShapeId> {
-        self.triggers.iter().filter(|((_, ev), _)| ev.is_click()).map(|((s, _), _)| *s).collect()
+        self.triggers.iter().filter(|((_, ev, _), _)| ev.is_click()).map(|((s, ..), _)| *s).collect()
     }
 
     /// Steps (clicks on the trigger) of the sequence a click on `trigger` starts.
@@ -512,11 +523,21 @@ impl Timeline {
 
     /// Steps of the triggered sequence that `event` on `trigger` starts.
     pub fn sequence_steps(&self, trigger: ShapeId, event: TriggerEvent) -> usize {
-        self.triggers.iter().find(|(k, _)| *k == (trigger, event)).map(|(_, v)| v.len()).unwrap_or(0)
+        self.bookmark_sequence_steps(trigger, event, 0)
     }
 
     pub fn sequence_step_duration(&self, trigger: ShapeId, event: TriggerEvent, i: usize) -> f64 {
-        self.triggers.iter().find(|(k, _)| *k == (trigger, event)).and_then(|(_, v)| v.get(i)).map(|s| s.duration).unwrap_or(0.0)
+        self.bookmark_sequence_step_duration(trigger, event, 0, i)
+    }
+
+    /// Steps of the triggered sequence that `event` on `trigger` starts, for a media-bookmark
+    /// sequence the one of bookmark index `bookmark` (see [`Sequence::Trigger`]).
+    pub fn bookmark_sequence_steps(&self, trigger: ShapeId, event: TriggerEvent, bookmark: u32) -> usize {
+        self.triggers.iter().find(|(k, _)| *k == (trigger, event, bookmark)).map(|(_, v)| v.len()).unwrap_or(0)
+    }
+
+    pub fn bookmark_sequence_step_duration(&self, trigger: ShapeId, event: TriggerEvent, bookmark: u32, i: usize) -> f64 {
+        self.triggers.iter().find(|(k, _)| *k == (trigger, event, bookmark)).and_then(|(_, v)| v.get(i)).map(|s| s.duration).unwrap_or(0.0)
     }
 
     /// All effect timings in sequence order.
@@ -628,16 +649,19 @@ impl Timeline {
         if !stamps.is_empty() {
             let when = |e: &Effect| match e.timing.sequence {
                 Sequence::Main => 0,
-                Sequence::Trigger(tr, ev) => {
-                    stamps.iter().find(|s| s.trigger == tr && s.event == ev && s.step == e.timing.step).map_or(u64::MAX, |s| s.at.saturating_add(1))
-                }
+                Sequence::Trigger(tr, ev, b) => stamps
+                    .iter()
+                    .find(|s| s.trigger == tr && s.event == ev && s.bookmark == b && s.step == e.timing.step)
+                    .map_or(u64::MAX, |s| s.at.saturating_add(1)),
             };
             ordered.sort_by_key(|e| (when(e), e.timing.anim));
         }
         for e in &ordered {
             let (pstep, pt) = match e.timing.sequence {
                 Sequence::Main => (step, t),
-                Sequence::Trigger(tr, ev) => triggers.iter().find(|p| p.trigger == tr && p.event == ev).map(|p| (p.step, p.t)).unwrap_or((0, 0.0)),
+                Sequence::Trigger(tr, ev, b) => {
+                    triggers.iter().find(|p| p.trigger == tr && p.event == ev && p.bookmark == b).map(|p| (p.step, p.t)).unwrap_or((0, 0.0))
+                }
             };
             let cur = st.tint.unwrap_or(base_color);
             let revert = e.timing.rewind || e.timing.auto_reverse;
@@ -775,6 +799,24 @@ fn timed_units(body: &TextBody, which: &[usize], kind: IterateUnit, backwards: b
 
 /// Shapes by id in the order `Slide::shape` searches (a shape before its children, groups at most
 /// 64 deep); the first shape with an id wins a duplicate.
+/// The bookmark index of `a`'s sequence on trigger `t` (see [`Sequence::Trigger`]).
+fn bookmark_index(shapes: &HashMap<ShapeId, &Shape>, t: ShapeId, a: &Animation) -> u32 {
+    if a.trigger_event != TriggerEvent::MediaBookmark {
+        return 0;
+    }
+    let Some(name) = a.trigger_bookmark.as_deref() else { return NO_BOOKMARK };
+    match shapes.get(&t).map(|s| &s.kind) {
+        Some(deckcraft_model::ShapeKind::Media(clip)) => clip
+            .bookmarks
+            .iter()
+            .position(|(n, _)| n == name)
+            .and_then(|i| u32::try_from(i).ok())
+            .filter(|&i| i != NO_BOOKMARK)
+            .unwrap_or(NO_BOOKMARK),
+        _ => NO_BOOKMARK,
+    }
+}
+
 fn shape_index(shapes: &[Shape]) -> HashMap<ShapeId, &Shape> {
     fn walk<'a>(shapes: &'a [Shape], depth: usize, out: &mut HashMap<ShapeId, &'a Shape>) {
         if depth > 64 {

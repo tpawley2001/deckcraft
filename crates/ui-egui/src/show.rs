@@ -94,6 +94,9 @@ pub struct Show {
     media_clock: Option<(usize, f64)>,
     /// Media effects set off and not yet carried out: (shape, effect id).
     media_cues: Vec<(ShapeId, String)>,
+    /// Each clip of the shown slide with bookmarks: where it was (ms) at show time `.1`, so a
+    /// bookmark it plays past starts the sequence that bookmark triggers.
+    bookmark_clock: Vec<(ShapeId, u32, f64)>,
     /// Animation sounds (Effect Options > Sound) set off and not yet played.
     sound_cues: Vec<MediaId>,
     /// What clicked actions did to the show's sound, not yet carried out.
@@ -219,6 +222,7 @@ impl Show {
             links: None,
             media_clock: None,
             media_cues: vec![],
+            bookmark_clock: vec![],
             sound_cues: vec![],
             action_sounds: vec![],
             hidden_anchor: None,
