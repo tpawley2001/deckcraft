@@ -143,5 +143,6 @@ fn inherited_text_shadow_is_shown_in_text_options() {
     // Switch to Shape Effects tab: the shape has no shape-level shadow, so it shows "No shadow" toggled.
     h.state_mut().ui.format_tab = "effects".into();
     h.run_steps(2);
-    assert_eq!(h.get_by_label("No shadow").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    // The port's preset tiles report the current preset as the selected tile.
+    assert_eq!(h.get_by_label("No shadow").accesskit_node().is_selected(), Some(true));
 }

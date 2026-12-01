@@ -78,15 +78,17 @@ Each needs its UI re-expressed with craft components; its tests are in `<merge>^
   back with D0672.
 - Reconcile `crates/fonts` with upstream's `craft::font_catalog` move (see above).
 
-## Ported tests that still fail (run `cargo test -p deckcraft-ui-egui --lib`)
+## Fixed after the merge
 
-- `sizefield_tests` (3, D0652): typing in the port's Font size NumberField does not reach
-  `format.size` in the harness (the field is found by its shown value "40"; check which node
-  takes the typing).
-- `size_position_tests::size_and_position_keeps_a_horizontal_line_straight` (D0684 #2301):
-  `ui.dialog.confirm` leaves the dialog open for a line of zero height; the port's size
-  validation refuses the zero side the fork's dialog left out (`w`/`h` omitted when unchanged).
-- `effect_presets_tests::inherited_text_shadow_is_shown_in_text_options` (D0655): the Effects
-  tab's "No shadow" preset tile reports no toggled state in the port's preset row.
-
-The full gate (`cargo xtask ci`) has not been run on this branch yet.
+- D0142: the Linux file-types test knows the macro-enabled MIME types again (lost in the merge).
+- D0652: the Home Font size box places the caret on a click (`PresetClick::Caret`; its chevron opens
+  the list), so Enter applies a typed size instead of re-picking the list's current entry; text
+  that is not a size reports on Enter/Tab.
+- D0684 (#2301): Size and Position sends only the sides that changed, so a line of zero height
+  confirms and stays straight.
+- D0655: the inherited-shadow test reads the "No shadow" tile's selected state (the port's tile idiom).
+- D0667: the format pane follows selection *changes*, so Format Background opened with a shape
+  selected stays open (upstream's pattern_fill test) while #1909's switching tests still pass.
+- Engine: `Session::replace_text_range` keeps one undo step per replacement; the AutoCorrect /
+  AutoFormat step it makes folds into it (upstream's shell-w9 test). `text.insert` keeps D0029's
+  separate AutoCorrect undo step.

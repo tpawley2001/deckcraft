@@ -172,7 +172,7 @@ impl PaneContent<Pane> for Content<'_, '_> {
 /// Shows the editor panes around the canvas, with notes inside the side panes.
 pub(crate) fn show_editor(app: &mut SlideApp, ui: &mut Ui) {
     let words = Env::of(ui).view().words::<TaskPaneWords>();
-    follow_selection(app);
+    follow_selection(app, ui.ctx());
     let mut outer = Vec::new();
     if app.ui.view == ViewMode::Outline {
         outer.push(Pane::Outline);
@@ -199,15 +199,27 @@ pub(crate) fn show_editor(app: &mut SlideApp, ui: &mut Ui) {
     content.apply(out.requests);
 }
 
-/// An open format pane follows the canvas selection, as PowerPoint's does: Format Shape while a
-/// shape is selected, Format Background when none is. Other task panes stay as they are.
-fn follow_selection(app: &mut SlideApp) {
+/// An open format pane follows the canvas selection, as PowerPoint's does: selecting a shape
+/// shows Format Shape, clearing the selection shows Format Background. Only a change of selection
+/// switches it, so a pane opened on purpose stays until the selection changes. Other task panes
+/// stay as they are.
+fn follow_selection(app: &mut SlideApp, ctx: &egui::Context) {
+    let selected: Vec<u32> = app.session.active().map(|d| d.selected_shapes().iter().map(|s| s.id.0).collect()).unwrap_or_default();
+    let key = egui::Id::new("format-pane-follows-selection");
+    let previous = ctx.data_mut(|d| d.get_temp::<Vec<u32>>(key));
+    if previous.as_ref() == Some(&selected) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(key, selected.clone()));
+    // The first frame only notes the selection: the pane shown is the one asked for.
+    if previous.is_none() {
+        return;
+    }
     let Some(pane) = app.ui.pane.as_deref() else { return };
     if pane != "format" && pane != "background" {
         return;
     }
-    let has_shape = app.session.active().is_some_and(|d| !d.selected_shapes().is_empty());
-    let follow = if has_shape { "format" } else { "background" };
+    let follow = if selected.is_empty() { "background" } else { "format" };
     if pane != follow {
         app.ui.pane = Some(follow.to_string());
     }

@@ -179,7 +179,11 @@ pub(crate) fn replace_text_range(
                 t.line_end = None;
             }
             if kind == TextReplaceKind::Typed {
+                let steps = s.doc()?.history.undo.len();
                 insert_text(s, text, None)?;
+                // One replacement is one undo step: an AutoCorrect or AutoFormat change it made
+                // folds into the step recorded below instead of standing on its own.
+                s.doc_mut()?.history.undo.truncate(steps);
             } else if from != to || !text.is_empty() {
                 editing::replace_selection(s, text, None)?;
             }

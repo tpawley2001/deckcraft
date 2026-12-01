@@ -126,9 +126,12 @@ fn set_size_field(fields: &mut DialogFields, key: &str, value: Value) -> Result<
 /// Applies resolved dimensions without asking the engine to reapply the document's original ratio.
 pub(crate) fn finish(app: &mut SlideApp, result: &ParamResult, _host: &mut DialogHost) -> Result<(), String> {
     let fields = &result.fields;
+    // A side left as it opened is not sent: an axis-aligned line has a zero side, which the
+    // command keeps but refuses as a value to set.
+    let side = |key: &str, base: &str| fields.number(key).filter(|value| Some(*value) != fields.number(base));
     app.run(
         "shape.sizePosition",
-        json!({"x": fields.number("x"), "y": fields.number("y"), "w": fields.number("w"), "h": fields.number("h"), "rot": fields.number("rot"), "lockAspect": false}),
+        json!({"x": fields.number("x"), "y": fields.number("y"), "w": side("w", "baseW"), "h": side("h", "baseH"), "rot": fields.number("rot"), "lockAspect": false}),
     )
     .map(|_| ())
 }

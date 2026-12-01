@@ -153,13 +153,16 @@ fn font(app: &mut SlideApp, ui: &mut Ui, state: &Value) {
                 deckcraft_engine::cmd::format::SIZES.iter().map(|size| Entry::new(NumberPick::Number(*size), size.to_string())).collect();
             let size = NumberField::new(Word::plain("Font size"), Bind::given(state["size"].as_f64()))
                 .presets(&presets)
-                .preset_click(PresetClick::OpensList)
+                .preset_click(PresetClick::Caret)
                 .enabled(commands::resolve(ui.ctx(), "format.size").enabled)
                 .show(ui);
             if let Some(Some(size)) = size.events.committed() {
                 let _ = app.run("format.size", json!({"size": size}));
-            } else if size.unparsed && (size.submitted || size.left_by_tab.is_some()) {
-                // Typed text that is not a size changes nothing, and the status bar says why.
+            } else if size.unparsed
+                && (size.submitted || size.left_by_tab.is_some() || ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Tab)))
+            {
+                // Typed text that is not a size changes nothing, and the status bar says why. The field
+                // keeps such text in edit instead of submitting it, so the Enter or Tab is read here.
                 app.set_status("That isn't a font size: type a size in points, such as 10.5");
             }
             for (command, label, icon) in [
