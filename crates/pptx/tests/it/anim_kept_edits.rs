@@ -49,9 +49,9 @@ fn slide_xml(bytes: &[u8]) -> String {
     s
 }
 
-/// Every written Fade becomes PowerPoint's entrance preset 23 (subtype 272): two `p:anim`
+/// Every written Fade becomes PowerPoint's entrance preset 35 (Pinwheel) carrying two `p:anim`
 /// behaviours on `ppt_w`/`ppt_h`, which DeckCraft has no native model for.
-fn as_preset_23(xml: &str) -> String {
+fn as_preset_35(xml: &str) -> String {
     let mut out = String::new();
     let mut rest = xml;
     let mut next_id = 900;
@@ -70,12 +70,12 @@ fn as_preset_23(xml: &str) -> String {
         rest = &rest[end..];
     }
     out.push_str(rest);
-    out.replace(r#"presetID="10" presetClass="entr" presetSubtype="0""#, r#"presetID="23" presetClass="entr" presetSubtype="272""#)
+    out.replace(r#"presetID="10" presetClass="entr" presetSubtype="0""#, r#"presetID="35" presetClass="entr" presetSubtype="0""#)
 }
 
-fn imported_zoom_deck(n: usize) -> Presentation {
+fn imported_kept_deck(n: usize) -> Presentation {
     let p = deck(&vec![("fade", AnimClass::Entrance); n]);
-    let bytes = rewrite_slide(&deckcraft_pptx::export(&p).expect("export"), as_preset_23);
+    let bytes = rewrite_slide(&deckcraft_pptx::export(&p).expect("export"), as_preset_35);
     deckcraft_pptx::import(&bytes).expect("import")
 }
 
@@ -85,7 +85,7 @@ fn ctn_ids(xml: &str) -> Vec<u32> {
 
 #[test]
 fn changing_the_effect_regenerates_its_behaviours() {
-    let mut p = imported_zoom_deck(1);
+    let mut p = imported_kept_deck(1);
     let a = &mut Arc::make_mut(&mut p.slides[0]).animations[0];
     assert!(a.kept.is_some());
     a.effect = "fly".into();
@@ -98,7 +98,7 @@ fn changing_the_effect_regenerates_its_behaviours() {
 
 #[test]
 fn changing_the_duration_regenerates_its_behaviours() {
-    let mut p = imported_zoom_deck(1);
+    let mut p = imported_kept_deck(1);
     Arc::make_mut(&mut p.slides[0]).animations[0].duration_ms = 2000;
     let xml = slide_xml(&deckcraft_pptx::export(&p).expect("export"));
     assert!(!xml.contains("2/3*#ppt_w") && xml.contains(r#"dur="2000""#), "{xml}");
@@ -106,17 +106,17 @@ fn changing_the_duration_regenerates_its_behaviours() {
 
 #[test]
 fn start_and_delay_edits_keep_the_behaviours() {
-    let mut p = imported_zoom_deck(1);
+    let mut p = imported_kept_deck(1);
     let a = &mut Arc::make_mut(&mut p.slides[0]).animations[0];
     a.start = AnimStart::AfterPrevious;
     a.delay_ms = 250;
     let xml = slide_xml(&deckcraft_pptx::export(&p).expect("export"));
-    assert!(xml.contains("2/3*#ppt_w") && xml.contains(r#"presetID="23""#), "{xml}");
+    assert!(xml.contains("2/3*#ppt_w") && xml.contains(r#"presetID="35""#), "{xml}");
 }
 
 #[test]
 fn time_node_ids_stay_unique() {
-    let mut p = imported_zoom_deck(3);
+    let mut p = imported_kept_deck(3);
     let sl = Arc::make_mut(&mut p.slides[0]);
     let first = sl.shapes[0].id;
     sl.animations.insert(1, Animation { shape: first, class: AnimClass::Emphasis, effect: "spin".into(), ..Default::default() });
