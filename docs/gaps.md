@@ -168,6 +168,9 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
 - **Impact:** handouts and speaker notes are printed in many workplaces.
+- **Printer choice:** on Linux and macOS File › Print lists the CUPS printers (`lpstat`), preselects
+  the default and sends the PDF with the chosen number of copies (`lp`); Windows and the web still
+  print through the PDF viewer or a download.
 - **Estimate:** 5–8 h (print through the PDF path and each OS's print dialog). **Beta blocker.**
 
 ### No video export; the animated GIF has no transitions or builds
@@ -450,8 +453,8 @@ Detail in [ui-parity.md](ui-parity.md).
 - **Format Shape pane thinner than PowerPoint's** (Fill/Line/Effects/Size/Text Box pages, picture
   and texture options, 3-D; Text Options has Text Fill, Text Outline with dash, Text direction and
   Do not rotate text, but no Text Effects page). 6–10 h. **Beta blocker.**
-- **File tab depth** (#76 landed the Backstage): no online templates, cloud places, printer
-  choice, video/GIF/CD exports or document protection. 4–8 h for the parts that need no cloud.
+- **File tab depth** (#76 landed the Backstage): no online templates, cloud places,
+  printer choice on Windows, video/GIF/CD exports or document protection. 4–8 h for the parts that need no cloud.
 - **Window chrome** (#71 macOS controls misaligned, #26 GNOME title bar, #41 system light/dark).
   2–4 h.
 - **Icon consistency across Craft apps** (#73, #56). 2–4 h.
@@ -518,6 +521,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | File › Print chooses a printer and copies on Linux and macOS (CUPS `lpstat` / `lp`; from storytold/deckcraft#561); `app.print` takes `printer` and `copies`. Tests `crates/ui-egui/src/printing.rs`, `crates/ui-egui/src/backstage/tests.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0723: OpenDocument `.odp` presentations open (from storytold/deckcraft#524, #527, #529): pages, text, shapes, pictures, tables, master pages as layouts, solid/gradient/picture fills and backgrounds, transitions, rotation and notes; recognised by the `mimetype` entry or manifest, whatever the file name. Save, charts and animations still to do. Tests `crates/pptx/tests/odp.rs`, `crates/engine/tests/it/odp_open.rs`. Scores unchanged |
 | 2026-11-30 | minor | D0721: legacy `.ppt` media commands (Play, Pause, Stop) are read from the PowerPoint 2002+ timing tree as media animations; action verbs and the stop-all-sounds event stay left out. Tests `crates/ppt/src/tests_pp10_media.rs`. |
 | 2026-11-30 | minor | D0719: Interactive decks: sequences started by a clip ending (`onEnd`) play a step each time the show's clip plays to its natural end; stopping, pausing or looping does not end it. Tests `crates/anim/src/tests_media_end.rs`. Scores unchanged |

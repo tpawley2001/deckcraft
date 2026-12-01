@@ -1,6 +1,7 @@
 use super::files::in_places;
 use super::info::{SAVE_TYPES, task_row};
 use super::{Backstage, ExportTask, Icon, PrintScope, SlideApp, Ui, Value, json};
+use crate::printing::{COPIES, copies_from};
 use crate::thumb_source::{DeckThumbs, ThumbKey, paint, thumbnails};
 use craft::behavior::{ColumnWidth, Selection, SelectionChange, keyed};
 use craft::ui::buttons::{Arrangement, Button, Link};
@@ -19,7 +20,7 @@ use craft::ui::patterns::form_dialogs::{PagerStep, PagerUnit, PanePager};
 use craft::ui::pickers::Select;
 use craft::ui::primitives::{ContentPainterCx, DocRun, DocText, PaintShape};
 use craft::ui::style::{Corners, DataColor, SurfaceKind, TypeRole};
-use craft::ui::text::TextField;
+use craft::ui::text::{NumberField, StepArrows, TextField};
 use egui::{Color32, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use std::sync::Arc;
 
@@ -94,7 +95,20 @@ pub(super) fn print(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &
         let mut range_changed = false;
         Stack::new().wrap_width(WrapWidth::Column).show(ui, |ui, _| {
             let good_range = slides.as_ref().is_ok_and(|slides| !slides.is_empty());
-            let detail = if app.host.files().can_pick() {
+            if bs.printers.is_none() {
+                let listed = app.printers.list.as_ref().and_then(|list| list());
+                let (printers, selected) = listed.unwrap_or_default();
+                bs.print_printer = selected.and_then(|i| printers.get(i)).cloned().unwrap_or_default();
+                bs.printers = Some(printers);
+            }
+            let printers = bs.printers.clone().unwrap_or_default();
+            if !printers.contains(&bs.print_printer) {
+                bs.print_printer.clear();
+            }
+            let direct = !bs.print_printer.is_empty();
+            let detail = if direct {
+                "Sends a PDF of these pages to the chosen printer."
+            } else if app.host.files().can_pick() {
                 "Broadside prints through a PDF: it opens in your PDF viewer, where you choose the printer."
             } else {
                 "Broadside prints through a PDF: it downloads, ready to print from your browser or PDF viewer."
@@ -102,7 +116,36 @@ pub(super) fn print(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &
             if task_row(ui, Icon::Print, "Print", "Print", detail, good_range)
                 && let Ok(slides) = &slides
             {
-                app.print_pdf(print_params(bs, slides));
+                let mut params = print_params(bs, slides);
+                if direct {
+                    params["printer"] = json!(bs.print_printer);
+                    params["copies"] = json!(bs.print_copies.clamp(*COPIES.start(), *COPIES.end()));
+                }
+                app.print_pdf(params);
+            }
+            if !printers.is_empty() {
+                Text::new("Printer").role(TypeRole::Heading).show(ui);
+                FieldGroup::new("Printer").show(ui, |ui, _| {
+                    let mut choices = vec![Entry::new(String::new(), "PDF viewer (choose a printer there)".to_string())];
+                    choices.extend(printers.iter().map(|p| Entry::new(p.clone(), p.clone())));
+                    Field::new("Printer").show(ui, |ui, _| {
+                        Select::new("Printer", Bind::bound(&mut bs.print_printer), &choices).show(ui);
+                    });
+                    Field::new("Copies").show(ui, |ui, _| {
+                        let typed = NumberField::new("Copies", Bind::given(Some(f64::from(bs.print_copies))))
+                            .range(f64::from(*COPIES.start())..=f64::from(*COPIES.end()))
+                            .step(1.0)
+                            .step_arrows(StepArrows::Trailing)
+                            .enabled(!bs.print_printer.is_empty())
+                            .show(ui)
+                            .events
+                            .committed()
+                            .copied();
+                        if let Some(value) = typed {
+                            bs.print_copies = copies_from(value, bs.print_copies);
+                        }
+                    });
+                });
             }
             Text::new("Settings").role(TypeRole::Heading).show(ui);
             FieldGroup::new("Settings").show(ui, |ui, _| {

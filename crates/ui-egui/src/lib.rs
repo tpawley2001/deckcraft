@@ -24,6 +24,7 @@ pub mod platform;
 pub mod presenter;
 /// Presenter content shared with the browser popup.
 pub mod presenter_view;
+pub mod printing;
 pub mod ribbon;
 pub mod settings;
 pub mod show;
@@ -214,6 +215,8 @@ pub struct SlideApp {
     pending_urls: Vec<String>,
     #[cfg(not(target_arch = "wasm32"))]
     print_previews: craft::platform::temp::TempFiles,
+    /// The system's printers for File › Print (CUPS on Linux and macOS); tests swap in their own.
+    pub printers: printing::Printers,
     /// Selection pane: folded groups and the Shift-run anchor.
     pub selpane: selpane::State,
     pub(crate) align_to: Option<(Vec<deckcraft_model::ShapeId>, bool)>,

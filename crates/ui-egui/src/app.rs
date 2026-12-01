@@ -192,6 +192,7 @@ impl SlideApp {
             pending_urls: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             print_previews: Default::default(),
+            printers: Default::default(),
             selpane: Default::default(),
             align_to: None,
             notes_page_text: None,
