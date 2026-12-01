@@ -22,6 +22,7 @@ mod chart_trendline_group;
 mod chart_trendline_required;
 mod chart_user_shapes;
 mod chart_vary_default;
+mod chart_workbook;
 mod chart_x_gridlines;
 mod comments;
 mod corpus;

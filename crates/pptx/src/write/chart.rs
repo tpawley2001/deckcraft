@@ -1,5 +1,15 @@
-//! Chart parts: a `c:chartSpace` with cached categories and values.
-//! An unchanged chart also keeps the embedded workbook and the other parts it points at.
+//! Chart parts: a `c:chartSpace` with cached categories and values, and the workbook that holds
+//! the chart data (what PowerPoint opens for Edit Data).
+//!
+//! - An unchanged chart keeps its original part, its workbook and the other parts it points at.
+//! - An imported chart whose data still fits its original ranges ([`source`]) is written from the
+//!   model with its original formulas. Its workbook is kept byte for byte when only the
+//!   presentation changed (title, type, legend…); when the data changed, only the cells that
+//!   changed are rewritten in it.
+//! - Otherwise (a new chart, series or points added or removed…) both are written from the model,
+//!   the workbook laid out where the part's formulas point.
+
+use std::collections::BTreeMap;
 
 use deckcraft_color::Rgba;
 use deckcraft_model::chart::{
@@ -7,11 +17,21 @@ use deckcraft_model::chart::{
 };
 use deckcraft_model::style::Fill;
 
-use crate::opc::{NS_A, NS_C, NS_R};
+use super::xlsx::{Edit, Value};
+use crate::opc::{NS_A, NS_C, NS_R, PackageOut, RelsOut};
 
 /// The Office 2016 chart namespace.
 pub const NS_CX: &str = "http://schemas.microsoft.com/office/drawing/2014/chartex";
 use crate::xml::{A, W};
+
+/// Content type of an embedded `.xlsx` workbook.
+pub const CT_XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const NS_SSML: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const CT_WORKBOOK: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+const CT_WORKSHEET: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+const CT_STYLES: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+/// Rows a worksheet can hold, header row excluded.
+const MAX_ROWS: usize = 1_048_575;
 
 /// Column letter for a 0-based index (A, B, … Z, AA…).
 fn col(i: usize) -> String {
@@ -27,6 +47,173 @@ fn col(i: usize) -> String {
 
 fn fmt_num(v: f64) -> String {
     if v == v.trunc() && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
+}
+
+/// Columns (0-based) of one series in the data sheet. Data starts on row 2; the series name sits
+/// on row 1 above its values.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Cols {
+    /// Categories (the innermost level), or X values for scatter and bubble charts.
+    x: usize,
+    /// Values.
+    y: usize,
+    /// Bubble sizes.
+    size: Option<usize>,
+}
+
+fn is_xy(k: ChartType) -> bool {
+    matches!(k, ChartType::Scatter | ChartType::Bubble)
+}
+
+/// X values of a scatter or bubble series (1, 2, 3… when it has none).
+fn xs(s: &Series) -> Vec<Option<f64>> {
+    if s.x_values.is_empty() { (1..=s.values.len()).map(|v| Some(v as f64)).collect() } else { s.x_values.clone() }
+}
+
+/// Bubble sizes (all 1 when the series has none).
+fn sizes(s: &Series) -> Vec<Option<f64>> {
+    if s.sizes.is_empty() { s.values.iter().map(|_| Some(1.0)).collect() } else { s.sizes.clone() }
+}
+
+/// Outer category levels written to the data sheet (columns before the innermost level).
+fn outer_levels(c: &Chart) -> usize {
+    if is_xy(c.kind) { 0 } else { c.category_levels.len() }
+}
+
+/// Where each series sits in the data sheet: categories (or shared X values) first, outer levels
+/// of multi-level categories to the left of the innermost one, then one column per series: the
+/// layout of a new chart's sheet in PowerPoint. Scatter series with different X values, and bubble
+/// series, get columns of their own so no two series share cells.
+fn layout(c: &Chart) -> Vec<Cols> {
+    let n = c.series.len();
+    let shared_x = c.series.windows(2).all(|w| match w {
+        [a, b] => xs(a) == xs(b),
+        _ => true,
+    });
+    match c.kind {
+        ChartType::Scatter if shared_x => (0..n).map(|i| Cols { x: 0, y: i + 1, size: None }).collect(),
+        ChartType::Scatter => (0..n).map(|i| Cols { x: 2 * i, y: 2 * i + 1, size: None }).collect(),
+        ChartType::Bubble if shared_x => (0..n).map(|i| Cols { x: 0, y: 2 * i + 1, size: Some(2 * i + 2) }).collect(),
+        ChartType::Bubble => (0..n).map(|i| Cols { x: 3 * i, y: 3 * i + 1, size: Some(3 * i + 2) }).collect(),
+        _ => {
+            let k = outer_levels(c);
+            (0..n).map(|i| Cols { x: k, y: k + i + 1, size: None }).collect()
+        }
+    }
+}
+
+/// `Sheet1!$B$2:$B$5`: rows 2 to `last` of column `c`.
+fn range(c: usize, last: usize) -> String {
+    format!("Sheet1!${0}$2:${0}${last}", col(c))
+}
+
+/// The workbook formulas of one series in the chart part.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Refs {
+    name: String,
+    /// Categories, or X values.
+    x: String,
+    y: String,
+    size: String,
+}
+
+/// Formulas into the workbook [`workbook_xlsx`] writes.
+fn generated_refs(c: &Chart) -> Vec<Refs> {
+    let outer = outer_levels(c);
+    c.series
+        .iter()
+        .zip(layout(c))
+        .map(|(s, k)| {
+            let last = c.categories.len().max(s.values.len()).min(MAX_CACHE_POINTS) + 1;
+            // Multi-level categories: every level, outermost first.
+            let x = if outer > 0 { format!("Sheet1!$A$2:${}${last}", col(k.x)) } else { range(k.x, last) };
+            Refs { name: format!("Sheet1!${}$1", col(k.y)), x, y: range(k.y, last), size: range(k.size.unwrap_or(k.y + 1), last) }
+        })
+        .collect()
+}
+
+/// The numbers of date categories (written as dates, see `cat_cache`); `None` for text ones.
+fn date_categories(c: &Chart) -> Option<Vec<f64>> {
+    c.category_format.as_deref().filter(|f| deckcraft_model::numfmt::is_date_format(f))?;
+    c.categories.iter().map(|v| v.trim().parse::<f64>().ok().filter(|v| v.is_finite())).collect()
+}
+
+/// An edited chart whose data still fits where its workbook holds it: the formulas of the
+/// imported chart part, and the cells to update for the data that changed since (none when only
+/// the title, type, legend or other options changed).
+pub(crate) struct Source {
+    pub refs: Vec<Refs>,
+    pub edits: Vec<Edit>,
+}
+
+/// Cells of `formula` whose number changed.
+fn number_edits(edits: &mut Vec<Edit>, formula: &str, now: &[Option<f64>], was: &[Option<f64>]) {
+    for (index, (a, b)) in now.iter().zip(was).enumerate() {
+        if a != b {
+            let value = a.filter(|v| v.is_finite()).map_or(Value::Blank, Value::Number);
+            edits.push(Edit { formula: formula.to_string(), index, value });
+        }
+    }
+}
+
+/// [`Source`] of a chart read from a PPTX. `None` when the data no longer fits the original
+/// ranges: series or points added or removed, a category chart turned into a scatter or bubble
+/// chart (or back), data the chart part held as literals rather than formulas, multi-level
+/// categories. The chart then gets a workbook of its own, as a new chart does.
+pub(crate) fn source(c: &Chart) -> Option<Source> {
+    let src = c.source.as_ref()?;
+    let xy = is_xy(c.kind);
+    if src.xy != xy || src.series.len() != c.series.len() || (!xy && c.categories.len() != src.categories.len()) {
+        return None;
+    }
+    let mut refs = vec![];
+    let mut edits = vec![];
+    for (s, o) in c.series.iter().zip(&src.series) {
+        let r = Refs {
+            name: o.name_ref.clone()?,
+            x: o.categories_ref.clone()?,
+            y: o.values_ref.clone()?,
+            size: if c.kind == ChartType::Bubble { o.sizes_ref.clone()? } else { o.sizes_ref.clone().unwrap_or_default() },
+        };
+        if s.values.len() != o.values.len() {
+            return None;
+        }
+        if s.name != o.name {
+            edits.push(Edit { formula: r.name.clone(), index: 0, value: Value::Text(s.name.clone()) });
+        }
+        number_edits(&mut edits, &r.y, &s.values, &o.values);
+        if xy {
+            if s.x_values.len() != o.x_values.len() {
+                return None;
+            }
+            number_edits(&mut edits, &r.x, &s.x_values, &o.x_values);
+        }
+        if c.kind == ChartType::Bubble {
+            if s.sizes.len() != o.sizes.len() {
+                return None;
+            }
+            number_edits(&mut edits, &r.size, &s.sizes, &o.sizes);
+        }
+        refs.push(r);
+    }
+    if !xy {
+        let mut ranges: Vec<&str> = refs.iter().map(|r| r.x.as_str()).collect();
+        ranges.sort_unstable();
+        ranges.dedup();
+        let dates = date_categories(c);
+        for (index, (a, b)) in c.categories.iter().zip(&src.categories).enumerate() {
+            if a != b {
+                let value = match dates.as_ref().and_then(|d| d.get(index)) {
+                    Some(v) => Value::Number(*v),
+                    None => Value::Text(a.clone()),
+                };
+                for f in &ranges {
+                    edits.push(Edit { formula: f.to_string(), index, value: value.clone() });
+                }
+            }
+        }
+    }
+    Some(Source { refs, edits })
 }
 
 /// A date axis' time units (`c:baseTimeUnit` .. `c:minorTimeUnit`, CT_DateAx order); automatic ones
@@ -447,7 +634,7 @@ fn str_cache(w: &mut W, f: &str, vals: &[String]) {
 /// format when they are dates, else text.
 fn cat_cache(w: &mut W, f: &str, c: &Chart) {
     if !c.category_levels.is_empty() {
-        multi_level_cache(w, c.category_levels_ref.as_deref().unwrap_or(f), c);
+        multi_level_cache(w, f, c);
         return;
     }
     let code = c.category_format.as_deref().filter(|f| deckcraft_model::numfmt::is_date_format(f));
@@ -640,13 +827,13 @@ struct GroupTag<'a> {
 }
 
 /// `trend`: the group allows `c:trendline` (see `trendlines_allowed`).
-fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, gt: GroupTag, trend: bool) {
+fn series(w: &mut W, c: &Chart, s: &Series, (i, r): (usize, &Refs), kind: ChartType, gt: GroupTag, trend: bool) {
     let g = gt.g;
     w.open0("c:ser");
     w.val("c:idx", i);
     w.val("c:order", i);
     w.open0("c:tx");
-    str_cache(w, &format!("Sheet1!${}$1", col(i + 1)), std::slice::from_ref(&s.name));
+    str_cache(w, &r.name, std::slice::from_ref(&s.name));
     w.close("c:tx");
     if g == Group::Stock && s.line.is_none() {
         // A stock chart's series are points joined by the high-low lines, not lines of their own.
@@ -713,23 +900,19 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, gt: Group
             trendline(w, t);
         }
     }
-    let n = c.categories.len().max(s.values.len()).min(MAX_CACHE_POINTS);
-    let last = n + 1;
     if let Some(e) = &s.error_bars {
         error_bars(w, e, g);
     }
     if matches!(g, Group::Scatter | Group::Bubble) {
-        let xs: Vec<Option<f64>> = if s.x_values.is_empty() { (1..=s.values.len()).map(|v| Some(v as f64)).collect() } else { s.x_values.clone() };
         w.open0("c:xVal");
-        num_cache(w, &format!("Sheet1!$A$2:$A${last}"), &xs, &[]);
+        num_cache(w, &r.x, &xs(s), &[]);
         w.close("c:xVal");
         w.open0("c:yVal");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values, &s.point_formats);
+        num_cache(w, &r.y, &s.values, &s.point_formats);
         w.close("c:yVal");
         if g == Group::Bubble {
-            let sizes: Vec<Option<f64>> = if s.sizes.is_empty() { s.values.iter().map(|_| Some(1.0)).collect() } else { s.sizes.clone() };
             w.open0("c:bubbleSize");
-            num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 2)), &sizes, &[]);
+            num_cache(w, &r.size, &sizes(s), &[]);
             w.close("c:bubbleSize");
             w.val("c:bubble3D", 0);
         } else {
@@ -737,10 +920,10 @@ fn series(w: &mut W, c: &Chart, s: &Series, i: usize, kind: ChartType, gt: Group
         }
     } else {
         w.open0("c:cat");
-        cat_cache(w, &format!("Sheet1!$A$2:$A${last}"), c);
+        cat_cache(w, &r.x, c);
         w.close("c:cat");
         w.open0("c:val");
-        num_cache(w, &format!("Sheet1!${0}$2:${0}${last}", col(i + 1)), &s.values, &s.point_formats);
+        num_cache(w, &r.y, &s.values, &s.point_formats);
         w.close("c:val");
         if g == Group::Line {
             w.val("c:smooth", if s.smooth { 1 } else { 0 });
@@ -1231,7 +1414,7 @@ fn trendlines_allowed(g: Group, tag: &str, grouping: &str, kind: ChartType) -> b
 }
 
 /// A plot group of `list`'s series of type `kind`, on the axis pair `ax` (category, value).
-fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], ax: (u32, u32)) {
+fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], ax: (u32, u32), refs: &[Refs]) {
     let g = group_of(kind);
     let v3 = match g {
         _ if c.kind == ChartType::Combo => None,
@@ -1298,7 +1481,8 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
         }
         left = left.saturating_sub(cost);
         let gt = GroupTag { g, tag, stacked: matches!(grouping, "stacked" | "percentStacked") };
-        series(w, c, s, *i, kind, gt, trend);
+        let none = Refs::default();
+        series(w, c, s, (*i, refs.get(*i).unwrap_or(&none)), kind, gt, trend);
     }
     if c.data_labels {
         data_labels(w, c, true, c.label_parts.as_ref(), None);
@@ -1401,6 +1585,7 @@ fn kept_chartex(c: &Chart) -> Option<Vec<u8>> {
     back.raw = c.raw.clone();
     // The sidecar is not modelled chart state.
     back.kept = c.kept.clone();
+    back.source = c.source.clone();
     back.theme_override = c.theme_override.clone();
     // Read from the style part, not this one.
     back.style_text_sizes = c.style_text_sizes;
@@ -1512,8 +1697,19 @@ pub fn chart_xml(c: &Chart) -> (Vec<u8>, bool) {
     chart_xml_in(c, None)
 }
 
-/// [`chart_xml`], registering the images of a rebuilt chart's picture fills through `pics`.
-pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, bool) {
+/// [`chart_xml`], registering the images of a rebuilt chart's picture fills through `pics`. A
+/// part written from the model points at no workbook.
+#[cfg(test)]
+pub(crate) fn chart_xml_in(c: &Chart, pics: Pictures<'_, '_>) -> (Vec<u8>, bool) {
+    match kept_chart_xml(c) {
+        Some(x) => (x, true),
+        None => (build_chart_xml(c, pics, None, None), false),
+    }
+}
+
+/// The original chart part when the chart is unchanged since it was read (or too large to
+/// model): its formulas, unmodelled options and kept parts (see [`write_kept`]) all still apply.
+pub(crate) fn kept_chart_xml(c: &Chart) -> Option<Vec<u8>> {
     // A chart too large to model is written back as it was read.
     if c.verbatim
         && let Some(raw) = &c.raw
@@ -1524,7 +1720,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         drop_unkept_refs(&mut keep, c);
         let mut w = W::new();
         w.raw(&keep.to_xml());
-        return (w.finish(), true);
+        return Some(w.finish());
     }
     // Reuse the kept part when the chart is unchanged since it was read.
     if let Some(raw) = &c.raw
@@ -1543,6 +1739,8 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
             me.theme_override = None;
             // Shapes drawn on the chart come from its kept drawing part, not from this XML.
             me.user_shapes = vec![];
+            // Where the data sits in the workbook is read from this part, not modelled state.
+            me.source = back.source.clone();
             // Picture fills of the chart and plot areas need the chart part's relationships, which
             // reading the XML alone can't resolve; the kept part still carries them.
             if crate::read::chart::area_blip(root.child("spPr")).is_some()
@@ -1563,10 +1761,19 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
                 drop_unkept_refs(&mut keep, c);
                 let mut w = W::new();
                 w.raw(&keep.to_xml());
-                return (w.finish(), true);
+                return Some(w.finish());
             }
         }
     }
+    None
+}
+
+/// The chart part written from the model, registering the images of picture fills through
+/// `pics`. `workbook` is the id of the relationship to the data workbook, when one is written;
+/// `refs` are the series formulas into it, those of [`source`] or, when `None`, those of the
+/// workbook [`workbook_xlsx`] writes.
+pub(crate) fn build_chart_xml(c: &Chart, mut pics: Pictures<'_, '_>, workbook: Option<&str>, refs: Option<&[Refs]>) -> Vec<u8> {
+    let refs = refs.map(<[Refs]>::to_vec).unwrap_or_else(|| generated_refs(c));
     let mut w = W::new();
     w.open("c:chartSpace", A::new().a("xmlns:c", NS_C).a("xmlns:a", NS_A).a("xmlns:r", NS_R));
     w.val("c:date1904", if c.date1904 { 1 } else { 0 });
@@ -1612,7 +1819,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         for (k, secondary) in groups.iter().copied() {
             let list: Vec<(usize, &Series)> = indexed.iter().filter(|(_, s)| combo_kind(s) == k && s.secondary_axis == secondary).copied().collect();
             let ax = if secondary { (AX_CAT2, AX_VAL2) } else { (AX_CAT, AX_VAL) };
-            plot_group(&mut w, c, k, &list, ax);
+            plot_group(&mut w, c, k, &list, ax, &refs);
         }
         // With a secondary axis, an unformatted primary axis writes no number format, so that it
         // reads back unformatted rather than as `General`.
@@ -1648,7 +1855,7 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
         ) {
             log::warn!("pptx: {} chart written as a column chart", c.kind.label());
         }
-        plot_group(&mut w, c, main, &indexed, (AX_CAT, AX_VAL));
+        plot_group(&mut w, c, main, &indexed, (AX_CAT, AX_VAL), &refs);
         let g = group_of(main);
         if !matches!(g, Group::Pie | Group::Doughnut) {
             axes(&mut w, c, g, false);
@@ -1681,8 +1888,144 @@ pub(crate) fn chart_xml_in(c: &Chart, mut pics: Pictures<'_, '_>) -> (Vec<u8>, b
     w.close("c:chart");
     area_sp_pr(&mut w, c.chart_fill.as_ref(), c.chart_line.as_ref(), &mut pics);
     tx_pr_sized(&mut w, c, c.chart_text_size);
+    // After `c:txPr`, before `c:userShapes` (CT_ChartSpace); ECMA-376 Part 1 §21.2.2.63.
+    if let Some(rid) = workbook {
+        w.open("c:externalData", A::new().a("r:id", rid));
+        w.val("c:autoUpdate", 0);
+        w.close("c:externalData");
+    }
     w.close("c:chartSpace");
-    (w.finish(), false)
+    w.finish()
+}
+
+enum Cell {
+    Text(String),
+    Num(f64),
+}
+
+fn put_numbers(cells: &mut BTreeMap<(usize, usize), Cell>, column: usize, values: &[Option<f64>]) {
+    for (r, v) in values.iter().enumerate().take(MAX_ROWS) {
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            cells.insert((r + 2, column), Cell::Num(v));
+        }
+    }
+}
+
+fn put_texts(cells: &mut BTreeMap<(usize, usize), Cell>, column: usize, values: &[String]) {
+    for (r, v) in values.iter().enumerate().take(MAX_ROWS) {
+        if !v.is_empty() {
+            cells.insert((r + 2, column), Cell::Text(v.clone()));
+        }
+    }
+}
+
+/// The smallest style sheet a workbook needs: one font, the two reserved fills, one border and
+/// the `Normal` cell style (ECMA-376 Part 1, §18.8).
+const STYLES_XML: &str = concat!(
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
+    "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">",
+    "<fonts count=\"1\"><font><sz val=\"11\"/></font></fonts>",
+    "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>",
+    "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>",
+    "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>",
+    "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+    "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>",
+    "</styleSheet>"
+);
+
+/// A workbook holding the chart data on `Sheet1`, where the formulas of [`build_chart_xml`]
+/// point (see [`layout`]), so PowerPoint's Edit Data opens the chart's own numbers. `None` for a
+/// chart without series.
+pub(crate) fn workbook_xlsx(c: &Chart) -> Option<Vec<u8>> {
+    if c.series.is_empty() {
+        return None;
+    }
+    let xy = is_xy(c.kind);
+    let mut cells: BTreeMap<(usize, usize), Cell> = BTreeMap::new();
+    let cols = layout(c);
+    for (s, k) in c.series.iter().zip(&cols) {
+        if !s.name.is_empty() {
+            cells.insert((1, k.y), Cell::Text(s.name.clone()));
+        }
+        put_numbers(&mut cells, k.y, &s.values);
+        if xy {
+            put_numbers(&mut cells, k.x, &xs(s));
+        }
+        if let Some(column) = k.size {
+            put_numbers(&mut cells, column, &sizes(s));
+        }
+    }
+    if !xy {
+        let leaf = cols.first().map_or(0, |k| k.x);
+        match date_categories(c) {
+            Some(dates) => put_numbers(&mut cells, leaf, &dates.into_iter().map(Some).collect::<Vec<_>>()),
+            None => put_texts(&mut cells, leaf, &c.categories),
+        }
+        // Outer levels to the left of the innermost one, the outermost in column A.
+        let n = c.categories.len();
+        for (j, level) in c.category_levels.iter().enumerate() {
+            if let Some(column) = leaf.checked_sub(j + 1) {
+                put_texts(&mut cells, column, level.get(..n.min(level.len())).unwrap_or_default());
+            }
+        }
+    }
+
+    // Rows in order, cells in column order within a row, as SpreadsheetML requires.
+    let mut sheet = W::new();
+    sheet.open("worksheet", A::new().a("xmlns", NS_SSML));
+    sheet.open0("sheetData");
+    let mut row = 0;
+    for ((r, column), cell) in &cells {
+        if *r != row {
+            if row != 0 {
+                sheet.close("row");
+            }
+            sheet.open("row", A::new().a("r", r));
+            row = *r;
+        }
+        let at = format!("{}{r}", col(*column));
+        match cell {
+            Cell::Text(t) => {
+                sheet.open("c", A::new().a("r", at).a("t", "inlineStr"));
+                sheet.open0("is");
+                sheet.open("t", A::new().a("xml:space", "preserve"));
+                sheet.text(t);
+                sheet.close("t");
+                sheet.close("is");
+                sheet.close("c");
+            }
+            Cell::Num(v) => {
+                sheet.open("c", A::new().a("r", at));
+                sheet.elt("v", &fmt_num(*v));
+                sheet.close("c");
+            }
+        }
+    }
+    if row != 0 {
+        sheet.close("row");
+    }
+    sheet.close("sheetData");
+    sheet.close("worksheet");
+
+    let mut rels = RelsOut::default();
+    let sheet_rid = rels.add("worksheet", "worksheets/sheet1.xml", false);
+    rels.add("styles", "styles.xml", false);
+    let mut book = W::new();
+    book.open("workbook", A::new().a("xmlns", NS_SSML).a("xmlns:r", NS_R));
+    book.open0("sheets");
+    book.empty("sheet", A::new().a("name", "Sheet1").a("sheetId", 1).a("r:id", sheet_rid));
+    book.close("sheets");
+    book.close("workbook");
+
+    let mut pkg = PackageOut::default();
+    pkg.xml_part("xl/workbook.xml", CT_WORKBOOK, book.finish());
+    pkg.rels("xl/workbook.xml", &rels);
+    pkg.xml_part("xl/worksheets/sheet1.xml", CT_WORKSHEET, sheet.finish());
+    pkg.xml_part("xl/styles.xml", CT_STYLES, STYLES_XML.as_bytes().to_vec());
+    let mut root = RelsOut::default();
+    root.add("officeDocument", "xl/workbook.xml", false);
+    pkg.rels("", &root);
+    pkg.finish().ok()
 }
 
 /// The relationship ids of an unchanged chart that [`write_kept`] writes back: external ones, and
@@ -2610,5 +2953,129 @@ mod cache_cap_tests {
         assert_eq!(capped(&over).len(), MAX_CACHE_POINTS);
         let real = vec![(); 32_000];
         assert_eq!(capped(&real).len(), 32_000);
+    }
+}
+
+#[cfg(test)]
+mod workbook_tests {
+    use super::*;
+
+    /// Cells of the workbook's first sheet by reference (`B2`), as written (number or text).
+    fn sheet_cells(xlsx: &[u8]) -> BTreeMap<String, String> {
+        let pkg = crate::opc::Package::open(xlsx).unwrap();
+        let book = pkg.rels("").first_of("officeDocument").unwrap().target.clone();
+        let sheet = pkg.rels(&book).first_of("worksheet").unwrap().target.clone();
+        let doc = pkg.xml(&sheet).unwrap();
+        let mut found = vec![];
+        doc.root.find_all("c", &mut found);
+        found
+            .into_iter()
+            .map(|c| {
+                let v = c.child("v").map(|v| v.text()).or_else(|| c.find("t").map(|t| t.text())).unwrap_or_default();
+                (c.attr("r").unwrap().to_string(), v)
+            })
+            .collect()
+    }
+
+    /// The cells a one-column formula covers: `Sheet1!$B$2:$B$5` → B2, B3, B4, B5.
+    fn formula_cells(f: &str) -> Vec<String> {
+        let refs = f.strip_prefix("Sheet1!").unwrap();
+        let cell = |r: &str| {
+            let r = r.replace('$', "");
+            let split = r.find(|ch: char| ch.is_ascii_digit()).unwrap();
+            (r[..split].to_string(), r[split..].parse::<usize>().unwrap())
+        };
+        let (a, b) = refs.split_once(':').unwrap_or((refs, refs));
+        let ((ca, ra), (cb, rb)) = (cell(a), cell(b));
+        assert_eq!(ca, cb, "{f}");
+        (ra..=rb).map(|r| format!("{ca}{r}")).collect()
+    }
+
+    /// Every cached value of the chart part is in the workbook cell its formula points to.
+    fn assert_formulas_match(c: &Chart) {
+        let xml = build_chart_xml(c, None, Some("rId1"), None);
+        let book = sheet_cells(&workbook_xlsx(c).unwrap());
+        let doc = crate::xml::parse(&xml).unwrap();
+        assert!(doc.root.child("externalData").and_then(|e| e.attr("r:id")) == Some("rId1"));
+        let mut refs = vec![];
+        doc.root.find_all("strRef", &mut refs);
+        doc.root.find_all("numRef", &mut refs);
+        assert!(!refs.is_empty());
+        for r in refs {
+            let cells = formula_cells(&r.child("f").unwrap().text());
+            let mut pts = vec![];
+            r.find_all("pt", &mut pts);
+            for pt in pts {
+                let i = pt.u32("idx").unwrap() as usize;
+                let cached = pt.child("v").unwrap().text();
+                let at = &cells[i];
+                assert_eq!(book.get(at).map(String::as_str).unwrap_or(""), cached, "{:?}: {at}", c.kind);
+            }
+        }
+    }
+
+    #[test]
+    fn workbook_holds_the_cached_data() {
+        for kind in
+            [ChartType::Column, ChartType::StackedBar, ChartType::Line, ChartType::Pie, ChartType::Scatter, ChartType::Bubble, ChartType::Radar]
+        {
+            assert_formulas_match(&Chart::sample(kind));
+        }
+        let mut combo = Chart::sample(ChartType::Column);
+        combo.kind = ChartType::Combo;
+        combo.series[1].kind = Some(ChartType::Line);
+        assert_formulas_match(&combo);
+        // Scatter series with their own X values, and several bubble series, never share cells.
+        let mut scatter = Chart::sample(ChartType::Scatter);
+        scatter.series[1].x_values = vec![Some(10.0), Some(20.0), Some(30.0), Some(40.0)];
+        assert_formulas_match(&scatter);
+        let mut bubbles = Chart::sample(ChartType::Bubble);
+        bubbles.series = Chart::sample(ChartType::Column).series;
+        bubbles.series[0].sizes = vec![Some(3.0), Some(1.0), Some(2.0), Some(5.0)];
+        assert_formulas_match(&bubbles);
+        bubbles.series[2].x_values = vec![Some(0.5), Some(1.5), Some(2.5), Some(3.5)];
+        assert_formulas_match(&bubbles);
+    }
+
+    #[test]
+    fn workbook_layout_is_the_familiar_one() {
+        let c = Chart::sample(ChartType::Column);
+        let book = sheet_cells(&workbook_xlsx(&c).unwrap());
+        assert_eq!(book.get("A2").map(String::as_str), Some("Q1"));
+        assert_eq!(book.get("B1").map(String::as_str), Some("Series 1"));
+        assert_eq!(book.get("D5").map(String::as_str), Some("5.1"));
+        assert!(!book.contains_key("A1"));
+        assert!(workbook_xlsx(&Chart::default()).is_none());
+    }
+
+    #[test]
+    fn multi_level_categories_sit_left_of_the_series() {
+        let mut c = Chart::sample(ChartType::Column);
+        c.category_levels = vec![vec!["H1".into(), String::new(), "H2".into(), String::new()]];
+        let book = sheet_cells(&workbook_xlsx(&c).unwrap());
+        assert_eq!(book.get("A2").map(String::as_str), Some("H1"));
+        assert_eq!(book.get("A4").map(String::as_str), Some("H2"));
+        assert_eq!(book.get("B2").map(String::as_str), Some("Q1"));
+        assert_eq!(book.get("C1").map(String::as_str), Some("Series 1"));
+        let xml = String::from_utf8(build_chart_xml(&c, None, Some("rId1"), None)).unwrap();
+        assert!(xml.contains("<c:f>Sheet1!$A$2:$B$5</c:f>") && xml.contains("<c:f>Sheet1!$C$2:$C$5</c:f>"), "{xml}");
+    }
+
+    #[test]
+    fn unchanged_chart_keeps_its_part() {
+        let first = build_chart_xml(&Chart::sample(ChartType::Column), None, Some("rId7"), None);
+        // The chart as an import leaves it: read back from the part, which it keeps.
+        let doc = crate::xml::parse(&first).unwrap();
+        let mut read = crate::read::chart_from_el(&doc.root).unwrap();
+        read.raw = Some(String::from_utf8(first.clone()).unwrap());
+        assert!(read.source.is_some());
+        assert!(kept_chart_xml(&read).is_some());
+        // Edited data: the part is rewritten from the model.
+        let mut edited = read.clone();
+        edited.series[0].values[0] = Some(99.0);
+        assert!(kept_chart_xml(&edited).is_none());
+        // It still fits the original ranges: one cell to update.
+        let src = source(&edited).unwrap();
+        assert_eq!(src.edits, vec![Edit { formula: "Sheet1!$B$2:$B$5".into(), index: 0, value: Value::Number(99.0) }]);
     }
 }

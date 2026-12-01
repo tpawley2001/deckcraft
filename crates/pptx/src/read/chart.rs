@@ -1,8 +1,10 @@
-//! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`.
+//! Chart parts (`c:chartSpace`) → [`Chart`]. The original XML is kept in `Chart.raw`, and where
+//! each series reads its data in the chart's workbook in `Chart.source`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, BarShape, Chart, ChartType, DateAxis, DispBlanks, ErrorBars, LabelParts, LabelPiece, LabelPos, ManualLayout,
-    ManualLayoutTarget, PointLabel, PointMarker, SecondaryXAxis, Series, TickMark, TimeUnit, TitleRun, Trendline, TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BarShape, Chart, ChartSource, ChartType, DateAxis, DispBlanks, ErrorBars, LabelParts, LabelPiece, LabelPos,
+    ManualLayout, ManualLayoutTarget, PointLabel, PointMarker, SecondaryXAxis, Series, SeriesSource, TickMark, TimeUnit, TitleRun, Trendline,
+    TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -282,6 +284,25 @@ fn numbers(e: &El, budget: &mut usize) -> Vec<Option<f64>> {
     strings(e, budget).into_iter().map(|s| s.trim().parse::<f64>().ok().filter(|v| v.is_finite())).collect()
 }
 
+/// The workbook formula of `c:tx`, `c:cat`, `c:val`… (`Sheet1!$B$2:$B$5`). Multi-level category
+/// references span several columns: they are left out.
+fn formula(e: Option<&El>) -> Option<String> {
+    let r = e?.elements().find(|r| r.is("strRef") || r.is("numRef"))?;
+    let f = r.child("f")?.text();
+    let f = f.trim();
+    (!f.is_empty()).then(|| f.to_string())
+}
+
+/// The formulas of one `c:ser`: name, categories (or X values), values and bubble sizes.
+fn series_formulas(s: &El) -> [Option<String>; 4] {
+    [
+        formula(s.child("tx")),
+        formula(s.child("cat").or_else(|| s.child("xVal"))),
+        formula(s.child("val").or_else(|| s.child("yVal"))),
+        formula(s.child("bubbleSize")),
+    ]
+}
+
 /// Parse a chart part. Returns `None` for something that isn't a chart we can read.
 pub fn read_chart_xml(bytes: &[u8]) -> Option<Chart> {
     let doc = crate::xml::parse(bytes).ok()?;
@@ -541,6 +562,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     let val_map: std::collections::HashMap<&str, bool> =
         pa.children_named("valAx").filter_map(|a| Some((a.child_val("axId")?, matches!(a.child_val("axPos"), Some("l" | "r"))))).collect();
     let primary_val = primary_value_axis(pa, &val_map);
+    let mut formulas: Vec<[Option<String>; 4]> = vec![];
     for g in pa.elements() {
         let name = g.local();
         if !name.ends_with("Chart") {
@@ -567,6 +589,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
                 c.category_levels = outer_levels(cat, c.categories.len(), &mut budget);
                 c.category_levels_ref = cat.path(&["multiLvlStrRef", "f"]).map(|f| f.text()).filter(|f| !f.is_empty());
             }
+            formulas.push(series_formulas(s));
             c.series.push(ser);
         }
     }
@@ -600,7 +623,32 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     let sized = has_any_size(root, 0);
     read_text_styles(&mut c, root, ch, val_ax, cat_ax, sized);
     default_text_size(&mut c, sized);
+    c.source = chart_source(&c, formulas);
     Some(c)
+}
+
+/// The chart data as read, with the formulas that place it in the workbook; `None` when no
+/// series reads its data from one.
+fn chart_source(c: &Chart, formulas: Vec<[Option<String>; 4]>) -> Option<ChartSource> {
+    if !formulas.iter().any(|[name, cat, val, _]| name.is_some() || cat.is_some() || val.is_some()) {
+        return None;
+    }
+    let series = c
+        .series
+        .iter()
+        .zip(formulas)
+        .map(|(s, [name_ref, categories_ref, values_ref, sizes_ref])| SeriesSource {
+            name: s.name.clone(),
+            values: s.values.clone(),
+            x_values: s.x_values.clone(),
+            sizes: s.sizes.clone(),
+            name_ref,
+            categories_ref,
+            values_ref,
+            sizes_ref,
+        })
+        .collect();
+    Some(ChartSource { xy: matches!(c.kind, ChartType::Scatter | ChartType::Bubble), categories: c.categories.clone(), series })
 }
 
 /// A group's value axis: its vertical one when it has two (scatter), else its one.
