@@ -116,6 +116,16 @@ fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, doc
     IconButton::command(Icon::ViewShowSmall.id(), "show.fromCurrent").label(words.slide_show.clone()).show(ui);
     Divider::vertical().show(ui);
     IconButton::command(Icon::ZoomOut.id(), "view.zoomOut").label(words.zoom_out.clone()).show(ui);
+    if app.ui.view == ViewMode::Sorter {
+        sorter_zoom(app, ui, env, words);
+    } else {
+        canvas_zoom(app, ui, env, words, document);
+    }
+    IconButton::command(Icon::FitSmall.id(), "view.fit").label(words.fit.clone()).show(ui);
+}
+
+/// The editing view's zoom slider, In button and typed percent.
+fn canvas_zoom(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, document: Size) {
     let scheme = env.view().get::<ZoomScheme>();
     let pixels = f64::from(env.scale.0);
     // PLAN: assumed SlideApp::canvas_scale(&self) -> f32 (canvas-w6)
@@ -140,5 +150,30 @@ fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, doc
     if let Some(invalid) = field.invalid_zoom {
         app.set_status(invalid.message(env));
     }
-    IconButton::command(Icon::FitSmall.id(), "view.fit").label(words.fit.clone()).show(ui);
+}
+
+/// In the Slide Sorter the slider (50 %–300 %, log scale), the In button and the percent size the thumbnails; a click on
+/// the percent opens the Zoom dialog (#1753).
+fn sorter_zoom(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords) {
+    let zoom = app.ui.sorter_zoom;
+    let percent = if zoom.is_finite() { f64::from(zoom) * 100.0 } else { 100.0 }.clamp(50.0, 300.0);
+    let slider = Slider::new(Bind::given(percent), 50.0..=300.0)
+        .scale(SliderScale::Log)
+        .label(words.zoom.clone())
+        .value_text(env.units().zoom_percent(percent))
+        .show(ui);
+    if let Some(percent) = slider.events.landed() {
+        app.ui.sorter_zoom = (*percent / 100.0).clamp(0.5, 3.0) as f32;
+    }
+    IconButton::command(Icon::ZoomIn.id(), "view.zoomIn").label(words.zoom_in.clone()).show(ui);
+    let level = with_env(
+        ui,
+        |scope| {
+            scope.values.set(LinkLook::Plain);
+        },
+        |ui| Link::new(env.units().zoom_percent(percent.round())).shade(Shade::Muted).tooltip(words.zoom_level.clone()).show(ui),
+    );
+    if level.clicked() {
+        let _ = app.run("view.zoomDialog", json!({}));
+    }
 }

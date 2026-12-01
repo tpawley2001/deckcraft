@@ -173,6 +173,44 @@ fn zoom_commands_keep_the_middle_of_the_view() {
     assert_near(mid, slide_point(&h, c), "zoom out");
 }
 
+/// In the Slide Sorter the zoom commands change the thumbnail zoom and leave the editing view zoom alone (#1753).
+#[test]
+fn zoom_commands_in_the_sorter_change_the_sorter_zoom() {
+    let mut h = harness();
+    h.state_mut().ui.view = crate::ViewMode::Sorter;
+    let before = h.state().ui.zoom;
+    h.state_mut().run("view.zoomIn", json!({})).unwrap();
+    assert!(h.state().ui.sorter_zoom > 1.0);
+    h.state_mut().run("view.zoom", json!({"percent": 50})).unwrap();
+    assert_eq!(h.state().ui.sorter_zoom, 0.5);
+    h.state_mut().run("view.zoomOut", json!({})).unwrap();
+    assert_eq!(h.state().ui.sorter_zoom, 0.5);
+    h.state_mut().run("view.fit", json!({})).unwrap();
+    assert_eq!(h.state().ui.sorter_zoom, 1.0);
+    assert_eq!(h.state().ui.zoom, before);
+}
+
+/// The Zoom dialog (View > Zoom, or a click on the status-bar percent) sets the thumbnail zoom in the Slide Sorter (#1753).
+#[test]
+fn zoom_dialog_in_the_sorter_sets_the_sorter_zoom() {
+    let mut h = harness();
+    h.state_mut().ui.view = crate::ViewMode::Sorter;
+    h.run_steps(2);
+    let before = h.state().ui.zoom;
+    h.state_mut().run("view.zoomDialog", json!({})).unwrap();
+    h.run_steps(2);
+    let fields =
+        crate::control::inspect(h.state(), &h.ctx)["dialogs"].as_array().unwrap().iter().find(|d| d["key"] == "zoom").unwrap()["fields"].clone();
+    assert_eq!(fields["percent"], 100.0, "the dialog opens on the sorter zoom");
+    let ctx = h.ctx.clone();
+    crate::dialogs::control(h.state_mut(), &ctx, "ui.dialog.set", &json!({"dialog": "top", "field": "percent", "value": 200.0})).unwrap().unwrap();
+    crate::dialogs::control(h.state_mut(), &ctx, "ui.dialog.confirm", &json!({"dialog": "top"})).unwrap().unwrap();
+    h.run_steps(2);
+    assert!(crate::dialogs::open_keys(&h.ctx).is_empty());
+    assert_eq!(h.state().ui.sorter_zoom, 2.0);
+    assert_eq!(h.state().ui.zoom, before);
+}
+
 /// #830: when the Format or Animation Painter is armed, the cursor shows the copy icon so the user can see the tool is
 /// waiting for a click.
 #[test]
