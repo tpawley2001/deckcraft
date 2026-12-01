@@ -376,7 +376,10 @@ impl CanvasTool for EngineTool<'_> {
 }
 
 fn engine_mods(mods: KeyMods) -> Mods {
-    Mods { shift: mods.shift, alt: mods.alt, cmd: mods.cmd || mods.ctrl }
+    let cmd = mods.cmd || mods.ctrl;
+    // A move drag's copy and no-snap keys: Ctrl and Alt, or Option and Command on macOS.
+    let (copy, free) = if cfg!(target_os = "macos") { (mods.alt, mods.cmd) } else { (cmd, mods.alt) };
+    Mods { shift: mods.shift, alt: mods.alt, cmd, copy, free }
 }
 
 /// Returns the resize cursor along a handle's axis after the shape's rotation and flips.

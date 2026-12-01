@@ -43,7 +43,9 @@ pub fn pointer_kind(k: &str) -> Option<PointerKind> {
 
 pub fn mods_from(p: &Value) -> Mods {
     let b = |n: &str| p.get(n).and_then(Value::as_bool).unwrap_or(false);
-    Mods { shift: b("shift"), alt: b("alt"), cmd: b("cmd") || b("ctrl") }
+    let o = |n: &str| p.get(n).and_then(Value::as_bool);
+    let m = Mods::keys(b("shift"), b("alt"), b("cmd") || b("ctrl"));
+    Mods { copy: o("copy").unwrap_or(m.copy), free: o("free").unwrap_or(m.free), ..m }
 }
 
 /// A tool name (`select`, `textBox`, `shape`, `pen`, `highlighter`, `eraser`) to a [`ToolKind`].

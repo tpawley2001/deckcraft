@@ -35,12 +35,47 @@ pub enum PointerKind {
     ContextClick,
 }
 
+/// Modifier keys held during a pointer gesture or key press.
+///
+/// `shift`, `alt` and `cmd` are the physical keys (`cmd` is Ctrl or Command). `copy` and `free`
+/// are what a move drag means by them, filled in per platform by the UI: `copy` drags a copy of
+/// the shapes (Ctrl, Option on macOS) and `free` turns snapping off (Alt, Command on macOS). From
+/// JSON, an absent `copy` or `free` follows the Windows mapping (`copy = cmd`, `free = alt`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(from = "ModsWire", rename_all = "camelCase")]
 pub struct Mods {
     pub shift: bool,
     pub alt: bool,
     pub cmd: bool,
+    /// A move drag drags a copy.
+    pub copy: bool,
+    /// A move drag ignores snapping.
+    pub free: bool,
+}
+
+impl Mods {
+    /// Modifiers from physical keys, with the Windows meaning for move drags: Ctrl copies, Alt
+    /// turns snapping off.
+    pub const fn keys(shift: bool, alt: bool, cmd: bool) -> Self {
+        Self { shift, alt, cmd, copy: cmd, free: alt }
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ModsWire {
+    shift: bool,
+    alt: bool,
+    cmd: bool,
+    copy: Option<bool>,
+    free: Option<bool>,
+}
+
+impl From<ModsWire> for Mods {
+    fn from(w: ModsWire) -> Self {
+        let m = Self::keys(w.shift, w.alt, w.cmd);
+        Self { copy: w.copy.unwrap_or(m.copy), free: w.free.unwrap_or(m.free), ..m }
+    }
 }
 
 /// A text selection's shape, table cell, notes flag, anchor and caret.
@@ -289,6 +324,9 @@ pub struct ToolState {
     pub guides_visible: bool,
     /// Pressure from the pointer event being handled, if the device reported one.
     pressure: Option<f32>,
+    /// A selected shape Ctrl-pressed for a copy drag: it leaves the selection on release only if
+    /// the press stayed a click.
+    click_deselect: Option<ShapeId>,
 }
 
 impl ToolState {

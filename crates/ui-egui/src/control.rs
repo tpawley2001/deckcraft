@@ -419,7 +419,9 @@ fn window_input(app: &mut SlideApp, ctx: &egui::Context, host: &WindowHost, meth
 
 fn mods_from(p: &Value) -> Mods {
     let b = |n: &str| p.get(n).and_then(Value::as_bool).unwrap_or(false);
-    Mods { shift: b("shift"), alt: b("alt"), cmd: b("cmd") || b("ctrl") }
+    let o = |n: &str| p.get(n).and_then(Value::as_bool);
+    let m = Mods::keys(b("shift"), b("alt"), b("cmd") || b("ctrl"));
+    Mods { copy: o("copy").unwrap_or(m.copy), free: o("free").unwrap_or(m.free), ..m }
 }
 
 fn deckcraft_mcp_kind(k: &str) -> Option<deckcraft_engine::PointerKind> {

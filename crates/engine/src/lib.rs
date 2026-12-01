@@ -1045,6 +1045,8 @@ mod soak_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_drag_modifiers;
+#[cfg(test)]
 mod tests_keys;
 #[cfg(test)]
 mod tests_lock_flags;

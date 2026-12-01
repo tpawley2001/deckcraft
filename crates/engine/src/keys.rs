@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn shortcut_parsing() {
-        let m = |shift, alt, cmd| Mods { shift, alt, cmd };
+        let m = Mods::keys;
         assert!(shortcut_matches("Cmd+B", "b", m(false, false, true)));
         assert!(!shortcut_matches("Cmd+B", "b", m(true, false, true)));
         assert!(shortcut_matches("Cmd+Shift+]", "]", m(true, false, true)));
