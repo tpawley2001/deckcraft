@@ -47,7 +47,7 @@ fn section_slides(h: &Harness<'_, Framed>) -> Vec<Vec<u32>> {
     h.state().session.active().unwrap().doc.sections.iter().map(|s| s.slides.iter().map(|id| id.0).collect()).collect()
 }
 
-fn double_click(h: &mut Harness<'_, Framed>, p: Pos2) {
+pub(crate) fn double_click(h: &mut Harness<'_, Framed>, p: Pos2) {
     h.hover_at(p);
     h.run_steps(1);
     for _ in 0..2 {
@@ -180,6 +180,18 @@ fn double_click_renames_and_switching_documents_drops_the_draft() {
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
     assert_eq!(section_names(&h), names, "returning cannot commit an abandoned draft");
+}
+
+/// Before Beta's first slide is Beta's start, not Alpha's end; one Undo restores order and membership.
+#[test]
+fn a_slide_dropped_before_a_sections_first_slide_joins_that_section() {
+    let mut h = harness(true);
+    let (order, before) = (slide_order(&h), section_slides(&h));
+    let (first, third) = (h.get_by_label("1").rect(), h.get_by_label("3").rect());
+    drag(&mut h, first.center(), Pos2::new(third.left() + third.width() / 8.0, third.center().y));
+    assert_eq!(section_slides(&h), [vec![order[1]], vec![order[0], order[2], order[3]]]);
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    assert_eq!((slide_order(&h), section_slides(&h)), (order, before));
 }
 
 #[test]

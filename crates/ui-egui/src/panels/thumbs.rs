@@ -1,6 +1,6 @@
 //! Slide and master thumbnails, their selection, section actions and context menu.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use craft::behavior::{IconId, Selection, SelectionModel as _, keyed};
 use craft::ui::contract::overlay::Anchor;
@@ -45,7 +45,6 @@ craft::ui::words! {
         hide_slide: plain = "Hide Slide";
         master: template "panels.slideMaster" = "{name} Slide Master";
         slide: template "panels.slideNumber" = "Slide {number}";
-        section: template "panels.sectionCount" = "{name} ({count})";
     }
 }
 
@@ -71,13 +70,14 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
     let pictures = DeckThumbs::new(doc.clone(), app.ui.grayscale);
     let aspect = ThumbAspect::from_ratio((doc.slide_size.width / doc.slide_size.height) as f32);
     let index: HashMap<_, _> = doc.slides.iter().enumerate().map(|(at, slide)| (u64::from(slide.id.0), at)).collect();
-    let mut starts = BTreeMap::new();
-    for (si, section) in doc.sections.iter().enumerate() {
-        if let Some(at) = section.slides.first().and_then(|id| index.get(&u64::from(id.0))) {
-            starts.entry(*at).or_insert(si);
-        }
+    // Every section has its header, an empty one included: it sits where the next section starts.
+    let mut sections = vec![(0, 0); doc.sections.len()];
+    let mut next = doc.slides.len();
+    for (si, section) in doc.sections.iter().enumerate().rev() {
+        let at = section.slides.first().and_then(|id| index.get(&u64::from(id.0))).map_or(next, |at| (*at).min(next));
+        sections[si] = (at, si);
+        next = at;
     }
-    let sections: Vec<_> = starts.into_iter().collect();
     // A section folds here as it does in the Slide Sorter: one fold state, kept by its first slide.
     let fold = |si: usize| doc.sections[si].slides.first().map(|id| (uid, id.0));
     let groups: Vec<_> = sections
@@ -86,10 +86,10 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         .map(|(gi, &(at, si))| {
             let end = sections.get(gi + 1).map_or(doc.slides.len(), |(at, _)| *at);
             let section = &doc.sections[si];
-            let count = cx.format().integer(section.slides.len() as u64);
-            let title = words.section.fill(&[("name", section.name.as_str()), ("count", count.as_str())]);
             let open = fold(si).is_none_or(|key| !app.sorter.collapsed.contains(&key));
-            TileGroup::new(SECTION_KEYS + si as u64, at, end - at, title).open(open)
+            TileGroup::new(SECTION_KEYS + si as u64, at, end - at, section.name.clone())
+                .detail(cx.format().integer(section.slides.len() as u64))
+                .open(open)
         })
         .collect();
     let tail = [TailRow::new(NEW_SLIDE, words.new_slide.clone())];
@@ -106,6 +106,7 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         .groups(&groups)
         .collapsible()
         .header_scroll(HeaderScroll::WithTiles)
+        .can_rename_groups()
         .tail(&tail)
         .selection(Bind::given(selection.clone()))
         .reorder(ReorderRule::new());
@@ -153,8 +154,14 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
                 if let Some(movement) = edit.value() {
                     // The outline includes headers; slide.move counts only the slides left after removing every moved key.
                     let grid = TileGrid::new(words.slides.clone()).groups(&groups).collapsible().tail(&tail);
-                    if let Some(movement) = grid.tile_reorder(&source, movement) {
-                        let _ = app.run("slide.move", json!({"ids": movement.keys, "to": movement.to}));
+                    if let Some(tiles) = grid.tile_reorder(&source, movement) {
+                        let heads: Vec<_> = groups.iter().map(|group| (group.key, group.start)).collect();
+                        let slides: Vec<_> = doc.slides.iter().map(|slide| u64::from(slide.id.0)).collect();
+                        let mut params = json!({"ids": tiles.keys, "to": tiles.to});
+                        if let Some(head) = header_before(&slides, &heads, &movement.keys, movement.to) {
+                            params["section"] = json!(head - SECTION_KEYS);
+                        }
+                        let _ = app.run("slide.move", params);
                     }
                 }
             }
@@ -175,6 +182,11 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
             GridEvent::GroupMenu { group, .. } => {
                 if let Some((_, si)) = sections.get(group) {
                     app.pane_menu = Some(("thumbs-section".into(), *si as u64));
+                }
+            }
+            GridEvent::GroupRenamed { group, title, .. } => {
+                if let Some((_, si)) = sections.get(group) {
+                    let _ = app.run("section.rename", json!({"index": si, "name": title}));
                 }
             }
             GridEvent::GroupOpen { group, open } => {
@@ -208,6 +220,23 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
     } else if let Some(key) = out.response.menu.as_ref().map(|request| request.key).filter(|key| *key < SECTION_KEYS) {
         slide_menu(ui, app, key, &out.response.response, None);
     }
+}
+
+/// The header a drop lands right under, if any: `tiles` in order, `heads` each group's header key and first tile, and
+/// `to` the drop's place in that outline (headers among the tiles) once the `moved` keys are taken out. Under a header
+/// the drop starts that group; the same slide index just before the header ends the group above.
+pub(crate) fn header_before<K: Copy + PartialEq>(tiles: &[K], heads: &[(K, usize)], moved: &[K], to: usize) -> Option<K> {
+    let mut outline = Vec::with_capacity(tiles.len() + heads.len());
+    let mut next = 0;
+    for &(head, start) in heads {
+        let start = start.clamp(next, tiles.len());
+        outline.extend_from_slice(tiles.get(next..start).unwrap_or_default());
+        outline.push(head);
+        next = start;
+    }
+    outline.extend_from_slice(tiles.get(next..).unwrap_or_default());
+    let before = outline.into_iter().filter(|key| !moved.contains(key)).nth(to.checked_sub(1)?)?;
+    heads.iter().any(|(head, _)| *head == before).then_some(before)
 }
 
 /// Shows the menu for a slide id, preserving a selection that already contains it. `anchor` places a menu the control
@@ -351,6 +380,7 @@ fn master_list(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
 mod tests {
     use craft::ui::runtime::env::WordSet as _;
     use deckcraft_engine::{DocState, Session};
+    use deckcraft_model::SlideId;
     use egui::accesskit::Role;
     use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, Rect, vec2};
     use egui_kittest::Harness;
@@ -550,6 +580,97 @@ mod tests {
         assert_eq!(deck(&h)?.history.undo.len(), undo + 1, "the second pass must not repeat the drop");
         h.state_mut().run("edit.undo", json!({}))?;
         assert_eq!(deck(&h)?.doc.slides.iter().map(|slide| slide.id).collect::<Vec<_>>(), before);
+        Ok(())
+    }
+
+    fn heading(h: &Harness<'_, Framed>, name: &str) -> Option<Rect> {
+        h.query_all_by_role(Role::Heading)
+            .find(|node| node.accesskit_node().label().is_some_and(|label| label.starts_with(name)))
+            .map(|node| node.rect())
+    }
+
+    fn named_sections(h: &Harness<'_, Framed>) -> Result<Vec<(String, Vec<SlideId>)>, String> {
+        Ok(deck(h)?.doc.sections.iter().map(|section| (section.name.clone(), section.slides.clone())).collect())
+    }
+
+    /// A slide dropped on the top of a section's first tile, just under its header, starts that section; the same slide
+    /// index at the bottom of the tile above ends the section before. One Undo restores order and membership.
+    #[test]
+    fn a_drop_under_a_header_joins_that_section() -> Result<(), String> {
+        let mut session = slides(4)?;
+        for (at, name) in [(0, "Opening"), (2, "Closing")] {
+            session.execute("section.add", &json!({"at": at, "name": name})).map_err(|error| error.to_string())?;
+        }
+        let mut h = editor(session, 1600.0);
+        let ids: Vec<_> = deck(&h)?.doc.slides.iter().map(|slide| slide.id).collect();
+        let before = named_sections(&h)?;
+        let (first, third) = (tile(&h, 1), tile(&h, 3));
+        crate::sorter::ui_tests::drag(&mut h, first.center(), Pos2::new(third.left() + third.width() / 8.0, third.top() + third.height() / 8.0));
+        assert_eq!(
+            named_sections(&h)?,
+            [("Opening".into(), vec![ids[1]]), ("Closing".into(), vec![ids[0], ids[2], ids[3]])],
+            "under Closing's header the slide joins Closing"
+        );
+        h.state_mut().run("edit.undo", json!({}))?;
+        assert_eq!(named_sections(&h)?, before);
+        h.run_steps(3);
+        let (fourth, second) = (tile(&h, 4), tile(&h, 2));
+        crate::sorter::ui_tests::drag(
+            &mut h,
+            fourth.center(),
+            Pos2::new(second.right() - second.width() / 8.0, second.bottom() - second.height() / 8.0),
+        );
+        assert_eq!(
+            named_sections(&h)?,
+            [("Opening".into(), vec![ids[0], ids[1], ids[3]]), ("Closing".into(), vec![ids[2]])],
+            "above Closing's header the slide ends Opening"
+        );
+        Ok(())
+    }
+
+    /// A section left without slides keeps its header in the pane and takes a slide dropped under it.
+    #[test]
+    fn an_empty_section_keeps_its_header() -> Result<(), String> {
+        let mut session = slides(3)?;
+        for (at, name) in [(0, "Opening"), (2, "Middle"), (2, "Closing")] {
+            session.execute("section.add", &json!({"at": at, "name": name})).map_err(|error| error.to_string())?;
+        }
+        let mut h = editor(session, 1600.0);
+        assert!(named_sections(&h)?.iter().any(|(name, slides)| name == "Middle" && slides.is_empty()));
+        let (middle, closing) = (heading(&h, "Middle").ok_or("the empty section's header")?, heading(&h, "Closing").ok_or("Closing")?);
+        assert!(middle.bottom() <= closing.top(), "the empty section's header sits above the next section's");
+        let ids: Vec<_> = deck(&h)?.doc.slides.iter().map(|slide| slide.id).collect();
+        let before = named_sections(&h)?;
+        let first = tile(&h, 1);
+        crate::sorter::ui_tests::drag(&mut h, first.center(), Pos2::new(middle.center().x, middle.bottom() - 2.0));
+        assert_eq!(
+            named_sections(&h)?,
+            [("Opening".into(), vec![ids[1]]), ("Middle".into(), vec![ids[0]]), ("Closing".into(), vec![ids[2]])],
+            "a slide dropped on the empty section's header goes into it"
+        );
+        h.state_mut().run("edit.undo", json!({}))?;
+        assert_eq!(named_sections(&h)?, before);
+        Ok(())
+    }
+
+    /// Double-clicking a section's header renames it in place, in one undo step.
+    #[test]
+    fn double_clicking_a_section_header_renames_it() -> Result<(), String> {
+        let mut session = slides(3)?;
+        for (at, name) in [(0, "Opening"), (2, "Closing")] {
+            session.execute("section.add", &json!({"at": at, "name": name})).map_err(|error| error.to_string())?;
+        }
+        let mut h = editor(session, 1600.0);
+        let undo = deck(&h)?.history.undo.len();
+        let header = heading(&h, "Closing").ok_or("Closing's header")?;
+        crate::sorter::ui_tests::double_click(&mut h, header.center());
+        assert!(h.query_all_by_role(Role::TextInput).any(|node| node.is_focused()), "the header's name is open for editing");
+        h.event(Event::Text("Results".into()));
+        h.run_steps(1);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        assert_eq!(named_sections(&h)?.into_iter().map(|(name, _)| name).collect::<Vec<_>>(), ["Opening", "Results"]);
+        assert_eq!(deck(&h)?.history.undo.len(), undo + 1, "the rename is one undo step");
         Ok(())
     }
 
