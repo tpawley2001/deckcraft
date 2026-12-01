@@ -174,6 +174,11 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
     if deckcraft_pptx::is_encrypted(bytes) {
         return Err(EngineError::Other(format!("{name} is password-protected. Broadside can't open password-protected presentations yet.")));
     }
+    if deckcraft_pptx::sniff_odp(bytes) {
+        let mut p = deckcraft_pptx::import_odp(bytes).map_err(|e| EngineError::Other(format!("{name}: {e}")))?;
+        deckcraft_format::repair(&mut p);
+        return Ok((p, vec![], vec![]));
+    }
     if deckcraft_ppt::sniff(bytes) {
         let imported = match password {
             Some(pw) => deckcraft_ppt::import_with_password_checked(bytes, pw),
