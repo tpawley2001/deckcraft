@@ -144,6 +144,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 ## Progress log
 
 | Date | What landed |
+| 2026-12-01 | D0732: Save as PowerPoint Picture Presentation (from storytold/deckcraft#2097, #1927): `file.export` format `picture-presentation` and the Save As / Change File Type lists write a .pptx where every slide is one rendered PNG; hidden slides, slide names, the first slide number and document properties are kept. Tests `crates/engine/src/picture_presentation.rs`. Scores unchanged. |
 | 2026-11-29 | D0691: Default keyboard shortcuts follow PowerPoint's published Windows and Mac lists: new, duplicate and move slide, group, order, rotate, nudge, resize, media play/pause, clear formatting, quit, and slide-show keys for hidden slides, the pointer and media ([audit](docs/ui-parity.md#shortcut-audit); from storytold/deckcraft#325). Scores unchanged. |
 | 2026-11-29 | D0678: Zoom tiles draw their target slide as it is now, unless the picture was chosen (`imageType="cover"`); .pptx saves write a fresh picture of the slide as the fallback; in the slide show and Presenter View clicking a tile grows it into its slide over the zoom's transition duration, and Return to Zoom shrinks the slide back into its tile. Tests `crates/engine/tests/zoom_live_picture.rs`, `crates/ui-egui/src/show/tests_zoom_anim.rs`. Scores unchanged. |
 | 2026-11-28 | D0670: Save of a presentation that was never saved suggests and writes PowerPoint (`<title>.pptx`), as PowerPoint does, on the desktop, the web download and `?host=parent`; Save As offers .pptx unless the file is a .deckcraft; the file pickers list PowerPoint before .deckcraft. A presentation with a file keeps saving to it in its own format; engine and automation defaults are unchanged (from #388). Tests `crates/ui-egui/tests/save_new_as_pptx.rs`. Scores unchanged. |
@@ -538,6 +539,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | trivial | Progress log: Save as Picture Presentation (from storytold/deckcraft#2097); parity scores unchanged |
 | 2026-11-29 | trivial | Progress log: next-slide prefetch covers slides with animated GIFs (#1657); parity scores unchanged |
 | 2026-11-28 | trivial | Progress log: 43 more Lucide icons in Insert › Icons (#1650). Scores unchanged |
 | 2026-11-28 | trivial | Progress log: Format Painter onto text in another box (#1216). Scores unchanged |

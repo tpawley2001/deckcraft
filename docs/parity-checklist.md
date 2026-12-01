@@ -36,18 +36,18 @@
 > **Previously (2026-11-01):** Locked-shape and no-outline regressions added for #1621; fill row re-assessed: remains D; No Fill hit-testing now follows resolved appearance. Scores unchanged.
 
 The summary between `<!-- SUMMARY -->
-**Weighted breadth parity: 84%** over 195 features.
+**Weighted breadth parity: 84%** over 196 features.
 
 | Priority | Features | Done | Partial | Missing | Parity |
 |---|---|---|---|---|---|
 | P0 | 73 | 63 | 10 | 0 | 93% |
 | P1 | 66 | 45 | 17 | 4 | 81% |
-| P2 | 56 | 18 | 28 | 10 | 57% |
+| P2 | 57 | 19 | 28 | 10 | 58% |
 
 | Area | Parity |
 |---|---|
 | Application shell | 81% |
-| Files | 82% |
+| Files | 83% |
 | Slides | 92% |
 | Views | 98% |
 | Masters & themes | 92% |
@@ -71,7 +71,7 @@ The summary between `<!-- SUMMARY -->
 
 Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layout, Chart Design), Format Shape pane, Font, size, bold, italic, underline, strikethrough (Carlito underline matches Calibri; only Regular/Bold/Italic faces, #69), Edit chart data, Crop (and crop to shape, aspect ratio), Paste image from clipboard (fails on Windows, #1414, re-test after the 2026-11-01 OS-clipboard fix), Audio/video playback in the show (WMA/WMV not decodable yet), Animation pane (reorder, timing), Presenter view (notes, next slide, timer), macOS, Windows, Linux builds.
 
-**Headless ([RFC-0052](https://github.com/storytold/craft-contrib/blob/main/rfcs/0052-headless-reach.md)): 0 yes, 0 no (window 0, os 0, engine-gap 0), 0 partial, 195 unknown.** The rows name no command ids yet, so none can be `yes`. A row may add a fifth `Headless` cell, `no (<reach>)` or `partial (<reach>)` with a reach of `window`, `os` or `engine-gap`; a row without one is `unknown`.
+**Headless ([RFC-0052](https://github.com/storytold/craft-contrib/blob/main/rfcs/0052-headless-reach.md)): 0 yes, 0 no (window 0, os 0, engine-gap 0), 0 partial, 196 unknown.** The rows name no command ids yet, so none can be `yes`. A row may add a fifth `Headless` cell, `no (<reach>)` or `partial (<reach>)` with a reach of `window`, `os` or `engine-gap`; a row without one is `unknown`.
 
 ## Rows
 
@@ -101,6 +101,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Export to PDF (slides, notes pages, handouts; vector artwork and real text, links, bookmarks) | P0 | D |
 | Files | Export slides as PNG/JPEG | P0 | D |
 | Files | Export outline / RTF | P2 | D |
+| Files | Save as Picture Presentation (.pptx where each slide is one picture) | P2 | D |
 | Files | Export video (MP4) / animated GIF (GIF: one frame per slide, no transitions; no video) | P2 | P |
 | Files | Print (slides, handouts, notes, outline) | P1 | M |
 | Files | Password protection | P2 | M |
@@ -277,6 +278,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | minor | D0732: Save as Picture Presentation added (P2, done; from storytold/deckcraft#2097) |
 | 2026-11-29 | trivial | D0686: bevelled shapes draw no soft edge, and `rotWithShape="0"` reflections mirror below the shape's page bounding box, as PowerPoint draws them; row stays P |
 | 2026-11-15 | minor | D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged. |
 | 2026-11-15 | minor | D0513: hidden 3-D series-axis labels are preserved and omitted from rendering; chart elements remain P. |

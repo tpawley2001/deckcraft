@@ -23,6 +23,7 @@ pub mod keys;
 pub use deckcraft_model::{app_name, brand};
 pub mod links;
 pub mod media_refs;
+pub mod picture_presentation;
 pub mod recovery;
 pub mod sample;
 pub mod sounds;
