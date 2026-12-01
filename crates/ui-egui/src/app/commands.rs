@@ -343,6 +343,7 @@ impl SlideApp {
             "app.insertVideoDialog" => self.pick_and_insert("video", "insert.video"),
             "app.saveAsDialog" => self.save_as_dialog("pptx"),
             "app.exportDialog" => self.open_dialog("export", p.clone()),
+            "app.saveAsPictureDialog" => return self.save_as_picture_dialog(),
             "app.pasteSpecial" => self.open_dialog("pasteSpecial", p.clone()),
             "app.browseThemeDialog" => {
                 if self.session.active().is_none() {

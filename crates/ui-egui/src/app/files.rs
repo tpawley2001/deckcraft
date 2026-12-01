@@ -31,6 +31,11 @@ pub(crate) enum FileOperation {
     },
     /// Finish a document save or an exported copy.
     Save(SaveTransfer),
+    /// Write the shapes Save as Picture… captured once the picker names the file.
+    SavePicture {
+        /// The shapes selected when Save as Picture… was chosen.
+        ids: Vec<deckcraft_model::ShapeId>,
+    },
 }
 
 /// Serialized files and the completion shared by every copy in an export.
@@ -493,6 +498,82 @@ impl SlideApp {
         self.submit_save(uid, Some(snapshot), vec![(name.clone(), bytes)], &name, true, instance)
     }
 
+    /// Save as Picture… on a shape's right-click menu (#1073): the selected shapes as one
+    /// picture, through the save picker on the desktop or as a PNG download on the web.
+    pub(crate) fn save_as_picture_dialog(&mut self) -> Result<Value, String> {
+        let Some(d) = self.session.active() else { return Err("open a presentation first".into()) };
+        if d.selection.shapes.is_empty() {
+            return Err(deckcraft_engine::cmd::NOTHING_SELECTED.into());
+        }
+        let (uid, ids) = (d.uid, d.selection.shapes.clone());
+        // PNG first, as in PowerPoint: it keeps the background around the shapes see-through.
+        let suggested = "Picture.png";
+        if self.host.files().browser_saves() {
+            let bytes = match deckcraft_engine::cmd::file::shapes_picture(d, &ids, "png", 2.0) {
+                Ok((bytes, _, _)) => bytes,
+                Err(e) => {
+                    let e = e.to_string();
+                    self.set_status(e.clone());
+                    return Err(e);
+                }
+            };
+            // A download the browser refused is an error, not a save.
+            return match self.submit_save(uid, None, vec![(suggested.to_string(), bytes)], suggested, false, None) {
+                SaveOutcome::Failed(e) => Err(e),
+                _ => Ok(Value::Null),
+            };
+        }
+        let request = PickRequest::save("picture")
+            .file_name(suggested)
+            .suggested_extension("png")
+            .filter("PNG", &["png"])
+            .filter("JPEG", &["jpg", "jpeg"])
+            .filter("GIF", &["gif"])
+            .filter("TIFF", &["tif", "tiff"])
+            .filter("BMP", &["bmp"]);
+        let ticket = self.host.files().pick(request);
+        let target = FileTarget::Document { doc: uid, place: FilePlace::Unspecified };
+        self.pending_files.push(PendingFile { ticket, target, operation: FileOperation::SavePicture { ids } });
+        self.take_file_answer(ticket);
+        Ok(Value::Null)
+    }
+
+    /// The picker answered Save as Picture…: draw the captured shapes in the type the chosen
+    /// name asks for and write them there.
+    fn finish_save_picture(&mut self, target: FileTarget, ids: &[deckcraft_model::ShapeId], answer: Picked) {
+        let mut path = match answer {
+            Picked::Saved { path, .. } => path,
+            Picked::Failed(e) | Picked::Unavailable(e) => {
+                self.set_status(format!("Couldn't save the picture: {e}"));
+                return;
+            }
+            Picked::Cancelled => return,
+            _ => {
+                self.set_status("Couldn't save the picture: the picker did not return a save result");
+                return;
+            }
+        };
+        if path.extension().is_none() {
+            path.set_extension("png");
+        }
+        let FileTarget::Document { doc, .. } = target else { return };
+        let Some(d) = self.session.documents().iter().find(|d| d.uid == doc) else {
+            self.set_status("Couldn't save the picture: its presentation is closed");
+            return;
+        };
+        let Some(format) = deckcraft_engine::cmd::file::picture_format_for_path(&path.to_string_lossy()) else {
+            self.set_status(deckcraft_engine::cmd::file::PICTURE_TYPES);
+            return;
+        };
+        let written = deckcraft_engine::cmd::file::shapes_picture(d, ids, format, 2.0)
+            .map_err(|e| e.to_string())
+            .and_then(|(bytes, _, _)| self.host.files().write(&path, &bytes, WriteIntent::SaveAs).map_err(|e| e.to_string()));
+        match written {
+            Ok(_) => self.set_status(format!("Saved {}", path.display())),
+            Err(e) => self.set_status(format!("Couldn't save {}: {e}", path.display())),
+        }
+    }
+
     /// Save every dirty document; outstanding tickets are retained without resubmission.
     pub fn save_all(&mut self) -> bool {
         let dirty: Vec<u64> = self.session.documents().iter().filter(|d| d.is_dirty()).map(|d| d.uid).collect();
@@ -666,7 +747,7 @@ impl SlideApp {
                 self.begin_reuse_bytes(name, bytes, keep, target);
                 return;
             }
-            FileOperation::Save(_) => return,
+            FileOperation::Save(_) | FileOperation::SavePicture { .. } => return,
         };
         if cmd == "picture.change"
             && let Err(e) = command_for(FilePurpose::ChangePicture, name, bytes)
@@ -830,6 +911,10 @@ impl SlideApp {
         let pending = self.pending_files.remove(at);
         if let FileOperation::Save(transfer) = pending.operation {
             self.finish_save(transfer, answer);
+            return;
+        }
+        if let FileOperation::SavePicture { ids } = pending.operation {
+            self.finish_save_picture(pending.target, &ids, answer);
             return;
         }
         match answer {
