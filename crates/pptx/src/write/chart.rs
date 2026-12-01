@@ -273,6 +273,7 @@ fn sp_pr(w: &mut W, fill: Option<&Fill>, line: Option<&deckcraft_model::Line>) {
         if let Some(f) = &l.fill {
             simple_fill(w, f);
         }
+        super::dml::dash(w, l);
         w.close("a:ln");
     }
     w.close("c:spPr");
@@ -294,6 +295,7 @@ fn area_sp_pr(w: &mut W, fill: Option<&Fill>, line: Option<&deckcraft_model::Lin
                 if let Some(f) = &l.fill {
                     simple_fill(w, f);
                 }
+                super::dml::dash(w, l);
                 w.close("a:ln");
             }
             w.close("c:spPr");

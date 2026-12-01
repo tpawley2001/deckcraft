@@ -106,7 +106,7 @@ pub(crate) struct LevelDrawing<'a, 'ctx> {
     /// Category `i`'s band along the axis: (start, end), lowest first.
     pub(crate) edges: &'a dyn Fn(usize) -> (f64, f64),
     /// The separators' paint: the axis line's.
-    pub(crate) line: Option<(Rgba, f64)>,
+    pub(crate) line: Option<crate::chart::ChartPen<'a>>,
 }
 
 /// Draw the labels of every level and the separators between their groups.

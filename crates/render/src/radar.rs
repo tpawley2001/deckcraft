@@ -9,7 +9,7 @@ use deckcraft_model::text::{Align, Anchor};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 
 use crate::chart::{
-    IMPLICIT_LINE, automatic_marker_symbol, axis_label_extent, chart_line, draw_marker, label, marker_paint, series_fill, series_line,
+    ChartPen, IMPLICIT_LINE, automatic_marker_symbol, axis_label_extent, chart_line, draw_marker, label, marker_paint, series_fill, series_line,
     series_line_hidden,
 };
 use crate::color;
@@ -114,9 +114,8 @@ pub fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
     let boxes: Vec<((f64, f64), Rect)> = names.iter().map(|(i, _, b)| (unit(*i), *b)).collect();
     let r = fit_radius(area, &boxes, top_room).max(base);
     ctx.set_transform(m);
-    if let (true, Some((col, width))) = (c.gridlines, ring_line) {
-        ctx.set_stroke(kurbo::Stroke::new(width));
-        ctx.set_paint(color(col, 1.0));
+    if let (true, Some(pen)) = (c.gridlines, ring_line) {
+        ctx.set_paint(color(pen.col, 1.0));
         for k in 1..=ticks {
             let frac = k as f64 / ticks as f64;
             let mut p = BezPath::new();
@@ -125,16 +124,17 @@ pub fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
                 if i == 0 { p.move_to(q) } else { p.line_to(q) }
             }
             p.close_path();
+            ctx.set_stroke(crate::chart::dashed_stroke(kurbo::Stroke::new(pen.width), pen.dash, &p));
             ctx.stroke_path(&p);
         }
     }
-    if let Some((col, width)) = spoke_line {
+    if let Some(ChartPen { col, width, dash }) = spoke_line {
         for i in 0..n {
             let mut p = BezPath::new();
             p.move_to(cen);
             p.line_to(spoke(cen, r, i, n, 1.0));
             ctx.set_transform(m);
-            ctx.set_stroke(kurbo::Stroke::new(width));
+            ctx.set_stroke(crate::chart::dashed_stroke(kurbo::Stroke::new(width), dash, &p));
             ctx.set_paint(color(col, 1.0));
             ctx.stroke_path(&p);
         }
@@ -203,7 +203,7 @@ pub fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, 
             let col = series_line(rctx, c, si, s);
             let lw = s.line.as_ref().and_then(|l| l.width).filter(|w| w.is_finite() && *w > 0.0).unwrap_or(2.25).clamp(0.25, 20.0);
             ctx.set_paint(color(col, 1.0));
-            ctx.set_stroke(kurbo::Stroke::new(lw).with_join(kurbo::Join::Round));
+            ctx.set_stroke(crate::chart::series_line_stroke(s.line.as_ref(), kurbo::Stroke::new(lw).with_join(kurbo::Join::Round), &p));
             ctx.stroke_path(&p);
             if c.kind == ChartType::RadarMarkers {
                 // Lines with markers: the automatic marker at every point, as a line chart's.
