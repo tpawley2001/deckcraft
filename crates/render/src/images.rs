@@ -501,6 +501,12 @@ fn pixmap(img: &image::RgbaImage) -> Option<Arc<Pixmap>> {
     Some(Arc::new(Pixmap::from_parts(data, w as u16, h as u16)))
 }
 
+/// The number of frames (image descriptors) in a GIF, read from its block structure without
+/// decoding any pixels; it stops counting at `cap`. A truncated file counts the frames it has.
+fn gif_frame_count(_b: &[u8], _cap: usize) -> usize {
+    0 // stub: the task implements it
+}
+
 /// Decode every frame of an animated GIF (`None` for a still or broken one).
 fn decode_anim(bytes: &[u8], adj: &PictureAdjust) -> Option<Anim> {
     use image::{AnimationDecoder, ImageDecoder};
@@ -888,5 +894,39 @@ mod tests {
             huge[20 + i] = b;
         }
         assert!(repair_png(&huge).is_none());
+    }
+
+    /// #873: a GIF whose full-size frames don't all fit the budget plays every frame, smaller,
+    /// instead of looping its first few. 80 frames of 512×512 are 80 MiB at full size.
+    #[test]
+    fn a_long_gif_keeps_every_frame_within_the_budget() {
+        use image::{Delay, Frame, Rgba, RgbaImage};
+        const N: usize = 80;
+        let frames = (0..N).map(|i| {
+            let c = if i == N - 1 { [0, 255, 0, 255] } else { [255, 0, 0, 255] };
+            Frame::from_parts(RgbaImage::from_pixel(512, 512, Rgba(c)), 0, 0, Delay::from_numer_denom_ms(50, 1))
+        });
+        let mut out = Vec::new();
+        image::codecs::gif::GifEncoder::new_with_speed(&mut out, 30).encode_frames(frames).expect("gif");
+        assert_eq!(gif_frame_count(&out, usize::MAX), N);
+        let a = decode_anim(&out, &PictureAdjust::default()).expect("animated");
+        assert_eq!(a.frames.len(), N, "every frame is kept");
+        assert!((a.ends[N - 1] - N as f64 * 0.05).abs() < 1e-9, "the loop lasts the whole GIF");
+        let last = &a.frames[N - 1];
+        assert!(last.width() < 512 && a.frames.iter().map(|f| f.width() as usize * f.height() as usize * 4).sum::<usize>() <= GIF_BUDGET);
+        let px = last.data()[0];
+        assert_eq!((px.r, px.g, px.b), (0, 255, 0), "the last frame is the GIF's own last frame");
+    }
+
+    #[test]
+    fn gif_frame_count_stops_at_the_cap_and_at_a_truncated_frame() {
+        use image::{Delay, Frame, Rgba, RgbaImage};
+        let frames = (0..5).map(|_| Frame::from_parts(RgbaImage::from_pixel(4, 4, Rgba([1, 2, 3, 255])), 0, 0, Delay::from_numer_denom_ms(20, 1)));
+        let mut out = Vec::new();
+        image::codecs::gif::GifEncoder::new(&mut out).encode_frames(frames).expect("gif");
+        assert_eq!(gif_frame_count(&out, usize::MAX), 5);
+        assert_eq!(gif_frame_count(&out, 3), 3);
+        assert!(gif_frame_count(&out[..out.len() / 2], usize::MAX) < 5);
+        assert_eq!(gif_frame_count(b"GIF89a", usize::MAX), 0);
     }
 }
