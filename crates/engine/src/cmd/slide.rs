@@ -361,7 +361,6 @@ fn go_to(s: &mut Session, i: usize) -> Result<Value> {
         sel.shapes.clear();
         sel.text = None;
         sel.cells = None;
-        sel.cells = None;
         sel.range_anchor = None;
         sel.target = Target::Slides;
     })?;
@@ -471,7 +470,6 @@ fn select_range(s: &mut Session, p: &Value) -> Result<Value> {
         sel.range_anchor = doc.slides.get(from).zip(doc.slides.get(to)).map(|(a, b)| (a.id, b.id));
         sel.shapes.clear();
         sel.text = None;
-        sel.cells = None;
         sel.cells = None;
         sel.target = Target::Slides;
     })?;
