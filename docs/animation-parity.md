@@ -1,6 +1,6 @@
 # Transitions and animations: parity with PowerPoint
 
-> **Last updated:** 2026-12-01 · **Change:** minor (D0734: PPTX paragraph builds of other patterns (first paragraph automatic, several paragraphs per click, only some paragraphs, interleaved builds) are covered by `paragraph_builds.rs`, from #991. Scores unchanged; earlier: D0685: chart animations built by series, category or element keep their element targets and build `grpId` on PPTX save, from #2063. Scores unchanged; earlier: D0650: imported effects without native playback (Basic Zoom, Boomerang, Float, Pinwheel and the other captured presets) play from the behaviours kept from their file, as PowerPoint does. Scores unchanged)
+> **Last updated:** 2026-12-01 · **Change:** minor (D0735: the slide show opens on the starting slide's transition, from black, from #2100. Scores unchanged; earlier: D0685: chart animations built by series, category or element keep their element targets and build `grpId` on PPTX save, from #2063. Scores unchanged; earlier: D0650: imported effects without native playback (Basic Zoom, Boomerang, Float, Pinwheel and the other captured presets) play from the behaviours kept from their file, as PowerPoint does. Scores unchanged)
 
 > **Last reviewed:** 2026-11-01 · **Last updated:** 2026-11-01 · **Change:** minor (text animated by word or letter plays unit by unit in the slide show and preview; earlier: layout and master transitions round-trip and supply slide defaults; scores unchanged; earlier: Microsoft 365)
 
@@ -48,6 +48,7 @@ perspective-correct subdivided meshes.
 | Transition sounds | yes | yes: Transitions › Sound offers six built-in sounds (synthesised, no sound files shipped), Other Sound…, [Stop Previous Sound] and Loop Until Next Sound; they play in the show and round-trip |
 | Preview in the editor | yes | yes |
 | Going back in the show plays the left slide's transition in reverse | yes | yes (#1531); a jump (Go to Slide, links) plays the target slide's own transition |
+| The show opens playing the starting slide's transition, from black | yes | yes (#2085) |
 | Morph: objects move, resize, recolour; unmatched text boxes fade in place; a picture's crop morphs | yes | yes (#119, #118) |
 | Morph: Words and Characters | yes | yes (#5) |
 | Morph: geometry (circle to star) | yes | yes (#27) |
@@ -103,6 +104,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | minor | D0735 (from #2100): the slide show opens on the starting slide's transition, from black, instead of showing the slide at once (#2085); new row in the transition features. Scores unchanged |
 | 2026-12-01 | trivial | D0734: tests for PPTX paragraph builds of other patterns (#991); they already import as one effect per paragraph and keep their clicks. Scores unchanged |
 | 2026-12-01 | minor | D0729: sequences started when a clip reaches a bookmark (`onMediaBookmark`, `p14:bmkTgt`) are read as such instead of as click triggers, saved inside `mc:AlternateContent` (the fallback leaves them out) and played in the show when the clip plays past the bookmark (not on a seek). Tests `crates/pptx/tests/it/trigger_bookmark.rs`, `crates/anim/src/tests_media_bookmark.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0728: Boomerang (rotation, width, centre and fade over its two eased halves) and Basic Zoom In / In Slightly (new option, subtype 272; size from 0 or 2/3, linear, no fade) entrances play PowerPoint's preset timing and save it to PPTX; imported ones keep writing their kept behaviours, and Basic Zoom Out and both exits are unchanged (not measured). 74 effects play. Scores unchanged |
