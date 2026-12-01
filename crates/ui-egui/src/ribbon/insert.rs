@@ -109,16 +109,19 @@ pub(crate) fn insert(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
             .enabled(commands::resolve(ui.ctx(), "insert.chart").enabled)
             .popup(PopupKind::Menu)
             .show(ui);
-        let entries: Vec<_> = chart_menu_types()
-            .into_iter()
-            .map(|kind| match kind {
-                Some(kind) => Entry::new(format!("{kind:?}"), kind.label()),
-                None => Entry::separator(),
-            })
-            .collect();
-        if let Some(kind) = Menu::new("Chart types").opened_by(&chart.response, Trigger::Click).pick(ui, &entries).picked {
-            let _ = app.run("insert.chart", json!({"type": kind}));
-        }
+        Menu::new("Chart types").opened_by(&chart.response, Trigger::Click).show(ui, |ui, cx| {
+            if let Some(kind) = crate::chartgallery::picker(ui, cx, &deckcraft_model::chart::ChartType::MAIN, None) {
+                let _ = app.run("insert.chart", json!({"type": format!("{kind:?}")}));
+            }
+            Divider::horizontal().show(ui);
+            // The rest by name.
+            for kind in chart_menu_types().into_iter().skip_while(Option::is_some).flatten() {
+                if MenuItem::new(kind.label()).show(ui).ran {
+                    let _ = app.run("insert.chart", json!({"type": format!("{kind:?}")}));
+                    cx.request_close();
+                }
+            }
+        });
     });
     row.group(RibbonGroup::new("links", "Links", Icon::Link.id().into()), |ui| {
         let zoom = Button::new("Zoom")
