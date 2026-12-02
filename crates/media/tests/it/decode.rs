@@ -434,3 +434,45 @@ fn mp4_sample_tables_that_overrun_the_file_are_corrupt() {
         assert!(audio::decode(&fixture(name)).is_ok() || name.starts_with("clip"), "{name} still decodes");
     }
 }
+
+/// Zeroes the duration fields of every `mvhd`, `tkhd` and `mdhd` box (versions 0 and 1), so the
+/// header parser reports no length and `probe` falls back to demuxing.
+fn zero_header_durations(b: &[u8]) -> Bytes {
+    let mut v = b.to_vec();
+    let mut i = 0;
+    while i + 8 <= v.len() {
+        let kind = &v[i..i + 4];
+        // Offset of the duration field from the box type, and its width, per version.
+        let field = match (kind, v.get(i + 4)) {
+            (b"mvhd" | b"mdhd", Some(0)) => Some((4 + 4 + 4 + 4 + 4, 4)),
+            (b"mvhd" | b"mdhd", Some(1)) => Some((4 + 4 + 8 + 8 + 4, 8)),
+            (b"tkhd", Some(0)) => Some((4 + 4 + 4 + 4 + 4 + 4, 4)),
+            (b"tkhd", Some(1)) => Some((4 + 4 + 8 + 8 + 4 + 4, 8)),
+            _ => None,
+        };
+        if let Some((off, len)) = field
+            && i + off + len <= v.len()
+        {
+            v[i + off..i + off + len].fill(0);
+            i += off + len;
+            continue;
+        }
+        i += 1;
+    }
+    Arc::new(v)
+}
+
+/// Issue #2545: with every header duration zeroed, the damaged fixtures got past the header
+/// parser and `probe` handed them to Symphonia's demuxer to add up packet lengths, which reads
+/// the 4 GB sample whole and aborts. They must stay corrupt files.
+#[test]
+fn probe_of_damaged_mp4_with_zero_durations_is_corrupt() {
+    for name in ["damaged/stsc-count.m4a", "damaged/stsz-size.m4a"] {
+        let b = zero_header_durations(&fixture(name));
+        assert!(matches!(probe::probe(&b), Err(MediaError::Corrupt(_))), "{name}");
+    }
+    // An intact file with no length in its header still probes.
+    let tone = zero_header_durations(&fixture("tone.m4a"));
+    let info = probe::probe(&tone).expect("tone.m4a with zeroed durations still probes");
+    assert!(info.playable());
+}
