@@ -1402,24 +1402,31 @@ pub fn controls(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, list: &[&Shap
             .a("imgH", size("imgH", h_pt))
             .o("showAsIcon", el.bool("showAsIcon").filter(|b| *b).map(|_| "1"));
         w.open("p:control", a);
-        let preview = match &s.kind {
-            ShapeKind::Opaque { preview, .. } => *preview,
-            _ => None,
-        };
-        let mut p = (*s).clone();
-        p.ph = None;
-        // A control drawn with nothing still keeps its place: no media has this id, so the
-        // picture is written with an empty `p:blipFill`.
-        p.kind = ShapeKind::Picture {
-            fill: deckcraft_model::style::PictureFill { media: preview.unwrap_or(deckcraft_model::MediaId(u32::MAX)), ..Default::default() },
-        };
-        let id = cx.id_for(s);
-        shape_with_id(w, x, o, cx, &p, id);
+        control_picture(w, x, o, cx, s);
         w.close("p:control");
     }
     if opened {
         w.close("p:controls");
     }
+}
+
+/// A control's picture as a plain `p:pic`: its preview at the control's name and position, with
+/// no ActiveX part. Written inside `p:control`, and on its own in the shape tree of a page that
+/// can't carry controls (a notes page, the notes master, the handout master).
+pub fn control_picture(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape) {
+    let preview = match &s.kind {
+        ShapeKind::Opaque { preview, .. } => *preview,
+        _ => None,
+    };
+    let mut p = s.clone();
+    p.ph = None;
+    // A control drawn with nothing still keeps its place: no media has this id, so the
+    // picture is written with an empty `p:blipFill`.
+    p.kind = ShapeKind::Picture {
+        fill: deckcraft_model::style::PictureFill { media: preview.unwrap_or(deckcraft_model::MediaId(u32::MAX)), ..Default::default() },
+    };
+    let id = cx.id_for(s);
+    shape_with_id(w, x, o, cx, &p, id);
 }
 
 /// A legacy OLE object finds its preview in the slide's VML drawing through `spid`, and PowerPoint
