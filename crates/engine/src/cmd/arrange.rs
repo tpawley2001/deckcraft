@@ -617,3 +617,7 @@ fn guide_list(s: &mut Session, _p: &Value) -> Result<Value> {
 #[cfg(test)]
 #[path = "guides_tests.rs"]
 mod guides_tests;
+
+#[cfg(test)]
+#[path = "reorder_block_tests.rs"]
+mod reorder_block_tests;
