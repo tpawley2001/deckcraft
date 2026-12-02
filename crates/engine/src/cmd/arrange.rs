@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reorder Objects",
             ["Arrange"],
             None,
-            "{id, index: position among its siblings (0 = back; a group's child stays in its group)} → {index}",
+            "{id | ids: [..], index: position among its siblings (0 = back; a group's child stays in its group)} → {index}. `ids` must share one parent and move as one block in their back-to-front order, `index` counted without them",
             has_slide,
             reorder
         ),
@@ -142,30 +142,65 @@ fn order_list(list: &mut Vec<Shape>, ids: &[ShapeId], how: i32) {
     }
 }
 
-/// Move one shape to `index` among its siblings (0 = back): the Selection pane's drag and drop.
-/// A shape stays in the list that holds it, so a group's child stays in its group.
+/// Move shapes to `index` among their siblings (0 = back): the Selection pane's drag and drop.
+/// `id` moves one shape; `ids` moves several siblings as one block that keeps their back-to-front
+/// order, placed at `index` in the sibling list without them. A shape stays in the list that holds
+/// it, so a group's child stays in its group.
 fn reorder(s: &mut Session, p: &Value) -> Result<Value> {
-    let id = id_param(p, "id", "arrange.reorder")?.ok_or_else(|| bad("arrange.reorder", "missing `id`"))?;
-    let to = usize_param(p, "index").ok_or_else(|| bad("arrange.reorder", "missing `index`"))?;
-    let st = s.doc()?;
-    let siblings: &[Shape] = match deckcraft_model::parent_of(st.shapes(), id) {
-        None => return Err(bad("arrange.reorder", "no such shape")),
-        Some(None) => st.shapes(),
-        Some(Some(g)) => st.shape(g).map(Shape::children).unwrap_or(&[]),
+    const CMD: &str = "arrange.reorder";
+    let ids: Vec<ShapeId> = match (p.get("ids"), id_param(p, "id", CMD)?) {
+        (Some(Value::Array(a)), _) => a
+            .iter()
+            .map(|v| {
+                v.as_u64().and_then(|v| u32::try_from(v).ok()).map(ShapeId).ok_or_else(|| bad(CMD, format!("`ids` holds an invalid shape id: {v}")))
+            })
+            .collect::<Result<_>>()?,
+        (Some(v), _) if !v.is_null() => return Err(bad(CMD, "`ids` must be a list of shape ids")),
+        (_, Some(id)) => vec![id],
+        _ => return Err(bad(CMD, "missing `id`")),
     };
-    let from = siblings.iter().position(|x| x.id == id).ok_or_else(|| bad("arrange.reorder", "no such shape"))?;
-    if from == to.min(siblings.len().saturating_sub(1)) {
-        return Ok(json!({"index": from}));
+    let Some(&first) = ids.first() else { return Err(bad(CMD, "`ids` is empty")) };
+    let to = usize_param(p, "index").ok_or_else(|| bad(CMD, "missing `index`"))?;
+    let st = s.doc()?;
+    let parent = deckcraft_model::parent_of(st.shapes(), first).ok_or_else(|| bad(CMD, "no such shape"))?;
+    for &id in &ids {
+        match deckcraft_model::parent_of(st.shapes(), id) {
+            None => return Err(bad(CMD, "no such shape")),
+            Some(other) if other != parent => return Err(bad(CMD, "the shapes are not siblings")),
+            Some(_) => {}
+        }
+    }
+    let siblings: &[Shape] = match parent {
+        None => st.shapes(),
+        Some(g) => st.shape(g).map(Shape::children).unwrap_or(&[]),
+    };
+    let (start, order) = block_order(siblings, &ids, to);
+    if order.iter().map(|x| x.id).eq(siblings.iter().map(|x| x.id)) {
+        return Ok(json!({"index": start}));
     }
     s.edit(|doc, sel| {
-        let tree = crate::shapes_mut(doc, sel).ok_or_else(|| bad("arrange.reorder", "no slide"))?;
-        let list = deckcraft_model::sibling_list_mut(tree, id).ok_or_else(|| bad("arrange.reorder", "no such shape"))?;
-        let i = list.iter().position(|x| x.id == id).ok_or_else(|| bad("arrange.reorder", "no such shape"))?;
-        let sh = list.remove(i);
-        let at = to.min(list.len());
-        list.insert(at, sh);
+        let tree = crate::shapes_mut(doc, sel).ok_or_else(|| bad(CMD, "no slide"))?;
+        let list = deckcraft_model::sibling_list_mut(tree, first).ok_or_else(|| bad(CMD, "no such shape"))?;
+        let (mut block, rest): (Vec<Shape>, Vec<Shape>) = list.drain(..).partition(|x| ids.contains(&x.id));
+        let at = to.min(rest.len());
+        let mut rest = rest;
+        let tail = rest.split_off(at);
+        rest.append(&mut block);
+        rest.extend(tail);
+        *list = rest;
         Ok(json!({"index": at}))
     })
+}
+
+/// Where a block of `ids` starts when put at `to` in `siblings` without them, and the
+/// resulting order (by reference, to compare against the current one).
+fn block_order<'a>(siblings: &'a [Shape], ids: &[ShapeId], to: usize) -> (usize, Vec<&'a Shape>) {
+    let (block, mut rest): (Vec<&Shape>, Vec<&Shape>) = siblings.iter().partition(|x| ids.contains(&x.id));
+    let at = to.min(rest.len());
+    let tail = rest.split_off(at);
+    rest.extend(block);
+    rest.extend(tail);
+    (at, rest)
 }
 
 /// Bounds of shapes (rotation included).
@@ -617,3 +652,7 @@ fn guide_list(s: &mut Session, _p: &Value) -> Result<Value> {
 #[cfg(test)]
 #[path = "guides_tests.rs"]
 mod guides_tests;
+
+#[cfg(test)]
+#[path = "reorder_block_tests.rs"]
+mod reorder_block_tests;

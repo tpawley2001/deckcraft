@@ -241,13 +241,20 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             }
             CollectionEvent::Reorder(edit) => {
                 if let Some(moved) = edit.value()
-                    && let Some(from) = rows.iter().position(|row| row.id == moved.key)
+                    && let Some(grabbed) = rows.iter().find(|row| row.id == moved.key)
                 {
-                    let parent = rows[from].parent;
-                    let others: Vec<_> = rows.iter().enumerate().filter(|(_, row)| row.parent == parent && row.id != moved.key).collect();
-                    // `to` excludes the grabbed row, but includes descendants. Count only sibling subtree heads.
-                    let above = others.iter().filter(|(at, _)| *at - usize::from(*at > from) < moved.to).count();
-                    commands.push(("arrange.reorder", json!({"id": moved.key, "index": others.len() - above})));
+                    // A selected row carries the other selected rows under the same parent with it.
+                    let block: Vec<u32> = if selected.contains(&moved.key) {
+                        rows.iter().filter(|row| row.parent == grabbed.parent && selected.contains(&row.id)).map(|row| row.id).collect()
+                    } else {
+                        vec![moved.key]
+                    };
+                    let index = block_drop_index(&rows, moved.key, &block, moved.to);
+                    if block.len() > 1 {
+                        commands.push(("arrange.reorder", json!({"ids": block, "index": index})));
+                    } else {
+                        commands.push(("arrange.reorder", json!({"id": moved.key, "index": index})));
+                    }
                 }
             }
             _ => {}
@@ -261,6 +268,17 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     for (id, params) in commands {
         run(app, id, params);
     }
+}
+
+/// The back-to-front index a dragged block lands at among its siblings without it. `to` is the drop
+/// position among the listed rows without the `grabbed` one (descendants included); only the
+/// sibling subtree heads outside `block` count.
+fn block_drop_index(rows: &[Row], grabbed: u32, block: &[u32], to: usize) -> usize {
+    let Some((from, parent)) = rows.iter().enumerate().find(|(_, row)| row.id == grabbed).map(|(at, row)| (at, row.parent)) else { return 0 };
+    let others: Vec<usize> =
+        rows.iter().enumerate().filter(|(_, row)| row.parent == parent && !block.contains(&row.id) && row.id != grabbed).map(|(at, _)| at).collect();
+    let above = others.iter().filter(|at| **at - usize::from(**at > from) < to).count();
+    others.len() - above
 }
 
 fn click(state: &mut State, rows: &[Row], change: &SelectionChange<u32>, shift: bool, cmd: bool, commands: &mut Vec<Command>) {
