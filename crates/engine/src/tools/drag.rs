@@ -245,7 +245,7 @@ impl Session {
         // Smart guides on the moved group's bounds.
         let bounds = origs.iter().map(|(_, x)| x.bounds()).reduce(|a, b| a.union(b)).unwrap_or_default();
         let moved_b = bounds + d;
-        let (snap, guides) = self.snap_rect(moved_b, &ids_now, tol * 1.5, !mods.cmd);
+        let (snap, guides) = self.snap_rect(moved_b, &ids_now, tol * 1.5, !mods.free);
         d += snap;
         self.tool.guides = guides;
         let origs2: Vec<(ShapeId, Xfrm)> = if duplicate { ids_now.iter().copied().zip(origs.iter().map(|o| o.1)).collect() } else { origs.clone() };

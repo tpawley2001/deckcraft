@@ -1,6 +1,6 @@
 # UI parity with PowerPoint
 
-> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-12-01 · **Change:** minor (gradient stops get a Brightness slider, written as `lumMod`/`lumOff`, from #1432; earlier: Slide Sorter: the status-bar zoom controls, View ▸ Zoom and the Zoom dialog size the thumbnails, from #1848; scores unchanged; earlier: shortcut audit against PowerPoint's Windows and Mac lists: platform keys for slides, order, group, rotate, nudge, resize, media and the show, from #325; scores unchanged; earlier: Format Shape Line: every dash type in one list, separate arrowhead width and length; scores unchanged; earlier: Format Painter paints text in another box: drag across it, double-click a word or triple-click a paragraph, #1216; Text Options, #1448; earlier: File › Export › Change File Type and Save As export every slide as PNG or JPEG, #2019; scores unchanged; earlier: File › About replaces Account; product links, credits and appearance retained; parity scores unchanged; earlier: Microsoft 365; earlier: locked No Fill and no-outline click-through regression coverage added; No Fill hit-testing follows resolved fill instead of the presence of a style (#1621); scores unchanged) · **Target:** Microsoft PowerPoint for Mac 16.113 (Microsoft 365)
+> **Last reviewed:** 2026-11-02 · **Last updated:** 2026-12-01 · **Change:** minor (Ctrl+drag drags a copy and Alt+drag moves without snapping, Option and Cmd on the Mac, #2460; scores unchanged; earlier: Slide Sorter: the status-bar zoom controls, View ▸ Zoom and the Zoom dialog size the thumbnails, from #1848; scores unchanged; earlier: shortcut audit against PowerPoint's Windows and Mac lists: platform keys for slides, order, group, rotate, nudge, resize, media and the show, from #325; scores unchanged)
 
 How DeckCraft looks and feels next to PowerPoint: the shell, the ribbon, menus, panes, dialogs,
 direct manipulation, keyboard and precision. Observations of PowerPoint are kept locally in
@@ -86,7 +86,7 @@ menu colours taken from the theme tokens (menu `chrome`, page `card`).
 | Smart guides (edges, centres, equal spacing) | yes | yes |
 | Snap to grid, grid options, drawing guides | yes | Grid Options (`view.gridOptions`): spacing, snap to grid, snap to other objects, display grid and guides; the on-screen grid uses that spacing |
 | Nudge (arrows), fine nudge (Option+arrows) | yes | yes |
-| Shift-constrained move, Option-drag to duplicate | yes | yes |
+| Drag modifiers: Shift constrains the move to one axis, Ctrl drags a copy, Alt moves without snapping (Option and Cmd on the Mac) | yes | yes (#2460) |
 | Connector glue and rerouting | yes | yes |
 | Edit points on freeforms | yes | partial: Edit Shape ▸ Edit Points turns any shape into a freeform; drag vertices and their Bézier handles (hold Shift, Ctrl/Cmd or Alt/Option while dragging a handle for a smooth, straight or corner point), Ctrl/Cmd-click to add or delete, right-click a point for Smooth/Straight/Corner Point, Delete Point and Open/Close Path, or a segment for Straight/Curved Segment, Add Point, Delete Segment (grayed out on an open outline) and Open/Close Path |
 | WordArt adjust handles | yellow handles on transformed text | yes, one per adjust when the text has a warp; dragging sets that guide value |
@@ -215,6 +215,7 @@ consistency is open (#73, #56).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | trivial | Ctrl+drag drags a copy and Alt+drag moves without snapping, as in PowerPoint (Option and Cmd on the Mac); scripted mods take optional `copy` and `free` (#2460) |
 | 2026-12-01 | trivial | New Slide and Layout galleries and the slide Layout menus list every slide master's layouts under its theme name; plain New Slide after a title slide stays on that slide's master (storytold/deckcraft#2483); scores unchanged |
 | 2026-12-01 | minor | Format Shape and Format Background gradient editor: Brightness slider for the selected stop (`lumMod`/`lumOff` as PowerPoint writes them) (from storytold/deckcraft#1432) |
 | 2026-12-01 | trivial | Save As and Export › Change File Type offer PowerPoint Picture Presentation (from storytold/deckcraft#2097, #1927); scores unchanged |

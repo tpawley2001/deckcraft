@@ -6,11 +6,11 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::tools::Mods;
 
-const NONE: Mods = Mods { shift: false, alt: false, cmd: false };
-const CTRL: Mods = Mods { shift: false, alt: false, cmd: true };
-const CTRL_SHIFT: Mods = Mods { shift: true, alt: false, cmd: true };
-const SHIFT: Mods = Mods { shift: true, alt: false, cmd: false };
-const ALT: Mods = Mods { shift: false, alt: true, cmd: false };
+const NONE: Mods = Mods::keys(false, false, false);
+const CTRL: Mods = Mods::keys(false, false, true);
+const CTRL_SHIFT: Mods = Mods::keys(true, false, true);
+const SHIFT: Mods = Mods::keys(true, false, false);
+const ALT: Mods = Mods::keys(false, true, false);
 
 type Pos = (usize, usize);
 

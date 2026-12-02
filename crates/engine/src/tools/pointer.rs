@@ -387,7 +387,7 @@ impl Session {
                     sel.text = None;
                     sel.cells = None;
                 })?;
-                self.tool.drag = Some(Drag::Move { ids: vec![id], start: p, origs, moved: false, duplicate: mods.alt, enter_text: None });
+                self.tool.drag = Some(Drag::Move { ids: vec![id], start: p, origs, moved: false, duplicate: mods.copy, enter_text: None });
                 // Format Painter on the frame paints the box whole, as on the frame of a box not
                 // being edited.
                 if self.painter.is_some() {
@@ -440,7 +440,10 @@ impl Session {
             Some(Hit::Shape { id, text }) => {
                 let selected = st.selection.shapes.contains(&id);
                 let toggle = mods.shift || mods.cmd;
-                let ids: Vec<ShapeId> = if toggle {
+                // A selected shape pressed with the copy key may start a copy drag of the whole
+                // selection: it leaves the selection on release only if no drag happened.
+                let defer = toggle && selected && mods.copy;
+                let ids: Vec<ShapeId> = if toggle && !defer {
                     let mut v = st.selection.shapes.clone();
                     if selected {
                         v.retain(|x| *x != id);
@@ -476,7 +479,8 @@ impl Session {
                     sel.text = None;
                     sel.cells = None;
                 })?;
-                let duplicate = mods.alt && origs.len() == ids.len();
+                let duplicate = mods.copy && origs.len() == ids.len();
+                self.tool.click_deselect = defer.then_some(id);
                 self.tool.drag = Some(Drag::Move { ids, start: p, origs, moved: false, duplicate, enter_text });
                 // Format Painter applies on click.
                 if self.painter.is_some() && !toggle {
@@ -506,6 +510,11 @@ impl Session {
     /// Handle a pointer release and finalize the active tool interaction.
     fn up(&mut self, p: Point, mods: Mods) -> Result<Value> {
         let drag = self.tool.drag.take();
+        if let Some(id) = self.tool.click_deselect.take()
+            && matches!(drag, Some(Drag::Move { moved: false, .. }))
+        {
+            self.select(|_, sel| sel.shapes.retain(|x| *x != id))?;
+        }
         self.tool.guides.clear();
         self.tool.sites.clear();
         self.tool.glue = None;

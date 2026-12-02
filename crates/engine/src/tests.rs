@@ -374,7 +374,7 @@ fn a_placeholder_duplicated_by_dragging_keeps_its_look() {
         let st = s.doc().unwrap();
         let x = crate::cmd::xfrm_of(&st.doc, &st.selection, st.shape(id).unwrap());
         let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
-        let alt = |kind, x, y| PointerEvent { mods: Mods { alt: true, ..Default::default() }, ..tev(kind, x, y) };
+        let alt = |kind, x, y| PointerEvent { mods: Mods { copy: true, ..Default::default() }, ..tev(kind, x, y) };
         s.pointer(alt(PointerKind::Down, cx, cy)).unwrap();
         s.pointer(alt(PointerKind::Drag, cx + 30.0, cy + 30.0)).unwrap();
         s.pointer(alt(PointerKind::Up, cx + 30.0, cy + 30.0)).unwrap();

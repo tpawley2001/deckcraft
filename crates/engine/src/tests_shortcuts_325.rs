@@ -10,13 +10,13 @@ use crate::cmd::base64_encode;
 use crate::tools::Mods;
 use deckcraft_model::ShapeId;
 
-const NONE: Mods = Mods { shift: false, alt: false, cmd: false };
-const CMD: Mods = Mods { shift: false, alt: false, cmd: true };
-const CMD_SHIFT: Mods = Mods { shift: true, alt: false, cmd: true };
-const CMD_ALT: Mods = Mods { shift: false, alt: true, cmd: true };
-const CMD_ALT_SHIFT: Mods = Mods { shift: true, alt: true, cmd: true };
-const ALT: Mods = Mods { shift: false, alt: true, cmd: false };
-const SHIFT: Mods = Mods { shift: true, alt: false, cmd: false };
+const NONE: Mods = Mods::keys(false, false, false);
+const CMD: Mods = Mods::keys(false, false, true);
+const CMD_SHIFT: Mods = Mods::keys(true, false, true);
+const CMD_ALT: Mods = Mods::keys(false, true, true);
+const CMD_ALT_SHIFT: Mods = Mods::keys(true, true, true);
+const ALT: Mods = Mods::keys(false, true, false);
+const SHIFT: Mods = Mods::keys(true, false, false);
 
 fn session(mac: bool) -> Session {
     let mut s = Session::with_new();
