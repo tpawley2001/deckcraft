@@ -647,15 +647,15 @@ fn writable_format(path: &str) -> Result<&'static str> {
 }
 
 /// Whether an explicit save format names the same writer as the path. `txt`/`outline` are the
-/// same writer only for a `.txt` path, and `jpg`/`jpeg` are aliases; every other mismatch would
-/// write bytes that lie about the file type.
+/// same writer only for a `.txt` or `.md` path, and `jpg`/`jpeg` and `tif`/`tiff` are aliases;
+/// every other mismatch would write bytes that lie about the file type.
 fn same_save_format(path: &str, path_format: &str, format: &str) -> bool {
     if format == path_format {
         return true;
     }
     let lower = path.to_ascii_lowercase();
-    (lower.ends_with(".txt") && matches!((path_format, format), ("outline", "txt") | ("txt", "outline")))
-        || matches!((path_format, format), ("jpeg", "jpg") | ("jpg", "jpeg") | ("pptx", "picture-presentation"))
+    ((lower.ends_with(".txt") || lower.ends_with(".md")) && matches!((path_format, format), ("outline", "txt") | ("txt", "outline")))
+        || matches!((path_format, format), ("jpeg", "jpg") | ("jpg", "jpeg") | ("tiff", "tif") | ("tif", "tiff") | ("pptx", "picture-presentation"))
 }
 
 /// Animated GIF bytes for `doc` with the options in `p` (see [`crate::gif_export::GifOptions::from_params`]).
@@ -978,7 +978,21 @@ fn color_at(s: &mut Session, p: &Value) -> Result<Value> {
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.export", "missing `path`"))?.to_string();
     let format = match str_param(p, "format") {
-        Some(f) => f.to_string(),
+        Some(f) => {
+            // A name whose extension DeckCraft writes must get that writer's bytes, so an explicit
+            // format can't replace a `.pptm` with another file type. Other names keep the format.
+            if let Some(path_format) = writable_format_for_path(&path) {
+                if !same_save_format(&path, path_format, f) {
+                    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+                    let ext = std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+                    return Err(bad(
+                        "file.export",
+                        format!("{name} is a {ext} file name; format `{f}` does not match it (use a matching name or format {path_format})"),
+                    ));
+                }
+            }
+            f.to_string()
+        }
         None => writable_format(&path)?.to_string(),
     };
     let st = s.doc()?;
