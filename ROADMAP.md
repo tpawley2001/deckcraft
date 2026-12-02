@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-12-01 · **Change:** minor (D0735: the slide show opens on the starting slide's transition, from black, from #2100. Scores unchanged; earlier: D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show. Scores unchanged; earlier: D0680 (from #1463): MicroType Express embedded fonts, as PowerPoint saves them, are decompressed and drawn; earlier: minor, picture saturation round-trips through PPTX as `a14:saturation`. Scores unchanged; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged)
+> **Last updated:** 2026-12-01 · **Change:** minor (D0748: animated GIFs play every frame: long GIFs are scaled down to fit the frame budget instead of looping their first frames, from #2140. Scores unchanged; earlier: D0735: the slide show opens on the starting slide's transition, from black, from #2100. Scores unchanged; earlier: D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show. Scores unchanged; earlier: D0680 (from #1463): MicroType Express embedded fonts, as PowerPoint saves them, are decompressed and drawn; earlier: minor, picture saturation round-trips through PPTX as `a14:saturation`. Scores unchanged; earlier: D0637: combo charts rebuilt from the model keep their secondary value axis on .pptx save. Scores unchanged; earlier: D0553: missing measured-width families requested in Bold Italic select a bold italic stand-in; measured advances and Regular, Bold and Italic choices are unchanged. Scores unchanged)
 
 
 
@@ -214,6 +214,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-11-12 | D0354: `.ppt` shapes stored with a rotation and one flip turn the other way in DrawingML (360 − rot), so arrows and bent connectors point where PowerPoint points them. Scores unchanged. |
 |---|---|
 | 2026-12-01 | Slide show: the show opens on the starting slide's transition, from black, instead of showing the slide at once (D0735, from storytold/deckcraft#2100, #2085) |
+| 2026-12-01 | Animated GIFs play every frame: long GIFs are scaled down to fit the frame budget instead of looping their first frames (from storytold/deckcraft#2140). Scores unchanged. |
 | 2026-11-20 | WMF pictures that draw sub-pictures through the scale and offset mapping records (charts and clip art from older Office versions) place each one in its part of the frame (#2069) |
 | 2026-11-16 | Export: every slide as its own PNG or JPEG picture from File › Export › Change File Type and File › Save As; the Export… dialog adds JPEG images (all slides) (#2019) |
 | 2026-11-15 | D0519: a light rig's `a:rot rev` (60000ths of a degree) revolves its lights about the view axis, clockwise like `dir`; the camera's `a:rot` is not read for it, `lat`/`lon` are not modelled. Absent or zero `rev` renders as before. Scores unchanged. |

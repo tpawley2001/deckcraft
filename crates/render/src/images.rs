@@ -503,8 +503,40 @@ fn pixmap(img: &image::RgbaImage) -> Option<Arc<Pixmap>> {
 
 /// The number of frames (image descriptors) in a GIF, read from its block structure without
 /// decoding any pixels; it stops counting at `cap`. A truncated file counts the frames it has.
-fn gif_frame_count(_b: &[u8], _cap: usize) -> usize {
-    0 // stub: the task implements it
+fn gif_frame_count(b: &[u8], cap: usize) -> usize {
+    // Skip data sub-blocks (length byte + data) through the 0 terminator; `None` when truncated.
+    fn skip_sub_blocks(b: &[u8], mut i: usize) -> Option<usize> {
+        loop {
+            let len = *b.get(i)? as usize;
+            i += 1;
+            if len == 0 {
+                return Some(i);
+            }
+            i = i.checked_add(len)?;
+        }
+    }
+    fn table_len(packed: u8) -> usize {
+        if packed & 0x80 != 0 { 3 << ((packed & 7) + 1) } else { 0 }
+    }
+    let Some(&packed) = b.get(10) else { return 0 };
+    let mut i = 13 + table_len(packed);
+    let mut count = 0;
+    while count < cap {
+        match b.get(i) {
+            Some(0x21) => {
+                let Some(next) = skip_sub_blocks(b, i + 2) else { break };
+                i = next;
+            }
+            Some(0x2C) => {
+                let Some(&packed) = b.get(i + 9) else { break };
+                let Some(next) = skip_sub_blocks(b, i + 10 + table_len(packed) + 1) else { break };
+                i = next;
+                count += 1;
+            }
+            _ => break,
+        }
+    }
+    count
 }
 
 /// Decode every frame of an animated GIF (`None` for a still or broken one).
@@ -516,10 +548,15 @@ fn decode_anim(bytes: &[u8], adj: &PictureAdjust) -> Option<Anim> {
     if w == 0 || h == 0 || (w as u64) * (h as u64) > GIF_MAX_CANVAS {
         return None;
     }
-    let k = (GIF_SIDE as f64 / w.max(h) as f64).min(1.0);
-    let (nw, nh) = (((w as f64 * k).round() as u32).max(1), ((h as f64 * k).round() as u32).max(1));
-    let size = nw as usize * nh as usize * 4;
     let canvas_pixels = (w as u64) * (h as u64);
+    // Scale the frames so every one of them fits the budget (#873: a 1000x560 GIF of 120 frames
+    // kept full-size frames, so it played its first 29 and looped them).
+    let max_frames = usize::try_from(GIF_MAX_TOTAL_CANVAS_PIXELS / canvas_pixels).unwrap_or(GIF_MAX_FRAMES).min(GIF_MAX_FRAMES);
+    let count = gif_frame_count(bytes, max_frames).max(1);
+    let fit = ((GIF_BUDGET / count / 4) as f64 / (w as f64 * h as f64)).sqrt();
+    let k = (GIF_SIDE as f64 / w.max(h) as f64).min(fit).min(1.0);
+    let (nw, nh) = (((w as f64 * k).floor() as u32).max(1), ((h as f64 * k).floor() as u32).max(1));
+    let size = nw as usize * nh as usize * 4;
     let mut total_canvas_pixels: u64 = 0;
     let (mut frames, mut ends, mut t) = (Vec::new(), Vec::new(), 0.0);
     let mut iter = dec.into_frames();
