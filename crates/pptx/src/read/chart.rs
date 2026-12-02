@@ -592,7 +592,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         }
     }
     // `autoTitleDeleted val="0"` without `c:title`: PowerPoint and LibreOffice draw the series name as the title of a single-series chart.
-    if ch.child("title").is_none() && ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(false) && c.series.len() == 1 {
+    if ch.child("title").is_none() && flag(ch, "autoTitleDeleted") == Some(false) && c.series.len() == 1 {
         c.title = c.series.first().map(|s| s.name.clone()).filter(|n| !n.is_empty());
     }
     // An automatic `c:title` on a single-series chart shows the series name; an unnamed series keeps "Chart Title".
