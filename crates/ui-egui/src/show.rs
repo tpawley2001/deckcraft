@@ -290,7 +290,7 @@ impl Show {
             .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
             .unwrap_or(("none".into(), String::new(), 0.0));
         self.trans = if kind != "none" && dur > 0.0 && !doc.show.without_animation {
-            Some(Transition { from: None, start: now, kind, option, dur, reverse: false })
+            Some(Transition { from: None, start: now, clock: None, primed: false, kind, option, dur, reverse: false })
         } else {
             None
         };
