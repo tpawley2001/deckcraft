@@ -291,7 +291,11 @@ pub(crate) fn slide_menu(ui: &mut Ui, app: &mut SlideApp, key: u64, opener: &Res
         let _ = MenuItem::command(pane).label(words.format_background.clone()).show(ui);
         let label = if hidden { words.show_slide.clone() } else { words.hide_slide.clone() };
         let params = if group { json!({"hidden": !hidden}) } else { json!({"index": at, "hidden": !hidden}) };
-        let _ = MenuItem::command(CommandRef::with_params("slide.hide", params)).label(label).show(ui);
+        // A plain row, not the command's toggle: the ribbon's checked state follows the current slide only, and the
+        // label already says what the row does.
+        if MenuItem::new(label).show(ui).ran {
+            let _ = app.run("slide.hide", params);
+        }
     });
     if out.closed.is_some() && requested {
         app.pane_menu = None;
