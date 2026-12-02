@@ -396,11 +396,11 @@ pub fn loaded_file(path: &str, bytes: &[u8]) -> Result<LoadedFile> {
 }
 
 /// Add a loaded presentation as the active document: the shared end of `file.open` and
-/// `file.adopt`. A damaged file opens as an untitled repaired copy, so Save can't overwrite the
-/// original with the empty media.
+/// `file.adopt`. A damaged file, or one whose extension Save would not write as a presentation
+/// (`.ppt`, `.zip`, none …), opens untitled, so Save can't overwrite the original.
 fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
     let LoadedFile { path, doc, native, damaged } = f;
-    let keep_path = native && damaged.is_empty();
+    let keep_path = native && damaged.is_empty() && saves_in_place(&path);
     let i = add_opened(s, &path, keep_path.then(|| path.clone()), doc);
     report_damage(s, &damaged)?;
     let st = s.doc()?;
@@ -635,6 +635,15 @@ pub const WRITABLE_EXTENSIONS: &[&str] = &[
 pub fn writable_format_for_path(path: &str) -> Option<&'static str> {
     let ext = std::path::Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
     WRITABLE_EXTENSIONS.contains(&ext.as_str()).then(|| format_for_path(path))
+}
+
+/// Whether Save writes a presentation file named `path` back in its own format (`.pptx`,
+/// `.odp`, `.deckcraft` …). Open keeps a file's path only then, so a misnamed file (Open XML
+/// called `.ppt`, `.zip` or with no extension) can't be overwritten with another format.
+pub fn saves_in_place(path: &str) -> bool {
+    std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        matches!(e.to_ascii_lowercase().as_str(), "deckcraft" | "slidecraft" | "pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm" | "odp")
+    })
 }
 
 /// The format a save path names, or an error listing the file types DeckCraft writes.
