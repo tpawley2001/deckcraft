@@ -2,7 +2,8 @@
 //!
 //! Paths become PDF paths, solid colours and linear/radial gradients PDF paints (with their
 //! transparency), glyph runs real text in the embedded font subsets, pictures image XObjects (an
-//! unchanged JPEG embedded as it is, other pictures losslessly), pattern fills tiling patterns.
+//! unchanged JPEG embedded as it is, a photographic picture as a JPEG with its alpha as a lossless
+//! soft mask, other pictures losslessly), pattern fills tiling patterns.
 //! Whatever the renderer can only draw as pixels (blur-based effects, path gradients) arrives
 //! through [`Canvas::draw_pixels`], rasterized for that element alone.
 
@@ -13,7 +14,8 @@ use deckcraft_render::canvas::{Canvas, CanvasImage, Fallback, FillRule as Rule, 
 use deckcraft_text::GlyphRun;
 use krilla::color::rgb;
 use krilla::geom::{Point, Size, Transform};
-use krilla::image::Image;
+use krilla::image::{BitsPerComponent, CustomImage, Image, ImageColorspace};
+use krilla::mask::{Mask, MaskType};
 use krilla::num::NormalizedF32;
 use krilla::paint::{Fill, FillRule, LineCap, LineJoin, LinearGradient, Pattern, RadialGradient, SpreadMethod, Stop, Stroke, StrokeDash};
 use krilla::surface::Surface;
@@ -65,6 +67,21 @@ fn jpeg_is_adobe_rgb(bytes: &[u8]) -> bool {
 }
 
 #[cfg(test)]
+mod photo_tests {
+    use super::is_photographic;
+
+    fn colours(n: u32) -> Vec<u8> {
+        (0..n).flat_map(|i| [(i % 256) as u8, (i / 256) as u8, 7, 255]).collect()
+    }
+
+    #[test]
+    fn more_than_256_colours_is_photographic() {
+        assert!(!is_photographic(&colours(256)));
+        assert!(is_photographic(&colours(257)));
+    }
+}
+
+#[cfg(test)]
 mod jpeg_header_tests {
     use super::jpeg_is_adobe_rgb;
 
@@ -109,9 +126,9 @@ mod jpeg_header_tests {
 pub(crate) struct Cache {
     /// Keyed by face and, for a stand-in, the measured widths it carries.
     fonts: HashMap<(u32, Option<usize>), (Font, Option<std::sync::Arc<crate::measured::Metrics>>)>,
-    images: HashMap<usize, Option<Image>>,
+    images: HashMap<usize, Option<Picture>>,
     /// Cropped pictures cut to their pixels, keyed by picture and cut.
-    cut_images: HashMap<(usize, [u32; 4]), Option<Image>>,
+    cut_images: HashMap<(usize, [u32; 4]), Option<Picture>>,
     /// The pixmaps `images` is keyed by, kept alive so a freed one's address is never reused as a key.
     held: Vec<Box<dyn std::any::Any>>,
 }
@@ -156,7 +173,7 @@ impl Cache {
         Ok(found)
     }
 
-    fn image(&mut self, img: &CanvasImage) -> Option<Image> {
+    fn image(&mut self, img: &CanvasImage) -> Option<Picture> {
         let key = img.key();
         if key == 0 {
             return None;
@@ -175,32 +192,40 @@ impl Cache {
                     // a PNG only when the document is written: a broken one would fail the whole
                     // export, so a PNG is passed on only when it decodes completely and strictly
                     // (a cut-off data stream decodes leniently, so it is embedded as pixels below).
-                    let embedded = if bytes.starts_with(&[0xFF, 0xD8]) {
+                    if bytes.starts_with(&[0xFF, 0xD8]) {
                         // krilla treats Adobe transform 0 as CMYK even with three components.
-                        if jpeg_is_adobe_rgb(bytes) { None } else { Image::from_jpeg(data.clone().into(), true).ok() }
+                        let jpeg = if jpeg_is_adobe_rgb(bytes) { None } else { Image::from_jpeg(data.clone().into(), true).ok() };
+                        if let Some(image) = jpeg {
+                            return Some(Picture { image, mask: None });
+                        }
                     } else if deckcraft_render::png_is_whole(bytes) {
-                        Image::from_png(data.clone().into(), true).ok()
-                    } else {
-                        None
-                    };
+                        // A photographic PNG is embedded as a JPEG, as PowerPoint's PDF export does;
+                        // a few-colour one (a logo, a diagram) as it is, losslessly.
+                        let px = deckcraft_render::decode_image(bytes);
+                        if let Some(photo) = px.as_ref().and_then(|px| Picture::photo(px.as_raw(), px.width(), px.height())) {
+                            return Some(photo);
+                        }
+                        if let Ok(image) = Image::from_png(data.clone().into(), true) {
+                            return Some(Picture { image, mask: None });
+                        }
+                    }
                     // A file krilla can't read is decoded and embedded as pixels.
-                    return embedded.or_else(|| {
-                        let px = deckcraft_render::decode_image(bytes)?;
-                        let (w, h) = px.dimensions();
-                        Some(Image::from_rgba8(px.into_raw(), w, h))
-                    });
+                    let px = deckcraft_render::decode_image(bytes)?;
+                    let (w, h) = px.dimensions();
+                    return Some(Picture::pixels(px.into_raw(), w, h));
                 }
                 let (px, w, h) = img.rgba()?;
-                Some(Image::from_rgba8(px, w, h))
+                Some(Picture::pixels(px, w, h))
             })
             .clone()
     }
 }
 
 impl Cache {
-    /// `img`'s pixels `cut` alone, embedded losslessly (alpha kept). `None` for a JPEG (embedded
-    /// whole, as it is) and for a picture that can't be cut.
-    fn cut_image(&mut self, img: &CanvasImage, cut: [u32; 4]) -> Option<Image> {
+    /// `img`'s pixels `cut` alone, embedded as a whole picture would be (a photographic cut as a
+    /// JPEG, other cuts losslessly; alpha kept). `None` for a JPEG (embedded whole, as it is) and
+    /// for a picture that can't be cut.
+    fn cut_image(&mut self, img: &CanvasImage, cut: [u32; 4]) -> Option<Picture> {
         let key = img.key();
         if key == 0 || img.encoded.is_some_and(|d| d.starts_with(&[0xFF, 0xD8])) {
             return None;
@@ -208,12 +233,121 @@ impl Cache {
         if let Some(found) = self.cut_images.get(&(key, cut)) {
             return found.clone();
         }
-        let found = cut_rgba(img, cut).map(|(px, w, h)| Image::from_rgba8(px, w, h));
+        let found = cut_rgba(img, cut).map(|(px, w, h)| Picture::pixels(px, w, h));
         if let Some(pm) = &img.pixmap {
             self.held.push(Box::new(pm.clone()));
         }
         self.cut_images.insert((key, cut), found.clone());
         found
+    }
+}
+
+/// JPEG quality of a photographic picture (PowerPoint's default "Standard" PDF export looks close).
+const PHOTO_JPEG_QUALITY: u8 = 85;
+
+/// Whether straight RGBA pixels have more than 256 distinct colours (alpha aside): a photograph
+/// rather than a logo, diagram or flat screenshot.
+fn is_photographic(rgba: &[u8]) -> bool {
+    let mut seen = std::collections::HashSet::with_capacity(257);
+    let mut last = None;
+    for p in rgba.as_chunks::<4>().0 {
+        let c = [p[0], p[1], p[2]];
+        if last == Some(c) {
+            continue;
+        }
+        last = Some(c);
+        seen.insert(c);
+        if seen.len() > 256 {
+            return true;
+        }
+    }
+    false
+}
+
+/// A picture as embedded: the image and, for a JPEG made from translucent pixels, its alpha as a
+/// lossless gray image drawn as a luminosity soft mask (krilla's JPEG images carry no alpha).
+#[derive(Clone)]
+struct Picture {
+    image: Image,
+    mask: Option<Image>,
+}
+
+impl Picture {
+    /// Straight RGBA pixels: a JPEG when photographic, else lossless.
+    fn pixels(px: Vec<u8>, w: u32, h: u32) -> Self {
+        Self::photo(&px, w, h).unwrap_or_else(|| Picture { image: Image::from_rgba8(px, w, h), mask: None })
+    }
+
+    /// Straight RGBA pixels as a JPEG (quality [`PHOTO_JPEG_QUALITY`]) with its alpha as a mask
+    /// when any pixel is translucent; `None` when not photographic or the encoding fails.
+    fn photo(px: &[u8], w: u32, h: u32) -> Option<Self> {
+        if px.len() != (w as usize).checked_mul(h as usize)?.checked_mul(4)? || !is_photographic(px) {
+            return None;
+        }
+        // Opaque pixels, so the encoder's un-premultiply leaves the colours as they are.
+        let opaque: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+        let jpeg = deckcraft_render::Image { width: w, height: h, pixels: opaque }.to_jpeg(PHOTO_JPEG_QUALITY);
+        if jpeg.is_empty() {
+            return None;
+        }
+        let image = Image::from_jpeg(jpeg.into(), true).ok()?;
+        let mask = if px.as_chunks::<4>().0.iter().any(|p| p[3] < 255) {
+            let alpha: Vec<u8> = px.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
+            Some(Image::from_custom(Gray { data: std::sync::Arc::new(alpha), size: (w, h) }, true).ok()?)
+        } else {
+            None
+        };
+        Some(Picture { image, mask })
+    }
+
+    fn size(&self) -> (u32, u32) {
+        self.image.size()
+    }
+
+    /// Draws the picture at `size` on `s`, under its alpha mask when it has one.
+    fn draw(&self, s: &mut Surface<'_>, size: Size) {
+        if let Some(mask) = &self.mask {
+            let stream = {
+                let mut sb = s.stream_builder();
+                let mut ms = sb.surface();
+                ms.draw_image(mask.clone(), size);
+                ms.finish();
+                sb.finish()
+            };
+            s.push_mask(Mask::new(stream, MaskType::Luminosity));
+            s.draw_image(self.image.clone(), size);
+            s.pop();
+        } else {
+            s.draw_image(self.image.clone(), size);
+        }
+    }
+}
+
+/// 8-bit gray pixels (a picture's alpha), embedded losslessly.
+#[derive(Clone, Hash)]
+struct Gray {
+    data: std::sync::Arc<Vec<u8>>,
+    size: (u32, u32),
+}
+
+impl CustomImage for Gray {
+    fn color_channel(&self) -> &[u8] {
+        &self.data
+    }
+    fn alpha_channel(&self) -> Option<&[u8]> {
+        None
+    }
+    fn bits_per_component(&self) -> BitsPerComponent {
+        BitsPerComponent::Eight
+    }
+    fn size(&self) -> (u32, u32) {
+        self.size
+    }
+    fn icc_profile(&self) -> Option<&[u8]> {
+        None
+    }
+    fn color_space(&self) -> ImageColorspace {
+        ImageColorspace::Luma
     }
 }
 
@@ -534,7 +668,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         let (Some(size), true) = (Size::from_wh(img.width as f32, img.height as f32), finite(self.t)) else { return };
         // A file that can't be embedded (a header that reads but data that doesn't) shows the
         // missing-picture placeholder, as the pixel canvas does.
-        let Some(image) = self.cache.image(img) else {
+        let Some(picture) = self.cache.image(img) else {
             deckcraft_render::missing_picture(self, Rect::new(0.0, 0.0, img.width, img.height));
             return;
         };
@@ -544,7 +678,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         if faded {
             self.s.push_opacity(norm(alpha));
         }
-        self.s.draw_image(image, size);
+        picture.draw(self.s, size);
         if faded {
             self.s.pop();
         }
@@ -556,7 +690,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         if !finite(self.t) {
             return false;
         }
-        let Some(image) = self.cache.cut_image(img, cut) else { return false };
+        let Some(picture) = self.cache.cut_image(img, cut) else { return false };
         self.tag();
         // The cut pixels sit where they are on the whole picture's grid.
         self.s.push_transform(&tf(self.t * Affine::translate((f64::from(x0), f64::from(y0)))));
@@ -564,7 +698,7 @@ impl Canvas for PdfCanvas<'_, '_> {
         if faded {
             self.s.push_opacity(norm(alpha));
         }
-        self.s.draw_image(image, size);
+        picture.draw(self.s, size);
         if faded {
             self.s.pop();
         }
@@ -576,10 +710,10 @@ impl Canvas for PdfCanvas<'_, '_> {
         if !(finite(self.t) && w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite() && tile.x0.is_finite() && tile.y0.is_finite()) {
             return false;
         }
-        let Some(image) = self.cache.image(img) else { return false };
+        let Some(picture) = self.cache.image(img) else { return false };
         // The cell is in the image's own pixel units, as PowerPoint's PDF export writes it; the
         // pattern matrix scales it to the tile size in points.
-        let (pw, ph) = image.size();
+        let (pw, ph) = picture.size();
         let (pw, ph) = (f64::from(pw), f64::from(ph));
         let Some(size) = Size::from_wh(pw as f32, ph as f32) else { return false };
         if alpha <= 0.0 {
@@ -608,7 +742,7 @@ impl Canvas for PdfCanvas<'_, '_> {
                 let mirror_place = Affine::translate((if fx { 2.0 * pw } else { 0.0 }, if fy { 2.0 * ph } else { 0.0 }))
                     * Affine::scale_non_uniform(if fx { -1.0 } else { 1.0 }, if fy { -1.0 } else { 1.0 });
                 surface.push_transform(&tf(cell_flip * mirror_place));
-                surface.draw_image(image.clone(), size);
+                picture.draw(&mut surface, size);
                 surface.pop();
             }
         }
