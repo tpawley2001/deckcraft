@@ -3,6 +3,7 @@ mod anim_auto_reverse;
 mod anim_emphasis_written;
 mod anim_font_size_written;
 mod anim_kept_edits;
+mod anim_paragraph_in_range;
 mod anim_written_behaviours;
 mod autofit_percent_string;
 mod background_meta;
