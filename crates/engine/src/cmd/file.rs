@@ -981,15 +981,15 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         Some(f) => {
             // A name whose extension DeckCraft writes must get that writer's bytes, so an explicit
             // format can't replace a `.pptm` with another file type. Other names keep the format.
-            if let Some(path_format) = writable_format_for_path(&path) {
-                if !same_save_format(&path, path_format, f) {
-                    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
-                    let ext = std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-                    return Err(bad(
-                        "file.export",
-                        format!("{name} is a {ext} file name; format `{f}` does not match it (use a matching name or format {path_format})"),
-                    ));
-                }
+            if let Some(path_format) = writable_format_for_path(&path)
+                && !same_save_format(&path, path_format, f)
+            {
+                let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+                let ext = std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+                return Err(bad(
+                    "file.export",
+                    format!("{name} is a {ext} file name; format `{f}` does not match it (use a matching name or format {path_format})"),
+                ));
             }
             f.to_string()
         }
