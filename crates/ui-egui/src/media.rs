@@ -4,7 +4,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use craft::behavior::{IconId, Proposal};
+use craft::ui::buttons::{ControlPlace, IconButton};
+use craft::ui::contract::{Bind, Props as _, Show as _, clicked};
 use craft::ui::primitives::{CachedTexture, Revision, Serials, TextureStore, TextureStoreOptions};
+use craft::ui::runtime::env::with_env;
+use craft::ui::value_drag::Slider;
 use deckcraft_engine::{MediaStatus, Session};
 use deckcraft_geom::Xfrm;
 use deckcraft_media::{AudioOut, ClipParams, Frame, PlayState, Player, VideoFeed, VoiceSpec, VoiceStatus};
@@ -41,6 +46,8 @@ struct Owned {
 struct Probed {
     source: Arc<Vec<u8>>,
     duration: f64,
+    /// The media has a sound track.
+    sound: bool,
 }
 
 pub struct MediaHost {
@@ -59,6 +66,9 @@ pub struct MediaHost {
     ended_seen: HashSet<ShapeId>,
     /// Show voices that played to their end since the show last asked ([`MediaHost::take_ended`]).
     just_ended: Vec<ShapeId>,
+    /// The listener's level and mute set from the media bar per shape, kept for the session so a
+    /// clip played again (the show coming back to its slide) gets them back. Never saved.
+    levels: HashMap<ShapeId, (f32, bool)>,
 }
 
 /// An animated GIF picture on a slide: its box, play time, frame and seconds to the next frame.
@@ -113,6 +123,7 @@ impl MediaHost {
             gifs: HashMap::new(),
             ended_seen: HashSet::new(),
             just_ended: Vec::new(),
+            levels: HashMap::new(),
         }
     }
 
@@ -126,6 +137,7 @@ impl MediaHost {
         if uid.is_none() || self.doc.is_some() {
             self.stop_voices();
             self.gifs.clear();
+            self.levels.clear();
         }
         self.doc = uid;
     }
@@ -145,9 +157,14 @@ impl MediaHost {
     /// Length of `bytes` in seconds, remembered for this allocation. The map keeps the bytes, and
     /// stays within 16 entries.
     fn duration_of(&mut self, bytes: &Arc<Vec<u8>>) -> f64 {
+        self.probed(bytes).0
+    }
+
+    /// Length in seconds and whether there is a sound track, remembered for this allocation.
+    fn probed(&mut self, bytes: &Arc<Vec<u8>>) -> (f64, bool) {
         let media_key = Arc::as_ptr(bytes) as usize;
         if let Some(hit) = self.durations.get(&media_key) {
-            return hit.duration;
+            return (hit.duration, hit.sound);
         }
         if self.durations.len() >= 16 {
             let drop_key = self
@@ -160,9 +177,45 @@ impl MediaHost {
                 self.durations.remove(&k);
             }
         }
-        let duration = deckcraft_media::probe(bytes).map(|i| i.duration()).unwrap_or(0.0);
-        self.durations.insert(media_key, Probed { source: Arc::clone(bytes), duration });
-        duration
+        let info = deckcraft_media::probe(bytes).ok();
+        let duration = info.as_ref().map(|i| i.duration()).unwrap_or(0.0);
+        let sound = info.as_ref().is_some_and(|i| i.audio.is_some());
+        self.durations.insert(media_key, Probed { source: Arc::clone(bytes), duration, sound });
+        (duration, sound)
+    }
+
+    /// Whether the media bar offers Mute and a volume slider for `clip`: it plays sound (a clip saved
+    /// muted, or a video without a sound track, does not).
+    pub fn has_sound(&mut self, doc: &Presentation, clip: &MediaClip) -> bool {
+        if clip.volume <= 0.0 {
+            return false;
+        }
+        if !clip.video {
+            return true;
+        }
+        let Some(item) = doc.media(clip.media) else { return false };
+        let bytes = item.data.clone();
+        self.probed(&bytes).1
+    }
+
+    /// Set the listener's level (0..=1) for shape `id`'s clip, on top of the clip's own volume and
+    /// fades. A playback setting: the document and its undo history are untouched.
+    pub fn set_volume(&mut self, id: ShapeId, v: f32) {
+        let level = if v.is_finite() { v.clamp(0.0, 1.0) } else { 1.0 };
+        self.levels.entry(id).or_insert((1.0, false)).0 = level;
+        self.player.set_volume(key(id), level);
+    }
+
+    /// Mute or unmute shape `id`'s clip, keeping its level. A playback setting, like [`MediaHost::set_volume`].
+    pub fn set_muted(&mut self, id: ShapeId, muted: bool) {
+        self.levels.entry(id).or_insert((1.0, false)).1 = muted;
+        self.player.set_muted(key(id), muted);
+    }
+
+    /// `(level, muted)` of shape `id`: its voice's, or the one remembered for it when it isn't
+    /// playing; `None` when it has neither.
+    pub fn volume(&self, id: ShapeId) -> Option<(f32, bool)> {
+        self.player.volume(key(id)).or_else(|| self.levels.get(&id).copied())
     }
 
     /// The animated GIF pictures on slide `index` at `now`: each plays from when it was
@@ -248,6 +301,10 @@ impl MediaHost {
             self.videos.remove(&id);
         }
         self.player.play(key(id), media_key as u64, &bytes, spec, from);
+        if let Some(&(level, muted)) = self.levels.get(&id) {
+            self.player.set_volume(key(id), level);
+            self.player.set_muted(key(id), muted);
+        }
         self.owners.insert(id, Owned { owner, clip: clip.clone(), source: media_key });
     }
 
@@ -522,6 +579,86 @@ pub fn gif_button_rect(r: Rect) -> Rect {
     Rect::from_min_size(pos2(r.min.x + 6.0, r.max.y - 6.0 - s), vec2(s, s))
 }
 
+/// What the media bar's Mute button and volume slider asked for in this pass.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VolumeInput {
+    /// The Mute button was pressed: the clip's new mute.
+    pub muted: Option<bool>,
+    /// The slider moved: the new level, 0..=1.
+    pub level: Option<f32>,
+}
+
+fn volume_button(muted: bool) -> IconButton<'static> {
+    IconButton::new(IconId::new(if muted { "track_mute" } else { "volume" })).variant(IconButton::OVER_PICTURE).label(if muted {
+        "Unmute"
+    } else {
+        "Mute"
+    })
+}
+
+/// The size of the media bar's Mute button.
+pub fn volume_button_size(ui: &egui::Ui) -> egui::Vec2 {
+    volume_button(false).measure_in(ui, Proposal::Ideal)
+}
+
+/// The width of the volume slider shown above the Mute button.
+const VOLUME_SLIDER_WIDTH: f32 = 120.0;
+
+/// Draws the media bar's Mute button in `button` and, while the pointer is on it or on the slider,
+/// or either has keyboard focus, the volume slider (0-100 %) just above it. Returns this pass's
+/// input (from this pass's activations only: pointing never changes anything) and the area the
+/// control covers.
+pub fn volume_control(ui: &mut egui::Ui, salt: (&'static str, u32), button: Rect, (level, muted): (f32, bool)) -> (VolumeInput, Rect) {
+    let open_id = egui::Id::unique(("media_volume_open", salt));
+    let open = ui.ctx().data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let mut input = VolumeInput::default();
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt((salt, "mute")).max_rect(button));
+    let pressed = volume_button(muted).id_salt((salt, "mute")).show_at(&mut child, button);
+    if clicked(&pressed) {
+        input.muted = Some(!muted);
+    }
+    let mut keep = pressed.hovered() || pressed.has_focus();
+    let mut area = button;
+    if open {
+        let width = VOLUME_SLIDER_WIDTH.max(button.width());
+        let slider_rect = Rect::from_min_size(pos2(button.max.x - width, button.min.y - button.height()), vec2(width, button.height()));
+        area = area.union(slider_rect);
+        let percent = if level.is_finite() { f64::from(level.clamp(0.0, 1.0)) * 100.0 } else { 100.0 };
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt((salt, "volume")).max_rect(slider_rect));
+        let slider = with_env(
+            &mut child,
+            |scope| {
+                scope.values.set(ControlPlace::OverPicture);
+            },
+            |ui| Slider::new(Bind::given(percent), 0.0..=100.0).step(1.0).label("Volume").value_text(format!("{} %", percent.round())).show(ui),
+        );
+        if let Some(v) = slider.events.value() {
+            input.level = Some((*v / 100.0).clamp(0.0, 1.0) as f32);
+        }
+        keep |= slider.response.hovered() || slider.response.has_focus() || slider.response.dragged();
+    }
+    keep |= ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| area.contains(p));
+    if keep != open {
+        ui.ctx().data_mut(|d| d.insert_temp(open_id, keep));
+        ui.ctx().request_repaint();
+    }
+    (input, area)
+}
+
+/// Apply what the Mute button and volume slider asked for to shape `id`'s clip.
+pub fn apply_volume(host: &mut MediaHost, id: ShapeId, input: VolumeInput) {
+    if let Some(level) = input.level {
+        host.set_volume(id, level);
+        // Moving the slider of a muted clip makes it heard again.
+        if level > 0.0 && host.volume(id).is_some_and(|(_, m)| m) && input.muted.is_none() {
+            host.set_muted(id, false);
+        }
+    }
+    if let Some(muted) = input.muted {
+        host.set_muted(id, muted);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -608,6 +745,40 @@ mod tests {
         host.set_document(None);
         assert!(host.ids().is_empty(), "closing the last document stops playback");
         assert!(host.status(id).is_none());
+    }
+
+    /// The media bar's Mute and volume are playback settings (#2533): they reach the voice and
+    /// come back on a replay, but leave the document, its clip and its undo history alone.
+    #[test]
+    fn listener_volume_and_mute_round_trip_without_editing_the_document() {
+        let mut s = Session::with_new();
+        let _ = s.execute("slide.new", &serde_json::json!({"layout": "blank"}));
+        let data = deckcraft_engine::cmd::base64_encode(&wav_level(0.2, 0.5));
+        let r = s.execute("insert.audio", &serde_json::json!({"name": "clip.wav", "data": data})).expect("insert");
+        let id = ShapeId(r["id"].as_u64().expect("id") as u32);
+        let (uid, doc, undo) = s.active().map(|d| (d.uid, d.doc.clone(), d.history.undo.len())).expect("document");
+        let clip = find_clip(&doc, id, None).expect("clip");
+        let mut host = MediaHost::new(None);
+        host.play(uid, &doc, id, &clip, None, Owner::Show);
+        assert!(level(&host, id) > 0.1, "audible before muting");
+
+        host.set_volume(id, 0.4);
+        host.set_muted(id, true);
+        assert_eq!(host.volume(id), Some((0.4, true)));
+        assert_eq!(level(&host, id), 0.0, "muted");
+
+        let d = s.active().expect("document");
+        assert!(Arc::ptr_eq(&d.doc, &doc), "the document is not edited");
+        assert_eq!(d.history.undo.len(), undo, "no undo entry");
+        assert_eq!(find_clip(&d.doc, id, None).map(|c| c.volume), Some(clip.volume), "the clip's own volume is kept");
+
+        // Played again after a stop (the show coming back to the slide): the level comes back.
+        host.stop(id);
+        host.play(uid, &doc, id, &clip, None, Owner::Show);
+        assert_eq!(host.volume(id), Some((0.4, true)));
+        host.set_muted(id, false);
+        let quiet = level(&host, id);
+        assert!(quiet > 0.0 && quiet < 0.5 * 0.5, "the level multiplies the clip: {quiet}");
     }
 
     #[test]

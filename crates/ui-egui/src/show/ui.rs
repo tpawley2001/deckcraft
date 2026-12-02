@@ -2,7 +2,7 @@ use super::commands::{ShowCommands, ShowWindow, run_command};
 use super::frames::{self, ShowFrameOptions};
 use super::media::{
     media_bar_height, media_bar_target, run_action_sounds, run_media_bookmarks, run_media_cues, run_media_ends, run_sound_cues, shapes_under_pointer,
-    show_media,
+    show_media, slide_media_bars,
 };
 use super::presenter::{PresenterTimer, presenter_pass};
 use super::tool::{Out, ShowTool};
@@ -29,7 +29,7 @@ use craft::ui::runtime::keys::{Intent, with_window_intents};
 use craft::ui::runtime::{frame, measure, pointer};
 use craft::ui::style::TypeRole;
 use deckcraft_model::Presentation;
-use egui::{Rect, Ui, UiBuilder};
+use egui::{Rect, Ui, UiBuilder, pos2};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -320,8 +320,17 @@ fn media_controls(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, doc: &Presen
     let pointer = pointer::frame(ui.ctx()).pos;
     if let Some(at) = pointer.map(|p| view.to_doc(p)) {
         let height = media_bar_height(ui.ctx(), &craft::ui::runtime::env::Env::of(ui));
-        if let Some((id, clip, rect)) = media_bar_target(doc, show, view, at, height) {
-            media_bar(app, ui, show, doc, doc_uid, now, id, &clip, rect);
+        let target = media_bar_target(doc, show, view, at, height).or_else(|| {
+            // The pointer on the volume slider, which may stand beyond the clip and its bar, keeps the bar up.
+            let (vid, area) = ui.ctx().data(|d| d.get_temp::<(u32, Rect)>(egui::Id::unique(SHOW_VOLUME_AREA)))?;
+            if show.pen || !pointer.is_some_and(|p| area.contains(p)) {
+                return None;
+            }
+            slide_media_bars(view, doc, show.state.slide, height).into_iter().find(|(id, ..)| id.0 == vid).map(|(id, clip, _, bar)| (id, clip, bar))
+        });
+        match target {
+            Some((id, clip, rect)) => media_bar(app, ui, show, doc, doc_uid, now, id, &clip, rect),
+            None => ui.ctx().data_mut(|d| d.remove::<(u32, Rect)>(egui::Id::unique(SHOW_VOLUME_AREA))),
         }
     }
     if show.pen || show.laser {
@@ -372,8 +381,18 @@ fn media_bar(
     if let Some(error) = status.as_ref().and_then(|s| s.error.as_ref()) {
         controls = controls.error(error.clone());
     }
+    // Clips with sound get the Mute button and its volume slider just right of the bar.
+    let sound = app.media.has_sound(doc, clip);
+    let button = if sound { crate::media::volume_button_size(ui) } else { egui::Vec2::ZERO };
     let mut child = ui.new_child(UiBuilder::new().id_salt(("show.media", id.0)).max_rect(rect));
     let result = controls.show(&mut child);
+    if sound {
+        let at = Rect::from_center_size(pos2(rect.max.x + 4.0 + button.x / 2.0, rect.center().y), button);
+        let level = app.media.volume(id).unwrap_or((1.0, false));
+        let (input, area) = crate::media::volume_control(ui, ("show.media.volume", id.0), at, level);
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(SHOW_VOLUME_AREA), (id.0, area.union(rect))));
+        crate::media::apply_volume(&mut app.media, id, input);
+    }
     if result.toggle {
         // A clip that starts (not one that resumes after a pause) sets off what its start triggers.
         let resumes = app.media.is_playing(id) || app.media.status(id).is_some_and(|s| s.state == deckcraft_media::PlayState::Paused);
@@ -386,6 +405,9 @@ fn media_bar(
         app.media.seek(doc_uid, doc, id, clip, position, crate::media::Owner::Show);
     }
 }
+
+/// Where the show's open volume control is: the clip and the area of its button and slider.
+const SHOW_VOLUME_AREA: &str = "show.media.volume.area";
 
 fn begin_show(show: &mut Show, doc: &Presentation, now: f64) {
     if !show.started {
