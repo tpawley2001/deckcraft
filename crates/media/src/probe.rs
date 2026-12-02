@@ -52,7 +52,12 @@ pub fn probe(bytes: &Bytes) -> Result<MediaInfo> {
     if info.duration_ms == 0 && info.audio.as_ref().is_some_and(|a| a.decodable) && info.video.is_none() {
         // No length in the header (raw MP3 / ADTS without an index): add up the packet
         // lengths. This only demuxes, so a long file neither allocates its PCM nor stalls the caller.
-        if let Some(d) = crate::audio::demux_duration_ms(bytes, Container::sniff(bytes).name()) {
+        // An MP4 whose sample tables overrun the file is reported damaged rather than demuxed.
+        let c = Container::sniff(bytes);
+        if matches!(c, Container::Mp4 | Container::Unknown | Container::Mp3) && !crate::mp4guard::probe_fits(bytes) {
+            return Err(MediaError::Corrupt("the MP4's sample tables do not fit the file".into()));
+        }
+        if let Some(d) = crate::audio::demux_duration_ms(bytes, c.name()) {
             info.duration_ms = d;
         }
     }

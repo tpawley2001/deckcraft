@@ -299,6 +299,11 @@ pub(crate) fn probe_symphonia(bytes: &Bytes, ext: &str) -> Option<(String, u32, 
 /// Length in milliseconds of the track playback decodes, summed from its packet durations: the
 /// file is demuxed but not decoded. `None` when the demuxer reports no durations.
 pub(crate) fn demux_duration_ms(bytes: &Bytes, ext: &str) -> Option<u64> {
+    // Symphonia's MP4 reader allocates each sample whole, so a sample table that overruns the file
+    // can abort the process before any packet is read: such files are never handed to it.
+    if matches!(Container::sniff(bytes), Container::Mp4 | Container::Unknown | Container::Mp3) && !crate::mp4guard::probe_fits(bytes) {
+        return None;
+    }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mss = MediaSourceStream::new(Box::new(Cursor::new(Shared(bytes.clone()))), MediaSourceStreamOptions::default());
         let mut hint = Hint::new();
@@ -409,6 +414,16 @@ mod tests {
         let b: Bytes = std::sync::Arc::new(std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tone.aac")).unwrap_or_default());
         let ms = demux_duration_ms(&b, "aac").unwrap_or(0) as i64;
         assert!((ms - 500).abs() <= 60, "{ms} ms");
+    }
+
+    /// A damaged MP4 whose sample table overruns the file is never demuxed.
+    #[test]
+    fn demux_duration_skips_mp4_whose_tables_overrun_the_file() {
+        let b: Bytes =
+            std::sync::Arc::new(std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/damaged/stsz-size.m4a")).unwrap_or_default());
+        assert!(!b.is_empty());
+        assert!(!crate::mp4guard::probe_fits(&b));
+        assert_eq!(demux_duration_ms(&b, "mp4"), None);
     }
 
     #[test]
