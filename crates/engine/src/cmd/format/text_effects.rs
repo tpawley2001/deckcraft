@@ -91,7 +91,7 @@ fn text_outline_shapes(
 
     let st = s.doc()?;
     let ids = st.selection.shapes.clone();
-    let cells = st.selection.cells;
+    let cells = st.selection.live_cells();
     let ctx = crate::cmd::text::ctx_for(&st.doc, &st.selection);
     let mut inherited = HashMap::new();
     for sh in st.selected_shapes() {

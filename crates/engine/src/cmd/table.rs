@@ -295,7 +295,7 @@ fn cell_param(p: &Value, key: &str, cmd: &str) -> Result<Option<(usize, usize)>>
 /// A present but invalid `row`/`col` is an error; only an absent one falls back.
 fn at(s: &Session, p: &Value, cmd: &str) -> Result<(usize, usize)> {
     let st = s.active();
-    let cell = st.and_then(|d| d.selection.text.as_ref().and_then(|t| t.cell)).or_else(|| st.and_then(|d| d.selection.cells.map(|c| c.1)));
+    let cell = st.and_then(|d| d.selection.text.as_ref().and_then(|t| t.cell)).or_else(|| st.and_then(|d| d.selection.live_cells().map(|c| c.1)));
     Ok((opt_usize_param(p, "row", cmd)?.or(cell.map(|c| c.0)).unwrap_or(0), opt_usize_param(p, "col", cmd)?.or(cell.map(|c| c.1)).unwrap_or(0)))
 }
 
@@ -309,7 +309,7 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
                 .as_ref()
                 .filter(|t| t.cell.is_some())
                 .map(|t| t.shape)
-                .or(st.selection.cells.map(|c| c.0))
+                .or(st.selection.live_cells().map(|c| c.0))
                 .or_else(|| st.selection.shapes.first().copied())
                 .ok_or_else(|| bad(cmd, "select a table"))?
         }
@@ -475,7 +475,7 @@ fn copy_cell_format(dst: &mut Cell, src: &Cell) {
 }
 
 fn merge(s: &mut Session, p: &Value) -> Result<Value> {
-    let sel = s.doc()?.selection.cells;
+    let sel = s.doc()?.selection.live_cells();
     let from = cell_param(p, "from", "table.merge")?.or(sel.map(|c| c.1)).ok_or_else(|| bad("table.merge", "missing `from`"))?;
     let to = cell_param(p, "to", "table.merge")?.or(sel.map(|c| c.2)).ok_or_else(|| bad("table.merge", "missing `to`"))?;
     with_table(
@@ -550,7 +550,8 @@ fn target_cells(s: &Session, p: &Value, cmd: &str) -> Result<impl Fn(&Table) -> 
     };
     let st = s.doc()?;
     // A selected range grows over the merged cells it touches; with only a caret, the caret's cell is used.
-    let sel = st.selection.cells.map(|(_, a, b)| (a, b, true)).or_else(|| st.selection.text.as_ref().and_then(|t| t.cell).map(|c| (c, c, false)));
+    let sel =
+        st.selection.live_cells().map(|(_, a, b)| (a, b, true)).or_else(|| st.selection.text.as_ref().and_then(|t| t.cell).map(|c| (c, c, false)));
     let cmd = cmd.to_string();
     Ok(move |t: &Table| match (&cells, sel) {
         // Each listed cell must be in the table, so a command never reports success for a cell
@@ -873,7 +874,7 @@ pub fn in_range(range: Option<((usize, usize), (usize, usize))>, r: usize, c: us
 /// false when no cell range of the selected table is selected.
 pub(crate) fn extend_selected_cells(s: &mut Session, dr: isize, dc: isize) -> Result<bool> {
     let st = s.doc()?;
-    let Some((id, from, to)) = st.selection.cells.filter(|c| st.selection.shapes == [c.0]) else { return Ok(false) };
+    let Some((id, from, to)) = st.selection.live_cells() else { return Ok(false) };
     let Some(ShapeKind::Table(t)) = st.shape(id).map(|sh| &sh.kind) else { return Ok(false) };
     let (nr, nc) = (t.n_rows(), t.n_cols());
     let old = cell_block(t, from, to);
@@ -892,9 +893,9 @@ pub(crate) fn extend_selected_cells(s: &mut Session, dr: isize, dc: isize) -> Re
 /// and a line per row (a merged cell once, where it starts). `None` without a cell range of the
 /// selected table.
 pub(crate) fn selected_cells_text(st: &DocState) -> Option<String> {
-    let id = st.selection.cells.filter(|c| st.selection.shapes == [c.0])?.0;
+    let id = st.selection.live_cells()?.0;
     let ShapeKind::Table(t) = &st.shape(id)?.kind else { return None };
-    let ((r0, c0), (r1, c1)) = selected_range(st.selection.cells, id, t)?;
+    let ((r0, c0), (r1, c1)) = selected_range(st.selection.live_cells(), id, t)?;
     let rows = (r0..=r1).map(|r| {
         let cells = (c0..=c1).filter_map(|c| t.cell(r, c).filter(|x| !x.is_covered()).map(|x| x.text.text()));
         cells.collect::<Vec<_>>().join("\t")
@@ -905,8 +906,8 @@ pub(crate) fn selected_cells_text(st: &DocState) -> Option<String> {
 /// Delete with a cell range selected: the text in those cells goes and the cells stay, each
 /// keeping its first paragraph's formatting.
 pub(crate) fn clear_selected_cells(s: &mut Session) -> Result<Value> {
-    let Some((id, ..)) = s.doc()?.selection.cells else { return ok() };
-    let cells = s.doc()?.selection.cells;
+    let Some((id, ..)) = s.doc()?.selection.live_cells() else { return ok() };
+    let cells = s.doc()?.selection.live_cells();
     with_table(s, &json!({"id": id}), "edit.delete", move |t| {
         let range = selected_range(cells, id, t);
         for (r, row) in t.rows.iter_mut().enumerate() {

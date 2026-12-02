@@ -46,7 +46,7 @@ pub(crate) fn format_run_levels(
     if ids.is_empty() {
         return Err(bad("format", SELECT_TEXT_OR_SHAPE));
     }
-    let cells = st.selection.cells;
+    let cells = st.selection.live_cells();
     // Effective run props of every level of the selected placeholders, resolved before editing.
     let effective: Vec<(ShapeId, Vec<RunProps>)> = if editing_master(st) {
         let ctx = crate::cmd::text::ctx_for(&st.doc, &st.selection);
@@ -250,7 +250,7 @@ pub(crate) fn format_para(s: &mut Session, f: &(dyn Fn(&mut deckcraft_model::tex
     if ids.is_empty() {
         return Err(bad("format", SELECT_TEXT_OR_SHAPE));
     }
-    let cells = st.selection.cells;
+    let cells = st.selection.live_cells();
     let on_master = editing_master(st);
     edit_shapes(s, &json!({"ids": ids}), "format", |sh| {
         let id = sh.id;

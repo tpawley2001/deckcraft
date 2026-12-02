@@ -171,6 +171,7 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         sel.slides = vec![id];
         sel.shapes.clear();
         sel.text = None;
+        sel.cells = None;
         sel.target = Target::Slides;
         Ok(json!({"index": at, "id": id}))
     })
@@ -247,6 +248,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
         sel.slides = new_ids.clone();
         sel.shapes.clear();
         sel.text = None;
+        sel.cells = None;
         Ok(json!({"ids": new_ids}))
     })
 }
@@ -284,6 +286,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         sel.slides = doc.slides.get(sel.slide).map(|x| vec![x.id]).unwrap_or_default();
         sel.shapes.clear();
         sel.text = None;
+        sel.cells = None;
         Ok(json!({"deleted": ids.len(), "remaining": doc.slides.len()}))
     })
 }
@@ -326,6 +329,7 @@ fn move_slide(s: &mut Session, p: &Value) -> Result<Value> {
         sel.slides = moved;
         sel.shapes.clear();
         sel.text = None;
+        sel.cells = None;
         Ok(json!({"index": to, "moved": moving.len()}))
     })
 }
@@ -451,6 +455,7 @@ fn select_slides(s: &mut Session, p: &Value) -> Result<Value> {
         }
         sel.shapes.clear();
         sel.text = None;
+        sel.cells = None;
         let current = doc.slides.get(sel.slide).map(|x| x.id);
         sel.range_anchor = anchor.filter(|a| doc.slide_index(*a).is_some()).zip(current);
     })?;
@@ -583,6 +588,7 @@ fn set_layout(s: &mut Session, p: &Value) -> Result<Value> {
         }
         sel.shapes.clear();
         sel.text = None;
+        sel.cells = None;
         Ok(json!({"layout": layout}))
     })
 }

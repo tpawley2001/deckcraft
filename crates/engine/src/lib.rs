@@ -167,6 +167,14 @@ pub struct Selection {
     pub target: Target,
 }
 
+impl Selection {
+    /// The cell selection, only while its table is the one selected shape (issue #2535).
+    /// A range left over after the selection moved to other shapes or another slide is ignored.
+    pub fn live_cells(&self) -> Option<(ShapeId, (usize, usize), (usize, usize))> {
+        self.cells.filter(|c| self.shapes == [c.0])
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct HistoryEntry {
     pub label: String,
@@ -1047,6 +1055,8 @@ pub(crate) fn push_undo(st: &mut DocState, e: HistoryEntry) {
 mod soak_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cell_sel_2535;
 #[cfg(test)]
 mod tests_drag_modifiers;
 #[cfg(test)]
