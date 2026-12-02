@@ -1,5 +1,5 @@
-//! Vector PDF export embeds a photographic (more than 256 colours) PNG picture as a JPEG, with its
-//! alpha as a lossless soft mask, like PowerPoint's Export to PDF; few-colour pictures stay lossless.
+//! Vector PDF export embeds an opaque photographic (more than 256 colours) PNG picture as a JPEG,
+//! like PowerPoint's Export to PDF; a translucent one and few-colour pictures stay lossless.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
@@ -63,10 +63,11 @@ fn opaque_photo_png_embeds_as_jpeg_without_smask() {
 }
 
 #[test]
-fn translucent_photo_png_embeds_as_jpeg_with_smask() {
+fn translucent_photo_png_stays_lossless_with_image_smask() {
     let pdf = pdf_of(png(true, 128));
-    assert_eq!(count(&pdf, b"/DCTDecode"), 1, "the photo is a JPEG");
-    assert_eq!(count(&pdf, b"/SMask"), 1, "alpha kept as a soft mask");
+    assert_eq!(count(&pdf, b"/DCTDecode"), 0, "translucent: never a JPEG");
+    assert_eq!(count(&pdf, b"/SMask"), 1, "alpha kept as the image's soft mask");
+    assert_eq!(count(&pdf, b"/Luminosity"), 0, "no graphics-state luminosity mask");
 }
 
 #[test]
