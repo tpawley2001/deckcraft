@@ -8701,3 +8701,49 @@ fn a_text_box_being_edited_moves_by_its_edge_and_rotates() {
     drag(&mut s, (rot.x, rot.y), (c.x + 100.0, c.y));
     assert!((xf(&s).rot - 90.0).abs() < 1.0, "rot {}", xf(&s).rot);
 }
+
+/// A presentation file whose extension doesn't name a presentation format Save writes in place
+/// (an Open XML deck renamed `.ppt`, `.zip`, no extension …) opens untitled, like a binary `.ppt`,
+/// so Save can't replace it with bytes of another type.
+#[test]
+fn open_keeps_path_only_for_presentation_extensions() {
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    let doc = s.doc().unwrap().doc.clone();
+    let ooxml = crate::cmd::file::save_bytes(&doc, "pptx").unwrap();
+    let native = crate::cmd::file::save_bytes(&doc, "deckcraft").unwrap();
+    let dir = std::env::temp_dir().join(format!("deckcraft-open-keep-path-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cases: &[(&str, &[u8], bool)] = &[
+        ("deck.pptx", &ooxml, true),
+        ("DECK.PPTM", &ooxml, true),
+        ("deck.odp", &ooxml, true),
+        ("deck.deckcraft", &native, true),
+        ("deck.slidecraft", &native, true),
+        ("deck.ppt", &ooxml, false),
+        ("deck.pps", &ooxml, false),
+        ("deck.zip", &ooxml, false),
+        ("deck", &ooxml, false),
+        ("deck.pdf", &ooxml, false),
+    ];
+    for (name, bytes, keeps) in cases {
+        let path = dir.join(name).to_string_lossy().into_owned();
+        std::fs::write(&path, bytes).unwrap();
+        let mut s = Session::new();
+        s.execute("file.open", &json!({"path": path})).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let kept = s.doc().unwrap().path.clone();
+        if *keeps {
+            assert_eq!(kept.as_deref(), Some(path.as_str()), "{name} should keep its path");
+        } else {
+            assert_eq!(kept, None, "{name} should open untitled");
+        }
+    }
+    // Save with no path on the renamed `.ppt` asks for a name and leaves the file alone.
+    let path = dir.join("deck.ppt").to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.open", &json!({"path": path})).unwrap();
+    let r = s.execute("file.save", &json!({}));
+    assert!(r.as_ref().map(|v| v["needsPath"] == json!(true)).unwrap_or(true), "{r:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), ooxml, "the renamed .ppt was overwritten");
+    let _ = std::fs::remove_dir_all(&dir);
+}
