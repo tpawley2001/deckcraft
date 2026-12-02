@@ -344,7 +344,11 @@ impl<'a> Exp<'a> {
         let name = format!("ppt/tags/tag{}.xml", self.n_tags);
         let mut w = W::new();
         root_open(&mut w, "p:tagLst", A::new());
-        for (n, v) in tags.iter().take(10_000) {
+        // [MS-OI29500] 2.1.1135: every tag needs a name, unique in the list ignoring case. The
+        // first of equal names is kept; the model is left as it is.
+        let mut seen = std::collections::HashSet::new();
+        let kept = tags.iter().filter(|(n, _)| !n.is_empty() && seen.insert(n.to_lowercase()));
+        for (n, v) in kept.take(10_000) {
             w.empty("p:tag", A::new().a("name", n).a("val", v));
         }
         w.close("p:tagLst");
