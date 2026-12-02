@@ -1624,6 +1624,10 @@ mod chart_label_pos_tests;
 mod pie_label_parts_tests;
 
 #[cfg(test)]
+#[path = "chart_short_bool_tests.rs"]
+mod chart_short_bool_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
