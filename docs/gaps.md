@@ -160,12 +160,13 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
   lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient and picture
-  fills and backgrounds and slide transitions are read. Charts, hatches and animations are
+  fills and backgrounds, slide transitions and outer shadows (`draw:shadow*`) are read. Charts, hatches and animations are
   dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
-  and entrance, exit and motion-path animations. Lost on save: charts become pictures, shadows
-  and other effects, emphasis and triggered animations, gradient middle stops, dotted patterns
+  outer shadows (offset, colour, opacity; no blur) and entrance, exit and motion-path animations.
+  Lost on save: charts become pictures, other effects (inner shadows, glow, soft edges,
+  reflection), emphasis and triggered animations, gradient middle stops, dotted patterns
   (a blended colour), masters and layouts as editable masters (shapes are written with explicit
   formatting on one `Default` master).
 - **Impact:** LibreOffice users and public-sector exchange.
@@ -532,6 +533,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-02 | minor | D0763: `.odp` outer shadows: a shape's, picture's or connector's outer shadow is saved as the ODF 1.3 `draw:shadow*` graphic properties (offset, colour, opacity) and read back from them on open (blur from a `shadow-blur` attribute when present). Other effects are still lost. Tests `crates/pptx/tests/it/odp_shadow.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0743 (storytold/deckcraft#2463): dashed and dotted chart lines (`a:prstDash`, `a:custDash`) on series lines, bar/area/pie/bubble borders, gridlines, axes, the chart frame, marker outlines and line legend keys draw dashed, in multiples of the line width as shapes do, and are read and saved with the chart. Tests `crates/render/src/tests_chart_dash.rs`, `crates/pptx/tests/it/chart_line_dash.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |
 | 2026-12-01 | trivial | D0739 (from storytold/deckcraft#1494): a chart made here is saved with the label size it is drawn at (frame-scaled) on its axes and legend and its title at the drawn size, besides its gridline, axis-line and text colours, so PowerPoint does not draw it at 10 pt; imported charts keep their file's styling or none (`crates/pptx/tests/chart_saved_styling.rs`). Scores unchanged. |

@@ -12,9 +12,10 @@ use std::sync::Arc;
 
 use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
+use deckcraft_model::style::Shadow;
 use deckcraft_model::table::{Cell, Row, Table};
 use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
-use deckcraft_model::{ColorRef, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
+use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
 use crate::xml::{El, Node};
@@ -467,6 +468,46 @@ fn graphic_line(cx: &Ctx, style: Option<&str>) -> Option<Line> {
     }
 }
 
+/// The outer shadow of a drawing's style (`draw:shadow="visible"`), or `None`.
+fn graphic_shadow(cx: &Ctx, style: Option<&str>) -> Option<Shadow> {
+    let g = |k: &str| cx.styles.get("graphic", style, k).or_else(|| cx.styles.get("presentation", style, k));
+    if g("shadow").as_deref().map(str::trim) != Some("visible") {
+        return None;
+    }
+    let off = |k: &str| g(k).and_then(|v| length(&v)).unwrap_or(0.0);
+    let (dx, dy) = (off("shadow-offset-x"), off("shadow-offset-y"));
+    let rgb = g("shadow-color").and_then(|c| Rgba::from_hex(c.trim().trim_start_matches('#'))).unwrap_or(Rgba::rgb(0x80, 0x80, 0x80));
+    let pct = g("shadow-opacity")
+        .and_then(|v| v.trim().trim_end_matches('%').trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .unwrap_or(100.0)
+        .clamp(0.0, 100.0);
+    let a = (pct / 100.0 * 255.0).round() as u8;
+    let dist = dx.hypot(dy);
+    let dir = if dist > 0.0 { dy.atan2(dx).to_degrees().rem_euclid(360.0) } else { 0.0 };
+    let blur = g("shadow-blur").and_then(|v| length(&v)).unwrap_or(0.0).max(0.0);
+    Some(Shadow {
+        color: ColorRef::rgb(Rgba { a, ..rgb }),
+        blur,
+        dist,
+        dir: if dir.is_finite() && dir < 360.0 { dir } else { 0.0 },
+        inner: false,
+        sx: 1.0,
+        sy: 1.0,
+        kx: 0.0,
+        ky: 0.0,
+        align: String::new(),
+        rotate_with_shape: true,
+    })
+}
+
+/// Set a shape's outer shadow from its style, keeping its other effects.
+fn apply_shadow(cx: &Ctx, style: Option<&str>, sh: &mut Shape) {
+    if let Some(s) = graphic_shadow(cx, style) {
+        sh.effects.get_or_insert_with(Effects::default).outer_shadow = Some(s);
+    }
+}
+
 fn preset_for(kind: &str) -> &'static str {
     match kind {
         "ellipse" | "circle" => "ellipse",
@@ -536,6 +577,7 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
                 let Some(mut sh) = new_shape(p, name, x) else { return };
                 sh.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media, ..Default::default() } };
                 sh.descr = el.child("desc").map(|d| d.text()).unwrap_or_default();
+                apply_shadow(cx, style, &mut sh);
                 cx.shapes += 1;
                 out.push(sh);
                 return;
@@ -554,6 +596,7 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
                 sh.text_box = true;
                 sh.fill = graphic_fill(cx, pstyle, false).or(Some(Fill::None));
                 sh.line = graphic_line(cx, pstyle).or(Some(Line::none()));
+                apply_shadow(cx, pstyle, &mut sh);
                 let mut body = text_body(cx, tb, class == "outline");
                 body_props(cx, pstyle, &mut body);
                 default_sizes(&mut body, class);
@@ -572,6 +615,7 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
             sh.geom = Geom::preset(preset_for(kind));
             sh.fill = graphic_fill(cx, style, true).or(Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0x72, 0x9f, 0xcf)))));
             sh.line = graphic_line(cx, style).or(Some(Line::solid(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)), 0.75)));
+            apply_shadow(cx, style, &mut sh);
             if el.children_named("p").next().is_some() || el.children_named("list").next().is_some() {
                 let mut body = text_body(cx, el, false);
                 body.body.anchor = Some(Anchor::Middle);
@@ -596,6 +640,7 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
             let Some(mut sh) = new_shape(p, name, x) else { return };
             sh.geom = Geom::preset("line");
             sh.line = graphic_line(cx, style).or(Some(Line::solid(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)), 0.75)));
+            apply_shadow(cx, style, &mut sh);
             cx.shapes += 1;
             out.push(sh);
         }
