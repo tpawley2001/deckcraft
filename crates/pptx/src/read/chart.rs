@@ -513,7 +513,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     }
     // `c:dispBlanksAs` without `val` is the schema default, `zero`.
     c.disp_blanks = ch.child("dispBlanksAs").and_then(|d| DispBlanks::parse(d.attr("val").unwrap_or("zero")));
-    if ch.child("autoTitleDeleted").and_then(|a| a.bool("val")) == Some(true) {
+    if flag(ch, "autoTitleDeleted") == Some(true) {
         c.title = None;
     } else if let Some(t) = ch.child("title") {
         c.title_runs = title_runs(t);
@@ -522,10 +522,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
     c.legend_layout = ch.child("legend").and_then(legend_layout);
     // An explicit `c:overlay` wins; without one, a legend that also has no `c:legendPos` is drawn
     // over the plot (PowerPoint), while a positioned legend makes room.
-    c.legend_overlay = ch.child("legend").is_some_and(|l| match l.child("overlay") {
-        Some(o) => o.bool("val").unwrap_or(false),
-        None => l.child("legendPos").is_none(),
-    });
+    c.legend_overlay = ch.child("legend").is_some_and(|l| flag(l, "overlay").unwrap_or_else(|| l.child("legendPos").is_none()));
     // An entry's own text (`c:legendEntry/c:txPr`) over the legend's, as for any text.
     c.legend_entries = ch
         .child("legend")
@@ -619,7 +616,7 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         }
     }
     c.lang = root.child_val("lang").map(str::to_string);
-    c.date1904 = root.child("date1904").and_then(|d| d.bool("val")) == Some(true);
+    c.date1904 = flag(root, "date1904") == Some(true);
     let (val_ax, cat_ax) = read_axes(&mut c, pa, &primary_val);
     let sized = has_any_size(root, 0);
     read_text_styles(&mut c, root, ch, val_ax, cat_ax, sized);
@@ -684,7 +681,7 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
             }
         }
         "lineChart" | "line3DChart" => {
-            let markers = g.child_val("marker").is_some_and(|v| v == "1" || v == "true")
+            let markers = flag(g, "marker") == Some(true)
                 && g.children_named("ser").all(|s| s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")) != Some("none"));
             match grouping {
                 "stacked" => ChartType::StackedLine,
@@ -713,6 +710,12 @@ fn group_chart_type(name: &str, g: &El) -> Option<ChartType> {
         "surfaceChart" | "surface3DChart" => ChartType::Surface,
         _ => return None,
     })
+}
+
+/// A `CT_Boolean` flag (ECMA-376 Part 1 §21.2.2): `None` when the child element is absent, else its
+/// `val`, which defaults to true when missing (`<c:delete/>` means deleted) or unparsable.
+fn flag(parent: &El, name: &str) -> Option<bool> {
+    parent.child(name).map(|e| e.bool("val").unwrap_or(true))
 }
 
 /// The 3-D view of a `c:bar3DChart`, `c:area3DChart` or `c:pie3DChart` group: `c:view3D` (§21.2.2.228) and the group's
@@ -916,7 +919,7 @@ fn read_error_bars(s: &El, kind: ChartType, budget: &mut usize) -> Option<ErrorB
         value: e.child_val("val").and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite()).unwrap_or(d.value),
         plus: e.child("plus").map(|p| numbers(p, budget)).unwrap_or_default(),
         minus: e.child("minus").map(|p| numbers(p, budget)).unwrap_or_default(),
-        end_cap: e.child("noEndCap").and_then(|v| v.bool("val")) != Some(true),
+        end_cap: flag(e, "noEndCap") != Some(true),
     })
 }
 
@@ -944,7 +947,7 @@ fn read_series(s: &El, g: &El, group: (ChartType, bool, Option<bool>), categorie
         fill: simple_fill(s.child("spPr")),
         line: simple_line(s.child("spPr")),
         explosion: if matches!(kind, ChartType::Pie | ChartType::Doughnut) { read_explosion(s) } else { None },
-        smooth: s.child("smooth").and_then(|v| v.bool("val")).unwrap_or(false),
+        smooth: flag(s, "smooth").unwrap_or(false),
         marker: s
             .path(&["marker", "symbol"])
             .and_then(|m| m.attr("val"))
@@ -1069,7 +1072,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         n => source_format(a).or_else(|| n.and_then(|n| n.attr("formatCode")).map(str::to_string)),
     };
     // `c:tickLblPos val="none"` hides the labels just as `c:delete` does.
-    let deleted = |a: &El| a.child("delete").and_then(|d| d.bool("val")) == Some(true) || a.child_val("tickLblPos") == Some("none");
+    let deleted = |a: &El| flag(a, "delete") == Some(true) || a.child_val("tickLblPos") == Some("none");
     // A gridline whose `c:spPr/a:ln` has `a:noFill` is not drawn, though the element is there.
     let grid =
         |a: &El, k: &str| a.child(k).is_some_and(|g| !g.child("spPr").and_then(|p| p.child("ln")).is_some_and(|l| l.child("noFill").is_some()));
@@ -1154,7 +1157,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
         // A category chart whose value axis crosses at the category centres (`midCat`).
         c.cat_cross_mid = (a.is("catAx") || a.is("dateAx")) && val_ax.and_then(|v| v.child_val("crossBetween")) == Some("midCat");
         c.cat_ticks = Some(tick_marks(a));
-        c.no_multi_level_labels = a.child("noMultiLvlLbl").and_then(|v| v.bool("val")) == Some(true);
+        c.no_multi_level_labels = flag(a, "noMultiLvlLbl") == Some(true);
         if a.is("catAx") || a.is("dateAx") {
             c.cat_label_offset = a.child_val("lblOffset").and_then(|v| v.trim().parse::<u32>().ok()).map(|v| v.min(1000));
         }
@@ -1173,7 +1176,7 @@ fn read_axes<'a>(c: &mut Chart, pa: &'a El, primary_val: &Option<String>) -> (Op
                 major_time_unit: unit("majorTimeUnit"),
                 minor_unit: step("minorUnit"),
                 minor_time_unit: unit("minorTimeUnit"),
-                auto: a.child("auto").and_then(|v| v.bool("val")),
+                auto: flag(a, "auto"),
                 lbl_offset: a.child_val("lblOffset").and_then(|v| v.trim().parse().ok()),
             });
         }
@@ -1334,8 +1337,8 @@ fn trendline(e: &El) -> Option<Trendline> {
         forward: trend_num(e, "forward"),
         backward: trend_num(e, "backward"),
         intercept: trend_num(e, "intercept"),
-        disp_eq: e.child("dispEq").and_then(|d| d.bool("val")).unwrap_or(false),
-        disp_r_sqr: e.child("dispRSqr").and_then(|d| d.bool("val")).unwrap_or(false),
+        disp_eq: flag(e, "dispEq").unwrap_or(false),
+        disp_r_sqr: flag(e, "dispRSqr").unwrap_or(false),
     })
 }
 
