@@ -1153,8 +1153,8 @@ fn draw_inner(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, frame: ChartFrame<'_>
     }
     let titles = AxisTitleDrawing { chart: c, transform: m, base, text_color: text_col, horiz };
     area = draw_axis_titles_beside(ctx, rctx, &titles, area, manual_plot);
-    if chart3d {
-        crate::chart3d::draw(ctx, rctx, c, m, area, base, text_col);
+    if chart3d || c.kind == ChartType::Surface {
+        draw_boxed(ctx, rctx, c, m, area, base, text_col);
         return;
     }
     // As many major units as the value axis has room for labels (PowerPoint's automatic unit).
@@ -2117,6 +2117,16 @@ fn title_band(flat_pie: bool) -> f64 {
 }
 
 /// A radar chart in `area` (`auto`: PowerPoint's automatic layout; `legend`: a legend is drawn).
+/// A 3-D chart in its box, or a surface chart: a 3-D surface shares the 3-D box, a contour
+/// chart is the surface seen from the top.
+fn draw_boxed(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
+    if c.kind == ChartType::Surface && c.view3d.is_none() {
+        crate::surface::draw_contour(ctx, rctx, c, m, area, base, text_col);
+    } else {
+        crate::chart3d::draw(ctx, rctx, c, m, area, base, text_col);
+    }
+}
+
 fn draw_radar(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, (mut area, auto, legend): (Rect, bool, bool), base: f64, text_col: Rgba) {
     if auto && legend && !c.legend_overlay && manual_legend_box(c).is_none() && c.legend.as_deref() == Some("r") {
         // PowerPoint centres an automatically laid out web closer to a right legend than the
@@ -2924,6 +2934,21 @@ fn legend_items_in_order<'a>(rctx: &Ctx, c: &'a Chart, pie: bool, waterfall: boo
     } else if matches!(c.kind, ChartType::Funnel | ChartType::RegionMap) {
         // A map draws its own colour scale.
         vec![]
+    } else if c.kind == ChartType::Surface {
+        // A surface chart's legend lists its value bands, lowest first: a filled key, or a
+        // wireframe's line key.
+        crate::surface::legend_bands(rctx, c)
+            .into_iter()
+            .map(|(name, fill, line)| LegendItem {
+                name,
+                paint: Paint::Color(fill.unwrap_or(line)),
+                outline: None,
+                line_width: fill.is_none().then_some(crate::surface::WIRE_WIDTH),
+                line_dash: None,
+                marker: None,
+                round: false,
+            })
+            .collect()
     } else if pie {
         // A key shows its slice's paint: the point's own fill flat, else the style's fill.
         let key_paint = |i: usize| {

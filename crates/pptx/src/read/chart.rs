@@ -2,9 +2,9 @@
 //! each series reads its data in the chart's workbook in `Chart.source`.
 
 use deckcraft_model::chart::{
-    AxisCrossing, AxisTicks, BarShape, Chart, ChartSource, ChartType, DateAxis, DispBlanks, ErrorBars, LabelParts, LabelPiece, LabelPos,
-    ManualLayout, ManualLayoutTarget, PointLabel, PointMarker, SecondaryXAxis, Series, SeriesSource, TickMark, TimeUnit, TitleRun, Trendline,
-    TrendlineType, View3d,
+    AxisCrossing, AxisTicks, BandFormat, BarShape, Chart, ChartSource, ChartType, DateAxis, DispBlanks, ErrorBars, LabelParts, LabelPiece, LabelPos,
+    ManualLayout, ManualLayoutTarget, PointLabel, PointMarker, SecondaryXAxis, Series, SeriesSource, SurfaceStyle, TickMark, TimeUnit, TitleRun,
+    Trendline, TrendlineType, View3d,
 };
 use deckcraft_model::style::Fill;
 
@@ -573,8 +573,11 @@ fn chart_within(root: &El, mut budget: usize) -> Option<Chart> {
         if name == "stockChart" {
             c.up_down_bars = g.child("upDownBars").is_some();
         }
-        if matches!(name, "bar3DChart" | "pie3DChart" | "area3DChart") && c.view3d.is_none() {
+        if matches!(name, "bar3DChart" | "pie3DChart" | "area3DChart" | "surface3DChart") && c.view3d.is_none() {
             c.view3d = Some(read_view3d(ch.child("view3D"), g));
+        }
+        if matches!(name, "surfaceChart" | "surface3DChart") && c.surface.is_none() {
+            c.surface = Some(read_surface(g));
         }
         let group_labels = read_group_settings(g, &mut c);
         kinds.push(kind);
@@ -731,6 +734,23 @@ fn read_view3d(v: Option<&El>, g: &El) -> View3d {
         bar_shape: g.child_val("shape").and_then(BarShape::from_xml).unwrap_or_default(),
         series_rows: g.child_val("grouping") == Some("standard"),
     }
+}
+
+/// A surface group's `c:wireframe` (§21.2.2.227: `val` defaults to true) and `c:bandFmts` (§21.2.2.14).
+fn read_surface(g: &El) -> SurfaceStyle {
+    let bands = g
+        .child("bandFmts")
+        .map(|b| {
+            b.children_named("bandFmt")
+                .take(1000)
+                .filter_map(|f| {
+                    let idx = f.child("idx").and_then(|i| i.u32("val"))?;
+                    Some(BandFormat { idx, fill: simple_fill(f.child("spPr")), line: simple_line(f.child("spPr")) })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    SurfaceStyle { wireframe: g.child("wireframe").is_some_and(|w| w.bool("val").unwrap_or(true)), bands }
 }
 
 /// Chart-wide settings a plot group carries (vary colours, gap, overlap, hole, data labels).

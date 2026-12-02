@@ -231,7 +231,8 @@ fn layout_with_intervals(c: &Chart, area: Rect, base: f64, max_intervals: usize,
     let stacked = c.kind.stacked();
     let ns = c.series.len().max(1);
     let ncat = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).clamp(1, 100_000);
-    let rows = if view.series_rows && !stacked { ns } else { 1 };
+    // A surface chart always has a row per series (its series axis).
+    let rows = if (view.series_rows && !stacked) || c.kind == ChartType::Surface { ns } else { 1 };
     let scale = c.axis_scale(false, max_intervals);
     // Column scaling chooses a unit with 5% headroom before removing that headroom. Allow
     // its temporary padded range one extra interval, but only keep the finer unit when the
@@ -277,6 +278,9 @@ fn layout_with_intervals(c: &Chart, area: Rect, base: f64, max_intervals: usize,
     let fin = |x: f64, d: f64| if x.is_finite() { x } else { d };
     // Side-by-side series share one row.
     let pitch = fin(view.depth_percent, 100.0).clamp(20.0, 2000.0) / 100.0;
+    // A surface is one sheet, not rows of bars: its depth is `depthPercent` of the chart's width
+    // (§21.2.2.48), shared by its rows.
+    let pitch = if c.kind == ChartType::Surface { pitch * ncat as f64 / rows as f64 } else { pitch };
     let bar_depth = pitch / (1.0 + fin(view.gap_depth, 150.0).clamp(0.0, 500.0) / 100.0);
     let lc = ncat as f64;
     let depth = pitch * rows as f64;
@@ -393,6 +397,12 @@ fn fit_box(view: &View3d, size: V3, area: Rect, m: &Margins) -> Option<Fit> {
 pub(crate) fn draw(ctx: &mut dyn Canvas, rctx: &Ctx, c: &Chart, m: Affine, area: Rect, base: f64, text_col: Rgba) {
     let Some(sc) = layout(c, area, base) else { return };
     draw_walls(ctx, rctx, &sc, m);
+    if c.kind == ChartType::Surface {
+        draw_surface(ctx, rctx, &sc, m);
+        draw_axes(ctx, rctx, &sc, m);
+        draw_axis_labels(ctx, rctx, &sc, m, base, text_col);
+        return;
+    }
     if is_area(c.kind) {
         let mut slabs = collect_slabs(rctx, &sc);
         // Back to front; the bands of a stack from the bottom up.
@@ -557,6 +567,78 @@ fn draw_box(ctx: &mut dyn Canvas, sc: &Scene<'_>, m: Affine, b: &Bar3<'_>) -> Op
         [(x0 + x1) / 2.0, y1, z0]
     };
     b.label.clone().map(|t| (t, sc.page(at)))
+}
+
+/// A 3-D surface chart (`c:surface3DChart`, §21.2.2.203): the grid's triangles cut into value
+/// bands ([`crate::surface`]), the value as height, painted back to front; a wireframe strokes
+/// the mesh in its bands' colours instead.
+fn draw_surface(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine) {
+    use crate::surface::{Gp, WIRE_WIDTH, bands, clip_band, grid_size, mesh_edges, split_segment, triangles, wireframe};
+    let c = sc.c;
+    let step = match sc.ticks.as_slice() {
+        [a, b, ..] if b > a => b - a,
+        _ => positive_span(sc.max - sc.min),
+    };
+    let bands = bands(rctx, c, (sc.min, sc.max, step));
+    if bands.is_empty() {
+        return;
+    }
+    let (ncat, ns) = grid_size(c);
+    // Grid position to world: the surface spans the floor from wall to wall, the first category
+    // and series on the front-left edges, the last ones on the back-right walls.
+    let world = |p: &Gp| {
+        let x = p[0] / ncat.saturating_sub(1).max(1) as f64 * sc.lc;
+        let z = p[1] / ns.saturating_sub(1).max(1) as f64 * sc.depth;
+        sc.wp(sc.cat_at(x), sc.val_at(p[2]), z)
+    };
+    let range = (sc.min, sc.max);
+    ctx.set_transform(m);
+    if wireframe(c) {
+        let mut segs: Vec<(f64, usize, V3, V3)> = vec![];
+        for (a, b) in mesh_edges(c, range) {
+            for (k, p, q) in split_segment(&bands, a, b) {
+                let (p, q) = (world(&p), world(&q));
+                let mid = [0, 1, 2].map(|i| (p[i] + q[i]) / 2.0);
+                segs.push((sc.cam.depth(mid), k, p, q));
+            }
+        }
+        segs.sort_by(|a, b| b.0.total_cmp(&a.0));
+        ctx.set_stroke(kurbo::Stroke::new(WIRE_WIDTH));
+        for (_, k, p, q) in segs {
+            let Some(band) = bands.get(k) else { continue };
+            let mut path = BezPath::new();
+            path.move_to(sc.page(p));
+            path.line_to(sc.page(q));
+            ctx.set_paint(color(band.line, 1.0));
+            ctx.stroke_path(&path);
+        }
+        return;
+    }
+    let last = bands.len() - 1;
+    let mut pieces: Vec<(f64, Rgba, Vec<V3>)> = vec![];
+    for t in triangles(c, range) {
+        for (k, band) in bands.iter().enumerate() {
+            let Some(fill) = band.fill else { continue };
+            let piece = clip_band(&t, (k > 0).then_some(band.lo), (k < last).then_some(band.hi));
+            if piece.is_empty() {
+                continue;
+            }
+            let pts: Vec<V3> = piece.iter().map(world).collect();
+            let n = pts.len() as f64;
+            let ctr = [0, 1, 2].map(|i| pts.iter().map(|p| p[i]).sum::<f64>() / n);
+            pieces.push((sc.cam.depth(ctr), fill, pts));
+        }
+    }
+    // Back to front.
+    pieces.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, fill, pts) in &pieces {
+        let path = sc.poly(pts);
+        ctx.set_paint(color(*fill, 1.0));
+        ctx.fill_path(&path);
+        // A hairline in the same colour closes the seams between neighbouring pieces.
+        ctx.set_stroke(kurbo::Stroke::new(0.5));
+        ctx.stroke_path(&path);
+    }
 }
 
 /// Whether `k` is an area chart, which this module draws as extruded areas.
@@ -724,13 +806,17 @@ fn draw_axis_labels(ctx: &mut dyn Canvas, rctx: &Ctx, sc: &Scene<'_>, m: Affine,
         if name.is_empty() || sc.c.x_hidden {
             continue;
         }
-        let p = sc.page(sc.wp(sc.cat_at(i as f64 + 0.5), 0.0, 0.0));
+        // A surface's categories lie on the grid from wall to wall.
+        let x = if sc.c.kind == ChartType::Surface && sc.ncat > 1 { i as f64 * sc.lc / (sc.ncat - 1) as f64 } else { i as f64 + 0.5 };
+        let p = sc.page(sc.wp(sc.cat_at(x), 0.0, 0.0));
         let (r, st) = if sc.horiz { (left_of(p), style(Align::Right, Anchor::Middle)) } else { (below(p, half), style(Align::Center, Anchor::Top)) };
         label(ctx, rctx, m, &name, r, st);
     }
     if sc.rows > 1 && !sc.c.series_axis_hidden {
         for (si, sr) in sc.c.series.iter().enumerate() {
-            let p = sc.page([size[0], 0.0, si as f64 * sc.pitch + sc.pitch / 2.0]);
+            // A surface's rows lie on the grid from the front edge to the back wall.
+            let z = if sc.c.kind == ChartType::Surface { si as f64 * sc.depth / (sc.rows - 1) as f64 } else { si as f64 * sc.pitch + sc.pitch / 2.0 };
+            let p = sc.page([size[0], 0.0, z]);
             let r = Rect::new(p.x + series_off, p.y - base, p.x + sc.right + base + (series_off - off), p.y + base);
             label(ctx, rctx, m, &sr.name, r, style(Align::Left, Anchor::Middle));
         }

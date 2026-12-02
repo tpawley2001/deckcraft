@@ -921,6 +921,10 @@ pub struct Chart {
     /// for a 2-D chart. 3-D column, bar and area charts (`c:bar3DChart`, `c:area3DChart`) and 3-D pies set it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub view3d: Option<View3d>,
+    /// A surface chart's wireframe flag and value band formats (`c:wireframe`, `c:bandFmts`,
+    /// ECMA-376 Part 1 §21.2.2.203/204); `None`: none given (filled bands, automatic colours).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<SurfaceStyle>,
     /// Original chart XML part kept for round-trip of unmodelled options.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
@@ -1114,6 +1118,28 @@ impl BarShape {
             BarShape::PyramidToMax => "pyramidToMax",
         }
     }
+}
+
+/// A surface chart's look (`c:surfaceChart` / `c:surface3DChart`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SurfaceStyle {
+    /// `c:wireframe`: only the band boundaries (contour) or the mesh (3-D) are stroked, unfilled.
+    pub wireframe: bool,
+    /// `c:bandFmts`: the bands with their own formatting; the others take automatic colours.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<BandFormat>,
+}
+
+/// One value band's formatting (`c:bandFmt`, §21.2.2.13). Band 0 is the lowest value band.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BandFormat {
+    pub idx: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Fill>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<Line>,
 }
 
 /// How a 3-D chart is seen (`c:view3D`, ECMA-376 §21.2.2.228) and how deep its plot is.
@@ -1336,6 +1362,7 @@ impl Default for Chart {
             bin_count: None,
             bin_size: None,
             view3d: None,
+            surface: None,
             raw: None,
             verbatim: false,
             kept: ChartKept::default(),

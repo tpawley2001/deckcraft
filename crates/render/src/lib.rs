@@ -36,6 +36,7 @@ mod placed;
 mod radar;
 mod ramp;
 mod rectgrad;
+mod surface;
 mod table;
 mod transition;
 mod warp;
