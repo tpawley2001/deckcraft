@@ -190,3 +190,46 @@ fn arrow_keys_move_through_the_list_and_collapse_hides_children() {
     assert_eq!(selected(&h), [shape(&h, "C").name.clone()]);
     assert_eq!(shape(&h, "C").xfrm.map(|x| x.x), before, "list arrows do not nudge the selected shape");
 }
+
+#[test]
+fn a_drop_index_counts_only_the_siblings_outside_the_block() {
+    // Listed front-most first: G [E, D], C, B, A; B is grabbed with A, `to` counts the list without B.
+    let row = |id: u32, depth: usize, parent: Option<u32>| super::Row {
+        id,
+        name: String::new(),
+        depth,
+        group: id == 7,
+        hidden: false,
+        dimmed: false,
+        locked: false,
+        parent,
+    };
+    let rows = [row(7, 0, None), row(5, 1, Some(7)), row(4, 1, Some(7)), row(3, 0, None), row(2, 0, None), row(1, 0, None)];
+    let at = |to| super::block_drop_index(&rows, 2, &[1, 2], to);
+    assert!(at(0) > at(3), "a drop nearer the top lands nearer the front");
+    assert!(at(3) > at(4));
+    assert_eq!(at(0), 2, "the top of the list is the front of the two siblings left");
+    assert_eq!(at(4), 0, "below C is the back");
+    assert_eq!(super::block_drop_index(&rows, 2, &[2], 0), 3, "a lone row counts every other sibling");
+}
+
+#[test]
+fn dragging_one_of_several_selected_rows_moves_them_all() {
+    let (mut h, _) = harness();
+    h.get_by_role_and_label(egui::accesskit::Role::TreeItem, "A").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::TreeItem, "B").click_modifiers(Modifiers::COMMAND);
+    h.run_steps(2);
+    let mut before = selected(&h);
+    before.sort();
+    assert_eq!(before, ["A", "B"]);
+    let (b, g) = (row(&h, "B"), row(&h, "G"));
+    drag(&mut h, b.center(), Pos2::new(g.center().x, g.top() + 2.0));
+    assert_eq!(names(&h), "C G[D E] A B", "the selected siblings land in front as one block");
+    let mut after = selected(&h);
+    after.sort();
+    assert_eq!(after, before, "the selection stays");
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    h.run_steps(2);
+    assert_eq!(names(&h), "A B C G[D E]", "one undo step");
+}
