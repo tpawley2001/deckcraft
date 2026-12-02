@@ -247,8 +247,13 @@ pub(crate) fn slide_menu(ui: &mut Ui, app: &mut SlideApp, key: u64, opener: &Res
         app.pane_menu = None;
         return;
     };
-    let slide = &state.doc.slides[at];
-    let hidden = slide.hidden;
+    // Right-clicking a slide inside a multi-slide selection acts on the whole selection (issue #2553).
+    let group = state.selection.slides.len() > 1 && state.selection.slides.iter().any(|id| u64::from(id.0) == key);
+    let hidden = if group {
+        state.selection.slides.iter().all(|id| state.doc.slides.iter().any(|slide| slide.id == *id && slide.hidden))
+    } else {
+        state.doc.slides.get(at).is_some_and(|slide| slide.hidden)
+    };
     let layouts = crate::ribbon::layout_groups(&state.doc);
     let words = Env::of(ui).view().words::<ThumbWords>();
     let requested = app.pane_menu.as_ref().is_some_and(|(kind, held)| kind == "thumbs" && usize::try_from(*held).is_ok_and(|held| held == at));
@@ -285,7 +290,8 @@ pub(crate) fn slide_menu(ui: &mut Ui, app: &mut SlideApp, key: u64, opener: &Res
         let pane = CommandRef::with_params("view.pane", json!({"pane": "background"}));
         let _ = MenuItem::command(pane).label(words.format_background.clone()).show(ui);
         let label = if hidden { words.show_slide.clone() } else { words.hide_slide.clone() };
-        let _ = MenuItem::command(CommandRef::with_params("slide.hide", json!({"index": at}))).label(label).show(ui);
+        let params = if group { json!({"hidden": !hidden}) } else { json!({"index": at, "hidden": !hidden}) };
+        let _ = MenuItem::command(CommandRef::with_params("slide.hide", params)).label(label).show(ui);
     });
     if out.closed.is_some() && requested {
         app.pane_menu = None;
