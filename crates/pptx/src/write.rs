@@ -521,6 +521,9 @@ type Tags = [(String, String)];
 
 /// The common slide data; `user_drawn` is the shape tree's own `userDrawn` flag and `ext` the
 /// `p:ext` children of its extension list (written last, ECMA-376 Part 1 §19.3.1.16).
+/// `controls` is whether the page may carry ActiveX controls: PowerPoint accepts `p:controls` only
+/// on slides, layouts and slide masters ([MS-OI29500] 2.1.1121), so elsewhere each control is
+/// written in the tree as its picture.
 #[allow(clippy::too_many_arguments)]
 fn csld(
     w: &mut W,
@@ -532,6 +535,7 @@ fn csld(
     tags: &Tags,
     user_drawn: bool,
     ext: Option<&str>,
+    controls: bool,
 ) -> shapes::IdMap {
     w.open("p:cSld", A::new().o("name", (!name.is_empty()).then_some(name)));
     if let Some(bg) = bg {
@@ -541,19 +545,30 @@ fn csld(
     shapes::tree_header(w, user_drawn);
     let mut ids = shapes::IdMap::build(list);
     // ActiveX controls go in `p:controls` after the tree (and after `p:custDataLst`).
+    let allowed = controls;
     let (controls, tree): (Vec<&Shape>, Vec<&Shape>) = list.iter().partition(|s| shapes::is_control(s));
     {
         let mut cx = shapes::Ctx { ids: &mut ids, written: Default::default() };
         if controls.is_empty() {
             shapes::shapes(w, x, o, &mut cx, list, 0);
-        } else {
+        } else if allowed {
             for s in tree {
                 shapes::shape(w, x, o, &mut cx, s, 0);
+            }
+        } else {
+            for s in list {
+                if shapes::is_control(s) {
+                    shapes::control_picture(w, x, o, &mut cx, s);
+                } else {
+                    shapes::shape(w, x, o, &mut cx, s, 0);
+                }
             }
         }
         w.close("p:spTree");
         cust_data(w, x, o, tags);
-        shapes::controls(w, x, o, &mut cx, &controls);
+        if allowed {
+            shapes::controls(w, x, o, &mut cx, &controls);
+        }
     }
     ext_list(w, ext);
     w.close("p:cSld");
@@ -920,7 +935,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         x.pkg.rels(&tname, &to.rels);
         let mut w = W::new();
         root_open(&mut w, "p:notesMaster", A::new());
-        csld(&mut w, &mut x, &mut no, "", nm.background.as_ref(), &nm.shapes, &[], false, nm.csld_ext.as_deref());
+        csld(&mut w, &mut x, &mut no, "", nm.background.as_ref(), &nm.shapes, &[], false, nm.csld_ext.as_deref(), false);
         clr_map(&mut w, &nm.color_map);
         header_footer_flags(&mut w, p.notes_master.as_deref().and_then(|m| m.header_footer.as_ref()));
         dml::list_style(&mut w, &mut x, &mut no, "p:notesStyle", &nm.style);
@@ -945,7 +960,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         x.pkg.rels(&tname, &to.rels);
         let mut w = W::new();
         root_open(&mut w, "p:handoutMaster", A::new());
-        csld(&mut w, &mut x, &mut ho, &hm.name, hm.background.as_ref(), &hm.shapes, &[], false, hm.csld_ext.as_deref());
+        csld(&mut w, &mut x, &mut ho, &hm.name, hm.background.as_ref(), &hm.shapes, &[], false, hm.csld_ext.as_deref(), false);
         clr_map(&mut w, &hm.color_map);
         header_footer_flags(&mut w, hm.header_footer.as_ref());
         w.close("p:handoutMaster");
@@ -1138,7 +1153,7 @@ fn layout_xml(x: &mut Exp, o: &mut Out, l: &Layout) -> Vec<u8> {
             .t("userDrawn", l.user_drawn),
         l.raw_timing.as_deref(),
     );
-    let ids = csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[], l.tree_user_drawn, l.csld_ext.as_deref());
+    let ids = csld(&mut w, x, o, &l.name, l.background.as_ref(), &l.shapes, &[], l.tree_user_drawn, l.csld_ext.as_deref(), true);
     clr_map_ovr(&mut w, l.color_map.as_deref());
     if let Some(t) = &l.transition {
         timing::transition(&mut w, x, o, t);
@@ -1160,7 +1175,7 @@ fn header_footer_flags(w: &mut W, hf: Option<&HeaderFooterFlags>) {
 fn master_xml(x: &mut Exp, o: &mut Out, m: &Master, layouts: &[(u64, String)]) -> Vec<u8> {
     let mut w = W::new();
     timing_root_open(&mut w, "p:sldMaster", A::new().t("preserve", m.preserve), m.raw_timing.as_deref());
-    let ids = csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[], m.tree_user_drawn, m.csld_ext.as_deref());
+    let ids = csld(&mut w, x, o, &m.name, m.background.as_ref(), &m.shapes, &[], m.tree_user_drawn, m.csld_ext.as_deref(), true);
     clr_map(&mut w, &m.color_map);
     w.open0("p:sldLayoutIdLst");
     for (id, rid) in layouts {
@@ -1201,7 +1216,7 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
             .o("show", s.hidden.then_some("0")),
     );
     let ext = slide_csld_ext(s.csld_ext.as_deref(), s.creation_id.as_deref());
-    let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags, false, Some(&ext));
+    let ids = csld(&mut w, x, o, &s.name, s.background.as_ref(), &s.shapes, &s.tags, false, Some(&ext), true);
     clr_map_ovr(&mut w, s.color_map.as_deref());
     if let Some(t) = &s.transition {
         timing::transition(&mut w, x, o, t);
@@ -1245,7 +1260,7 @@ fn notes_xml(x: &mut Exp, o: &mut Out, s: &Slide) -> Vec<u8> {
     let mut list = vec![img, body];
     list.extend(extra.iter().cloned());
     let name = s.notes_name.as_deref().unwrap_or("");
-    csld(&mut w, x, o, name, s.notes_background.as_ref(), &list, &[], false, s.notes_csld_ext.as_deref());
+    csld(&mut w, x, o, name, s.notes_background.as_ref(), &list, &[], false, s.notes_csld_ext.as_deref(), false);
     clr_map_ovr(&mut w, s.notes_color_map.as_deref());
     w.close("p:notes");
     w.finish()
