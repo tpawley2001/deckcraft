@@ -393,10 +393,8 @@ fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation)) -> Result
     let ids = if picked.is_none() { targets(s, p)? } else { vec![] };
     s.edit(|doc, sel| {
         let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation", "no slide"))?);
-        if let Some(picked) = &picked {
-            if picked.iter().any(|&i| i >= sl.animations.len()) {
-                return Err(bad("animation", "no such animation"));
-            }
+        if picked.as_ref().is_some_and(|p| p.iter().any(|&i| i >= sl.animations.len())) {
+            return Err(bad("animation", "no such animation"));
         }
         let mut n = 0;
         for (k, a) in sl.animations.iter_mut().enumerate() {
