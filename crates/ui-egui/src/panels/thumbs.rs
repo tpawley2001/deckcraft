@@ -711,4 +711,41 @@ mod tests {
         assert_eq!(snapshot(h.state()), before, "neither presentation changes order or gains an undo step");
         Ok(())
     }
+
+    /// Opens the slide menu on slide index `at` with slides `selected` picked, chooses the row `row`, and returns
+    /// each slide's hidden flag (issue #2553).
+    fn hide_from_menu(hidden: &[usize], selected: &[usize], at: usize, row: &str) -> Result<Vec<bool>, String> {
+        let mut session = slides(5)?;
+        for &i in hidden {
+            session.execute("slide.hide", &json!({"index": i, "hidden": true})).map_err(|error| error.to_string())?;
+        }
+        session.execute("slide.selectSlides", &json!({"indices": selected})).map_err(|error| error.to_string())?;
+        let mut h = editor(session, 900.0);
+        h.state_mut().pane_menu = Some(("thumbs".into(), at as u64));
+        h.run_steps(4);
+        h.get_by_role_and_label(Role::MenuItem, row).click();
+        h.run_steps(4);
+        Ok(deck(&h)?.doc.slides.iter().map(|slide| slide.hidden).collect())
+    }
+
+    /// Hide Slide on a slide inside a multi-slide selection hides every selected slide, not just the clicked one.
+    #[test]
+    fn hide_slide_from_the_menu_hides_every_selected_slide() -> Result<(), String> {
+        let words = ThumbWords::english();
+        let flags = hide_from_menu(&[], &[1, 2, 3], 2, words.hide_slide.as_str())?;
+        assert_eq!(flags, vec![false, true, true, true, false], "slides 2-4 hidden, 1 and 5 untouched");
+        // Mixed: one selected slide already hidden -> the row still reads Hide Slide and hides them all.
+        let flags = hide_from_menu(&[2], &[1, 2, 3], 2, words.hide_slide.as_str())?;
+        assert_eq!(flags, vec![false, true, true, true, false], "a mixed selection ends all hidden");
+        Ok(())
+    }
+
+    /// Show Slide when every selected slide is hidden shows them all; a slide outside the selection keeps its state.
+    #[test]
+    fn show_slide_from_the_menu_shows_every_selected_slide() -> Result<(), String> {
+        let words = ThumbWords::english();
+        let flags = hide_from_menu(&[1, 2, 3, 4], &[1, 2, 3], 3, words.show_slide.as_str())?;
+        assert_eq!(flags, vec![false, false, false, false, true], "slides 2-4 shown, hidden slide 5 (not selected) stays hidden");
+        Ok(())
+    }
 }
