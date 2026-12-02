@@ -736,13 +736,15 @@ enum Group {
     Radar,
     Bubble,
     Stock,
+    Surface,
 }
 
 fn group_of(k: ChartType) -> Group {
     match k {
         ChartType::Line | ChartType::LineMarkers | ChartType::StackedLine | ChartType::PercentLine => Group::Line,
         ChartType::Stock => Group::Stock,
-        ChartType::Area | ChartType::StackedArea | ChartType::PercentArea | ChartType::Surface => Group::Area,
+        ChartType::Area | ChartType::StackedArea | ChartType::PercentArea => Group::Area,
+        ChartType::Surface => Group::Surface,
         ChartType::Pie => Group::Pie,
         ChartType::Doughnut | ChartType::Sunburst => Group::Doughnut,
         ChartType::Scatter => Group::Scatter,
@@ -886,15 +888,19 @@ fn series(w: &mut W, c: &Chart, s: &Series, (i, r): (usize, &Refs), kind: ChartT
     {
         w.val("c:explosion", e.min(400));
     }
-    point_fills(w, s, g);
-    if let Some(d) = s.data_labels {
-        data_labels(w, c, d, s.label_parts.as_ref(), Some((s, gt)));
-    } else if (s.label_parts.is_some() && s.label_parts != c.label_parts)
-        || s.label_pos.is_some()
-        || !s.point_labels.is_empty()
-        || s.label_text != deckcraft_model::chart::AxisLabelText::default()
-    {
-        data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref(), Some((s, gt)));
+    // CT_SurfaceSer has no points, labels, trendlines or error bars: tx, spPr, cat and val.
+    let surface = g == Group::Surface;
+    if !surface {
+        point_fills(w, s, g);
+        if let Some(d) = s.data_labels {
+            data_labels(w, c, d, s.label_parts.as_ref(), Some((s, gt)));
+        } else if (s.label_parts.is_some() && s.label_parts != c.label_parts)
+            || s.label_pos.is_some()
+            || !s.point_labels.is_empty()
+            || s.label_text != deckcraft_model::chart::AxisLabelText::default()
+        {
+            data_labels(w, c, c.series_data_labels(s), s.label_parts.as_ref(), Some((s, gt)));
+        }
     }
     // After labels, before the category and value caches (ECMA-376 series content order).
     if trend {
@@ -902,7 +908,7 @@ fn series(w: &mut W, c: &Chart, s: &Series, (i, r): (usize, &Refs), kind: ChartT
             trendline(w, t);
         }
     }
-    if let Some(e) = &s.error_bars {
+    if let Some(e) = s.error_bars.as_ref().filter(|_| !surface) {
         error_bars(w, e, g);
     }
     if matches!(g, Group::Scatter | Group::Bubble) {
@@ -1330,7 +1336,7 @@ fn axes(w: &mut W, c: &Chart, g: Group, bare_format: bool) {
     axis_tx_pr(w, c, &c.val_label_text);
     w.val("c:crossAx", AX_CAT);
     crosses(w, c.val_crosses);
-    let mid = g == Group::Area || g == Group::Scatter || (c.cat_cross_mid && g != Group::Bubble);
+    let mid = matches!(g, Group::Area | Group::Scatter | Group::Surface) || (c.cat_cross_mid && g != Group::Bubble);
     w.val("c:crossBetween", if mid { "midCat" } else { "between" });
     w.close("c:valAx");
 }
@@ -1405,10 +1411,10 @@ fn series_points(c: &Chart, s: &Series, g: Group) -> usize {
 /// Whether PowerPoint accepts `c:trendline` in a `tag` group with `grouping` ([MS-OI29500] 2.1.1562 a):
 /// standard line or area, clustered 2-D bar, scatter. (Bubble and stock also allow it, but trendlines
 /// are not written there.) The model keeps the trendlines either way.
-fn trendlines_allowed(g: Group, tag: &str, grouping: &str, kind: ChartType) -> bool {
+fn trendlines_allowed(g: Group, tag: &str, grouping: &str) -> bool {
     match g {
         Group::Line => tag == "c:lineChart" && grouping == "standard",
-        Group::Area => tag == "c:areaChart" && grouping == "standard" && kind != ChartType::Surface,
+        Group::Area => tag == "c:areaChart" && grouping == "standard",
         Group::Bar => tag == "c:barChart" && grouping == "clustered",
         Group::Scatter => true,
         _ => false,
@@ -1422,6 +1428,7 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
         _ if c.kind == ChartType::Combo => None,
         Group::Bar => bar_view3d(c),
         Group::Area => area_view3d(c),
+        Group::Surface => c.view3d.as_ref(),
         _ => None,
     };
     let grouping = if kind.percent() {
@@ -1447,8 +1454,10 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
         Group::Radar => "c:radarChart",
         Group::Bubble => "c:bubbleChart",
         Group::Stock => "c:stockChart",
+        Group::Surface if v3.is_some() => "c:surface3DChart",
+        Group::Surface => "c:surfaceChart",
     };
-    let trend = trendlines_allowed(g, tag, grouping, kind);
+    let trend = trendlines_allowed(g, tag, grouping);
     w.open0(tag);
     match g {
         Group::Bar => {
@@ -1457,6 +1466,7 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
         }
         Group::Line | Group::Area => w.val("c:grouping", grouping),
         Group::Scatter => w.val("c:scatterStyle", "lineMarker"),
+        Group::Surface => surface_wireframe(w, c),
         Group::Radar => w.val(
             "c:radarStyle",
             match kind {
@@ -1467,8 +1477,8 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
         ),
         _ => {}
     }
-    // `c:stockChart` has no `c:varyColors`.
-    if g != Group::Stock {
+    // `c:stockChart` and the surface groups have no `c:varyColors`.
+    if !matches!(g, Group::Stock | Group::Surface) {
         w.val("c:varyColors", vary);
     }
     // Each series repeats the categories in its own cache, so the output grows with series times
@@ -1486,18 +1496,54 @@ fn plot_group(w: &mut W, c: &Chart, kind: ChartType, list: &[(usize, &Series)], 
         let none = Refs::default();
         series(w, c, s, (*i, refs.get(*i).unwrap_or(&none)), kind, gt, trend);
     }
-    if c.data_labels {
+    if c.data_labels && g != Group::Surface {
         data_labels(w, c, true, c.label_parts.as_ref(), None);
     }
     group_settings(w, c, kind, g, v3);
     if !matches!(g, Group::Pie | Group::Doughnut) {
         w.val("c:axId", ax.0);
         w.val("c:axId", ax.1);
-        if v3.is_some() && series_rows(c) {
+        // A surface chart always has its series axis (§21.2.2.175).
+        if g == Group::Surface || (v3.is_some() && series_rows(c)) {
             w.val("c:axId", AX_SER);
         }
     }
     w.close(tag);
+}
+
+/// A surface group's `c:wireframe` (§21.2.2.227), first in CT_SurfaceChart / CT_Surface3DChart.
+fn surface_wireframe(w: &mut W, c: &Chart) {
+    w.val("c:wireframe", u8::from(c.surface.as_ref().is_some_and(|s| s.wireframe)));
+}
+
+/// A surface group's `c:bandFmts` (§21.2.2.14): only the bands with their own formatting, by
+/// index, lowest value band first.
+fn surface_bands(w: &mut W, c: &Chart) {
+    let mut bands: Vec<&deckcraft_model::chart::BandFormat> =
+        c.surface.iter().flat_map(|s| s.bands.iter()).filter(|b| b.fill.is_some() || b.line.is_some()).take(1000).collect();
+    if bands.is_empty() {
+        return;
+    }
+    bands.sort_by_key(|b| b.idx);
+    bands.dedup_by_key(|b| b.idx);
+    w.open0("c:bandFmts");
+    for b in bands {
+        w.open0("c:bandFmt");
+        w.val("c:idx", b.idx);
+        sp_pr(w, b.fill.as_ref(), b.line.as_ref());
+        w.close("c:bandFmt");
+    }
+    w.close("c:bandFmts");
+}
+
+/// The top view PowerPoint writes for a contour (`c:surfaceChart`) chart ([MS-OI29500] 2.1.1572).
+fn contour_view3d_xml(w: &mut W) {
+    w.open0("c:view3D");
+    w.val("c:rotX", 90);
+    w.val("c:rotY", 0);
+    w.val("c:rAngAx", 0);
+    w.val("c:perspective", 0);
+    w.close("c:view3D");
 }
 
 /// A plot group's settings after its series and data labels, before its axis ids; `v3` is the
@@ -1546,6 +1592,7 @@ fn group_settings(w: &mut W, c: &Chart, kind: ChartType, g: Group, v3: Option<&V
                 w.close("c:upDownBars");
             }
         }
+        Group::Surface => surface_bands(w, c),
         Group::Pie => w.val("c:firstSliceAng", 0),
         Group::Doughnut => {
             w.val("c:firstSliceAng", 0);
@@ -1797,6 +1844,11 @@ pub(crate) fn build_chart_xml(c: &Chart, mut pics: Pictures<'_, '_>, workbook: O
     }
     if let Some(v) = view3d(c) {
         view3d_xml(&mut w, v);
+    } else if c.kind == ChartType::Surface {
+        match &c.view3d {
+            Some(v) => view3d_xml(&mut w, v),
+            None => contour_view3d_xml(&mut w),
+        }
     }
     w.open0("c:plotArea");
     plot_layout_xml(&mut w, c);
@@ -1854,6 +1906,7 @@ pub(crate) fn build_chart_xml(c: &Chart, mut pics: Pictures<'_, '_>, workbook: O
                 | ChartType::RadarMarkers
                 | ChartType::FilledRadar
                 | ChartType::Stock
+                | ChartType::Surface
         ) {
             log::warn!("pptx: {} chart written as a column chart", c.kind.label());
         }
@@ -1862,7 +1915,7 @@ pub(crate) fn build_chart_xml(c: &Chart, mut pics: Pictures<'_, '_>, workbook: O
         if !matches!(g, Group::Pie | Group::Doughnut) {
             axes(&mut w, c, g, false);
         }
-        if series_rows(c) {
+        if series_rows(c) || g == Group::Surface {
             series_axis(&mut w, c);
         }
     }

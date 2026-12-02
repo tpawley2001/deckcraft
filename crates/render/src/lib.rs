@@ -36,6 +36,7 @@ mod placed;
 mod radar;
 mod ramp;
 mod rectgrad;
+mod surface;
 mod table;
 mod transition;
 mod warp;
@@ -247,6 +248,8 @@ mod tests_chart_style_fill;
 mod tests_chart_style_fill_area;
 #[cfg(test)]
 mod tests_chart_style_legend;
+#[cfg(test)]
+mod tests_chart_surface;
 #[cfg(test)]
 mod tests_chart_xy_inside_crossing;
 #[cfg(test)]
