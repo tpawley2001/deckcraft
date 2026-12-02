@@ -1540,6 +1540,7 @@ mod tests {
             table_over_cap: false,
             table_style_set: Default::default(),
             placeholder: None,
+            slide_scheme: None,
         };
         let mut o = Out::new("ppt/slides/slide1.xml");
         let mut w = W::frag();
