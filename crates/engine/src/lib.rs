@@ -1056,6 +1056,8 @@ mod soak_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_anim_indices_2526;
+#[cfg(test)]
 mod tests_cell_sel_2535;
 #[cfg(test)]
 mod tests_drag_modifiers;

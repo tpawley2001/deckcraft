@@ -37,7 +37,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Timing",
             ["Animations", "Timing"],
             None,
-            "{index? (else selected shapes), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, repeat?: n, rewind?: bool, trigger?: shape id | null}",
+            "{index? | indices?: [n,…] (effects on the slide; else selected shapes), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, repeat?: n, rewind?: bool, trigger?: shape id | null}",
             has_slide,
             timing
         ),
@@ -46,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Effect Options",
             ["Animations", "Animation"],
             None,
-            "{option?, textBuild?: asOne|byParagraph|byWord|byLetter, iterateDelayPct?: percent, iterateBackwards?: bool, path?: [[x,y],…] or OOXML string, closed?: bool, index?}",
+            "{option?, textBuild?: asOne|byParagraph|byWord|byLetter, iterateDelayPct?: percent, iterateBackwards?: bool, path?: [[x,y],…] or OOXML string, closed?: bool, index? | indices?: [n,…] (effects on the slide; else selected shapes)}",
             has_slide,
             options
         ),
@@ -368,20 +368,47 @@ fn move_anim(s: &mut Session, p: &Value) -> Result<Value> {
     ok()
 }
 
+/// The effects `indices` names on the current slide: `Ok(None)` when absent, `Err` when it is not an
+/// array of valid indices or comes with `index`. Each named effect is kept once.
+fn indices_param(p: &Value) -> Result<Option<Vec<usize>>> {
+    let Some(v) = p.get("indices").filter(|v| !v.is_null()) else { return Ok(None) };
+    if p.get("index").is_some_and(|v| !v.is_null()) {
+        return Err(bad("animation", "give `index` or `indices`, not both"));
+    }
+    let list = v.as_array().ok_or_else(|| bad("animation", format!("`indices` is not an array: {v}")))?;
+    let mut out = Vec::with_capacity(list.len());
+    for x in list {
+        let i = x.as_u64().and_then(|x| usize::try_from(x).ok()).ok_or_else(|| bad("animation", format!("`indices` holds an invalid index: {x}")))?;
+        out.push(i);
+    }
+    out.sort_unstable();
+    out.dedup();
+    Ok(Some(out))
+}
+
 fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation)) -> Result<Value> {
+    let indices = indices_param(p)?;
     let index = opt_usize_param(p, "index", "animation")?;
-    let ids = if index.is_none() { targets(s, p)? } else { vec![] };
+    let picked: Option<Vec<usize>> = indices.or_else(|| index.map(|i| vec![i]));
+    let ids = if picked.is_none() { targets(s, p)? } else { vec![] };
     s.edit(|doc, sel| {
         let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation", "no slide"))?);
+        if picked.as_ref().is_some_and(|p| p.iter().any(|&i| i >= sl.animations.len())) {
+            return Err(bad("animation", "no such animation"));
+        }
         let mut n = 0;
         for (k, a) in sl.animations.iter_mut().enumerate() {
-            if index == Some(k) || (index.is_none() && ids.contains(&a.shape)) {
+            let hit = match &picked {
+                Some(picked) => picked.contains(&k),
+                None => ids.contains(&a.shape),
+            };
+            if hit {
                 f(a);
                 n += 1;
             }
         }
         if n == 0 {
-            return Err(bad("animation", "no animation to change (select an animated object or give `index`)"));
+            return Err(bad("animation", "no animation to change (select an animated object or give `index` or `indices`)"));
         }
         Ok(json!({"changed": n}))
     })

@@ -82,6 +82,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Animation Painter | yes | yes (#54) |
 | Animation Pane: list, reorder, remove | yes | yes |
 | Animation Pane: advanced timeline (bars you drag) | yes | yes: bars from the show schedule, drag the body for delay, the right edge for duration, seconds ruler (`animpane_tests`) |
+| Animation Pane: edit the picked effect(s) only | yes | yes: Timing, Trigger and Effect Options apply to the effects picked in the pane (blank where they differ), else to every effect of the selected shapes; Ctrl/Cmd+Click and Shift+Click pick several; `indices` param (`tests_anim_indices_2526`) |
 | Preview on the editor canvas (the current slide) | yes | yes |
 | Preview from the selected effect | yes | yes: with an effect selected the pane's button reads Play From and starts at that effect, earlier effects already played (`animpane_tests`) |
 | Motion path editing (edit points, reverse, lock) | yes | partly (no edit points) |
@@ -104,6 +105,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-01 | minor | D0749 (#2526): the ribbon's Timing, Trigger and Effect Options edit only the effects picked in the Animation Pane; Ctrl/Shift+Click picks several; new row. Scores unchanged |
 | 2026-12-01 | minor | D0735 (from #2100): the slide show opens on the starting slide's transition, from black, instead of showing the slide at once (#2085); new row in the transition features. Scores unchanged |
 | 2026-12-01 | trivial | D0734: tests for PPTX paragraph builds of other patterns (#991); they already import as one effect per paragraph and keep their clicks. Scores unchanged |
 | 2026-12-01 | minor | D0729: sequences started when a clip reaches a bookmark (`onMediaBookmark`, `p14:bmkTgt`) are read as such instead of as click triggers, saved inside `mc:AlternateContent` (the fallback leaves them out) and played in the show when the clip plays past the bookmark (not on a seek). Tests `crates/pptx/tests/it/trigger_bookmark.rs`, `crates/anim/src/tests_media_bookmark.rs`. Scores unchanged |
