@@ -1153,18 +1153,18 @@ fn timing_tree(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes:
             None => &no_roles,
         };
         let by_para = roles.contains(&BuildRole::Top);
-        // PowerPoint keeps a shape's consecutive paragraph effects in one build (`grpId`) marked
-        // `build="p"`; the reader turns them back into a by-paragraph build only if that plays them
-        // the same way.
         // A paragraph range must name a paragraph the shape has (MS-OI29500 2.1.1169: st == end <
         // paragraph count, empty paragraphs included); a dangling one animates the whole shape.
         let paragraph = a.paragraph.filter(|&i| {
             let ok = shape.text.as_ref().is_some_and(|t| usize::try_from(i).is_ok_and(|i| i < t.paragraphs.len()));
-            if !ok {
+            if !ok && !by_para {
                 log::warn!("pptx: animation of paragraph {i} on shape {}, which has no such paragraph, written on the whole shape", a.shape);
             }
             ok
         });
+        // PowerPoint keeps a shape's consecutive paragraph effects in one build (`grpId`) marked
+        // `build="p"`; the reader turns them back into a by-paragraph build only if that plays them
+        // the same way.
         let para_effect = !by_para && text_sp && paragraph.is_some();
         let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp);
         let source_group = paragraph_build.map(|b| b.group.as_str());
