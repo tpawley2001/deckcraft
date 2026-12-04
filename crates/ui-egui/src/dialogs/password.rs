@@ -78,7 +78,7 @@ pub(crate) fn finish(app: &mut SlideApp, result: &ParamResult, _host: &mut Dialo
     let pwd = result.fields.text("password").unwrap_or_default().to_string();
     match (result.fields.text("path"), result.fields.text("data")) {
         (Some(path), _) => {
-            app.open_path_with_password_in_background(&path.to_string(), &pwd);
+            app.open_path_with_password_in_background(path, &pwd);
             Ok(())
         }
         (None, Some(data)) => match deckcraft_engine::cmd::base64_decode(data) {
