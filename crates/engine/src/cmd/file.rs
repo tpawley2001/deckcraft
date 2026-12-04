@@ -214,7 +214,7 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
     }
     if is_cfb(bytes) {
         return Err(EngineError::Other(format!(
-            "{name}: this compound document is neither a legacy binary PowerPoint (.ppt) presentation nor a password-protected package, so {} can't open it",
+            "{name}: this compound document is not a legacy binary PowerPoint (.ppt) presentation {} can read — save it as .pptx",
             crate::brand::APP_NAME
         )));
     }
