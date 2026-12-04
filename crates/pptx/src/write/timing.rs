@@ -1166,7 +1166,9 @@ fn timing_tree(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes:
         // `build="p"`; the reader turns them back into a by-paragraph build only if that plays them
         // the same way.
         let para_effect = !by_para && text_sp && paragraph.is_some();
-        let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp);
+        // A paragraph build read from the file no longer applies once its paragraph is gone.
+        let dangling = a.paragraph.is_some() && paragraph.is_none();
+        let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp && !dangling);
         let source_group = paragraph_build.map(|b| b.group.as_str());
         let joins = para_effect && prev_para.is_some_and(|(s, c, t, _, g)| s == a.shape && c == a.class && t == a.trigger && g == source_group);
         // Every effect of a chart or diagram build shares the build's one `grpId`.
