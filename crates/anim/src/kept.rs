@@ -604,3 +604,7 @@ mod tests {
         assert!(mid.offset_y < -50.0, "up at the half-way point: {}", mid.offset_y);
     }
 }
+
+#[cfg(test)]
+#[path = "tests_attr_case.rs"]
+mod tests_attr_case;
