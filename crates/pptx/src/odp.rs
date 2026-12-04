@@ -3,8 +3,9 @@
 //! A first slice: slides, their size, text frames (paragraphs, lists, spans with font, size,
 //! bold, italic, underline, colour, alignment), rectangles, ellipses and the common custom shapes
 //! with their fill and outline, lines, pictures, tables, groups (flattened), rotation and speaker
-//! notes. Each master page becomes a layout carrying its background and decorative shapes.
-//! Everything else is skipped. Sizes, counts and depths are bounded as in the PPTX reader.
+//! notes. Embedded chart objects of the common classes open as editable charts from their local
+//! data table (`odp_chart`); other charts open as their replacement picture. Each master page
+//! becomes a layout carrying its background and decorative shapes. Everything else is skipped. Sizes, counts and depths are bounded as in the PPTX reader.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -682,6 +683,11 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
         }
         "frame" => {
             let Some(x) = xfrm_of(el) else { return };
+            if let Some(sh) = chart_frame(cx, p, el, name, x) {
+                cx.shapes += 1;
+                out.push(sh);
+                return;
+            }
             if let Some((file, data)) = frame_image(cx, el) {
                 let ct = match crate::mime_for(&file) {
                     "application/octet-stream" => drawable_type(&data).unwrap_or("application/octet-stream"),
@@ -760,6 +766,25 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
         }
         _ => {}
     }
+}
+
+/// A frame's embedded chart object (`draw:object` naming a package directory whose
+/// `content.xml` is an `office:chart`) as an editable chart shape; `None` when there is none or it
+/// can't be converted, so the frame's replacement picture is used instead.
+fn chart_frame(cx: &mut Ctx, p: &mut Presentation, el: &El, name: &str, x: Xfrm) -> Option<Shape> {
+    let href = el.child("object")?.attr("href")?;
+    if href.contains("://") {
+        return None;
+    }
+    let dir = href.trim_start_matches("./").trim_end_matches('/');
+    if dir.is_empty() {
+        return None;
+    }
+    let content = entry(&mut cx.zip, &format!("{dir}/content.xml"), MAX_XML)?;
+    let chart = crate::odp_chart::chart_from_object(&content)?;
+    let mut sh = new_shape(p, name, x)?;
+    sh.kind = ShapeKind::Chart(Box::new(chart));
+    Some(sh)
 }
 
 /// A `table:table`: column widths, row heights, cell text and fill, and merged cells.
