@@ -8,8 +8,9 @@
 //! and dotted patterns a blended colour; picture fills become bitmap fills. Charts (and objects
 //! we only keep) are written as pictures drawn by the caller's hook; audio and video are embedded
 //! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
-//! animation nodes (other effects fall back to a fade or are left out). Not written yet: shadows
-//! and other effects, emphasis animations.
+//! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
+//! becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
+//! yet: other effects (inner shadows, glow, soft edges, reflection), emphasis animations.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -462,10 +463,26 @@ fn line_props(o: &mut Out, ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, Strin
     v
 }
 
+/// The resolved outer shadow as ODF `draw:shadow*` graphic properties (none without one).
+fn shadow_props(ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, String)> {
+    let (e, ph) = resolve::effects(ctx, shape);
+    let Some(s) = e.and_then(|e| e.outer_shadow).filter(|s| !s.inner) else { return Vec::new() };
+    let (dist, dir) = (if s.dist.is_finite() { s.dist } else { 0.0 }, if s.dir.is_finite() { s.dir } else { 0.0 }.to_radians());
+    let c = ctx.color(&s.color, ph);
+    vec![
+        ("draw:shadow", "visible".into()),
+        ("draw:shadow-offset-x", cm(dist * dir.cos())),
+        ("draw:shadow-offset-y", cm(dist * dir.sin())),
+        ("draw:shadow-color", hex(c)),
+        ("draw:shadow-opacity", format!("{}%", (c.a as f64 / 255.0 * 100.0).round())),
+    ]
+}
+
 fn graphic_style(o: &mut Out, ctx: &Ctx, shape: &Shape, with_text: bool) -> String {
     let (f, ph) = resolve::fill(ctx, shape);
     let mut a = fill_props(o, ctx, f.as_ref(), ph);
     a.extend(line_props(o, ctx, shape));
+    a.extend(shadow_props(ctx, shape));
     if with_text {
         let b = resolve::body(ctx, shape);
         let va = match b.anchor {
@@ -738,6 +755,7 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             };
             let mut a = vec![("draw:fill", "none".to_string())];
             a.extend(line_props(o, ctx, sh));
+            a.extend(shadow_props(ctx, sh));
             if let Some(clip) = clip(o.pres, fill) {
                 a.push(("fo:clip", clip));
             }
