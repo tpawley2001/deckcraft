@@ -206,7 +206,7 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
         // A protected `.ppt` asks for its password through the same prompt as a protected `.pptx`.
         let (mut p, lost_slides) = imported.map_err(|e| match e {
             deckcraft_ppt::PptError::Encrypted if password.is_none() => EngineError::PasswordRequired(name.to_string()),
-            deckcraft_ppt::PptError::Encrypted => EngineError::WrongPassword(name.to_string()),
+            deckcraft_ppt::PptError::Encrypted | deckcraft_ppt::PptError::WrongPassword => EngineError::WrongPassword(name.to_string()),
             other => EngineError::Other(format!("{name}: {other}")),
         })?;
         deckcraft_format::repair(&mut p);
