@@ -50,6 +50,52 @@ pub fn sniff(bytes: &[u8]) -> bool {
     doc.root.children_named("file-entry").any(|e| e.attr("full-path") == Some("/") && e.attr("media-type").map(str::trim) == Some(MIME))
 }
 
+/// The picture a `draw:frame` shows: its `draw:image` alternatives are in order of preference (ODF 1.3
+/// Part 3 §10.4.2), so the first readable one whose bytes are a raster or metafile type we draw wins;
+/// failing that, the first readable one (an SVG-only frame still opens as a picture). Returns the file
+/// name and its bytes.
+fn frame_image(cx: &mut Ctx, el: &El) -> Option<(String, Vec<u8>)> {
+    let mut fallback = None;
+    for img in el.children_named("image") {
+        let Some(href) = img.attr("href") else { continue };
+        if href.contains("://") {
+            continue;
+        }
+        let Some(data) = entry(&mut cx.zip, href.trim_start_matches("./"), MAX_MEDIA) else { continue };
+        let file = href.rsplit('/').next().unwrap_or(href).to_string();
+        if drawable_type(&data).is_some() {
+            return Some((file, data));
+        }
+        if fallback.is_none() {
+            fallback = Some((file, data));
+        }
+    }
+    fallback
+}
+
+/// The content type of raster or metafile bytes we can draw, from their signature (not the file name).
+fn drawable_type(b: &[u8]) -> Option<&'static str> {
+    let le32 = |i: usize| b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    let le16 = |i: usize| b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if b.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if b.starts_with(b"II*\0") || b.starts_with(b"MM\0*") {
+        Some("image/tiff")
+    } else if le32(0) == Some(1) && le32(40) == Some(0x464D_4520) {
+        Some("image/x-emf")
+    } else if b.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A]) || (matches!(le16(0), Some(1 | 2)) && le16(2) == Some(9)) {
+        Some("image/x-wmf")
+    } else {
+        None
+    }
+}
+
 fn entry(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, name: &str, max: u64) -> Option<Vec<u8>> {
     let f = z.by_name(name).ok()?;
     if f.size() > max {
@@ -526,13 +572,12 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
         }
         "frame" => {
             let Some(x) = xfrm_of(el) else { return };
-            if let Some(img) = el.child("image")
-                && let Some(href) = img.attr("href")
-                && !href.contains("://")
-                && let Some(data) = entry(&mut cx.zip, href.trim_start_matches("./"), MAX_MEDIA)
-            {
-                let file = href.rsplit('/').next().unwrap_or(href);
-                let Some(media) = p.add_media(file, crate::mime_for(file), data) else { return };
+            if let Some((file, data)) = frame_image(cx, el) {
+                let ct = match crate::mime_for(&file) {
+                    "application/octet-stream" => drawable_type(&data).unwrap_or("application/octet-stream"),
+                    known => known,
+                };
+                let Some(media) = p.add_media(&file, ct, data) else { return };
                 let Some(mut sh) = new_shape(p, name, x) else { return };
                 sh.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media, ..Default::default() } };
                 sh.descr = el.child("desc").map(|d| d.text()).unwrap_or_default();
