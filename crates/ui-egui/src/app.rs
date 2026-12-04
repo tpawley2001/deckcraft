@@ -255,6 +255,45 @@ impl SlideApp {
         self.status = Some((msg.into(), self.clock.now() * 1000.0));
     }
 
+    /// Show a failed command in the status bar, except for the Password prompt's own questions: an
+    /// unlock request is not an error to report, and a rejected password belongs under that
+    /// dialog's field, so the prompt comes back with the text typed and the reason.
+    pub(crate) fn report_error(&mut self, id: &str, params: &Value, e: String) {
+        if e.ends_with(dialogs::NEEDS_PASSWORD) && self.dialog_requested("password") {
+            return;
+        }
+        if matches!(id, "file.open" | "file.openBytes")
+            && e.ends_with(dialogs::INCORRECT)
+            && let Some(name) = params.get("path").or_else(|| params.get("name")).and_then(Value::as_str)
+        {
+            let mut prompt = json!({"name": name});
+            for key in ["path", "data"] {
+                if let Some(v) = params.get(key) {
+                    prompt[key] = v.clone();
+                }
+            }
+            let typed = params.get("password").and_then(Value::as_str);
+            self.open_dialog("password", dialogs::retry_params(&prompt, typed, &dialogs::rejected_password(name, &e)));
+            return;
+        }
+        self.set_status(e);
+    }
+
+    /// After a command succeeded: a deck that opened has answered the Password prompt, so the prompt
+    /// is dismissed; and a deck read with a password cannot be written back encrypted, so the user
+    /// is told once it is open, whatever opened it (File ▸ Open, the prompt, the background read).
+    pub(crate) fn opened(&mut self, id: &str, params: &Value, v: &Value) {
+        if !matches!(id, "file.open" | "file.openBytes" | "file.adopt") {
+            return;
+        }
+        self.dismiss_dialog("password");
+        if v.get("encrypted").and_then(Value::as_bool) == Some(true)
+            && let Some(name) = params.get("path").or_else(|| params.get("name")).and_then(Value::as_str)
+        {
+            self.notify(dialogs::drops_password_note(name));
+        }
+    }
+
     /// Posts a notice through the next shell pass, including over the File and show pages.
     pub fn notify(&mut self, msg: impl Into<String>) {
         self.notices.enqueue(craft::ui::notices::PostedNotice::new(msg));

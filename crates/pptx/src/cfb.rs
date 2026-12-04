@@ -4,6 +4,21 @@
 //! `craft-cfb` crate, which bounds every chain and falls back to a UTF-16 name search when a
 //! damaged file's directory cannot be followed.
 
+use craft_cfb::{ENDOFCHAIN as END_OF_CHAIN, MAXREGSECT as MAX_REG_SECT, SIGNATURE};
+
+/// DIFAT sectors followed at most.
+const MAX_DIFAT_SECTORS: usize = 1024;
+
+fn u16_at(b: &[u8], at: usize) -> Option<u16> {
+    let s = b.get(at..at.checked_add(2)?)?;
+    Some(u16::from_le_bytes([*s.first()?, *s.get(1)?]))
+}
+
+fn u32_at(b: &[u8], at: usize) -> Option<u32> {
+    let s = b.get(at..at.checked_add(4)?)?;
+    Some(u32::from_le_bytes([*s.first()?, *s.get(1)?, *s.get(2)?, *s.get(3)?]))
+}
+
 /// Stream names that mark an encrypted (password-protected) OOXML package.
 const ENCRYPTED_STREAMS: [&str; 2] = ["EncryptedPackage", "EncryptionInfo"];
 
@@ -250,7 +265,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use craft_cfb::{ENDOFCHAIN as END_OF_CHAIN, SIGNATURE};
 
     /// A minimal valid compound file (512-byte sectors: FAT at sector 0, directory at sector 1)
     /// whose directory holds a root entry plus the given stream names.

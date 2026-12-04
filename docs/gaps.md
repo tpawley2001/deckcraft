@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-01 · **Change:** minor (D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-12-04 · **Change:** minor (D0766 (from storytold/deckcraft#435): password-protected `.pptx` and `.ppt` open through a Password dialog; encrypting on save is still missing. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged)
 
 
 
@@ -452,8 +452,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 ### Smaller missing rows
 remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
-audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box, merging comments: 3–5 h), password protection (4–6 h, ECMA-376
-agile encryption and an open-password prompt; RC4 CryptoAPI `.ppt` files already open given the password), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
+audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box, merging comments: 3–5 h), password protection on save (2–4 h; reading encrypted
+decks works, writing one or setting a password is still missing), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
 (6–10 h; Insert › Icons places a Lucide stroke set).
 
 ## UI/UX
@@ -532,6 +532,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-04 | minor | D0766 (from storytold/deckcraft#435): password-protected `.pptx` (MS-OFFCRYPTO standard and agile encryption) and `.ppt` files open through a Password dialog; a wrong password is shown under the field. Encrypting on save is still missing. Scores unchanged. |
 | 2026-12-01 | minor | D0743 (storytold/deckcraft#2463): dashed and dotted chart lines (`a:prstDash`, `a:custDash`) on series lines, bar/area/pie/bubble borders, gridlines, axes, the chart frame, marker outlines and line legend keys draw dashed, in multiples of the line width as shapes do, and are read and saved with the chart. Tests `crates/render/src/tests_chart_dash.rs`, `crates/pptx/tests/it/chart_line_dash.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |
 | 2026-12-01 | trivial | D0739 (from storytold/deckcraft#1494): a chart made here is saved with the label size it is drawn at (frame-scaled) on its axes and legend and its title at the drawn size, besides its gridline, axis-line and text colours, so PowerPoint does not draw it at 10 pt; imported charts keep their file's styling or none (`crates/pptx/tests/chart_saved_styling.rs`). Scores unchanged. |

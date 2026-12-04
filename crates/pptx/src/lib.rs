@@ -105,6 +105,16 @@ pub fn import_checked_with_password(bytes: &[u8], password: Option<&str>) -> Res
     }
 }
 
+/// [`import_report`], decrypting a password-protected package with `password` first.
+pub fn import_report_with_password(bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Vec<String>, Vec<String>), PptxError> {
+    if is_encrypted(bytes) {
+        let decrypted = crypt::decrypt(bytes, password)?;
+        read::import_report(&decrypted)
+    } else {
+        read::import_report(bytes)
+    }
+}
+
 /// [`import`], plus the part names of slides the file lists but that couldn't be read and were
 /// left out.
 /// Files with more than 10,000 slide-list entries return [`PptxError::Unsupported`] instead of a truncated presentation.

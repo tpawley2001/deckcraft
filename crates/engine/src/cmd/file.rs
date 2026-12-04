@@ -25,17 +25,17 @@ pub fn specs() -> Vec<CommandSpec> {
             new
         ),
         cmd!(query "file.templates", "Starter Templates", [], None, "{} → [{name, summary, theme, slides}]", always, templates),
-        cmd!(noundo "file.open", "Open…", ["File"], Some("Cmd+O"), "{path, password?: opens a password-protected .ppt}", always, open),
+        cmd!(noundo "file.open", "Open…", ["File"], Some("Cmd+O"), "{path, password?}", always, open),
         cmd!(
             noundo "file.adopt",
             "Open",
             [],
             None,
-            "{path, token?} (a presentation the host read in the background and staged with Session::stage_loaded; without one, reads path like file.open)",
+            "{path, token?, data?: base64} (a presentation the host read in the background and staged with Session::stage_loaded; without one, reads data when given, else path like file.open)",
             always,
             adopt
         ),
-        cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),
+        cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64, password?}", always, open_bytes),
         cmd!(noundo "file.save", "Save", ["File"], Some("Cmd+S"), "{path?, format?: deckcraft|pptx}", has_doc, save),
         cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?}", has_doc, save_as),
         cmd!(noundo "file.saveTemplate", "Save as Template…", ["File"], None, "{path}", has_doc, save_as),
@@ -139,9 +139,15 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// Recognise and read presentation bytes (native, PPTX).
+/// Recognise and read presentation bytes (native, PPTX), optionally with a password.
+pub fn open_presentation_with_password(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Presentation> {
+    open_checked_with_password(name, bytes, password).map(|(p, _)| p)
+}
+
+/// [`open_presentation_with_password`] without a password (callers: `design.rs`, `reuse.rs`,
+/// `review.rs`, tests, CLI).
 pub fn open_presentation(name: &str, bytes: &[u8]) -> Result<Presentation> {
-    open_checked(name, bytes).map(|(p, _)| p)
+    open_presentation_with_password(name, bytes, None)
 }
 
 /// What a file lost on opening.
@@ -166,7 +172,7 @@ pub fn open_checked(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> 
     open_checked_with_password(name, bytes, None)
 }
 
-/// [`open_checked`] with the `password` of a password-protected `.ppt`.
+/// [`open_checked`], decrypting a password-protected package (or `.ppt`) with `password`.
 pub fn open_checked_with_password(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Damage)> {
     if deckcraft_format::sniff(bytes) {
         let (p, media) = deckcraft_format::load_checked(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
@@ -176,15 +182,16 @@ pub fn open_checked_with_password(name: &str, bytes: &[u8], password: Option<&st
 }
 
 fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Vec<String>, Vec<String>)> {
-    if deckcraft_pptx::sniff(bytes) {
-        let (mut p, lost_slides, warnings) = deckcraft_pptx::import_report(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+    if deckcraft_pptx::sniff(bytes) || deckcraft_pptx::is_encrypted(bytes) {
+        let (mut p, lost_slides, warnings) = deckcraft_pptx::import_report_with_password(bytes, password).map_err(|e| match e {
+            deckcraft_pptx::PptxError::PasswordRequired => EngineError::PasswordRequired(name.to_string()),
+            deckcraft_pptx::PptxError::WrongPassword => EngineError::WrongPassword(name.to_string()),
+            e => EngineError::Other(e.to_string()),
+        })?;
         deckcraft_format::repair(&mut p);
         probe_clips(&mut p);
         draw_undrawn_smartart(&mut p);
         return Ok((p, lost_slides, warnings));
-    }
-    if deckcraft_pptx::is_encrypted(bytes) {
-        return Err(EngineError::Other(format!("{name} is password-protected. Broadside can't open password-protected presentations yet.")));
     }
     if deckcraft_pptx::sniff_odp(bytes) {
         let mut p = deckcraft_pptx::import_odp(bytes).map_err(|e| EngineError::Other(format!("{name}: {e}")))?;
@@ -196,17 +203,20 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
             Some(pw) => deckcraft_ppt::import_with_password_checked(bytes, pw),
             None => deckcraft_ppt::import_checked(bytes),
         };
+        // A protected `.ppt` asks for its password through the same prompt as a protected `.pptx`.
         let (mut p, lost_slides) = imported.map_err(|e| match e {
-            deckcraft_ppt::PptError::Encrypted if password.is_none() => {
-                EngineError::Other(format!("{name} is password-protected: open it with its password"))
-            }
-            deckcraft_ppt::PptError::Encrypted => {
-                EngineError::Other(format!("{name} is password-protected. Broadside can't open password-protected presentations yet."))
-            }
+            deckcraft_ppt::PptError::Encrypted if password.is_none() => EngineError::PasswordRequired(name.to_string()),
+            deckcraft_ppt::PptError::Encrypted => EngineError::WrongPassword(name.to_string()),
             other => EngineError::Other(format!("{name}: {other}")),
         })?;
         deckcraft_format::repair(&mut p);
         return Ok((p, lost_slides, vec![]));
+    }
+    if is_cfb(bytes) {
+        return Err(EngineError::Other(format!(
+            "{name}: this compound document is neither a legacy binary PowerPoint (.ppt) presentation nor a password-protected package, so {} can't open it",
+            crate::brand::APP_NAME
+        )));
     }
     let lower = name.to_ascii_lowercase();
     let rtf = deckcraft_format::rtf::sniff_rtf(bytes);
@@ -225,7 +235,20 @@ fn open_other(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Prese
         }
         return Ok((p, vec![], vec![]));
     }
-    Err(EngineError::Other(format!("{name}: not a presentation Broadside can read")))
+    Err(EngineError::Other(format!("{name}: not a presentation {} can read", crate::brand::APP_NAME)))
+}
+
+/// Does this look like an OLE/CFB Compound File? An encrypted Office document and a legacy `.ppt`
+/// share this container, so the eight magic bytes alone say nothing about encryption.
+pub fn is_cfb(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+}
+
+/// Ask the UI to prompt for a password. Only raised when none was supplied: a rejected password is
+/// reported to the caller, which already holds the text the user typed.
+fn password_prompt(s: &mut Session, name: &str, params: Value) -> Result<Value> {
+    s.ui_requests.push(crate::UiRequest::Dialog { id: "password".into(), params });
+    Err(EngineError::PasswordRequired(name.to_string()))
 }
 
 /// Lay out each SmartArt graphic the file saved without a pre-drawn drawing (an empty group with
@@ -369,6 +392,8 @@ pub struct LoadedFile {
     pub native: bool,
     /// What the file had lost or damaged.
     pub damaged: Damage,
+    /// Read with a password: saving the copy writes an unencrypted package.
+    pub encrypted: bool,
 }
 
 /// Read and parse the presentation at `path`.
@@ -377,57 +402,85 @@ pub fn read_presentation_file(path: &str) -> Result<LoadedFile> {
     read_presentation_file_with_password(path, None)
 }
 
-/// [`read_presentation_file`] with the `password` of a password-protected `.ppt`.
+/// Read and parse the presentation at `path`, decrypting it with `password` when it is protected.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_presentation_file_with_password(path: &str, password: Option<&str>) -> Result<LoadedFile> {
     let bytes = crate::io::read_file(path).map_err(EngineError::Other)?;
-    let (doc, damaged) = open_checked_with_password(path, &bytes, password)?;
-    let native = deckcraft_format::sniff(&bytes) || deckcraft_pptx::sniff(&bytes);
-    Ok(LoadedFile { path: path.to_string(), doc, native, damaged })
+    loaded_file_with_password(path, &bytes, password)
+}
+
+/// Read presentation bytes already in memory, decrypting with `password`. `native` is false: the
+/// copy has no file to save back to (as `file.openBytes` opens it).
+pub fn read_presentation_bytes_with_password(name: &str, bytes: &[u8], password: Option<&str>) -> Result<LoadedFile> {
+    let encrypted = is_protected(bytes, password);
+    let (doc, damaged) = open_checked_with_password(name, bytes, password)?;
+    Ok(LoadedFile { path: name.to_string(), doc, native: false, damaged, encrypted })
+}
+
+/// Was this file opened through a password: an encrypted package, or a `.ppt` opened with one (a
+/// `.ppt` read without a password that succeeds was not protected).
+fn is_protected(bytes: &[u8], password: Option<&str>) -> bool {
+    deckcraft_pptx::is_encrypted(bytes) || (password.is_some() && deckcraft_ppt::sniff(bytes))
 }
 
 /// Parse `bytes` as the presentation file `path`, as [`read_presentation_file`] does after
 /// reading it. The web host bridge uses it for a file its page sent, which then saves back to
 /// that name like a file opened on the desktop.
 pub fn loaded_file(path: &str, bytes: &[u8]) -> Result<LoadedFile> {
-    let (doc, damaged) = open_checked(path, bytes)?;
-    let native = deckcraft_format::sniff(bytes) || deckcraft_pptx::sniff(bytes);
-    Ok(LoadedFile { path: path.to_string(), doc, native, damaged })
+    loaded_file_with_password(path, bytes, None)
+}
+
+/// [`loaded_file`], decrypting a password-protected file with `password`.
+pub fn loaded_file_with_password(path: &str, bytes: &[u8], password: Option<&str>) -> Result<LoadedFile> {
+    let encrypted = is_protected(bytes, password);
+    let (doc, damaged) = open_checked_with_password(path, bytes, password)?;
+    let native = deckcraft_format::sniff(bytes) || deckcraft_pptx::sniff(bytes) || encrypted;
+    Ok(LoadedFile { path: path.to_string(), doc, native, damaged, encrypted })
 }
 
 /// Add a loaded presentation as the active document: the shared end of `file.open` and
 /// `file.adopt`. A damaged file, or one whose extension Save would not write as a presentation
 /// (`.ppt`, `.zip`, none …), opens untitled, so Save can't overwrite the original.
 fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
-    let LoadedFile { path, doc, native, damaged } = f;
-    let keep_path = native && damaged.is_empty() && saves_in_place(&path);
+    let LoadedFile { path, doc, native, damaged, encrypted } = f;
+    // A file read with a password has no path to save back to: Save must ask for a new name rather
+    // than write an unencrypted package over the protected original.
+    let keep_path = native && damaged.is_empty() && !encrypted && saves_in_place(&path);
     let i = add_opened(s, &path, keep_path.then(|| path.clone()), doc);
     report_damage(s, &damaged)?;
     let st = s.doc()?;
     Ok(json!({
         "document": i, "slides": st.doc.slides.len(), "missingFonts": st.missing_fonts,
-        "damagedMedia": damaged.media, "lostSlides": damaged.slides, "importWarnings": damaged.warnings,
+        "encrypted": encrypted, "damagedMedia": damaged.media, "lostSlides": damaged.slides, "importWarnings": damaged.warnings,
     }))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.open", "missing `path`"))?;
-    adopt_loaded(s, read_presentation_file_with_password(path, str_param(p, "password"))?)
+    match read_presentation_file_with_password(path, str_param(p, "password")) {
+        Ok(f) => adopt_loaded(s, f),
+        Err(EngineError::PasswordRequired(name)) => password_prompt(s, &name, json!({"name": name, "path": path})),
+        Err(e) => Err(e),
+    }
 }
 
-/// `file.adopt {path, token?}`: add the presentation a host read in the background and staged
-/// with [`Session::stage_loaded`]. Without that staged file (a replayed journal, a stale token)
-/// it reads `path` like `file.open`, so the journal entry stays replayable.
+/// `file.adopt {path, token?, data?}`: add the presentation a host read in the background and staged
+/// with [`Session::stage_loaded`]. Without that staged file (a replayed journal, a stale token) it
+/// reads `data` when the host opened bytes, else `path` like `file.open`, so the journal entry stays
+/// replayable.
 fn adopt(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.adopt", "missing `path`"))?;
     let staged = p.get("token").and_then(Value::as_u64).and_then(|t| s.take_loaded(t)).filter(|f| f.path == path);
     match staged {
         Some(f) => adopt_loaded(s, f),
-        #[cfg(not(target_arch = "wasm32"))]
-        None => adopt_loaded(s, read_presentation_file(path)?),
-        #[cfg(target_arch = "wasm32")]
-        None => Err(bad("file.adopt", format!("{path} was not loaded"))),
+        None => match str_param(p, "data").and_then(base64_decode) {
+            Some(data) => adopt_loaded(s, read_presentation_bytes_with_password(path, &data, None)?),
+            #[cfg(not(target_arch = "wasm32"))]
+            None => adopt_loaded(s, read_presentation_file(path)?),
+            #[cfg(target_arch = "wasm32")]
+            None => Err(bad("file.adopt", format!("{path} was not loaded"))),
+        },
     }
 }
 #[cfg(target_arch = "wasm32")]
@@ -437,13 +490,21 @@ fn open(_s: &mut Session, _p: &Value) -> Result<Value> {
 
 fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
     let name = str_param(p, "name").unwrap_or("Presentation");
-    let data = str_param(p, "data").and_then(base64_decode).ok_or_else(|| bad("file.openBytes", "missing or invalid base64 `data`"))?;
-    let (doc, damaged) = open_checked(name, &data)?;
+    let raw = str_param(p, "data");
+    let data = raw.and_then(base64_decode).ok_or_else(|| bad("file.openBytes", "missing or invalid base64 `data`"))?;
+    let password = str_param(p, "password");
+    let (doc, damaged) = match open_checked_with_password(name, &data, password) {
+        Ok(r) => r,
+        Err(EngineError::PasswordRequired(n)) => return password_prompt(s, &n, json!({"name": n, "data": raw.unwrap_or_default()})),
+        Err(e) => return Err(e),
+    };
+    let encrypted = is_protected(&data, password);
     let i = add_opened(s, name, None, doc);
     report_damage(s, &damaged)?;
-    Ok(
-        json!({"document": i, "missingFonts": s.doc()?.missing_fonts, "damagedMedia": damaged.media, "lostSlides": damaged.slides, "importWarnings": damaged.warnings}),
-    )
+    Ok(json!({
+        "document": i, "encrypted": encrypted, "missingFonts": s.doc()?.missing_fonts, "damagedMedia": damaged.media,
+        "lostSlides": damaged.slides, "importWarnings": damaged.warnings,
+    }))
 }
 
 /// Tell the user which pictures, media and slides a damaged file lost, and mark the copy repaired.
@@ -1299,8 +1360,17 @@ where
     M: FnOnce(&str) -> std::result::Result<(bool, u64), String>,
     R: FnOnce(&str) -> std::result::Result<Vec<u8>, String>,
 {
+    read_presentation_file_with_password_with(path, None, metadata, read)
+}
+
+/// [`read_presentation_file_with`], decrypting a password-protected file with `password`.
+pub fn read_presentation_file_with_password_with<M, R>(path: &str, password: Option<&str>, metadata: M, read: R) -> crate::Result<LoadedFile>
+where
+    M: FnOnce(&str) -> std::result::Result<(bool, u64), String>,
+    R: FnOnce(&str) -> std::result::Result<Vec<u8>, String>,
+{
     let bytes = crate::io::read_file_with(path, metadata, read).map_err(EngineError::Other)?;
-    loaded_file(path, &bytes)
+    loaded_file_with_password(path, &bytes, password)
 }
 
 /// Records the serialized snapshot as the saved state of its originating document.

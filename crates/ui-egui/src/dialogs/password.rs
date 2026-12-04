@@ -1,12 +1,28 @@
-use egui::Color32;
+//! The Password prompt for a password-protected presentation (#435): the file's name, a masked
+//! field and the reason a password was refused under it.
 
-use super::{Dialog, SlideApp, Ui, Value, buttons, vec2};
+use craft::ui::contract::{Bind, Outcome as _, Show as _};
+use craft::ui::dialog::DialogHost;
+use craft::ui::patterns::form_dialogs::{DialogFields, HostedParamDialog, Param, ParamDialog, ParamLayout, ParamResult};
+use craft::ui::text::TextField;
+use egui::Context;
+use serde_json::{Value, json};
 
-/// What the user is told when a deck opened with a password is saved: DeckCraft cannot write an
+use crate::SlideApp;
+
+/// The engine's message for a deck that can't open without a password ([`deckcraft_engine::EngineError::PasswordRequired`]).
+pub(crate) const NEEDS_PASSWORD: &str = ": this file is password-protected";
+/// The engine's message for a rejected password ([`deckcraft_engine::EngineError::WrongPassword`]).
+pub(crate) const INCORRECT: &str = ": incorrect password";
+
+/// What the user is told when a deck opened with a password is saved: the app cannot write an
 /// encrypted package, so saving drops the protection the file had.
 pub(crate) fn drops_password_note(name: &str) -> String {
     let label = std::path::Path::new(name).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string());
-    format!("{label}: opened decrypted — DeckCraft can't encrypt on save, so Save will ask for a new file name; the original stays protected")
+    format!(
+        "{label}: opened decrypted — {} can't encrypt on save, so Save will ask for a new file name; the original stays protected",
+        deckcraft_engine::brand::APP_NAME
+    )
 }
 
 /// The message under a rejected password field. The engine reports a bad password as
@@ -18,86 +34,68 @@ pub(crate) fn rejected_password(name: &str, err: &str) -> String {
     }
 }
 
-/// Returns true when the dialog should close.
-pub(super) fn password_dialog(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
-    let name = d.params.get("name").and_then(Value::as_str).unwrap_or("Presentation").to_string();
+/// The prompt over `params`: `{name, path?, data?, password?, error?}`. A retry after a rejection
+/// opens with the text the user typed (`password`) and the reason under the field (`error`).
+pub(crate) fn open(_app: &SlideApp, ctx: &Context, params: &Value) -> HostedParamDialog {
+    let name = params.get("name").and_then(Value::as_str).unwrap_or("Presentation").to_string();
     let file_label = std::path::Path::new(&name).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.clone());
-    ui.label(format!("“{file_label}” is protected by a password."));
-    ui.add_space(4.0);
-    let mut pwd = d.get("password", "");
-    ui.horizontal(|ui| {
-        ui.add_sized(vec2(80.0, 20.0), egui::Label::new("Password:"));
-        let resp = ui.add(egui::TextEdit::singleline(&mut pwd).password(true).desired_width(200.0));
-        if !d.fields.contains_key("focused") {
-            resp.request_focus();
-            d.fields.insert("focused".into(), "1".into());
+    let mut fields = DialogFields::new();
+    fields.set("password", params.get("password").and_then(Value::as_str).unwrap_or_default().to_string());
+    for key in ["name", "path", "data"] {
+        if let Some(v) = params.get(key).and_then(Value::as_str) {
+            fields.set(key, v.to_string());
         }
-    });
-    d.fields.insert("password".into(), pwd.clone());
-
-    if let Some(err) = d.fields.get("error").cloned() {
-        ui.add_space(4.0);
-        ui.label(egui::RichText::new(err).color(Color32::from_rgb(0xD9, 0x38, 0x3A)));
     }
-
-    let (ok, cancel) = buttons(ui, "Open");
-    if !ok {
-        return cancel;
+    let error = params.get("error").and_then(Value::as_str).map(str::to_string);
+    if let Some(error) = &error {
+        fields.set("error", error.clone());
     }
-    let opened = d.params.get("path").and_then(Value::as_str).map(String::from);
-    let data = d.params.get("data").and_then(Value::as_str).map(String::from);
-    open_with_password(app, d, &name, &pwd, opened, data)
+    let mut rows = vec![
+        Param::read_only_text("prompt", "", format!("“{file_label}” is protected by a password.")).full_width(),
+        Param::custom("password", "Password", |ui, fields, _| {
+            let mut typed = fields.text("password").unwrap_or_default().to_string();
+            let shown = TextField::new("Password", Bind::bound(&mut typed)).masked().show(ui);
+            if shown.value().is_some() {
+                fields.set("password", typed);
+            }
+            shown.response().clone()
+        })
+        .companions(["name", "path", "data", "error"]),
+    ];
+    // A rejected password is explained under the field, not in the status bar.
+    if let Some(error) = error {
+        rows.push(Param::read_only_text("reason", "", error).full_width());
+    }
+    HostedParamDialog::new(ctx, "password", fields, move |fields| {
+        ParamDialog::new("password", "Password", rows.clone()).values(Bind::bound(fields)).layout(ParamLayout::Document)
+    })
 }
 
-/// Desktop: hand the open to the worker thread (a key derivation can take seconds), so a rejected
+/// Open: hand the read to the background (a key derivation can take seconds), so a rejected
 /// password comes back through `poll_opening` as this prompt again, with the text typed.
-#[cfg(not(target_arch = "wasm32"))]
-fn open_with_password(app: &mut SlideApp, d: &mut Dialog, name: &str, pwd: &str, opened: Option<String>, data: Option<String>) -> bool {
-    match (opened, data) {
+pub(crate) fn finish(app: &mut SlideApp, result: &ParamResult, _host: &mut DialogHost) -> Result<(), String> {
+    let name = result.fields.text("name").unwrap_or("Presentation").to_string();
+    let pwd = result.fields.text("password").unwrap_or_default().to_string();
+    match (result.fields.text("path"), result.fields.text("data")) {
         (Some(path), _) => {
-            app.open_path_with_password_in_background(&path, pwd);
-            true
+            app.open_path_with_password_in_background(&path.to_string(), &pwd);
+            Ok(())
         }
-        (None, Some(data)) => match deckcraft_engine::cmd::base64_decode(&data) {
+        (None, Some(data)) => match deckcraft_engine::cmd::base64_decode(data) {
             Some(bytes) => {
-                app.open_bytes_with_password_in_background(name, &bytes, pwd);
-                true
+                app.open_bytes_with_password_in_background(&name, &bytes, &pwd);
+                Ok(())
             }
-            None => {
-                d.fields.insert("error".into(), "This file's data could not be read.".into());
-                false
-            }
+            None => Err("This file's data could not be read.".into()),
         },
-        (None, None) => {
-            d.fields.insert("error".into(), "missing file path or data".into());
-            false
-        }
+        (None, None) => Err("missing file path or data".into()),
     }
 }
 
-/// The web build has no threads: read here, so an inline error still works.
-#[cfg(target_arch = "wasm32")]
-fn open_with_password(app: &mut SlideApp, d: &mut Dialog, name: &str, pwd: &str, opened: Option<String>, data: Option<String>) -> bool {
-    use super::json;
-    let res = match (&opened, data) {
-        (Some(path), _) => app.run("file.open", json!({"path": path, "password": pwd})),
-        (None, Some(data)) => app.run("file.openBytes", json!({"name": name, "data": data, "password": pwd})),
-        (None, None) => Err("missing file path or data".into()),
-    };
-    match res {
-        Ok(_) => {
-            if let Some(path) = &opened {
-                app.note_recent(path);
-            }
-            true
-        }
-        Err(e) => {
-            // `run` put the failure in the status bar: this one belongs under the field the user is
-            // typing in, and the dialog is drawn over the bar.
-            app.status = None;
-            d.fields.insert("error".into(), rejected_password(name, &e));
-            d.fields.remove("focused");
-            false
-        }
-    }
+/// The prompt again after a rejection: the same file, the text typed and the reason.
+pub(crate) fn retry_params(prompt: &Value, password: Option<&str>, reason: &str) -> Value {
+    let mut params = if prompt.is_object() { prompt.clone() } else { json!({}) };
+    params["password"] = json!(password.unwrap_or_default());
+    params["error"] = json!(reason);
+    params
 }

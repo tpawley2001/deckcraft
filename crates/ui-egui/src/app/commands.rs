@@ -50,6 +50,9 @@ impl SlideApp {
         } else {
             self.session.execute(id, &params).map_err(|e| e.to_string())
         };
+        // Drain first: a command that opened a dialog pushed a request, and the dialog decides
+        // whether its failure deserves the status bar (see `report_error`).
+        self.drain_requests();
         match &r {
             Ok(v) if matches!(id, "comment.next" | "comment.prev") => {
                 if let (Some(slide), Some(index)) = (
@@ -61,10 +64,9 @@ impl SlideApp {
                     let _ = self.run_ui("view.pane", &json!({"pane": "comments"}));
                 }
             }
-            Ok(_) => {}
-            Err(e) => self.set_status(e.clone()),
+            Ok(v) => self.opened(id, &params, v),
+            Err(e) => self.report_error(id, &params, e.clone()),
         }
-        self.drain_requests();
         if let Some(d) = self.session.active()
             && before != Some(current(d))
         {

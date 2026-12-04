@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-12-01 · **Change:** minor (D0748: animated GIFs play every frame: long GIFs are scaled down to fit the frame budget instead of looping their first frames, from #2140. Scores unchanged; earlier: D0735: the slide show opens on the starting slide's transition, from black, from #2100. Scores unchanged; earlier: D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show. Scores unchanged)
+> **Last updated:** 2026-12-04 · **Change:** minor (D0766 (from storytold/deckcraft#435): password-protected `.pptx` files open: MS-OFFCRYPTO standard and agile decryption, and the desktop asks for the password in a dialog that keeps the typed text and shows a wrong password under the field; protected `.ppt` files use the same dialog. Saving still writes an unencrypted copy under a new name. Scores unchanged; earlier: D0748: animated GIFs play every frame: long GIFs are scaled down to fit the frame budget instead of looping their first frames, from #2140. Scores unchanged; earlier: D0735: the slide show opens on the starting slide's transition, from black, from #2100. Scores unchanged)
 
 
 
@@ -145,6 +145,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 | 2026-12-01 | D0753: Hide Slide / Show Slide on the thumbnail pane's and Slide Sorter's right-click menu apply to every selected slide when the clicked slide is in a multi-slide selection; the row reads Show Slide only when all of them are hidden (storytold/deckcraft#2553). Scores unchanged. |
+| 2026-12-04 | D0766 (from storytold/deckcraft#435): password-protected `.pptx` files open (MS-OFFCRYPTO standard and agile decryption); the desktop asks for the password in a dialog with an inline retry, the background open hands a locked file back as that prompt, and a protected `.ppt` asks the same way. Fixtures cross-validated against msoffcrypto-tool. |
 | 2026-12-01 | D0749: Animation Pane: with effects picked in the pane, the Animations ribbon's Start, Duration, Delay, Trigger and Effect Options change only those effects (and show blank where they differ); Ctrl/Cmd+Click picks several, Shift+Click a range; `animation.timing` and `animation.options` take `indices` (#2526). Scores unchanged. |
 | 2026-12-01 | D0741: Sections in the thumbnail pane and Slide Sorter: a section left without slides keeps its header bar and takes slides dropped into it (an empty `p14:section` round-trips through .pptx); slides dropped just under a section's header start that section instead of ending the one above, and `slide.move {section}` picks the section from the control channel and MCP; double-clicking a section name in the thumbnail pane renames it in place, one undo step (from storytold/deckcraft#2193). Scores unchanged. |
 | 2026-12-01 | D0732: Save as PowerPoint Picture Presentation (from storytold/deckcraft#2097, #1927): `file.export` format `picture-presentation` and the Save As / Change File Type lists write a .pptx where every slide is one rendered PNG; hidden slides, slide names, the first slide number and document properties are kept. Tests `crates/engine/src/picture_presentation.rs`. Scores unchanged. |
@@ -545,6 +546,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-04 | minor | Progress log: password-protected `.pptx` and `.ppt` open through a Password dialog (#435); `docs/file-format-parity.md` encryption row `no` → `yes` for reading |
 | 2026-12-01 | trivial | Progress log: Save as Picture Presentation (from storytold/deckcraft#2097); parity scores unchanged |
 | 2026-11-29 | trivial | Progress log: next-slide prefetch covers slides with animated GIFs (#1657); parity scores unchanged |
 | 2026-11-28 | trivial | Progress log: 43 more Lucide icons in Insert › Icons (#1650). Scores unchanged |

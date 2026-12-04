@@ -271,6 +271,8 @@ mod last_color_tests;
 #[cfg(test)]
 mod paragraph_direction_tests;
 #[cfg(test)]
+mod password_tests;
+#[cfg(test)]
 mod presenter_tests;
 #[cfg(test)]
 mod reflection_pane_tests;
