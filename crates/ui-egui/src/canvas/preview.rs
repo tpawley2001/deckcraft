@@ -13,23 +13,9 @@ pub const HOLD_SECS: f64 = 0.45;
 pub fn shape_state(tl: &Timeline, id: ShapeId, step: usize, t: f64) -> ShapeState {
     let a = tl.state(id, None, step, t);
     ShapeState {
-        visible: a.visible,
-        opacity: a.opacity,
-        offset: Vec2::new(a.offset_x, a.offset_y),
-        scale: (a.scale_x, a.scale_y),
-        rotate: a.rotate,
-        clip: a.clip,
-        reveal: a.reveal,
-        tint: a.tint,
-        paras: tl
-            .paragraph_targets(id)
-            .into_iter()
-            .map(|p| {
-                let a = tl.state(id, Some(p), step, t);
-                (p, ParaState { visible: a.visible, opacity: a.opacity, offset: Vec2::new(a.offset_x, a.offset_y) })
-            })
-            .collect(),
+        paras: tl.paragraph_targets(id).into_iter().map(|p| (p, ParaState::from(tl.state(id, Some(p), step, t)))).collect(),
         units: unit_states(tl, id, step, t, &a),
+        ..ShapeState::from(a)
     }
 }
 
@@ -43,7 +29,7 @@ pub(crate) fn unit_states(tl: &Timeline, id: ShapeId, step: usize, t: f64, shape
             // The renderer draws the text inside the shape's own state: take that back out.
             let opacity = if shape.opacity > 1e-3 { (a.opacity / shape.opacity).clamp(0.0, 1.0) } else { a.opacity };
             let offset = Vec2::new(a.offset_x - shape.offset_x, a.offset_y - shape.offset_y);
-            ((u.para, u.start, u.end), ParaState { visible: a.visible, opacity, offset })
+            ((u.para, u.start, u.end), ParaState { visible: a.visible, opacity, offset, ..ParaState::default() })
         })
         .collect()
 }
