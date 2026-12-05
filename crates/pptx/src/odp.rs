@@ -3,8 +3,10 @@
 //! A first slice: slides, their size, text frames (paragraphs, lists, spans with font, size,
 //! bold, italic, underline, colour, alignment), rectangles, ellipses and the common custom shapes
 //! with their fill and outline, lines, pictures, tables, groups (flattened), rotation and speaker
-//! notes. Each master page becomes a layout carrying its background and decorative shapes.
-//! Everything else is skipped. Sizes, counts and depths are bounded as in the PPTX reader.
+//! notes. Embedded chart objects of the common classes open as editable charts from their local
+//! data table (`odp_chart`); other charts open as their replacement picture. Each master page
+//! becomes a layout carrying its background and decorative shapes. Everything else is skipped.
+//! Sizes, counts and depths are bounded as in the PPTX reader.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -654,12 +656,39 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
     let name = el.attr("name").unwrap_or("");
     match el.local() {
         "g" => {
+            // A grouped drawing (ODF 1.3 Part 3 §10.3.15) stays one group shape. Children keep their
+            // slide positions: the group's box and its child space are both the children's bounds.
+            let mut kids = Vec::new();
             for c in el.elements() {
-                shapes_of(cx, p, c, out, depth + 1);
+                shapes_of(cx, p, c, &mut kids, depth + 1);
             }
+            if kids.is_empty() {
+                return;
+            }
+            let bounds = kids.iter().filter_map(|k| k.xfrm.as_ref()).fold(None, |acc: Option<(f64, f64, f64, f64)>, x| {
+                let (x0, y0, x1, y1) = (x.x, x.y, x.x + x.w, x.y + x.h);
+                Some(match acc {
+                    Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
+                    None => (x0, y0, x1, y1),
+                })
+            });
+            let (x0, y0, x1, y1) = bounds.unwrap_or_default();
+            let bbox = Xfrm::new(x0, y0, x1 - x0, y1 - y0);
+            if !bbox.is_finite() {
+                return;
+            }
+            let Some(mut sh) = new_shape(p, name, bbox) else { return };
+            sh.kind = ShapeKind::Group { children: kids, child: bbox };
+            cx.shapes += 1;
+            out.push(sh);
         }
         "frame" => {
             let Some(x) = xfrm_of(el) else { return };
+            if let Some(sh) = chart_frame(cx, p, el, name, x) {
+                cx.shapes += 1;
+                out.push(sh);
+                return;
+            }
             if let Some((file, data)) = frame_image(cx, el) {
                 let ct = match crate::mime_for(&file) {
                     "application/octet-stream" => drawable_type(&data).unwrap_or("application/octet-stream"),
@@ -738,6 +767,25 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
         }
         _ => {}
     }
+}
+
+/// A frame's embedded chart object (`draw:object` naming a package directory whose
+/// `content.xml` is an `office:chart`) as an editable chart shape; `None` when there is none or it
+/// can't be converted, so the frame's replacement picture is used instead.
+fn chart_frame(cx: &mut Ctx, p: &mut Presentation, el: &El, name: &str, x: Xfrm) -> Option<Shape> {
+    let href = el.child("object")?.attr("href")?;
+    if href.contains("://") {
+        return None;
+    }
+    let dir = href.trim_start_matches("./").trim_end_matches('/');
+    if dir.is_empty() {
+        return None;
+    }
+    let content = entry(&mut cx.zip, &format!("{dir}/content.xml"), MAX_XML)?;
+    let chart = crate::odp_chart::chart_from_object(&content)?;
+    let mut sh = new_shape(p, name, x)?;
+    sh.kind = ShapeKind::Chart(Box::new(chart));
+    Some(sh)
 }
 
 /// A `table:table`: column widths, row heights, cell text and fill, and merged cells.
