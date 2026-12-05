@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-04 · **Change:** minor (D0764: `.odp` hatch fills open as pattern fills. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-12-04 · **Change:** minor (D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -140,8 +140,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, including dim after the build and by-word /
-  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop)) but leaves out
-  emphasis amounts, build sounds,
+  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop), with spin degrees, grow/shrink scale and the to-colour (RGB or scheme index) of colour emphasis effects) but leaves out
+  by/from and HSL emphasis colours, build sounds,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
   pictures show their bitmaps and QuickDraw vector drawing (as EMF); all QuickTime images, including JPEGs, show a white outlined box. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
@@ -533,6 +533,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-04 | minor | D0768: legacy `.ppt` colour emphasis effects (Fill, Line and Font Color, Color Pulse) keep the `colorTo` of their `TimeColorBehaviorAtom`, RGB or a scheme index resolved against the slide's scheme; by/from and HSL colours are not read. Tests `crates/ppt/src/tests_pp10_emphasis_color.rs`. Scores unchanged |
 | 2026-12-02 | minor | D0763: `.odp` outer shadows: a shape's, picture's or connector's outer shadow is saved as the ODF 1.3 `draw:shadow*` graphic properties (offset, colour, opacity) and read back from them on open (blur from a `shadow-blur` attribute when present). Other effects are still lost. Tests `crates/pptx/tests/it/odp_shadow.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0743 (storytold/deckcraft#2463): dashed and dotted chart lines (`a:prstDash`, `a:custDash`) on series lines, bar/area/pie/bubble borders, gridlines, axes, the chart frame, marker outlines and line legend keys draw dashed, in multiples of the line width as shapes do, and are read and saved with the chart. Tests `crates/render/src/tests_chart_dash.rs`, `crates/pptx/tests/it/chart_line_dash.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |
