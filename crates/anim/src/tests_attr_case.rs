@@ -16,6 +16,7 @@ fn spec() -> EffectSpec {
         color: None,
         path: None,
         kept: None,
+        text_box: false,
         xf: deckcraft_model::Xfrm::new(100.0, 100.0, 200.0, 100.0),
         slide_w: 960.0,
         slide_h: 540.0,
