@@ -297,6 +297,7 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         let Some(mut slide) = defaults::new_slide(&mut p, lay) else { break };
         slide.shapes.clear();
         slide.background = page_background(&cx, page.attr("style-name"));
+        slide.show_master_shapes = cx.styles.get("drawing-page", page.attr("style-name"), "background-objects-visible").as_deref() != Some("false");
         slide.transition = page_transition(&cx, page.attr("style-name"));
         slide.name = page.attr("name").unwrap_or("").to_string();
         cx.ids.clear();
