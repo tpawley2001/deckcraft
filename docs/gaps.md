@@ -150,7 +150,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   pictures show their bitmaps and QuickDraw vector drawing (as EMF); all QuickTime images, including JPEGs, show a white outlined box. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
   build animations from each shape's `AnimationInfoAtom`, slide comments, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands) but leaves out
-  emphasis amounts, build sounds, dim
+  emphasis amounts, dim
   colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
   pictures show their bitmaps, all QuickTime images (including JPEGs) as white outlined boxes, and their QuickDraw vector drawing as EMF (invert drawing, regions and fill patterns are approximated or left out). The document's header and footer settings are read, but the automatic date
@@ -546,6 +546,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | Date | Change | Summary |
 |---|---|---|
 | 2026-12-04 | minor | D0766 (from storytold/deckcraft#435): password-protected `.pptx` (MS-OFFCRYPTO standard and agile encryption) and `.ppt` files open through a Password dialog; a wrong password is shown under the field. Encrypting on save is still missing. Scores unchanged. |
+| 2026-12-04 | minor | D0773: an animation effect's Stop Previous Sound (`Animation::stop_sound`) is read from `.ppt` builds (`fStopSound`) and saved to and read from `.pptx` as the `onstopaudio` event command; the legacy `.ppt` entry no longer lists build sounds as left out. Scores unchanged |
 | 2026-12-04 | minor | D0771: `.odp` import: a freeform `draw:custom-shape` (no or unknown `draw:type`, e.g. `non-primitive`) keeps its `draw:enhanced-path` outline (`M L C Q Z`, `N`, `F`, `S`; ODF 1.3 Part 3 §19.145) as custom geometry; paths with equations, modifiers or arcs still open as rectangles. Tests `crates/pptx/tests/odp_custom_path.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0769: OpenDocument `.odp` import: a `draw:object` chart frame of class bar, line, area, circle, ring, scatter, radar or filled-radar opens as an editable chart (type, stacked/percent/horizontal variants, series, categories, scatter X values, title, legend position) built from the object's local table (ODF 1.3 Part 3 §11); other classes keep the replacement picture. Tests `crates/pptx/tests/odp_chart_import.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0768: legacy `.ppt` colour emphasis effects (Fill, Line and Font Color, Color Pulse) keep the `colorTo` of their `TimeColorBehaviorAtom`, RGB or a scheme index resolved against the slide's scheme; by/from and HSL colours are not read. Tests `crates/ppt/src/tests_pp10_emphasis_color.rs`. Scores unchanged |
