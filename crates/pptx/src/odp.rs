@@ -14,7 +14,7 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::style::Shadow;
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
+use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Paragraph, Run, RunProps, Strike, TextBody};
 use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
@@ -879,7 +879,81 @@ fn run_props(cx: &Ctx, family: &str, style: Option<&str>, base: &RunProps) -> Ru
             r.font = Some(f);
         }
     }
+    run_props_more(family, &g, &mut r);
     r
+}
+
+/// Run properties beyond size, weight, style, colour and font (ODF 1.3 Part 3 §20.173-§20.391): line-through,
+/// underline kind, text position, caps, letter spacing, background colour and language.
+fn run_props_more(family: &str, g: &dyn Fn(&str) -> Option<String>, r: &mut RunProps) {
+    if let Some(s) = g("text-line-through-style") {
+        r.strike = Some(if s == "none" {
+            Strike::None
+        } else if g("text-line-through-type").as_deref() == Some("double") {
+            Strike::Double
+        } else {
+            Strike::Single
+        });
+    }
+    if let Some(u) = g("text-underline-style") {
+        let double = g("text-underline-type").as_deref() == Some("double");
+        let bold = g("text-underline-width").as_deref() == Some("bold");
+        let kind = match u.as_str() {
+            "none" => "none",
+            "solid" if double => "dbl",
+            "solid" if bold => "heavy",
+            "dotted" if bold => "dottedHeavy",
+            "dotted" => "dotted",
+            "dash" if bold => "dashHeavy",
+            "dash" => "dash",
+            "long-dash" if bold => "dashLongHeavy",
+            "long-dash" => "dashLong",
+            "dot-dash" if bold => "dotDashHeavy",
+            "dot-dash" => "dotDash",
+            "dot-dot-dash" if bold => "dotDotDashHeavy",
+            "dot-dot-dash" => "dotDotDash",
+            "wave" if double => "wavyDbl",
+            "wave" if bold => "wavyHeavy",
+            "wave" => "wavy",
+            _ => "sng",
+        };
+        r.underline = Some(kind.into());
+    }
+    if let Some(pos) = g("text-position") {
+        let first = pos.split_whitespace().next().unwrap_or("");
+        let b = match first {
+            "super" => Some(0.30),
+            "sub" => Some(-0.25),
+            n => n.strip_suffix('%').and_then(|n| n.trim().parse::<f64>().ok()).filter(|n| n.is_finite()).map(|n| (n / 100.0).clamp(-10.0, 10.0)),
+        };
+        if let Some(b) = b.filter(|b| b.abs() > 1e-9) {
+            r.baseline = Some(b);
+        }
+    }
+    let transform = g("text-transform");
+    let variant = g("font-variant");
+    if transform.as_deref() == Some("uppercase") {
+        r.caps = Some(Caps::All);
+    } else if variant.as_deref() == Some("small-caps") {
+        r.caps = Some(Caps::Small);
+    } else if transform.as_deref() == Some("none") || variant.as_deref() == Some("normal") {
+        r.caps = Some(Caps::None);
+    }
+    if let Some(sp) = g("letter-spacing").and_then(|v| length(&v)) {
+        r.spacing = Some(sp.clamp(-4000.0, 4000.0));
+    }
+    // Paragraph styles also carry `fo:background-color` in their paragraph properties; only text styles' is a highlight.
+    if family == "text"
+        && let Some(c) = g("background-color").and_then(|c| color(&c))
+    {
+        r.highlight = Some(c);
+    }
+    if let Some(l) = g("language").map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && l != "none" && l.len() <= 16) {
+        r.lang = Some(match g("country").map(|c| c.trim().to_string()).filter(|c| !c.is_empty() && c != "none" && c.len() <= 16) {
+            Some(c) => format!("{l}-{c}"),
+            None => l,
+        });
+    }
 }
 
 /// Paragraphs of a text container (`draw:text-box`, or a shape holding `text:p` directly).
