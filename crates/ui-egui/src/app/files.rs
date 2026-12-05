@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use craft::host::{PickId, PickRequest, Picked, WriteIntent};
-use deckcraft_engine::cmd::file::{format_for_path, mark_saved_snapshot, save_bytes};
+use deckcraft_engine::cmd::file::{WRITABLE_EXTENSIONS, format_for_path, mark_saved_snapshot, save_bytes, writable_format_for_path};
 use deckcraft_model::Presentation;
 
 use super::{FilePlace, FilePurpose, FileTarget, LocatedPlace, RECENT_MAX, SlideApp, Target, UiRequest, Value, ViewMode, json, media};
@@ -349,15 +349,27 @@ impl SlideApp {
     }
 
     pub fn open_path(&mut self, path: &str) -> Result<(), String> {
+        if self.show_if_open(path) {
+            return Ok(());
+        }
         let files = self.host.files();
-        let loaded = deckcraft_engine::cmd::file::read_presentation_file_with(
+        let loaded = match deckcraft_engine::cmd::file::read_presentation_file_with(
             path,
             |path| files.read_metadata(Path::new(path)).map_err(|e| e.to_string()),
             |path| files.read(Path::new(path)).map_err(|e| e.to_string()),
-        )
-        .map_err(|e| e.to_string())?;
+        ) {
+            Ok(f) => f,
+            // A locked deck asks for its password: the prompt is the message (#435).
+            Err(e @ deckcraft_engine::EngineError::PasswordRequired(_)) => {
+                self.open_dialog("password", json!({"name": path, "path": path}));
+                return Err(e.to_string());
+            }
+            Err(e) => return Err(e.to_string()),
+        };
         let token = self.session.stage_loaded(loaded);
-        self.session.execute("file.adopt", &json!({"path": path, "token": token})).map_err(|e| e.to_string())?;
+        let params = json!({"path": path, "token": token});
+        let v = self.session.execute("file.adopt", &params).map_err(|e| e.to_string())?;
+        self.opened("file.adopt", &params, &v);
         self.note_recent(path);
         Ok(())
     }
@@ -374,7 +386,7 @@ impl SlideApp {
             match self.open_path(p) {
                 Ok(()) => last = Some(p),
                 Err(e) => {
-                    self.set_status(e.clone());
+                    self.report_error("file.open", &json!({"path": p}), e.clone());
                     failed.push((p.clone(), e));
                 }
             }
@@ -597,9 +609,10 @@ impl SlideApp {
     /// It opens as File › Open opens it on the desktop: a presentation as itself, an outline
     /// (.txt, .md, .rtf) as a new untitled presentation. The name is the presentation's file only
     /// when the page sent one with a presentation extension and the file is an intact
-    /// presentation, so Save hands it back under that name and format; anything else (no name, an
-    /// outline, a damaged file opened as a repaired copy) is untitled, and its first Save is a new
-    /// file. The first presentation that opens takes the place of the empty one host mode started
+    /// presentation, so Save hands it back under that name and format (except a type DeckCraft
+    /// can't write, such as a legacy .slidecraft, which Save writes as a new .deckcraft); anything
+    /// else (no name, an outline, a damaged file opened as a repaired copy) is untitled, and its
+    /// first Save is a new file. The first presentation that opens takes the place of the empty one host mode started
     /// with ([`Self::start_for_host`]), if that one is still open, untitled and unchanged; later
     /// files open beside the others.
     pub fn open_from_host(&mut self, name: Option<&str>, bytes: &[u8]) {
@@ -953,14 +966,20 @@ impl SlideApp {
             return outcome;
         };
         let snapshot = d.doc.clone();
-        let own = d.path.clone();
-        let name = own
-            .as_deref()
-            .and_then(|p| Path::new(p).file_name())
-            .map(|n| n.to_string_lossy().to_string())
-            // A never-saved presentation is saved as PowerPoint (.pptx), as PowerPoint does.
-            .unwrap_or_else(|| format!("{}.pptx", d.title()));
-        let bytes = match save_bytes(&snapshot, format_for_path(&name)) {
+        let mut own = d.path.clone();
+        let title = d.title();
+        let (name, format, refused) = save_target(own.as_deref(), &title);
+        if let Some(original) = refused {
+            // A file the app can't write (a legacy .slidecraft …) is never written in
+            // place: Save asks for a new file instead, as an untitled document's Save does.
+            let ext = Path::new(&name).extension().unwrap_or_default().to_string_lossy();
+            self.set_status(format!(
+                "{} can't save {original} in its file type; choose a name to save a copy as .{ext}",
+                deckcraft_engine::brand::APP_NAME
+            ));
+            own = None;
+        }
+        let bytes = match save_bytes(&snapshot, format) {
             Ok(bytes) => bytes,
             Err(e) => {
                 let outcome = self.file_failure(e.to_string());
@@ -1141,18 +1160,48 @@ impl SlideApp {
                 path.to_path_buf()
             };
             let encoded;
-            let bytes = if let Some(snapshot) = &transfer.snapshot
-                && format_for_path(name) != format_for_path(&out.to_string_lossy())
-            {
-                // The picker may choose a different writable extension; the captured snapshot stays fixed.
-                encoded = save_bytes(snapshot, format_for_path(&out.to_string_lossy())).map_err(|e| e.to_string())?;
-                &encoded
-            } else {
-                bytes
+            let bytes = match &transfer.snapshot {
+                Some(snapshot) => {
+                    // A document is never written under a name whose type DeckCraft can't write
+                    // (a Save As typed back to .pptm): its bytes would not be that type.
+                    let format = writable_format_for_path(&out.to_string_lossy()).ok_or_else(|| {
+                        format!("DeckCraft can't save the file type of {}; it saves as .{}", out.display(), WRITABLE_EXTENSIONS.join(", ."))
+                    })?;
+                    if format == format_for_path(name) {
+                        bytes
+                    } else {
+                        // The picker may choose a different writable extension; the captured snapshot stays fixed.
+                        encoded = save_bytes(snapshot, format).map_err(|e| e.to_string())?;
+                        &encoded
+                    }
+                }
+                None => bytes,
             };
             self.host.files().write(&out, bytes, intent).map_err(|e| e.to_string())?;
         }
         Ok(())
+    }
+}
+
+/// The file name Save writes or suggests for a document at `path` titled `title`, the format it
+/// is written in, and, when the file at `path` is of a type the app can't write, that file's
+/// name: Save never writes it in place but asks for `<title>.pptx` (`<title>.deckcraft` for a
+/// legacy `.slidecraft`) instead. An untitled document is suggested `<title>.pptx`, as PowerPoint does.
+pub(crate) fn save_target(path: Option<&str>, title: &str) -> (String, &'static str, Option<String>) {
+    let Some(current) = path.and_then(|p| Path::new(p).file_name()).map(|n| n.to_string_lossy().into_owned()) else {
+        // A never-saved presentation is saved as PowerPoint (.pptx), as PowerPoint does.
+        let name = format!("{title}.pptx");
+        let format = format_for_path(&name);
+        return (name, format, None);
+    };
+    match writable_format_for_path(&current) {
+        Some(format) => (current, format, None),
+        None => {
+            let ext = if current.to_ascii_lowercase().ends_with(".slidecraft") { "deckcraft" } else { "pptx" };
+            let name = format!("{title}.{ext}");
+            let format = format_for_path(&name);
+            (name, format, Some(current))
+        }
     }
 }
 

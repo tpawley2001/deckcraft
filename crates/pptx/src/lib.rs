@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod cfb;
+pub mod crypt;
 mod custgeom;
 #[cfg(test)]
 mod custgeom_fmla_tests;
@@ -15,6 +16,7 @@ mod dgm;
 mod effect_graph;
 mod maps;
 mod odp;
+mod odp_chart;
 pub mod odp_write;
 mod opc;
 mod png;
@@ -44,6 +46,12 @@ pub(crate) const COMMENTS_EXT_URI: &str = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B
 pub enum PptxError {
     #[error("not a PPTX file: {0}")]
     NotPptx(String),
+    #[error("this presentation is password-protected")]
+    PasswordRequired,
+    #[error("incorrect password")]
+    WrongPassword,
+    #[error("encrypted: {0}")]
+    Encrypted(String),
     #[error("unsupported: {0}")]
     Unsupported(String),
     #[error("write failed: {0}")]
@@ -80,7 +88,32 @@ pub fn import_odp(bytes: &[u8]) -> Result<Presentation, PptxError> {
 
 /// Read a `.pptx` / `.potx` / `.ppsx` package.
 pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
-    read::import(bytes)
+    import_with_password(bytes, None)
+}
+
+/// Read a package, decrypting it with `password` when it is password-protected.
+pub fn import_with_password(bytes: &[u8], password: Option<&str>) -> Result<Presentation, PptxError> {
+    import_checked_with_password(bytes, password).map(|(p, _)| p)
+}
+
+/// [`import_with_password`], plus the part names of slides the file lists but that couldn't be read.
+pub fn import_checked_with_password(bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Vec<String>), PptxError> {
+    if is_encrypted(bytes) {
+        let decrypted = crypt::decrypt(bytes, password)?;
+        read::import_checked(&decrypted)
+    } else {
+        read::import_checked(bytes)
+    }
+}
+
+/// [`import_report`], decrypting a password-protected package with `password` first.
+pub fn import_report_with_password(bytes: &[u8], password: Option<&str>) -> Result<(Presentation, Vec<String>, Vec<String>), PptxError> {
+    if is_encrypted(bytes) {
+        let decrypted = crypt::decrypt(bytes, password)?;
+        read::import_report(&decrypted)
+    } else {
+        read::import_report(bytes)
+    }
 }
 
 /// [`import`], plus the part names of slides the file lists but that couldn't be read and were
@@ -263,6 +296,75 @@ mod table_direction_tests {
                 assert_eq!(t.rows[0].cells[1].text.paragraphs[0].runs[0].text, "Second column");
                 roundtrip = crate::import(&crate::export(&roundtrip).expect("export again")).expect("import again");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod group_fill_roundtrip_tests {
+    use std::io::Read;
+
+    use deckcraft_model::style::{Fill, PictureFill, PictureMode};
+    use deckcraft_model::{Shape, ShapeId, ShapeKind, Xfrm, defaults};
+    use std::sync::Arc;
+
+    #[test]
+    fn group_picture_fill_survives_a_pptx_round_trip() {
+        // Regression coverage for #1798: the group's own picture fill (a:blipFill in its p:grpSpPr)
+        // and its members' grpFill markers (a:grpFill in each member's p:spPr) must survive a
+        // save/reload unchanged. The media bytes are opaque to the round trip; the PNG signature
+        // is enough for the content type.
+        let mut p = defaults::new_presentation(None);
+        let png = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        let media = p.add_media("t.png", "image/png", png.clone()).expect("media");
+        let member =
+            |id: u32, x: f64| Shape { id: ShapeId(id), xfrm: Some(Xfrm::new(x, 0.0, 120.0, 60.0)), fill: Some(Fill::Group), ..Default::default() };
+        let group = Shape {
+            id: ShapeId(21),
+            xfrm: Some(Xfrm::new(100.0, 100.0, 240.0, 60.0)),
+            fill: Some(Fill::Picture(PictureFill { media, mode: PictureMode::Stretch { fill_rect: [0.0; 4] }, ..Default::default() })),
+            kind: ShapeKind::Group { children: vec![member(22, 0.0), member(23, 120.0)], child: Xfrm::new(0.0, 0.0, 240.0, 60.0) },
+            ..Default::default()
+        };
+        Arc::make_mut(&mut p.slides[0]).shapes.push(group);
+        let bytes = crate::export(&p).expect("export");
+        // The markers themselves must be in the exported slide XML, not only in the
+        // reimported model: an exporter writing a:noFill for the members could still
+        // pass the round trip below if the importer reconstructed Fill::Group for them.
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("exported package");
+        let mut xml = String::new();
+        z.by_name("ppt/slides/slide1.xml").expect("slide part").read_to_string(&mut xml).expect("slide xml");
+        // Inspect the markers through the parsed XML tree, scoped to the group's
+        // direct children: string splitting on exact tag spellings would miss a
+        // member whose p:sp tag gained an attribute, and a slice running to the
+        // end of the slide would count a later sibling shape as a member. The
+        // slide's own root grpSpPr and its layout placeholders are not inside
+        // the group element, so they cannot be mistaken for its fills.
+        let doc = crate::parse_xml(xml.as_bytes()).expect("the slide XML parses");
+        let sp_tree = doc.root.path(&["cSld", "spTree"]).expect("the slide has a spTree");
+        let grp = sp_tree.children_named("grpSp").next().expect("the group is written as a grpSp child of the spTree");
+        let grp_sp_pr = grp.child("grpSpPr").expect("the group's grpSpPr");
+        assert!(grp_sp_pr.child("blipFill").is_some(), "the group's picture fill is a:blipFill in its grpSpPr: {}", grp_sp_pr.to_xml());
+        assert!(grp_sp_pr.child("grpFill").is_none(), "the group's grpSpPr carries no a:grpFill: {}", grp_sp_pr.to_xml());
+        let members: Vec<_> = grp.children_named("sp").collect();
+        assert_eq!(members.len(), 2, "both members are direct p:sp children of the group: {xml}");
+        for m in &members {
+            let sp_pr = m.child("spPr").expect("a member's spPr");
+            assert!(sp_pr.child("grpFill").is_some(), "each member's spPr carries a:grpFill: {}", sp_pr.to_xml());
+        }
+        let rt = crate::import(&bytes).expect("import");
+        let g = rt.slides[0].shapes.iter().find(|s| matches!(s.kind, ShapeKind::Group { .. })).expect("the group survives");
+        let Some(Fill::Picture(pic)) = &g.fill else { panic!("the group keeps its picture fill, got {:?}", g.fill) };
+        assert!(matches!(pic.mode, PictureMode::Stretch { .. }), "the fill stays a stretch, not a tile");
+        let item = rt.media.iter().find(|m| m.id == pic.media).expect("the media the fill names");
+        assert_eq!(*item.data, png, "the media bytes survive the round trip");
+        if let ShapeKind::Group { children, .. } = &g.kind {
+            assert_eq!(children.len(), 2, "both members survive");
+            assert!(
+                children.iter().all(|c| c.fill == Some(Fill::Group)),
+                "the members keep grpFill: {:?}",
+                children.iter().map(|c| &c.fill).collect::<Vec<_>>()
+            );
         }
     }
 }
