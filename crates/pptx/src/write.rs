@@ -94,6 +94,9 @@ pub struct Exp<'a> {
     /// The ids in `table_styles`, for checking membership without a scan.
     pub table_style_set: std::collections::HashSet<String>,
     placeholder: Option<String>,
+    /// The colour scheme of the slide being written (its colour map applied), for animation colours
+    /// that must be written resolved.
+    pub slide_scheme: Option<deckcraft_model::ColorScheme>,
 }
 
 /// A part being written: its name and relationships.
@@ -874,6 +877,7 @@ pub fn export(p: &Presentation, main_ct: &str, thumbnail_jpeg: Option<Vec<u8>>) 
         table_over_cap: false,
         table_style_set: Default::default(),
         placeholder: None,
+        slide_scheme: None,
     };
     for (i, s) in p.slides.iter().enumerate() {
         x.slide_parts.insert(s.id, format!("ppt/slides/slide{}.xml", i + 1));
@@ -1221,7 +1225,9 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     if let Some(t) = &s.transition {
         timing::transition(&mut w, x, o, t);
     }
+    x.slide_scheme = deckcraft_model::resolve::Ctx::for_slide(x.p, s).map(|c| c.scheme);
     timing::timing(&mut w, x, o, &s.animations, &s.shapes, &ids);
+    x.slide_scheme = None;
     slide_ext_list(&mut w, s.raw_ext.as_deref(), comment_rel);
     w.close("p:sld");
     w.finish()
