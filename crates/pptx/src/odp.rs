@@ -1164,25 +1164,51 @@ fn text_body(cx: &Ctx, el: &El, bullets: bool) -> TextBody {
     TextBody { paragraphs: paras, ..Default::default() }
 }
 
-/// The list a paragraph sits in: `None` outside any list, else the list style in effect (if any).
-type InList<'s> = Option<Option<&'s str>>;
+/// The list a paragraph sits in (`None` outside any list).
+#[derive(Clone, Copy)]
+struct InList<'s> {
+    /// The list style in effect, if any.
+    style: Option<&'s str>,
+    /// Inside a `text:list-header`: its paragraphs are neither bulleted nor numbered (ODF 1.3 Part 3 §5.3.3).
+    header: bool,
+    /// The numbering restart set by a `text:start-value` on this or an earlier item of the same list.
+    start: Option<u32>,
+}
 
-fn collect_paras(cx: &Ctx, el: &El, level: u8, list: InList, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
+fn collect_paras(cx: &Ctx, el: &El, level: u8, list: Option<InList>, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
     if depth > 24 || out.len() > 100_000 {
         return;
     }
     for c in el.elements() {
         match c.local() {
             "p" | "h" => {
-                let b = list.map(|style| style.and_then(|s| list_bullet(cx, s, level)).unwrap_or_else(|| ListLevel::fallback(bullets)));
+                let b = list.map(|l| {
+                    if l.header {
+                        return ListLevel { bullet: bullets.then_some(Bullet::None), ..Default::default() };
+                    }
+                    let mut b = l.style.and_then(|s| list_bullet(cx, s, level)).unwrap_or_else(|| ListLevel::fallback(bullets));
+                    if let (Some(n), Some(Bullet::AutoNum { start_at, .. })) = (l.start, b.bullet.as_mut()) {
+                        *start_at = n;
+                    }
+                    b
+                });
                 out.push(paragraph(cx, c, level, b));
             }
             "list" => {
                 let next = if list.is_some() { level.saturating_add(1).min(8) } else { level };
                 // A nested list without its own style keeps its parent's.
-                let style = c.attr("text:style-name").or(list.flatten());
-                for item in c.elements().filter(|e| e.is("list-item") || e.is("list-header")) {
-                    collect_paras(cx, item, next, Some(style), bullets, out, depth + 1);
+                let style = c.attr("text:style-name").or(list.and_then(|l| l.style));
+                let mut start = None;
+                for item in c.elements() {
+                    let header = item.is("list-header");
+                    if !header && !item.is("list-item") {
+                        continue;
+                    }
+                    // §19.880: the item gets this number and later items continue from it.
+                    if let Some(n) = (!header).then(|| item.attr("text:start-value")).flatten().and_then(|v| v.trim().parse::<u32>().ok()) {
+                        start = Some(n.clamp(1, 32767));
+                    }
+                    collect_paras(cx, item, next, Some(InList { style, header, start }), bullets, out, depth + 1);
                 }
             }
             _ => {}
@@ -1207,7 +1233,7 @@ impl ListLevel {
 }
 
 /// Level `level` (0-based) of list style `style`: a `text:list-level-style-bullet` or
-/// `text:list-level-style-number` with `text:level` = level + 1 (ODF 1.3 Part 3 §16.31, §16.32).
+/// `text:list-level-style-number` (or `-none`) with `text:level` = level + 1 (ODF 1.3 Part 3 §16.31-§16.33).
 fn list_bullet(cx: &Ctx, style: &str, level: u8) -> Option<ListLevel> {
     let ls = cx.styles.lists.get(style)?;
     let want = u32::from(level) + 1;
@@ -1246,6 +1272,10 @@ fn list_bullet(cx: &Ctx, style: &str, level: u8) -> Option<ListLevel> {
         let start_at = lv.attr("text:start-value").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1).clamp(1, 32767);
         let color = tprop("fo:color").and_then(color);
         return Some(ListLevel { bullet: Some(Bullet::AutoNum { scheme: format!("{base}{suffix}"), start_at }), color, ..Default::default() });
+    }
+    if lv.is("list-level-style-none") {
+        // §16.33: this level has no bullet or number.
+        return Some(ListLevel { bullet: Some(Bullet::None), ..Default::default() });
     }
     None
 }
