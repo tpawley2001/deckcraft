@@ -1008,9 +1008,7 @@ fn enhanced_path_geom(g: &El, log: (f64, f64)) -> Option<Geom> {
         if let Some(t) = t
             && (t.starts_with(['?', '$']) || t.parse::<f64>().is_ok())
         {
-            if cmd.is_none() {
-                return None;
-            }
+            cmd?;
             nums.push(formulas.param(t)?);
             continue;
         }
