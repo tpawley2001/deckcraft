@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
-use deckcraft_model::style::Shadow;
+use deckcraft_model::style::{Compound, Dash, Shadow};
 use deckcraft_model::table::{Cell, Row, Table};
 use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
 use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
@@ -817,6 +817,9 @@ fn table(cx: &Ctx, t: &El) -> Table {
                     Some("bottom") => cell.anchor = Some(Anchor::Bottom),
                     _ => {}
                 }
+                let (borders, margins) = cell_borders_and_padding(&g);
+                cell.borders = borders;
+                cell.margins = margins;
             }
             row.cells.push(cell);
         }
@@ -841,6 +844,56 @@ fn table(cx: &Ctx, t: &El) -> Table {
     let mut table = Table { cols, rows, style: "grid".into(), first_row: false, band_row: false, ..Default::default() };
     table.normalize();
     table
+}
+
+/// A cell's `fo:border*` sides (left, right, top, bottom; `None` = table style) and its
+/// `fo:padding*` margins in points (`None` when the style names no padding).
+fn cell_borders_and_padding(g: &dyn Fn(&str) -> Option<String>) -> ([Option<Line>; 4], Option<[f64; 4]>) {
+    let shorthand = g("border");
+    let side = |k: &str| g(k).or_else(|| shorthand.clone()).map(|v| border_line(&v));
+    let borders = [side("border-left"), side("border-right"), side("border-top"), side("border-bottom")];
+    let all_pad = g("padding");
+    let sides = ["padding-left", "padding-right", "padding-top", "padding-bottom"];
+    let margins = if all_pad.is_some() || sides.iter().any(|k| g(k).is_some()) {
+        let defaults = [7.2, 7.2, 3.6, 3.6];
+        let mut m = defaults;
+        for ((slot, key), def) in m.iter_mut().zip(sides).zip(defaults) {
+            *slot = g(key).or_else(|| all_pad.clone()).and_then(|v| length(&v)).filter(|x| *x >= 0.0).map_or(def, |x| x.min(400.0));
+        }
+        Some(m)
+    } else {
+        None
+    };
+    (borders, margins)
+}
+
+/// One XSL-FO border value (width, style and colour tokens in any order) as a line.
+fn border_line(v: &str) -> Line {
+    let (mut width, mut style, mut rgb) = (None, None, None);
+    for tok in v.split_whitespace() {
+        if tok.starts_with('#') {
+            rgb = color(tok).or(rgb);
+        } else if let Some(w) = length(tok) {
+            width = Some(w);
+        } else {
+            match tok {
+                "none" | "hidden" | "solid" | "double" | "groove" | "ridge" | "inset" | "outset" | "dashed" | "dotted" => style = Some(tok),
+                _ => width = width.or(Some(0.75)),
+            }
+        }
+    }
+    let width = width.unwrap_or(0.75).clamp(0.0, 1000.0);
+    if matches!(style, Some("none" | "hidden")) || width <= 0.0 {
+        return Line::none();
+    }
+    let mut line = Line::solid(rgb.unwrap_or_else(|| ColorRef::rgb(Rgba::rgb(0, 0, 0))), width);
+    match style {
+        Some("dashed") => line.dash = Some(Dash::Preset { name: "dash".into() }),
+        Some("dotted") => line.dash = Some(Dash::Preset { name: "sysDot".into() }),
+        Some("double") => line.compound = Some(Compound::Double),
+        _ => {}
+    }
+    line
 }
 
 /// Insets and vertical alignment from a frame's style.
