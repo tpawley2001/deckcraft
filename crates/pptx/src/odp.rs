@@ -545,7 +545,65 @@ fn xfrm_of(el: &El) -> Option<Xfrm> {
 /// default to a solid fill, text frames to none).
 fn graphic_fill(cx: &Ctx, style: Option<&str>, implicit: bool) -> Option<Fill> {
     let g = |k: &str| cx.styles.get("graphic", style, k).or_else(|| cx.styles.get("presentation", style, k));
-    fill_from(cx, &g, implicit)
+    fill_opacity(&g, fill_from(cx, &g, implicit))
+}
+
+/// An ODF opacity percentage (`NN%`, or a bare 0..1 number when `fraction` allows it), clamped to
+/// 0..100; `None` when unparsable.
+fn opacity_pct(v: &str, fraction: bool) -> Option<f64> {
+    let v = v.trim();
+    let pct = match v.strip_suffix('%') {
+        Some(p) => p.trim().parse::<f64>().ok()?,
+        None if fraction => v.parse::<f64>().ok()? * 100.0,
+        None => v.parse::<f64>().ok()?,
+    };
+    pct.is_finite().then(|| pct.clamp(0.0, 100.0))
+}
+
+/// `c` with its alpha multiplied by `pct` percent (stored as an `alpha` transform, 100000 = opaque).
+fn times_alpha(c: &ColorRef, pct: f64) -> ColorRef {
+    use deckcraft_model::ColorTransform;
+    let n = (c.alpha() * pct * 1000.0).round().clamp(0.0, 100_000.0) as i32;
+    c.clone().with(ColorTransform::Alpha(n))
+}
+
+/// Apply `draw:opacity` (ODF 1.3 Part 3 §20.105) to a solid or gradient fill; other fills are kept.
+fn fill_opacity(g: &dyn Fn(&str) -> Option<String>, fill: Option<Fill>) -> Option<Fill> {
+    let Some(pct) = g("opacity").and_then(|v| opacity_pct(&v, false)).filter(|p| *p < 100.0) else { return fill };
+    match fill {
+        Some(Fill::Solid { color }) => Some(Fill::Solid { color: times_alpha(&color, pct) }),
+        Some(Fill::Gradient(mut gr)) => {
+            for s in &mut gr.stops {
+                s.color = times_alpha(&s.color, pct);
+            }
+            Some(Fill::Gradient(gr))
+        }
+        other => other,
+    }
+}
+
+/// Stroke opacity (`svg:stroke-opacity`, §20.395), cap (`svg:stroke-linecap`, §20.394) and join
+/// (`draw:stroke-linejoin`, §20.163) of a drawn line.
+fn line_extras(g: &dyn Fn(&str) -> Option<String>, mut line: Line) -> Line {
+    use deckcraft_model::style::{LineCap, LineJoin};
+    if let Some(pct) = g("stroke-opacity").and_then(|v| opacity_pct(&v, true)).filter(|p| *p < 100.0)
+        && let Some(Fill::Solid { color }) = &mut line.fill
+    {
+        *color = times_alpha(color, pct);
+    }
+    line.cap = match g("stroke-linecap").as_deref().map(str::trim) {
+        Some("butt") => Some(LineCap::Flat),
+        Some("round") => Some(LineCap::Round),
+        Some("square") => Some(LineCap::Square),
+        _ => line.cap,
+    };
+    line.join = match g("stroke-linejoin").as_deref().map(str::trim) {
+        Some("miter") => Some(LineJoin::Miter),
+        Some("round") => Some(LineJoin::Round),
+        Some("bevel") => Some(LineJoin::Bevel),
+        _ => line.join,
+    };
+    line
 }
 
 fn graphic_line(cx: &Ctx, style: Option<&str>) -> Option<Line> {
@@ -555,7 +613,7 @@ fn graphic_line(cx: &Ctx, style: Option<&str>) -> Option<Line> {
         Some(_) => {
             let c = g("stroke-color").and_then(|c| color(&c)).unwrap_or(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)));
             let w = g("stroke-width").and_then(|v| length(&v)).unwrap_or(0.0).max(0.0);
-            Some(Line::solid(c, if w > 0.0 { w } else { 0.75 }))
+            Some(line_extras(&g, Line::solid(c, if w > 0.0 { w } else { 0.75 })))
         }
         None => None,
     }

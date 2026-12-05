@@ -20,7 +20,7 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Rect, Xfrm};
 use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
-use deckcraft_model::style::{Dash, GradientShape};
+use deckcraft_model::style::{Dash, GradientShape, LineCap, LineJoin};
 use deckcraft_model::table::Table;
 use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Paragraph, RunKind, Spacing, Strike, TextBody};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
@@ -446,6 +446,28 @@ fn line_props(o: &mut Out, ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, Strin
     let mut v = vec![("svg:stroke-color", hex(color)), ("svg:stroke-width", cm(l.width.unwrap_or(0.75)))];
     if color.a < 255 {
         v.push(("svg:stroke-opacity", format!("{:.0}%", color.a as f64 / 2.55)));
+    }
+    if let Some(cap) = l.cap {
+        v.push((
+            "svg:stroke-linecap",
+            match cap {
+                LineCap::Flat => "butt",
+                LineCap::Round => "round",
+                LineCap::Square => "square",
+            }
+            .into(),
+        ));
+    }
+    if let Some(join) = l.join {
+        v.push((
+            "draw:stroke-linejoin",
+            match join {
+                LineJoin::Miter => "miter",
+                LineJoin::Round => "round",
+                LineJoin::Bevel => "bevel",
+            }
+            .into(),
+        ));
     }
     match l.dash.as_ref().and_then(dash_parts) {
         Some((d1, l1, d2, l2, dist)) => {
