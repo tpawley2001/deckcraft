@@ -1,4 +1,5 @@
 mod anchor;
+mod anim_attr_name_case;
 mod anim_auto_reverse;
 mod anim_color_scheme_allowed;
 mod anim_emphasis_written;
@@ -70,5 +71,7 @@ mod trigger_bookmark;
 mod trigger_events;
 mod trigger_steps;
 
+mod odp_anim_import;
+mod odp_hatch;
 mod odp_shadow;
 mod strict_percent_forms;

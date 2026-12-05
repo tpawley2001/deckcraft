@@ -443,7 +443,7 @@ fn behaviour(el: &El, offset: f64, spec: &EffectSpec) -> Option<Behaviour> {
     let names = attr_names(cbhvr);
     let kind = match el.name.as_str() {
         "set" => {
-            if !names.contains(&"style.visibility") {
+            if !names.iter().any(|n| crate::attr_name_is(n, "style.visibility")) {
                 return None;
             }
             let v = el.path(&["to", "strVal"])?.attr("val")?;
@@ -465,14 +465,23 @@ fn behaviour(el: &El, offset: f64, spec: &EffectSpec) -> Option<Behaviour> {
             Kind::Filter { spec: Box::new(fspec), out: el.attr("transition") == Some("out") }
         }
         "anim" => {
-            let attr = names.iter().find_map(|n| match *n {
-                "ppt_x" => Some(Attr::Prop(Var::X)),
-                "ppt_y" => Some(Attr::Prop(Var::Y)),
-                "ppt_w" => Some(Attr::Prop(Var::W)),
-                "ppt_h" => Some(Attr::Prop(Var::H)),
-                "r" | "style.rotation" => Some(Attr::Prop(Var::R)),
-                "style.opacity" => Some(Attr::Opacity),
-                _ => None,
+            let attr = names.iter().find_map(|n| {
+                let is = |c: &str| crate::attr_name_is(n, c);
+                if is("ppt_x") {
+                    Some(Attr::Prop(Var::X))
+                } else if is("ppt_y") {
+                    Some(Attr::Prop(Var::Y))
+                } else if is("ppt_w") {
+                    Some(Attr::Prop(Var::W))
+                } else if is("ppt_h") {
+                    Some(Attr::Prop(Var::H))
+                } else if is("r") || is("style.rotation") {
+                    Some(Attr::Prop(Var::R))
+                } else if is("style.opacity") {
+                    Some(Attr::Opacity)
+                } else {
+                    None
+                }
             })?;
             let own = match attr {
                 Attr::Prop(v) => Expr::Var(v),
@@ -604,3 +613,7 @@ mod tests {
         assert!(mid.offset_y < -50.0, "up at the half-way point: {}", mid.offset_y);
     }
 }
+
+#[cfg(test)]
+#[path = "tests_attr_case.rs"]
+mod tests_attr_case;

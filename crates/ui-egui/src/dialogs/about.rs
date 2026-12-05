@@ -22,7 +22,7 @@ fn about_info(pirate_speak: bool) -> AboutInfo {
             crate::flavor::app_name(),
             include_bytes!("../../../../assets/app-icon/hicolor/scalable/apps/com.hillyard_tech.broadside.svg"),
         ))
-        .links([AboutLink::new("DeckCraft source", links::GITHUB)])
+        .links([AboutLink::new(tl!("DeckCraft source"), links::GITHUB)])
         .built_with(brand::COPYRIGHT)
 }
 
