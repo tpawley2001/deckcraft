@@ -14,8 +14,8 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::style::Shadow;
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
-use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
+use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunKind, RunProps, TextBody};
+use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, PhType, Placeholder, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
 use crate::xml::{El, Node};
@@ -279,6 +279,7 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         cx.styles.add_from(a);
     }
     let pres = content.root.path(&["body", "presentation"]).ok_or_else(|| PptxError::NotPptx("no office:presentation".into()))?;
+    let decls = HeaderFooterDecls::read(pres, styles_doc.as_ref().and_then(|d| d.root.child("master-styles")));
     for page in pres.children_named("page").take(MAX_PAGES) {
         let lay = page.attr("master-page-name").and_then(|m| master_layouts.get(m)).copied().unwrap_or(layout);
         let Some(mut slide) = defaults::new_slide(&mut p, lay) else { break };
@@ -299,8 +300,10 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
                 shapes_of(&mut cx, &mut p, el, &mut slide.shapes, 0);
             }
         }
+        header_footer_placeholders(&mut cx, &mut p, &decls, page, &mut slide);
         p.slides.push(Arc::new(slide));
     }
+    header_footer_settings(&mut p);
     if p.slides.is_empty()
         && let Some(s) = defaults::new_slide(&mut p, layout)
     {
@@ -693,6 +696,7 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
                 body_props(cx, pstyle, &mut body);
                 default_sizes(&mut body, class);
                 sh.text = Some(body);
+                sh.ph = header_footer_ph(class);
                 cx.shapes += 1;
                 out.push(sh);
             }
@@ -987,6 +991,132 @@ fn n_text_starts_ws(n: &Node) -> bool {
 }
 fn n_text_ends_ws(n: &Node) -> bool {
     matches!(n, Node::Text(t) if t.ends_with(char::is_whitespace))
+}
+
+/// The header/footer placeholder kind of a frame's `presentation:class`.
+fn header_footer_kind(class: &str) -> Option<PhType> {
+    match class {
+        "footer" => Some(PhType::Footer),
+        "date-time" => Some(PhType::Date),
+        "page-number" => Some(PhType::SlideNum),
+        _ => None,
+    }
+}
+
+fn header_footer_ph(class: &str) -> Option<Placeholder> {
+    header_footer_kind(class).map(|kind| Placeholder { kind, ..Default::default() })
+}
+
+/// The `presentation:footer-decl` and `presentation:date-time-decl` texts of `office:presentation`,
+/// and the boxes of the master pages' footer, date and page-number frames (ODF 1.3 Part 3, §10.9 and §16.12).
+#[derive(Default)]
+struct HeaderFooterDecls {
+    footers: HashMap<String, String>,
+    /// Name to (fixed, text); the text of an automatic date is only its last shown value.
+    dates: HashMap<String, (bool, String)>,
+    /// (master page, class) to the frame's box.
+    boxes: HashMap<(String, String), Xfrm>,
+}
+
+impl HeaderFooterDecls {
+    fn read(pres: &El, masters: Option<&El>) -> Self {
+        let mut d = HeaderFooterDecls::default();
+        for el in pres.elements().take(MAX_PAGES) {
+            let Some(name) = el.attr("name") else { continue };
+            if el.is("footer-decl") {
+                d.footers.insert(name.to_string(), el.text());
+            } else if el.is("date-time-decl") {
+                d.dates.insert(name.to_string(), (el.attr("source") == Some("fixed"), el.text()));
+            }
+        }
+        for mp in masters.into_iter().flat_map(|m| m.children_named("master-page")).take(MAX_MASTERS) {
+            let Some(name) = mp.attr("name") else { continue };
+            for f in mp.children_named("frame") {
+                if let Some(class) = f.attr("class").filter(|c| header_footer_kind(c).is_some())
+                    && let Some(x) = xfrm_of(f)
+                {
+                    d.boxes.entry((name.to_string(), class.to_string())).or_insert(x);
+                }
+            }
+        }
+        d
+    }
+}
+
+/// A single-run paragraph holding field `field` showing `text`.
+fn field_body(field: &str, text: &str) -> TextBody {
+    let run = Run { text: text.to_string(), kind: RunKind::Field { field: field.into() }, ..Run::new("") };
+    TextBody { paragraphs: vec![Paragraph { runs: vec![run], ..Default::default() }], ..Default::default() }
+}
+
+/// The page's footer, date and slide number: a page frame of that class already is the placeholder
+/// (it takes the layout's index); otherwise one is added when the page's drawing-page style shows it,
+/// with the declaration's text, at the master page frame's box.
+fn header_footer_placeholders(cx: &mut Ctx, p: &mut Presentation, d: &HeaderFooterDecls, page: &El, slide: &mut deckcraft_model::Slide) {
+    let style = page.attr("style-name");
+    let layout_idx = |k: PhType| {
+        p.layout(slide.layout).and_then(|(_, l)| l.shapes.iter().find(|s| s.ph_type() == Some(k)).and_then(|s| s.ph.as_ref()).map(|ph| ph.idx))
+    };
+    let idx: Vec<(PhType, u32)> = [PhType::Footer, PhType::Date, PhType::SlideNum].into_iter().map(|k| (k, layout_idx(k).unwrap_or(0))).collect();
+    for (n, (kind, idx)) in idx.into_iter().enumerate() {
+        if let Some(ph) = slide.shapes.iter_mut().filter_map(|s| s.ph.as_mut()).find(|ph| ph.kind == kind) {
+            ph.idx = idx;
+            continue;
+        }
+        let (class, display, decl) = match kind {
+            PhType::Footer => ("footer", "display-footer", page.attr("use-footer-name")),
+            PhType::Date => ("date-time", "display-date-time", page.attr("use-date-time-name")),
+            _ => ("page-number", "display-page-number", None),
+        };
+        let shown = match cx.styles.get("drawing-page", style, display).as_deref() {
+            Some("true") => true,
+            Some(_) => false,
+            None => decl.is_some_and(|n| if kind == PhType::Footer { d.footers.contains_key(n) } else { d.dates.contains_key(n) }),
+        };
+        if !shown || cx.shapes >= MAX_SHAPES {
+            continue;
+        }
+        let (body, name) = match kind {
+            PhType::Footer => (TextBody::from_text(decl.and_then(|n| d.footers.get(n)).map_or("", String::as_str)), "Footer Placeholder"),
+            PhType::Date => match decl.and_then(|n| d.dates.get(n)) {
+                Some((true, t)) => (TextBody::from_text(t), "Date Placeholder"),
+                other => (field_body("datetime1", other.map_or("", |x| x.1.as_str())), "Date Placeholder"),
+            },
+            _ => (field_body("slidenum", "‹#›"), "Slide Number Placeholder"),
+        };
+        let Some(id) = p.alloc_id().map(ShapeId) else { return };
+        let xfrm = page.attr("master-page-name").and_then(|m| d.boxes.get(&(m.to_string(), class.to_string()))).copied();
+        cx.shapes += 1;
+        slide.shapes.push(Shape {
+            id,
+            name: format!("{name} {}", n + 1),
+            ph: Some(Placeholder { kind, idx, ..Default::default() }),
+            xfrm,
+            text: Some(body),
+            ..Default::default()
+        });
+    }
+}
+
+/// The deck's header and footer settings from the placeholders the slides opened with.
+fn header_footer_settings(p: &mut Presentation) {
+    let all = || p.slides.iter().flat_map(|s| s.shapes.iter());
+    let first = |k: PhType| all().find(|s| s.ph_type() == Some(k));
+    let footer = first(PhType::Footer).map(|s| s.text.as_ref().map(TextBody::text).unwrap_or_default());
+    let date = first(PhType::Date).is_some();
+    let date_text = all()
+        .filter(|s| s.ph_type() == Some(PhType::Date))
+        .filter_map(|s| s.text.as_ref())
+        .find(|t| !t.paragraphs.iter().flat_map(|q| q.runs.iter()).any(|r| matches!(r.kind, RunKind::Field { .. })))
+        .map(TextBody::text)
+        .unwrap_or_default();
+    let number = first(PhType::SlideNum).is_some();
+    let hf = &mut p.header_footer;
+    hf.footer = footer.is_some();
+    hf.footer_text = footer.unwrap_or_default();
+    hf.date = date;
+    hf.date_text = date_text;
+    hf.slide_number = number;
 }
 
 #[cfg(test)]

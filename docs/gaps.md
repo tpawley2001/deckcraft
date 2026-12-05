@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-04 · **Change:** minor (D0764: `.odp` hatch fills open as pattern fills. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0780: `.odp` footer, date and slide-number placeholders open and survive Save As `.odp`. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
 
 
 
@@ -161,7 +161,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
-  (`draw:shadow*`) are read. Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
+  (`draw:shadow*`) are read; footer, date and page-number declarations open as Footer / Date / Slide Number placeholders (saved back as classed frames). Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
   outer shadows (offset, colour, opacity; no blur) and entrance, exit and motion-path animations.
@@ -533,6 +533,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0780: OpenDocument `.odp` footer, date and slide number (`presentation:footer-decl`, `date-time-decl`, the drawing-page `display-*` flags and `presentation:class` frames) open as Footer / Date / Slide Number placeholders and set Header & Footer; Save As `.odp` writes them as classed frames with the display flags. Test `crates/pptx/tests/odp_header_footer.rs`. Scores unchanged |
 | 2026-12-02 | minor | D0763: `.odp` outer shadows: a shape's, picture's or connector's outer shadow is saved as the ODF 1.3 `draw:shadow*` graphic properties (offset, colour, opacity) and read back from them on open (blur from a `shadow-blur` attribute when present). Other effects are still lost. Tests `crates/pptx/tests/it/odp_shadow.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0743 (storytold/deckcraft#2463): dashed and dotted chart lines (`a:prstDash`, `a:custDash`) on series lines, bar/area/pie/bubble borders, gridlines, axes, the chart frame, marker outlines and line legend keys draw dashed, in multiples of the line width as shapes do, and are read and saved with the chart. Tests `crates/render/src/tests_chart_dash.rs`, `crates/pptx/tests/it/chart_line_dash.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |

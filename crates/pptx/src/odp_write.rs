@@ -737,6 +737,9 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             let _ = write!(w, "<svg:desc>{}</svg:desc>", esc(&sh.descr));
         }
     };
+    if header_footer_frame(o, ctx, sh, xf, &name, w) {
+        return;
+    }
     match &sh.kind {
         ShapeKind::Shape => {
             let st = graphic_style(o, ctx, sh, true);
@@ -880,6 +883,37 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             w.push_str("</draw:frame>");
         }
     }
+}
+
+/// The `presentation:class` of a footer, date or slide-number placeholder (ODF 1.3 Part 3, §10.9).
+fn header_footer_class(sh: &Shape) -> Option<&'static str> {
+    match sh.ph_type()? {
+        deckcraft_model::PhType::Footer => Some("footer"),
+        deckcraft_model::PhType::Date => Some("date-time"),
+        deckcraft_model::PhType::SlideNum => Some("page-number"),
+        _ => None,
+    }
+}
+
+/// A footer, date or slide-number placeholder with text, written as a text frame carrying its class so
+/// it opens again as that placeholder. Returns whether it was written.
+fn header_footer_frame(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, name: &str, w: &mut String) -> bool {
+    let (Some(class), ShapeKind::Shape, Some(t)) = (header_footer_class(sh), &sh.kind, &sh.text) else { return false };
+    let st = graphic_style(o, ctx, sh, true);
+    let _ = write!(w, "<draw:frame draw:style-name=\"{st}\" presentation:class=\"{class}\"{name}{}><draw:text-box>", attrs(&place(&xf)));
+    text_body(o, ctx, sh, t, w);
+    w.push_str("</draw:text-box></draw:frame>");
+    true
+}
+
+/// The drawing-page flags saying whether the slide shows a footer, date and slide number.
+fn header_footer_display(sl: &Slide) -> [(&'static str, String); 3] {
+    let has = |k: deckcraft_model::PhType| sl.shapes.iter().any(|s| !s.hidden && s.ph_type() == Some(k)).to_string();
+    [
+        ("presentation:display-footer", has(deckcraft_model::PhType::Footer)),
+        ("presentation:display-date-time", has(deckcraft_model::PhType::Date)),
+        ("presentation:display-page-number", has(deckcraft_model::PhType::SlideNum)),
+    ]
 }
 
 /// `fo:clip` for a cropped picture: insets measured on the picture's own size.
@@ -1252,6 +1286,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         }
         a.push(("presentation:background-visible", "true".into()));
         a.push(("presentation:background-objects-visible", "true".into()));
+        a.extend(header_footer_display(sl));
         let dp = o.styles.get("dp", "drawing-page", format!("<style:drawing-page-properties{}/>", attrs(&a)));
         let _ = write!(body, "<draw:page draw:name=\"page{}\" draw:style-name=\"{dp}\" draw:master-page-name=\"Default\">", i + 1);
         // The master's and layout's own graphics (not their placeholders), behind the slide's.
