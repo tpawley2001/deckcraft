@@ -19,7 +19,7 @@ fn emph(shape: &Shape, effect: &str, option: &str, start: AnimStart, duration_ms
 fn deck() -> Presentation {
     let mut p = defaults::new_presentation(None);
     p.slides.clear();
-    let layout = defaults::layout_of_kind(&mut p, LayoutType::Blank).unwrap_or_default();
+    let layout = defaults::layout_of_kind(&p, LayoutType::Blank).unwrap_or_default();
     let mut s: Slide = defaults::new_slide(&mut p, layout).expect("slide");
     let a = rect(&mut p, "A", 40.0);
     let b = rect(&mut p, "B", 220.0);
