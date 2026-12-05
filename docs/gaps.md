@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-04 · **Change:** minor (D0772: `.odp` save writes layouts as real master pages. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0791: `.odp` master title/body text styles open and save as presentation styles. Scores unchanged; earlier: D0772: `.odp` save writes layouts as real master pages. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -164,7 +164,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
   freeform custom-shape outlines (`draw:enhanced-path` without equations or arcs),
   lines, pictures, tables (widths, fills, merges), groups, rotation and notes; master
-  pages become layouts with their background and decorative shapes. Solid, gradient, picture
+  pages become layouts with their background and decorative shapes, and the first master page's
+  title and outline presentation styles become the master's title and body text styles. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
   (`draw:shadow*`) are read. Embedded charts (bar, column, line, area,
   pie, doughnut, scatter, radar) open as editable charts from the object's local data table, with
@@ -175,12 +176,13 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, transitions, notes, media, ink, outer shadows
   (offset, colour, opacity; no blur), entrance, exit and motion-path animations, and each layout
-  in use as a master page (background and graphics written once; slides point at it). Lost on
-  save: charts become pictures, other effects (inner shadows, glow, soft edges, reflection),
-  emphasis and triggered animations, gradient middle stops, dotted patterns (a blended colour),
-  master text and list styles (slide text keeps explicit formatting).
+  in use as a master page (background and graphics written once; slides point at it) with the
+  master's title and body text styles as presentation styles. Lost on save: charts become
+  pictures, other effects (inner shadows, glow, soft edges, reflection), emphasis and triggered
+  animations, gradient middle stops, dotted patterns (a blended colour), master list styles
+  (bullets).
 - **Impact:** LibreOffice users and public-sector exchange.
-- **Estimate:** 5–9 h (charts as ODF charts, effects, emphasis animations (read and write), master text styles).
+- **Estimate:** 5–9 h (charts as ODF charts, effects, emphasis animations (read and write), master list styles).
 
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
@@ -545,6 +547,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0791: `.odp` save writes the master's title and body text styles (levels 1-9: size, bold, italic, colour, latin font, alignment, indents, point spacing) as `presentation`-family styles `<mp>-title` / `<mp>-outline1..9` that the master page's placeholders name (ODF 1.3 Part 3 §16.2); open reads them back into the master. Master bullets still lost. Tests `crates/pptx/tests/odp_master_text_styles.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0772: `.odp` save writes each layout in use as one `style:master-page` (background, master and layout graphics written once, title/outline placeholders); slides point at it, keep their own background only when they have one, and a slide hiding master graphics round-trips. Tests `crates/pptx/tests/odp_masters_roundtrip.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0773: an animation effect's Stop Previous Sound (`Animation::stop_sound`) is read from `.ppt` builds (`fStopSound`) and saved to and read from `.pptx` as the `onstopaudio` event command; the legacy `.ppt` entry no longer lists build sounds as left out. Scores unchanged |
 | 2026-12-04 | minor | D0771: `.odp` import: a freeform `draw:custom-shape` (no or unknown `draw:type`, e.g. `non-primitive`) keeps its `draw:enhanced-path` outline (`M L C Q Z`, `N`, `F`, `S`; ODF 1.3 Part 3 §19.145) as custom geometry; paths with equations, modifiers or arcs still open as rectangles. Tests `crates/pptx/tests/odp_custom_path.rs`. Scores unchanged |

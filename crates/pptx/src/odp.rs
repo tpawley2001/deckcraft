@@ -17,7 +17,7 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::style::Shadow;
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
+use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, Spacing, TextBody};
 use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
@@ -191,6 +191,11 @@ impl Styles {
         }
     }
 
+    /// Whether a style `name` of `family` is defined.
+    fn has(&self, family: &str, name: &str) -> bool {
+        self.named.contains_key(&(family.to_string(), name.to_string()))
+    }
+
     /// Property `key` of style `name` (family `family`), following parents, then the default.
     fn get(&self, family: &str, name: Option<&str>, key: &str) -> Option<String> {
         let mut cur = name.map(str::to_string);
@@ -277,7 +282,12 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
                 ..base
             };
             if let Some(m) = p.masters.first_mut() {
-                Arc::make_mut(m).layouts.push(lay);
+                let m = Arc::make_mut(m);
+                // Several master pages share the one model master: the first one's text styles win.
+                if master_layouts.is_empty() {
+                    master_text_styles(&cx, mp, name, m);
+                }
+                m.layouts.push(lay);
                 master_layouts.insert(name.to_string(), id);
             }
         }
@@ -317,6 +327,60 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         p.slides.push(Arc::new(s));
     }
     Ok(p)
+}
+
+/// The `presentation:style-name` of master page `mp`'s placeholder of `class`, or the conventional
+/// `<mp>-<fallback>` when that names a presentation style.
+fn placeholder_style(cx: &Ctx, mp: &El, name: &str, class: &str, fallback: &str) -> Option<String> {
+    let named = mp.elements().find(|e| e.attr("class") == Some(class)).and_then(|e| {
+        e.attrs
+            .iter()
+            .find(|(k, _)| k == "presentation:style-name")
+            .map(|(_, v)| v.clone())
+            .or_else(|| e.attr("presentation:style-name").map(str::to_string))
+    });
+    named.or_else(|| Some(format!("{name}-{fallback}"))).filter(|n| cx.styles.has("presentation", n))
+}
+
+/// Master page `mp`'s title and outline presentation styles (ODF 1.3 Part 3 §16.2) as `m`'s
+/// title and body text styles.
+fn master_text_styles(cx: &Ctx, mp: &El, name: &str, m: &mut deckcraft_model::Master) {
+    if let Some(t) = placeholder_style(cx, mp, name, "title", "title") {
+        let base = m.title_style.level(0).cloned().unwrap_or_default();
+        m.title_style.set(0, level_style(cx, &t, base));
+    }
+    let first = placeholder_style(cx, mp, name, "outline", "outline1");
+    for lvl in 0..9u8 {
+        let style = if lvl == 0 { first.clone() } else { Some(format!("{name}-outline{}", lvl + 1)).filter(|n| cx.styles.has("presentation", n)) };
+        if let Some(st) = style {
+            let base = m.body_style.level(lvl).cloned().unwrap_or_default();
+            m.body_style.set(lvl, level_style(cx, &st, base));
+        }
+    }
+}
+
+/// One list level from a presentation style, over `base`.
+fn level_style(cx: &Ctx, style: &str, base: deckcraft_model::text::LevelStyle) -> deckcraft_model::text::LevelStyle {
+    let g = |k: &str| cx.styles.get("presentation", Some(style), k);
+    let len = |k: &str| g(k).and_then(|v| length(&v)).map(|v| v.clamp(-4000.0, 4000.0));
+    let mut para = base.para;
+    match g("text-align").as_deref() {
+        Some("center") => para.align = Some(Align::Center),
+        Some("end" | "right") => para.align = Some(Align::Right),
+        Some("justify") => para.align = Some(Align::Justify),
+        Some("start" | "left") => para.align = Some(Align::Left),
+        _ => {}
+    }
+    para.margin_left = len("margin-left").or(para.margin_left);
+    para.indent = len("text-indent").or(para.indent);
+    if let Some(v) = len("margin-top") {
+        para.space_before = Some(Spacing::Pts(v.max(0.0)));
+    }
+    if let Some(v) = len("margin-bottom") {
+        para.space_after = Some(Spacing::Pts(v.max(0.0)));
+    }
+    let run = run_props(cx, "presentation", Some(style), &base.run);
+    deckcraft_model::text::LevelStyle { para, run }
 }
 
 /// A page's or master page's background from its `drawing-page` style.
