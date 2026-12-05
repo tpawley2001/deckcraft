@@ -332,14 +332,12 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
 /// The `presentation:style-name` of master page `mp`'s placeholder of `class`, or the conventional
 /// `<mp>-<fallback>` when that names a presentation style.
 fn placeholder_style(cx: &Ctx, mp: &El, name: &str, class: &str, fallback: &str) -> Option<String> {
-    let named = mp.elements().find(|e| e.attr("class") == Some(class)).and_then(|e| {
-        e.attrs
-            .iter()
-            .find(|(k, _)| k == "presentation:style-name")
-            .map(|(_, v)| v.clone())
-            .or_else(|| e.attr("presentation:style-name").map(str::to_string))
-    });
-    named.or_else(|| Some(format!("{name}-{fallback}"))).filter(|n| cx.styles.has("presentation", n))
+    let named = mp
+        .elements()
+        .find(|e| e.attr("class") == Some(class))
+        .and_then(|e| e.attrs.iter().find(|(k, _)| k == "presentation:style-name").map(|(_, v)| v.clone()))
+        .filter(|n| cx.styles.has("presentation", n));
+    named.or_else(|| Some(format!("{name}-{fallback}")).filter(|n| cx.styles.has("presentation", n)))
 }
 
 /// Master page `mp`'s title and outline presentation styles (ODF 1.3 Part 3 §16.2) as `m`'s
