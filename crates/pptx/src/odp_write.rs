@@ -22,7 +22,7 @@ use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
 use deckcraft_model::style::{Dash, GradientShape};
 use deckcraft_model::table::Table;
-use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Paragraph, RunKind, Spacing, Strike, TextBody};
+use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
 
 use crate::PptxError;
@@ -576,6 +576,34 @@ fn push_text(w: &mut String, t: &str) {
     flush(w, &mut spaces);
 }
 
+/// A run's text inside its span: fields as `text:page-number`/`text:date`, wrapped in a
+/// `text:a` for a web link or a link to another slide (pages are named `page1`, `page2`, …).
+fn run_content(pres: &Presentation, r: &Run, link: Option<&Hyperlink>, w: &mut String) {
+    let link = match link.map(|l| &l.action) {
+        Some(deckcraft_model::text::Action::Url { url }) if !url.is_empty() => Some(url.clone()),
+        Some(deckcraft_model::text::Action::Slide { slide }) => pres.slides.iter().position(|s| s.id == *slide).map(|i| format!("#page{}", i + 1)),
+        _ => None,
+    };
+    if let Some(u) = &link {
+        let _ = write!(w, "<text:a xlink:type=\"simple\" xlink:href=\"{}\">", crate::xml::esc_attr(u));
+    }
+    let tag = match &r.kind {
+        RunKind::Field { field } if field == "slidenum" => Some("text:page-number"),
+        RunKind::Field { field } if field.starts_with("datetime") => Some("text:date"),
+        _ => None,
+    };
+    if let Some(t) = tag {
+        let _ = write!(w, "<{t}>");
+    }
+    push_text(w, &r.text);
+    if let Some(t) = tag {
+        let _ = write!(w, "</{t}>");
+    }
+    if link.is_some() {
+        w.push_str("</text:a>");
+    }
+}
+
 fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut String) {
     let pp = resolve::para(ctx, shape, p);
     let mut pa: Vec<(&str, String)> = vec![];
@@ -694,33 +722,7 @@ fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut Strin
         }
         let tstyle = o.styles.get("T", "text", format!("<style:text-properties{}/>", attrs(&ta)));
         let _ = write!(w, "<text:span text:style-name=\"{tstyle}\">");
-        let link = match rp.link.as_ref().map(|l| &l.action) {
-            Some(deckcraft_model::text::Action::Url { url }) if !url.is_empty() => Some(url.clone()),
-            // Pages are written as `page1`, `page2`, ….
-            Some(deckcraft_model::text::Action::Slide { slide }) => {
-                o.pres.slides.iter().position(|s| s.id == *slide).map(|i| format!("#page{}", i + 1))
-            }
-            _ => None,
-        };
-        if let Some(u) = &link {
-            let _ = write!(w, "<text:a xlink:type=\"simple\" xlink:href=\"{}\">", crate::xml::esc_attr(u));
-        }
-        match &r.kind {
-            RunKind::Field { field } if field == "slidenum" => {
-                w.push_str("<text:page-number>");
-                push_text(w, &r.text);
-                w.push_str("</text:page-number>");
-            }
-            RunKind::Field { field } if field.starts_with("datetime") => {
-                w.push_str("<text:date>");
-                push_text(w, &r.text);
-                w.push_str("</text:date>");
-            }
-            _ => push_text(w, &r.text),
-        }
-        if link.is_some() {
-            w.push_str("</text:a>");
-        }
+        run_content(o.pres, r, rp.link.as_ref(), w);
         w.push_str("</text:span>");
     }
     w.push_str("</text:p>");
