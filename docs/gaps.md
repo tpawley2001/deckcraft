@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-04 · **Change:** minor (D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0787: `.odp` pictures keep crop, flips, transparency, greyscale/washout and brightness/contrast on open and save. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -161,8 +161,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   lines, pictures, tables (widths, fills, merges), groups, rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
-  (`draw:shadow*`) are read. Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
-  slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
+  (`draw:shadow*`) are read, and pictures keep crop, flips, transparency, greyscale/washout and brightness/contrast. Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
+  slides, text, shapes, connectors, groups, pictures with crops, flips, transparency, greyscale and brightness/contrast, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
   outer shadows (offset, colour, opacity; no blur) and entrance, exit and motion-path animations.
   Lost on save: charts become pictures, other effects (inner shadows, glow, soft edges,
@@ -533,6 +533,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0787: `.odp` pictures: crop (`fo:clip`, on the picture's 96 dpi size), flips (`style:mirror`), transparency (`draw:image-opacity`), greyscale and washout (`draw:color-mode`) and brightness/contrast (`draw:luminance`, `draw:contrast`) are read on open and written on save (washout as brightness/contrast). Test `crates/pptx/tests/odp_picture_props.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0768: legacy `.ppt` colour emphasis effects (Fill, Line and Font Color, Color Pulse) keep the `colorTo` of their `TimeColorBehaviorAtom`, RGB or a scheme index resolved against the slide's scheme; by/from and HSL colours are not read. Tests `crates/ppt/src/tests_pp10_emphasis_color.rs`. Scores unchanged |
 | 2026-12-02 | minor | D0763: `.odp` outer shadows: a shape's, picture's or connector's outer shadow is saved as the ODF 1.3 `draw:shadow*` graphic properties (offset, colour, opacity) and read back from them on open (blur from a `shadow-blur` attribute when present). Other effects are still lost. Tests `crates/pptx/tests/it/odp_shadow.rs`. Scores unchanged |
 | 2026-12-04 | trivial | D0770: `.odp` grouped drawings (`draw:g`) open as one group shape (nested groups nest; children keep their positions) instead of being flattened, so they move as a unit and save as `p:grpSp`. Test `crates/pptx/tests/odp_groups.rs`. Scores unchanged |

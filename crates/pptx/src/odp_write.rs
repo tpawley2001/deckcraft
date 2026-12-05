@@ -759,6 +759,7 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             if let Some(clip) = clip(o.pres, fill) {
                 a.push(("fo:clip", clip));
             }
+            a.extend(picture_props(fill, &xf));
             let st = o.styles.get("gr", "graphic", format!("<style:graphic-properties{}/>", attrs(&a)));
             let _ = write!(w, "<draw:frame draw:style-name=\"{st}\"{name}{}>", attrs(&place(&xf)));
             let _ = write!(
@@ -893,8 +894,37 @@ fn clip(p: &Presentation, f: &deckcraft_model::style::PictureFill) -> Option<Str
     Some(format!("rect({}, {}, {}, {})", cm(t * h), cm(r * w), cm(b * h), cm(l * w)))
 }
 
+/// A picture's flips (`style:mirror`), transparency (`draw:image-opacity`), greyscale
+/// (`draw:color-mode`) and brightness/contrast (`draw:luminance`, `draw:contrast`).
+fn picture_props(f: &deckcraft_model::style::PictureFill, xf: &Xfrm) -> Vec<(&'static str, String)> {
+    let mut a = Vec::new();
+    let mirror = match (xf.flip_h, xf.flip_v) {
+        (true, true) => Some("horizontal vertical"),
+        (true, false) => Some("horizontal"),
+        (false, true) => Some("vertical"),
+        (false, false) => None,
+    };
+    if let Some(m) = mirror {
+        a.push(("style:mirror", m.to_string()));
+    }
+    if let Some(alpha) = f.alpha.filter(|x| x.is_finite() && *x < 1.0) {
+        a.push(("draw:image-opacity", format!("{}%", (alpha.clamp(0.0, 1.0) * 100.0).round())));
+    }
+    if f.adjust.grayscale {
+        a.push(("draw:color-mode", "greyscale".to_string()));
+    }
+    let pct = |v: f64| if v.is_finite() { (v.clamp(-1.0, 1.0) * 100.0).round() } else { 0.0 };
+    if pct(f.adjust.brightness) != 0.0 {
+        a.push(("draw:luminance", format!("{}%", pct(f.adjust.brightness))));
+    }
+    if pct(f.adjust.contrast) != 0.0 {
+        a.push(("draw:contrast", format!("{}%", pct(f.adjust.contrast))));
+    }
+    a
+}
+
 /// A PNG, JPEG or GIF's size in pixels, from its header.
-fn pixel_size(b: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn pixel_size(b: &[u8]) -> Option<(u32, u32)> {
     let be32 = |i: usize| b.get(i..i + 4).map(|x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]));
     let be16 = |i: usize| b.get(i..i + 2).map(|x| u16::from_be_bytes([x[0], x[1]]) as u32);
     if b.starts_with(&[0x89, b'P', b'N', b'G']) {
