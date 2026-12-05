@@ -535,6 +535,45 @@ fn num_format(scheme: &str) -> (&'static str, &'static str, &'static str) {
     (fmt, pre, suf)
 }
 
+/// `presentation:settings` (ODF 1.3 Part 3 §9.7.1) with one `presentation:show` per custom show
+/// (§9.7.2), naming pages by the `pageN` names the `draw:page` elements carry. Written only when
+/// the show set-up differs from the default or there are custom shows. ODF stores only a start
+/// page, so the end of a slide range is dropped.
+fn write_show_settings(p: &Presentation, w: &mut String) {
+    let s = &p.show;
+    let mut a: Vec<(&str, String)> = vec![];
+    if s.loop_until_esc || s.show_type == "kiosk" {
+        a.push(("presentation:endless", "true".into()));
+    }
+    if !s.use_timings {
+        a.push(("presentation:force-manual", "true".into()));
+    }
+    if s.without_animation {
+        a.push(("presentation:animations", "disabled".into()));
+    }
+    if let Some((start, _)) = s.range
+        && start > 1
+        && usize::try_from(start).is_ok_and(|n| n <= p.slides.len())
+    {
+        a.push(("presentation:start-page", format!("page{start}")));
+    }
+    if let Some(name) = &s.custom_show {
+        a.push(("presentation:show", name.clone()));
+    }
+    if a.is_empty() && p.custom_shows.is_empty() {
+        return;
+    }
+    w.push_str("<presentation:settings");
+    w.push_str(&attrs(&a));
+    w.push('>');
+    for c in &p.custom_shows {
+        let pages: Vec<String> =
+            c.slides.iter().filter_map(|id| p.slides.iter().position(|s| s.id == *id)).map(|i| format!("page{}", i + 1)).collect();
+        let _ = write!(w, "<presentation:show presentation:name=\"{}\" presentation:pages=\"{}\"/>", crate::xml::esc_attr(&c.name), pages.join(","));
+    }
+    w.push_str("</presentation:settings>");
+}
+
 fn esc(s: &str) -> String {
     crate::xml::esc(s)
 }
@@ -1304,6 +1343,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         animations(sl, &mut body);
         body.push_str("</draw:page>");
     }
+    write_show_settings(p, &mut body);
 
     let mut content = W::new();
     content.open("office:document-content", root("content"));
