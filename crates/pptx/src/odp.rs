@@ -649,6 +649,86 @@ fn preset_for(kind: &str) -> &'static str {
     }
 }
 
+/// Custom geometry from `draw:enhanced-path` and `svg:viewBox` (ODF 1.3 Part 3 §19.145, §19.570):
+/// `M L C Q Z` drawing commands, `N` ends a sub-path, `F` turns its fill off and `S` its stroke.
+/// `None` for anything else (equations, modifiers, arcs), a bad set count, a bad view box or no drawing.
+fn enhanced_path_geom(g: &El) -> Option<Geom> {
+    let vb: Vec<f64> = g
+        .attr("viewBox")?
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty())
+        .map(|t| t.parse::<f64>().ok().filter(|v| v.is_finite()))
+        .collect::<Option<_>>()?;
+    let [min_x, min_y, w, h] = vb[..] else { return None };
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let mut paths = Vec::new();
+    let mut cur = deckcraft_model::CustomPath { w, h, d: String::new(), fill: deckcraft_geom::preset::FillMode::Norm, stroke: true };
+    let mut cmd: Option<char> = None;
+    let mut nums: Vec<f64> = Vec::new();
+    let tokens = g.attr("enhanced-path")?.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty());
+    for t in tokens.map(Some).chain(std::iter::once(None)) {
+        if let Some(t) = t
+            && let Ok(v) = t.parse::<f64>()
+        {
+            if !v.is_finite() || cmd.is_none() {
+                return None;
+            }
+            nums.push(v);
+            continue;
+        }
+        // A command letter (or the end): flush the pending command's number sets.
+        if let Some(c) = cmd.take() {
+            let per = match c {
+                'M' | 'L' => 2,
+                'C' => 6,
+                'Q' => 4,
+                _ => 0,
+            };
+            if per == 0 || nums.is_empty() || nums.len() % per != 0 {
+                return None;
+            }
+            for (i, set) in nums.chunks(per).enumerate() {
+                let letter = if c == 'M' && i > 0 { 'L' } else { c };
+                if !cur.d.is_empty() {
+                    cur.d.push(' ');
+                }
+                cur.d.push(letter);
+                for (j, v) in set.iter().enumerate() {
+                    let v = if j % 2 == 0 { v - min_x } else { v - min_y };
+                    cur.d.push_str(&format!(" {v}"));
+                }
+            }
+            nums.clear();
+        }
+        let Some(t) = t else { break };
+        match t {
+            "M" | "L" | "C" | "Q" => cmd = t.chars().next(),
+            // A close with nothing drawn before it does not make a sub-path.
+            "Z" => {
+                if !cur.d.is_empty() {
+                    cur.d.push_str(" Z");
+                }
+            }
+            "F" => cur.fill = deckcraft_geom::preset::FillMode::None,
+            "S" => cur.stroke = false,
+            "N" => {
+                let next = deckcraft_model::CustomPath { w, h, d: String::new(), fill: deckcraft_geom::preset::FillMode::Norm, stroke: true };
+                let done = std::mem::replace(&mut cur, next);
+                if !done.d.is_empty() {
+                    paths.push(done);
+                }
+            }
+            _ => return None,
+        }
+    }
+    if !cur.d.is_empty() {
+        paths.push(cur);
+    }
+    if paths.is_empty() { None } else { Some(Geom::custom(paths)) }
+}
+
 /// A new shape with a fresh id, or `None` when the deck has no ids left.
 fn new_shape(p: &mut Presentation, name: &str, x: Xfrm) -> Option<Shape> {
     let id = ShapeId(p.alloc_id()?);
@@ -753,6 +833,13 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
             };
             let Some(mut sh) = new_shape(p, name, x) else { return };
             sh.geom = Geom::preset(preset_for(kind));
+            if el.local() == "custom-shape"
+                && let Some(g) = el.child("enhanced-geometry")
+                && (g.attr("type").is_none() || (preset_for(kind) == "rect" && kind != "rectangle" && kind != "rect"))
+                && let Some(geom) = enhanced_path_geom(g)
+            {
+                sh.geom = geom;
+            }
             sh.fill = graphic_fill(cx, style, true).or(Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0x72, 0x9f, 0xcf)))));
             sh.line = graphic_line(cx, style).or(Some(Line::solid(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)), 0.75)));
             apply_shadow(cx, style, &mut sh);
