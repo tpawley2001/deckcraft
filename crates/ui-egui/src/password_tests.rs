@@ -39,7 +39,15 @@ fn prompt(h: &Harness<'static, SlideApp>) -> Option<Value> {
 
 /// The texts of the notices posted to the main window.
 fn notices(h: &Harness<'static, SlideApp>) -> Vec<String> {
-    craft::ui::runtime::toast::cards(&h.ctx, &WindowKey::main()).iter().map(|c| c.toast.message.as_str().to_string()).collect()
+    // This tree's notices carry their text as the card's title; the message holds any detail.
+    craft::ui::runtime::toast::cards(&h.ctx, &WindowKey::main())
+        .iter()
+        .map(|c| {
+            let title = c.toast.title.as_ref().map(|t| t.as_str().to_string()).unwrap_or_default();
+            [title, c.toast.message.as_str().to_string()].join(" ").trim().to_string()
+        })
+        .filter(|t| !t.is_empty())
+        .collect()
 }
 
 /// Run passes until the background read finishes: the derivation can take a while on a slow machine.
@@ -134,10 +142,11 @@ fn the_dialog_opens_in_the_background_and_restores_the_typed_password() {
     let mut h = harness();
     assert!(h.state_mut().open_path(ENCRYPTED).is_err());
     h.run_steps(2);
-    // A masked field is a `PasswordInput` to accessibility, not a `TextInput`.
-    h.get_by_role(Role::PasswordInput).focus();
+    // A masked field is a `PasswordInput` to accessibility, not a `TextInput`. The labelled node is
+    // the field; the editor inside it is a second, unnamed `PasswordInput`.
+    h.get_by_role_and_label(Role::PasswordInput, "Password").focus();
     h.run_steps(1);
-    h.get_by_role(Role::PasswordInput).type_text("nope");
+    h.get_by_role_and_label(Role::PasswordInput, "Password").type_text("nope");
     h.run_steps(2);
     let typed = prompt(&h).and_then(|d| d.get("password").and_then(Value::as_str).map(str::to_string));
     assert_eq!(typed.as_deref(), Some("nope"), "the dialog's field took the typed password");
