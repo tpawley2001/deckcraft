@@ -965,8 +965,8 @@ fn box_arc(out: &mut PathOut, join: char, v: &[f64], clockwise: bool) -> Option<
 }
 
 /// `T`/`U`: centre `cx cy`, radii `w h`, start and end angles in degrees, counter-clockwise on the
-/// page from the positive x axis. The size is taken as the radii, as files in the wild use it:
-/// an ellipse filling a 21600 box is written `U 10800 10800 10800 10800 0 360`.
+/// page from the positive x axis. The two size values are read as the radii, which is how
+/// saved files use them: a full ellipse filling its view box gives half the box as `w h`.
 fn angle_arc(out: &mut PathOut, join: char, v: &[f64]) -> Option<()> {
     let [cx, cy, w, h, t0, t1] = *v else { return None };
     let mut sweep = (t1 - t0).rem_euclid(360.0);
