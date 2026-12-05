@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-04 · **Change:** minor (D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
+> **Last updated:** 2026-12-04 · **Change:** minor (D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -162,10 +162,15 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 ### OpenDocument `.odp` opens and saves a subset
 - **Evidence:** PowerPoint opens and saves `.odp`. `crates/pptx/src/odp.rs` imports pages, text
   frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
-  lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
+  lines, pictures, tables (widths, fills, merges), groups, rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
-  (`draw:shadow*`) are read. Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
+  (`draw:shadow*`) are read. Embedded charts (bar, column, line, area,
+  pie, doughnut, scatter, radar) open as editable charts from the object's local data table, with
+  title and legend position but default styling; other chart classes and charts without a local
+  table open as their replacement picture. The main sequence's entrance, exit and motion-path
+  effects (order, start, delay, duration, target, wipe direction) are read; emphasis and triggered
+  animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
   outer shadows (offset, colour, opacity; no blur) and entrance, exit and motion-path animations.
@@ -174,7 +179,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   (a blended colour), masters and layouts as editable masters (shapes are written with explicit
   formatting on one `Default` master).
 - **Impact:** LibreOffice users and public-sector exchange.
-- **Estimate:** 6–10 h (charts as ODF charts, effects, emphasis animations, real master pages).
+- **Estimate:** 6–10 h (charts as ODF charts, effects, emphasis animations (read and write), real master pages).
 
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
@@ -539,9 +544,12 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-04 | minor | D0769: OpenDocument `.odp` import: a `draw:object` chart frame of class bar, line, area, circle, ring, scatter, radar or filled-radar opens as an editable chart (type, stacked/percent/horizontal variants, series, categories, scatter X values, title, legend position) built from the object's local table (ODF 1.3 Part 3 §11); other classes keep the replacement picture. Tests `crates/pptx/tests/odp_chart_import.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0768: legacy `.ppt` colour emphasis effects (Fill, Line and Font Color, Color Pulse) keep the `colorTo` of their `TimeColorBehaviorAtom`, RGB or a scheme index resolved against the slide's scheme; by/from and HSL colours are not read. Tests `crates/ppt/src/tests_pp10_emphasis_color.rs`. Scores unchanged |
 | 2026-12-02 | minor | D0763: `.odp` outer shadows: a shape's, picture's or connector's outer shadow is saved as the ODF 1.3 `draw:shadow*` graphic properties (offset, colour, opacity) and read back from them on open (blur from a `shadow-blur` attribute when present). Other effects are still lost. Tests `crates/pptx/tests/it/odp_shadow.rs`. Scores unchanged |
+| 2026-12-04 | trivial | D0770: `.odp` grouped drawings (`draw:g`) open as one group shape (nested groups nest; children keep their positions) instead of being flattened, so they move as a unit and save as `p:grpSp`. Test `crates/pptx/tests/odp_groups.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0743 (storytold/deckcraft#2463): dashed and dotted chart lines (`a:prstDash`, `a:custDash`) on series lines, bar/area/pie/bubble borders, gridlines, axes, the chart frame, marker outlines and line legend keys draw dashed, in multiples of the line width as shapes do, and are read and saved with the chart. Tests `crates/render/src/tests_chart_dash.rs`, `crates/pptx/tests/it/chart_line_dash.rs`. Scores unchanged |
+| 2026-12-04 | minor | D0765: `.odp` open reads the main sequence's entrance, exit and motion-path effects (order, start, delay, duration, target, wipe direction), so Save As `.odp` and reopen keeps them; the writer saves wipe directions (`t`/`b`/`l`/`r`) and exit effects under their own names. Emphasis still dropped. Tests `crates/pptx/tests/it/odp_anim_import.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |
 | 2026-12-01 | trivial | D0739 (from storytold/deckcraft#1494): a chart made here is saved with the label size it is drawn at (frame-scaled) on its axes and legend and its title at the drawn size, besides its gridline, axis-line and text colours, so PowerPoint does not draw it at 10 pt; imported charts keep their file's styling or none (`crates/pptx/tests/chart_saved_styling.rs`). Scores unchanged. |
 | 2026-12-01 | trivial | D0738 (from storytold/deckcraft#487): Insert › Chart and Chart Design › Change Chart Type show the main chart types as tiles with a sample of each type drawn in theme series colours (Change Chart Type marks the current type); the other types stay listed by name. Test `chartgallery`. Scores unchanged |
