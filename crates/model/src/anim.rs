@@ -371,6 +371,9 @@ pub struct Animation {
     /// After animation: dim to colour, hide, hide on next click.
     pub after: Option<String>,
     pub sound: Option<crate::MediaId>,
+    /// [Stop Previous Sound]: every sound still playing stops when this effect starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_sound: bool,
     pub smooth_start: f64,
     pub smooth_end: f64,
     pub bounce_end: f64,
@@ -595,6 +598,7 @@ impl Default for Animation {
             preset_subtype: None,
             after: None,
             sound: None,
+            stop_sound: false,
             smooth_start: 0.0,
             smooth_end: 0.0,
             bounce_end: 0.0,

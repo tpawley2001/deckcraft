@@ -943,7 +943,7 @@ impl<'a> Ctx<'a> {
         let mut shapes: Vec<Shape> = drawing.shapes.iter().filter_map(|r| self.shape(r, &scope, 0, TOP)).collect();
         self.glue_connectors(&mut shapes, &drawing.rules);
         let builds = std::mem::take(&mut self.builds);
-        let mut animations = crate::pp10::animations(&s.rec, &std::mem::take(&mut self.pp10_spids), &shapes);
+        let mut animations = crate::pp10::animations(&s.rec, &std::mem::take(&mut self.pp10_spids), &shapes, &scheme);
         if animations.is_empty() {
             animations = crate::anim::animations(builds, &shapes, &scheme, &self.sounds);
         }

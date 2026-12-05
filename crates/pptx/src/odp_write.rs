@@ -8,8 +8,9 @@
 //! and dotted patterns a blended colour; picture fills become bitmap fills. Charts (and objects
 //! we only keep) are written as pictures drawn by the caller's hook; audio and video are embedded
 //! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
-//! animation nodes (other effects fall back to a fade or are left out). Not written yet: shadows
-//! and other effects, emphasis animations.
+//! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
+//! becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
+//! yet: other effects (inner shadows, glow, soft edges, reflection), emphasis animations.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -462,10 +463,26 @@ fn line_props(o: &mut Out, ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, Strin
     v
 }
 
+/// The resolved outer shadow as ODF `draw:shadow*` graphic properties (none without one).
+fn shadow_props(ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, String)> {
+    let (e, ph) = resolve::effects(ctx, shape);
+    let Some(s) = e.and_then(|e| e.outer_shadow).filter(|s| !s.inner) else { return Vec::new() };
+    let (dist, dir) = (if s.dist.is_finite() { s.dist } else { 0.0 }, if s.dir.is_finite() { s.dir } else { 0.0 }.to_radians());
+    let c = ctx.color(&s.color, ph);
+    vec![
+        ("draw:shadow", "visible".into()),
+        ("draw:shadow-offset-x", cm(dist * dir.cos())),
+        ("draw:shadow-offset-y", cm(dist * dir.sin())),
+        ("draw:shadow-color", hex(c)),
+        ("draw:shadow-opacity", format!("{}%", (c.a as f64 / 255.0 * 100.0).round())),
+    ]
+}
+
 fn graphic_style(o: &mut Out, ctx: &Ctx, shape: &Shape, with_text: bool) -> String {
     let (f, ph) = resolve::fill(ctx, shape);
     let mut a = fill_props(o, ctx, f.as_ref(), ph);
     a.extend(line_props(o, ctx, shape));
+    a.extend(shadow_props(ctx, shape));
     if with_text {
         let b = resolve::body(ctx, shape);
         let va = match b.anchor {
@@ -738,6 +755,7 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             };
             let mut a = vec![("draw:fill", "none".to_string())];
             a.extend(line_props(o, ctx, sh));
+            a.extend(shadow_props(ctx, sh));
             if let Some(clip) = clip(o.pres, fill) {
                 a.push(("fo:clip", clip));
             }
@@ -995,20 +1013,28 @@ fn table(o: &mut Out, ctx: &Ctx, sh: &Shape, t: &Table, xf: Xfrm, name: &str, w:
     w.push_str("</table:table></draw:frame>");
 }
 
-/// What an animation becomes in ODF: (preset class, preset id, smil transition type/subtype).
-fn anim_kind(a: &deckcraft_model::anim::Animation) -> Option<(&'static str, String, Option<(&'static str, &'static str)>)> {
+/// An ODF transition filter: `smil:type`, `smil:subtype` and whether it runs reversed.
+type Filter = (&'static str, &'static str, bool);
+
+/// What an animation becomes in ODF: (preset class, preset id, smil transition filter).
+fn anim_kind(a: &deckcraft_model::anim::Animation) -> Option<(&'static str, String, Option<Filter>)> {
     use deckcraft_model::anim::AnimClass;
     let filter = match a.effect.as_str() {
         "appear" | "disappear" => None,
-        "wipe" => Some(("barWipe", if matches!(a.option.as_str(), "u" | "d" | "fromTop" | "fromBottom") { "topToBottom" } else { "leftToRight" })),
-        "split" => Some(("barnDoorWipe", "vertical")),
-        "wheel" => Some(("pinWheelWipe", "oneBlade")),
-        "circle" | "shape" => Some(("ellipseWipe", "circle")),
-        "dissolve" | "dissolveIn" | "dissolveOut" => Some(("dissolve", "defaultSubtype")),
-        "checkerboard" => Some(("checkerBoardWipe", "across")),
-        "blinds" => Some(("blindsWipe", "vertical")),
-        "randomBars" => Some(("randomBarWipe", "vertical")),
-        _ => Some(("fade", "crossfade")),
+        "wipe" | "wipeOut" => Some(match a.option.as_str() {
+            "t" => ("barWipe", "topToBottom", false),
+            "b" => ("barWipe", "topToBottom", true),
+            "r" => ("barWipe", "leftToRight", true),
+            _ => ("barWipe", "leftToRight", false),
+        }),
+        "split" | "splitOut" => Some(("barnDoorWipe", "vertical", false)),
+        "wheel" | "wheelOut" => Some(("pinWheelWipe", "oneBlade", false)),
+        "circle" | "shape" | "shapeOut" => Some(("ellipseWipe", "circle", false)),
+        "dissolve" | "dissolveIn" | "dissolveOut" => Some(("dissolve", "defaultSubtype", false)),
+        "checkerboard" | "checkerboardOut" => Some(("checkerBoardWipe", "across", false)),
+        "blinds" | "blindsOut" => Some(("blindsWipe", "vertical", false)),
+        "randomBars" | "randomBarsOut" => Some(("randomBarWipe", "vertical", false)),
+        _ => Some(("fade", "crossfade", false)),
     };
     match a.class {
         AnimClass::Entrance => Some(("entrance", format!("ooo-entrance-{}", if filter.is_none() { "appear" } else { "fade-in" }), filter)),
@@ -1016,6 +1042,10 @@ fn anim_kind(a: &deckcraft_model::anim::Animation) -> Option<(&'static str, Stri
         AnimClass::Path => a.path.as_ref().map(|_| ("motion-path", "ooo-motionpath-custom".to_string(), None)),
         _ => None,
     }
+}
+
+fn reverse(rev: bool) -> &'static str {
+    if rev { " smil:direction=\"reverse\"" } else { "" }
 }
 
 fn secs(ms: u32) -> String {
@@ -1077,20 +1107,22 @@ fn animations(sl: &Slide, w: &mut String) {
                     w,
                     "<anim:set smil:begin=\"0s\" smil:dur=\"0.001s\" smil:fill=\"hold\" smil:targetElement=\"{target}\" smil:attributeName=\"visibility\" smil:to=\"visible\"/>"
                 );
-                if let Some((ty, sub)) = filter {
+                if let Some((ty, sub, rev)) = filter {
                     let _ = write!(
                         w,
-                        "<anim:transitionFilter smil:dur=\"{}\" smil:targetElement=\"{target}\" smil:type=\"{ty}\" smil:subtype=\"{sub}\"/>",
-                        secs(dur)
+                        "<anim:transitionFilter smil:dur=\"{}\" smil:targetElement=\"{target}\" smil:type=\"{ty}\" smil:subtype=\"{sub}\"{}/>",
+                        secs(dur),
+                        reverse(*rev)
                     );
                 }
             }
             "exit" => {
-                if let Some((ty, sub)) = filter {
+                if let Some((ty, sub, rev)) = filter {
                     let _ = write!(
                         w,
-                        "<anim:transitionFilter smil:dur=\"{}\" smil:targetElement=\"{target}\" smil:type=\"{ty}\" smil:subtype=\"{sub}\" smil:mode=\"out\"/>",
-                        secs(dur)
+                        "<anim:transitionFilter smil:dur=\"{}\" smil:targetElement=\"{target}\" smil:type=\"{ty}\" smil:subtype=\"{sub}\"{} smil:mode=\"out\"/>",
+                        secs(dur),
+                        reverse(*rev)
                     );
                 }
                 let end = if filter.is_some() { dur } else { 0 };

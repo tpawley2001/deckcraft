@@ -480,7 +480,7 @@ fn report_damage(s: &mut Session, damaged: &Damage) -> Result<()> {
     Ok(())
 }
 
-/// Encode the presentation in `format` (`deckcraft`, `pptx`, `potx`, `ppsx`, `pptm`, `potm`, `ppsm`, `outline`, `pdf`, `gif`, `picture-presentation`).
+/// Encode the presentation in `format` (`deckcraft`, `pptx`, `potx`, `ppsx`, `pptm`, `potm`, `ppsm`, `outline`, `txt`, `pdf`, `gif`, `picture-presentation`).
 pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
     match format {
         f @ ("pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm") => {
@@ -490,7 +490,8 @@ pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
             let doc = fresh.as_ref().unwrap_or(doc);
             deckcraft_pptx::export_with_thumbnail(doc, f, crate::thumbnail::jpeg(doc)).map_err(|e| EngineError::Other(e.to_string()))
         }
-        "outline" | "txt" => Ok(deckcraft_format::slides_to_outline(doc).into_bytes()),
+        "outline" => Ok(deckcraft_format::slides_to_outline(doc).into_bytes()),
+        "txt" => Ok(outline_txt_bytes(&deckcraft_format::slides_to_outline(doc))),
         "rtf" => Ok(deckcraft_format::rtf::slides_to_rtf(doc).into_bytes()),
         "odp" => odp_bytes(doc),
         "pdf" => deckcraft_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
@@ -523,6 +524,16 @@ fn odp_bytes(doc: &Presentation) -> Result<Vec<u8>> {
     };
     let hooks = deckcraft_pptx::odp_write::Hooks { cell_look: Some(&look), picture: Some(&picture) };
     deckcraft_pptx::odp_write::export_odp_with(doc, hooks).map_err(|e| EngineError::Other(e.to_string()))
+}
+
+/// The `.txt` outline bytes: CRLF for the reference app, without doubling a CR that is
+/// already in the text. A lone CR is an in-paragraph character, not a line break, so it becomes
+/// a space (as `slides_to_outline` does for a vertical tab): writing it as CRLF would split the
+/// paragraph into an unindented line on re-import. `TextBody::from_text` normalizes CR and CRLF
+/// (`text.rs:739`), but imported text can still carry one, so normalize before adding CRLF.
+/// Crate-visible so the regression test can feed it a CRLF string directly.
+pub(crate) fn outline_txt_bytes(text: &str) -> Vec<u8> {
+    text.replace("\r\n", "\n").replace('\r', " ").replace('\n', "\r\n").into_bytes()
 }
 
 /// Paper sizes for notes and handouts, for the UI's Print page.
@@ -667,6 +678,12 @@ fn same_save_format(path: &str, path_format: &str, format: &str) -> bool {
         || matches!((path_format, format), ("jpeg", "jpg") | ("jpg", "jpeg") | ("tiff", "tif") | ("tif", "tiff") | ("pptx", "picture-presentation"))
 }
 
+/// `.txt` needs CRLF for the reference app's outline importer; every other outline target
+/// keeps LF.
+fn outline_format<'a>(path: &str, format: &'a str) -> &'a str {
+    if format == "outline" && path.to_ascii_lowercase().ends_with(".txt") { "txt" } else { format }
+}
+
 /// Animated GIF bytes for `doc` with the options in `p` (see [`crate::gif_export::GifOptions::from_params`]).
 pub fn gif_bytes(doc: &Presentation, p: &Value) -> Result<Vec<u8>> {
     Ok(crate::gif_export::encode(doc, &crate::gif_export::GifOptions::from_params(p)?)?.bytes)
@@ -700,7 +717,9 @@ pub fn format_for_path(path: &str) -> &'static str {
         "pdf"
     } else if l.ends_with(".gif") {
         "gif"
-    } else if l.ends_with(".txt") || l.ends_with(".md") {
+    } else if l.ends_with(".txt") {
+        "txt"
+    } else if l.ends_with(".md") {
         "outline"
     } else if l.ends_with(".rtf") {
         "rtf"
@@ -748,6 +767,7 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
             "{path}: format `{format}` does not match the file type; save as {path_format} or choose a matching extension"
         )));
     }
+    let format = outline_format(&path, format);
     let bytes = save_bytes(&s.doc()?.doc, format)?;
     write_file(&path, &bytes)?;
     mark_saved(s, Some(path.clone()))?;
@@ -1004,6 +1024,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         }
         None => writable_format(&path)?.to_string(),
     };
+    let format = outline_format(&path, &format).to_string();
     let st = s.doc()?;
     let scale = finite_scale(f64_or(p, "scale", 2.0));
     let transparent = bool_or(p, "transparentBackground", false);

@@ -3,8 +3,11 @@
 //! A first slice: slides, their size, text frames (paragraphs, lists, spans with font, size,
 //! bold, italic, underline, colour, alignment), rectangles, ellipses and the common custom shapes
 //! with their fill and outline, lines, pictures, tables, groups (flattened), rotation and speaker
-//! notes. Each master page becomes a layout carrying its background and decorative shapes.
-//! Everything else is skipped. Sizes, counts and depths are bounded as in the PPTX reader.
+//! notes. Embedded chart objects of the common classes open as editable charts from their local
+//! data table (`odp_chart`); other charts open as their replacement picture. Each master page
+//! becomes a layout carrying its background and decorative shapes. The main sequence's entrance,
+//! exit and motion-path effects become animations. Everything else is skipped.
+//! Sizes, counts and depths are bounded as in the PPTX reader.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -12,9 +15,10 @@ use std::sync::Arc;
 
 use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
+use deckcraft_model::style::Shadow;
 use deckcraft_model::table::{Cell, Row, Table};
 use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, Spacing, TextBody};
-use deckcraft_model::{ColorRef, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
+use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
 use crate::xml::{El, Node};
@@ -27,6 +31,8 @@ const MAX_SHAPES: usize = 20_000;
 const MAX_GROUP_DEPTH: usize = 16;
 const MAX_MASTERS: usize = 200;
 const MAX_TABLE: usize = 1_000;
+/// Animation effects read per page.
+const MAX_EFFECTS: usize = 10_000;
 
 /// Is this an OpenDocument presentation? A zip whose `mimetype` entry says so or, failing that,
 /// whose `META-INF/manifest.xml` gives that media type for the package root (ODF 1.3 Part 2,
@@ -48,6 +54,52 @@ pub fn sniff(bytes: &[u8]) -> bool {
     let Some(manifest) = entry(&mut z, "META-INF/manifest.xml", MAX_XML) else { return false };
     let Ok(doc) = crate::xml::parse(&manifest) else { return false };
     doc.root.children_named("file-entry").any(|e| e.attr("full-path") == Some("/") && e.attr("media-type").map(str::trim) == Some(MIME))
+}
+
+/// The picture a `draw:frame` shows: its `draw:image` alternatives are in order of preference (ODF 1.3
+/// Part 3 §10.4.2), so the first readable one whose bytes are a raster or metafile type we draw wins;
+/// failing that, the first readable one (an SVG-only frame still opens as a picture). Returns the file
+/// name and its bytes.
+fn frame_image(cx: &mut Ctx, el: &El) -> Option<(String, Vec<u8>)> {
+    let mut fallback = None;
+    for img in el.children_named("image") {
+        let Some(href) = img.attr("href") else { continue };
+        if href.contains("://") {
+            continue;
+        }
+        let Some(data) = entry(&mut cx.zip, href.trim_start_matches("./"), MAX_MEDIA) else { continue };
+        let file = href.rsplit('/').next().unwrap_or(href).to_string();
+        if drawable_type(&data).is_some() {
+            return Some((file, data));
+        }
+        if fallback.is_none() {
+            fallback = Some((file, data));
+        }
+    }
+    fallback
+}
+
+/// The content type of raster or metafile bytes we can draw, from their signature (not the file name).
+fn drawable_type(b: &[u8]) -> Option<&'static str> {
+    let le32 = |i: usize| b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    let le16 = |i: usize| b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if b.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if b.starts_with(b"II*\0") || b.starts_with(b"MM\0*") {
+        Some("image/tiff")
+    } else if le32(0) == Some(1) && le32(40) == Some(0x464D_4520) {
+        Some("image/x-emf")
+    } else if b.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A]) || (matches!(le16(0), Some(1 | 2)) && le16(2) == Some(9)) {
+        Some("image/x-wmf")
+    } else {
+        None
+    }
 }
 
 fn entry(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, name: &str, max: u64) -> Option<Vec<u8>> {
@@ -96,6 +148,8 @@ struct Styles {
     defaults: HashMap<String, Style>,
     /// `draw:gradient` definitions by name.
     gradients: HashMap<String, El>,
+    /// `draw:hatch` definitions by name.
+    hatches: HashMap<String, El>,
     /// `draw:fill-image` picture paths by name.
     images: HashMap<String, String>,
 }
@@ -106,6 +160,10 @@ impl Styles {
             if let Some(n) = st.attr("name") {
                 if st.is("gradient") {
                     self.gradients.insert(n.to_string(), st.clone());
+                    continue;
+                }
+                if st.is("hatch") {
+                    self.hatches.insert(n.to_string(), st.clone());
                     continue;
                 }
                 if st.is("fill-image") {
@@ -154,6 +212,8 @@ struct Ctx<'a> {
     shapes: usize,
     /// Fill images by name, added to the presentation's media.
     images: HashMap<String, deckcraft_model::MediaId>,
+    /// The current page's shapes by their `draw:id` / `xml:id`, for animation targets.
+    ids: HashMap<String, ShapeId>,
 }
 
 /// Read an `.odp` package.
@@ -182,7 +242,7 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
     let mut p = defaults::blank_presentation(size, Default::default(), false);
     let layout = defaults::layout_of_kind(&p, LayoutType::Blank).or_else(|| p.masters.first().and_then(|m| m.layouts.first().map(|l| l.id)));
     let Some(layout) = layout else { return Err(PptxError::Unsupported("no layout".into())) };
-    let mut cx = Ctx { styles, zip, shapes: 0, images: HashMap::new() };
+    let mut cx = Ctx { styles, zip, shapes: 0, images: HashMap::new(), ids: HashMap::new() };
     let named: Vec<(String, String)> = cx.styles.images.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     for (name, path) in named.into_iter().take(MAX_MASTERS) {
         if !path.contains("://")
@@ -233,6 +293,7 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         slide.background = page_background(&cx, page.attr("style-name"));
         slide.transition = page_transition(&cx, page.attr("style-name"));
         slide.name = page.attr("name").unwrap_or("").to_string();
+        cx.ids.clear();
         for el in page.elements() {
             if el.is("notes") {
                 for f in el.children_named("frame") {
@@ -246,6 +307,7 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
                 shapes_of(&mut cx, &mut p, el, &mut slide.shapes, 0);
             }
         }
+        slide.animations = page_animations(page, &cx.ids);
         p.slides.push(Arc::new(slide));
     }
     if p.slides.is_empty()
@@ -341,7 +403,7 @@ fn iso_ms(d: &str) -> Option<u32> {
     (total.is_finite()).then(|| (total * 1000.0).min(86_400_000.0) as u32)
 }
 
-/// A fill from style properties read through `g`: solid, gradient, bitmap or none. `implicit`: a
+/// A fill from style properties read through `g`: solid, gradient, bitmap, hatch or none. `implicit`: a
 /// fill colour with no `draw:fill` counts as solid.
 fn fill_from(cx: &Ctx, g: &dyn Fn(&str) -> Option<String>, implicit: bool) -> Option<Fill> {
     match g("fill").as_deref() {
@@ -361,9 +423,50 @@ fn fill_from(cx: &Ctx, g: &dyn Fn(&str) -> Option<String>, implicit: bool) -> Op
                 Fill::Picture(pf)
             })
             .or_else(|| g("fill-color").and_then(|c| color(&c)).map(Fill::solid)),
-        // Solid, and hatches by their background colour.
+        Some("hatch") => g("fill-hatch-name").and_then(|n| hatch(cx, &n, g)).or_else(|| g("fill-color").and_then(|c| color(&c)).map(Fill::solid)),
         _ => g("fill-color").and_then(|c| color(&c)).map(Fill::solid),
     }
+}
+
+/// A `draw:hatch` as the nearest line pattern: its style, angle (snapped to 45 degrees) and line
+/// distance pick the preset. The background is `draw:fill-color` when the hatch is drawn over a
+/// solid fill, else transparent.
+fn hatch(cx: &Ctx, name: &str, g: &dyn Fn(&str) -> Option<String>) -> Option<Fill> {
+    use deckcraft_model::ColorTransform;
+    use deckcraft_model::style::PatternFill;
+    let el = cx.styles.hatches.get(name)?;
+    let double = matches!(el.attr("style"), Some("double" | "triple"));
+    let tenths: f64 = el.attr("rotation").and_then(|r| r.trim().parse().ok()).filter(|r: &f64| r.is_finite()).unwrap_or(0.0);
+    let deg = (tenths / 10.0).rem_euclid(180.0);
+    // Nearest of 0, 45, 90, 135 (180 wraps to 0); ties go to the lower angle.
+    let angle = [0.0, 45.0, 90.0, 135.0, 180.0]
+        .into_iter()
+        .fold((0.0_f64, f64::INFINITY), |best, a| if (deg - a).abs() < best.1 { (a, (deg - a).abs()) } else { best })
+        .0 as u32
+        % 180;
+    let dist = el.attr("distance").and_then(length).unwrap_or(6.0);
+    let candidates: &[(f64, &str)] = match (double, angle) {
+        (false, 0) => &[(3.0, "narHorz"), (4.0, "dkHorz"), (6.0, "horz")],
+        (false, 90) => &[(3.0, "narVert"), (4.0, "dkVert"), (6.0, "vert")],
+        (false, 45) => &[(3.0, "ltUpDiag"), (5.0, "upDiag")],
+        (false, _) => &[(3.0, "ltDnDiag"), (5.0, "dnDiag")],
+        (true, 0 | 90) => &[(3.0, "smGrid"), (6.0, "cross")],
+        (true, _) => &[(5.0, "diagCross")],
+    };
+    let preset = candidates
+        .iter()
+        .fold(None::<(&str, f64)>, |best, &(d, p)| match best {
+            Some((_, bd)) if (dist - d).abs() >= bd => best,
+            _ => Some((p, (dist - d).abs())),
+        })?
+        .0;
+    let fg = el.attr("color").and_then(color).unwrap_or_else(|| ColorRef::rgb(Rgba::BLACK));
+    let bg = if g("fill-hatch-solid").as_deref() == Some("true") {
+        g("fill-color").and_then(|c| color(&c)).unwrap_or_else(|| ColorRef::rgb(Rgba::WHITE))
+    } else {
+        ColorRef::rgb(Rgba::WHITE).with(ColorTransform::Alpha(0))
+    };
+    Some(Fill::Pattern(PatternFill { preset: preset.into(), fg, bg }))
 }
 
 /// A `draw:gradient`: linear and axial become linear stops, the rest path gradients centred on
@@ -467,6 +570,46 @@ fn graphic_line(cx: &Ctx, style: Option<&str>) -> Option<Line> {
     }
 }
 
+/// The outer shadow of a drawing's style (`draw:shadow="visible"`), or `None`.
+fn graphic_shadow(cx: &Ctx, style: Option<&str>) -> Option<Shadow> {
+    let g = |k: &str| cx.styles.get("graphic", style, k).or_else(|| cx.styles.get("presentation", style, k));
+    if g("shadow").as_deref().map(str::trim) != Some("visible") {
+        return None;
+    }
+    let off = |k: &str| g(k).and_then(|v| length(&v)).unwrap_or(0.0);
+    let (dx, dy) = (off("shadow-offset-x"), off("shadow-offset-y"));
+    let rgb = g("shadow-color").and_then(|c| Rgba::from_hex(c.trim().trim_start_matches('#'))).unwrap_or(Rgba::rgb(0x80, 0x80, 0x80));
+    let pct = g("shadow-opacity")
+        .and_then(|v| v.trim().trim_end_matches('%').trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .unwrap_or(100.0)
+        .clamp(0.0, 100.0);
+    let a = (pct / 100.0 * 255.0).round() as u8;
+    let dist = dx.hypot(dy);
+    let dir = if dist > 0.0 { dy.atan2(dx).to_degrees().rem_euclid(360.0) } else { 0.0 };
+    let blur = g("shadow-blur").and_then(|v| length(&v)).unwrap_or(0.0).max(0.0);
+    Some(Shadow {
+        color: ColorRef::rgb(Rgba { a, ..rgb }),
+        blur,
+        dist,
+        dir: if dir.is_finite() && dir < 360.0 { dir } else { 0.0 },
+        inner: false,
+        sx: 1.0,
+        sy: 1.0,
+        kx: 0.0,
+        ky: 0.0,
+        align: String::new(),
+        rotate_with_shape: true,
+    })
+}
+
+/// Set a shape's outer shadow from its style, keeping its other effects.
+fn apply_shadow(cx: &Ctx, style: Option<&str>, sh: &mut Shape) {
+    if let Some(s) = graphic_shadow(cx, style) {
+        sh.effects.get_or_insert_with(Effects::default).outer_shadow = Some(s);
+    }
+}
+
 fn preset_for(kind: &str) -> &'static str {
     match kind {
         "ellipse" | "circle" => "ellipse",
@@ -506,13 +649,105 @@ fn preset_for(kind: &str) -> &'static str {
     }
 }
 
+/// Custom geometry from `draw:enhanced-path` and `svg:viewBox` (ODF 1.3 Part 3 §19.145, §19.570):
+/// `M L C Q Z` drawing commands, `N` ends a sub-path, `F` turns its fill off and `S` its stroke.
+/// `None` for anything else (equations, modifiers, arcs), a bad set count, a bad view box or no drawing.
+fn enhanced_path_geom(g: &El) -> Option<Geom> {
+    let vb: Vec<f64> = g
+        .attr("viewBox")?
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty())
+        .map(|t| t.parse::<f64>().ok().filter(|v| v.is_finite()))
+        .collect::<Option<_>>()?;
+    let [min_x, min_y, w, h] = vb[..] else { return None };
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let mut paths = Vec::new();
+    let mut cur = deckcraft_model::CustomPath { w, h, d: String::new(), fill: deckcraft_geom::preset::FillMode::Norm, stroke: true };
+    let mut cmd: Option<char> = None;
+    let mut nums: Vec<f64> = Vec::new();
+    let tokens = g.attr("enhanced-path")?.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty());
+    for t in tokens.map(Some).chain(std::iter::once(None)) {
+        if let Some(t) = t
+            && let Ok(v) = t.parse::<f64>()
+        {
+            if !v.is_finite() || cmd.is_none() {
+                return None;
+            }
+            nums.push(v);
+            continue;
+        }
+        // A command letter (or the end): flush the pending command's number sets.
+        if let Some(c) = cmd.take() {
+            let per = match c {
+                'M' | 'L' => 2,
+                'C' => 6,
+                'Q' => 4,
+                _ => 0,
+            };
+            if per == 0 || nums.is_empty() || !nums.len().is_multiple_of(per) {
+                return None;
+            }
+            for (i, set) in nums.chunks(per).enumerate() {
+                let letter = if c == 'M' && i > 0 { 'L' } else { c };
+                if !cur.d.is_empty() {
+                    cur.d.push(' ');
+                }
+                cur.d.push(letter);
+                for (j, v) in set.iter().enumerate() {
+                    let v = if j % 2 == 0 { v - min_x } else { v - min_y };
+                    cur.d.push_str(&format!(" {v}"));
+                }
+            }
+            nums.clear();
+        }
+        let Some(t) = t else { break };
+        match t {
+            "M" | "L" | "C" | "Q" => cmd = t.chars().next(),
+            // A close with nothing drawn before it does not make a sub-path.
+            "Z" => {
+                if !cur.d.is_empty() {
+                    cur.d.push_str(" Z");
+                }
+            }
+            "F" => cur.fill = deckcraft_geom::preset::FillMode::None,
+            "S" => cur.stroke = false,
+            "N" => {
+                let next = deckcraft_model::CustomPath { w, h, d: String::new(), fill: deckcraft_geom::preset::FillMode::Norm, stroke: true };
+                let done = std::mem::replace(&mut cur, next);
+                if !done.d.is_empty() {
+                    paths.push(done);
+                }
+            }
+            _ => return None,
+        }
+    }
+    if !cur.d.is_empty() {
+        paths.push(cur);
+    }
+    if paths.is_empty() { None } else { Some(Geom::custom(paths)) }
+}
+
 /// A new shape with a fresh id, or `None` when the deck has no ids left.
 fn new_shape(p: &mut Presentation, name: &str, x: Xfrm) -> Option<Shape> {
     let id = ShapeId(p.alloc_id()?);
     Some(Shape { id, name: if name.is_empty() { format!("Shape {}", id.0) } else { name.to_string() }, xfrm: Some(x), ..Default::default() })
 }
 
+/// Read `el` into `out`, recording its `draw:id` / `xml:id` against the first shape it gave (a
+/// flattened group's id names its first member).
 fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, depth: usize) {
+    let before = out.len();
+    shape_of(cx, p, el, out, depth);
+    if let Some(sh) = out.get(before) {
+        for (_, v) in el.attrs.iter().filter(|(k, _)| k.split_once(':').is_some_and(|(pre, local)| pre != "xmlns" && local == "id")) {
+            cx.ids.entry(v.clone()).or_insert(sh.id);
+        }
+    }
+}
+
+fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, depth: usize) {
     if cx.shapes >= MAX_SHAPES || depth > MAX_GROUP_DEPTH {
         return;
     }
@@ -520,22 +755,49 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
     let name = el.attr("name").unwrap_or("");
     match el.local() {
         "g" => {
+            // A grouped drawing (ODF 1.3 Part 3 §10.3.15) stays one group shape. Children keep their
+            // slide positions: the group's box and its child space are both the children's bounds.
+            let mut kids = Vec::new();
             for c in el.elements() {
-                shapes_of(cx, p, c, out, depth + 1);
+                shapes_of(cx, p, c, &mut kids, depth + 1);
             }
+            if kids.is_empty() {
+                return;
+            }
+            let bounds = kids.iter().filter_map(|k| k.xfrm.as_ref()).fold(None, |acc: Option<(f64, f64, f64, f64)>, x| {
+                let (x0, y0, x1, y1) = (x.x, x.y, x.x + x.w, x.y + x.h);
+                Some(match acc {
+                    Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
+                    None => (x0, y0, x1, y1),
+                })
+            });
+            let (x0, y0, x1, y1) = bounds.unwrap_or_default();
+            let bbox = Xfrm::new(x0, y0, x1 - x0, y1 - y0);
+            if !bbox.is_finite() {
+                return;
+            }
+            let Some(mut sh) = new_shape(p, name, bbox) else { return };
+            sh.kind = ShapeKind::Group { children: kids, child: bbox };
+            cx.shapes += 1;
+            out.push(sh);
         }
         "frame" => {
             let Some(x) = xfrm_of(el) else { return };
-            if let Some(img) = el.child("image")
-                && let Some(href) = img.attr("href")
-                && !href.contains("://")
-                && let Some(data) = entry(&mut cx.zip, href.trim_start_matches("./"), MAX_MEDIA)
-            {
-                let file = href.rsplit('/').next().unwrap_or(href);
-                let Some(media) = p.add_media(file, crate::mime_for(file), data) else { return };
+            if let Some(sh) = chart_frame(cx, p, el, name, x) {
+                cx.shapes += 1;
+                out.push(sh);
+                return;
+            }
+            if let Some((file, data)) = frame_image(cx, el) {
+                let ct = match crate::mime_for(&file) {
+                    "application/octet-stream" => drawable_type(&data).unwrap_or("application/octet-stream"),
+                    known => known,
+                };
+                let Some(media) = p.add_media(&file, ct, data) else { return };
                 let Some(mut sh) = new_shape(p, name, x) else { return };
                 sh.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media, ..Default::default() } };
                 sh.descr = el.child("desc").map(|d| d.text()).unwrap_or_default();
+                apply_shadow(cx, style, &mut sh);
                 cx.shapes += 1;
                 out.push(sh);
                 return;
@@ -554,6 +816,7 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
                 sh.text_box = true;
                 sh.fill = graphic_fill(cx, pstyle, false).or(Some(Fill::None));
                 sh.line = graphic_line(cx, pstyle).or(Some(Line::none()));
+                apply_shadow(cx, pstyle, &mut sh);
                 let mut body = text_body(cx, tb, class == "outline");
                 body_props(cx, pstyle, &mut body);
                 default_sizes(&mut body, class);
@@ -570,8 +833,16 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
             };
             let Some(mut sh) = new_shape(p, name, x) else { return };
             sh.geom = Geom::preset(preset_for(kind));
+            if el.local() == "custom-shape"
+                && let Some(g) = el.child("enhanced-geometry")
+                && (g.attr("type").is_none() || (preset_for(kind) == "rect" && kind != "rectangle" && kind != "rect"))
+                && let Some(geom) = enhanced_path_geom(g)
+            {
+                sh.geom = geom;
+            }
             sh.fill = graphic_fill(cx, style, true).or(Some(Fill::solid(ColorRef::rgb(Rgba::rgb(0x72, 0x9f, 0xcf)))));
             sh.line = graphic_line(cx, style).or(Some(Line::solid(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)), 0.75)));
+            apply_shadow(cx, style, &mut sh);
             if el.children_named("p").next().is_some() || el.children_named("list").next().is_some() {
                 let mut body = text_body(cx, el, false);
                 body.body.anchor = Some(Anchor::Middle);
@@ -596,11 +867,143 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
             let Some(mut sh) = new_shape(p, name, x) else { return };
             sh.geom = Geom::preset("line");
             sh.line = graphic_line(cx, style).or(Some(Line::solid(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)), 0.75)));
+            apply_shadow(cx, style, &mut sh);
             cx.shapes += 1;
             out.push(sh);
         }
         _ => {}
     }
+}
+
+/// A frame's embedded chart object (`draw:object` naming a package directory whose
+/// `content.xml` is an `office:chart`) as an editable chart shape; `None` when there is none or it
+/// can't be converted, so the frame's replacement picture is used instead.
+fn chart_frame(cx: &mut Ctx, p: &mut Presentation, el: &El, name: &str, x: Xfrm) -> Option<Shape> {
+    let href = el.child("object")?.attr("href")?;
+    if href.contains("://") {
+        return None;
+    }
+    let dir = href.trim_start_matches("./").trim_end_matches('/');
+    if dir.is_empty() {
+        return None;
+    }
+    let content = entry(&mut cx.zip, &format!("{dir}/content.xml"), MAX_XML)?;
+    let chart = crate::odp_chart::chart_from_object(&content)?;
+    let mut sh = new_shape(p, name, x)?;
+    sh.kind = ShapeKind::Chart(Box::new(chart));
+    Some(sh)
+}
+
+/// Seconds of a SMIL clock value (`0.250s`, `0.25`, `250ms`) as milliseconds; 0 when not numeric.
+fn smil_ms(v: Option<&str>) -> u32 {
+    let v = v.unwrap_or("").trim();
+    let (num, scale) = if let Some(n) = v.strip_suffix("ms") {
+        (n, 1.0)
+    } else if let Some(n) = v.strip_suffix('s') {
+        (n, 1000.0)
+    } else {
+        (v, 1000.0)
+    };
+    match num.trim().parse::<f64>() {
+        Ok(x) if x.is_finite() && x > 0.0 => (x * scale).round().min(86_400_000.0) as u32,
+        _ => 0,
+    }
+}
+
+/// The page's main-sequence entrance, exit and motion-path effects (ODF 1.3 Part 3 §19
+/// `presentation:preset-class`, `presentation:node-type`). Other classes are left out.
+fn page_animations(page: &El, ids: &HashMap<String, ShapeId>) -> Vec<deckcraft_model::anim::Animation> {
+    use deckcraft_model::anim::{self, AnimClass, AnimStart, Animation};
+    let mut out = Vec::new();
+    let Some(seq) = page
+        .children_named("par")
+        .filter(|e| e.attr("presentation:node-type") == Some("timing-root"))
+        .flat_map(|root| root.children_named("seq"))
+        .find(|e| e.attr("presentation:node-type") == Some("main-sequence"))
+    else {
+        return out;
+    };
+    // Depth-first in document order, bounded.
+    let mut stack: Vec<(&El, usize)> = seq.elements().map(|e| (e, 0)).collect();
+    stack.reverse();
+    while let Some((el, depth)) = stack.pop() {
+        if out.len() >= MAX_EFFECTS {
+            break;
+        }
+        let Some(class) = el.attr("presentation:preset-class") else {
+            if depth < crate::xml::MAX_DEPTH && (el.is("par") || el.is("seq")) {
+                let at = stack.len();
+                stack.extend(el.elements().map(|e| (e, depth + 1)));
+                if let Some(added) = stack.get_mut(at..) {
+                    added.reverse();
+                }
+            }
+            continue;
+        };
+        let class = match class {
+            "entrance" => AnimClass::Entrance,
+            "exit" => AnimClass::Exit,
+            "motion-path" => AnimClass::Path,
+            _ => continue,
+        };
+        let Some(shape) = el.elements().find_map(|c| c.attr("smil:targetElement")).and_then(|t| ids.get(t)).copied() else { continue };
+        let start = match el.attr("presentation:node-type") {
+            Some("with-previous") => AnimStart::WithPrevious,
+            Some("after-previous") => AnimStart::AfterPrevious,
+            _ => AnimStart::OnClick,
+        };
+        let mut a = Animation { shape, class, start, delay_ms: smil_ms(el.attr("smil:begin")), ..Default::default() };
+        let mut duration = None;
+        if class == AnimClass::Path {
+            let Some(m) = el.find("animateMotion") else { continue };
+            let path = m.attr("svg:path").unwrap_or("").trim();
+            a.path = Some(if path.ends_with('E') { path.to_string() } else { format!("{path} E") });
+            duration = Some(smil_ms(m.attr("smil:dur")));
+            a.effect = "customPath".into();
+        } else if let Some(f) = el.find("transitionFilter") {
+            duration = Some(smil_ms(f.attr("smil:dur")));
+            let entrance = match f.attr("smil:type").unwrap_or("") {
+                "barWipe" => "wipe",
+                "barnDoorWipe" => "split",
+                "pinWheelWipe" => "wheel",
+                "ellipseWipe" => "circle",
+                "dissolve" => "dissolve",
+                "checkerBoardWipe" => "checkerboard",
+                "blindsWipe" => "blinds",
+                "randomBarWipe" => "randomBars",
+                _ => "fade",
+            };
+            a.effect = if class == AnimClass::Exit {
+                anim::animation_info(entrance, AnimClass::Entrance)
+                    .and_then(|i| anim::effect_for_preset(AnimClass::Exit, i.3))
+                    .unwrap_or(anim::fallback_effect(AnimClass::Exit))
+                    .to_string()
+            } else {
+                entrance.to_string()
+            };
+            if entrance == "wipe" {
+                let rev = f.attr("smil:direction") == Some("reverse");
+                a.option = match (f.attr("smil:subtype"), rev) {
+                    (Some("topToBottom"), false) => "t",
+                    (Some("topToBottom"), true) => "b",
+                    (_, true) => "r",
+                    _ => "l",
+                }
+                .into();
+            }
+        } else {
+            a.effect = if class == AnimClass::Exit { "disappear" } else { "appear" }.into();
+        }
+        let Some(info) = anim::animation_info(&a.effect, class) else { continue };
+        if a.option.is_empty() {
+            a.option = info.5.first().map(|o| o.to_string()).unwrap_or_default();
+        }
+        a.duration_ms = duration.unwrap_or(info.4);
+        a.preset_id = Some(info.3);
+        a.preset_subtype = anim::subtype_from_option(&a.effect, &a.option);
+        out.push(a);
+    }
+    out
 }
 
 /// A `table:table`: column widths, row heights, cell text and fill, and merged cells.

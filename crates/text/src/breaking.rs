@@ -501,7 +501,17 @@ pub(crate) fn aligns_to_edge(x: f64, stops: &[Tab], at_line_start: bool, first_l
 /// edge, as PowerPoint treats it (a right-aligned stop there ends the text at the margin).
 pub(crate) fn tab_advance(x: f64, stops: &[Tab], default_tab: f64, seg: (f64, f64), at_line_start: bool, first_line: bool, right: f64) -> f64 {
     if let Some(s) = next_stop(x, stops, at_line_start, first_line) {
-        let pos = if right.is_finite() && right > 0.0 { s.pos.min(right) } else { s.pos };
+        // Past the edge, the stop's text ends at the edge: a left or right stop sits at it, a
+        // centre or decimal stop moves in by the text after its alignment point (#1663).
+        let pos = if right.is_finite() && right > 0.0 && s.pos > right {
+            match s.align {
+                TabAlign::Left | TabAlign::Right => right,
+                TabAlign::Center => (right - seg.0 / 2.0).max(0.0),
+                TabAlign::Decimal => (right - (seg.0 - seg.1).max(0.0)).max(0.0),
+            }
+        } else {
+            s.pos
+        };
         let to = (pos - x).max(0.0);
         return match s.align {
             TabAlign::Left => to,
