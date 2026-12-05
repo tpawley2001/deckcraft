@@ -171,7 +171,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   title and legend position but default styling; other chart classes and charts without a local
   table open as their replacement picture. The main sequence's entrance, exit and motion-path
   effects (order, start, delay, duration, target, wipe direction) are read; emphasis and triggered
-  animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
+  animations are dropped on open. Arrowheads (`draw:marker-start`/`-end`) and dashed
+  lines open and save. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, transitions, notes, media, ink, outer shadows
   (offset, colour, opacity; no blur), entrance, exit and motion-path animations, and each layout
@@ -545,6 +546,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0774: `.odp` arrowheads (`draw:marker` line ends, kind from the marker name, size from its width) and dashed lines (`draw:stroke-dash`) open, and Save As `.odp` writes the arrowheads. Tests `crates/pptx/tests/odp_line_ends.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0772: `.odp` save writes each layout in use as one `style:master-page` (background, master and layout graphics written once, title/outline placeholders); slides point at it, keep their own background only when they have one, and a slide hiding master graphics round-trips. Tests `crates/pptx/tests/odp_masters_roundtrip.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0773: an animation effect's Stop Previous Sound (`Animation::stop_sound`) is read from `.ppt` builds (`fStopSound`) and saved to and read from `.pptx` as the `onstopaudio` event command; the legacy `.ppt` entry no longer lists build sounds as left out. Scores unchanged |
 | 2026-12-04 | minor | D0771: `.odp` import: a freeform `draw:custom-shape` (no or unknown `draw:type`, e.g. `non-primitive`) keeps its `draw:enhanced-path` outline (`M L C Q Z`, `N`, `F`, `S`; ODF 1.3 Part 3 §19.145) as custom geometry; paths with equations, modifiers or arcs still open as rectangles. Tests `crates/pptx/tests/odp_custom_path.rs`. Scores unchanged |

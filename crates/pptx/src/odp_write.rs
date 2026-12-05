@@ -20,7 +20,7 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Rect, Xfrm};
 use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
-use deckcraft_model::style::{Dash, GradientShape};
+use deckcraft_model::style::{Dash, GradientShape, LineEnd};
 use deckcraft_model::table::Table;
 use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Paragraph, RunKind, Spacing, Strike, TextBody};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
@@ -414,9 +414,13 @@ fn pattern_cover(preset: &str) -> f64 {
     preset.strip_prefix("pct").and_then(|n| n.parse::<f64>().ok()).map(|v| v / 100.0).unwrap_or(0.5).clamp(0.0, 1.0)
 }
 
+/// The DrawingML dash presets `dash_parts` writes, in its table order.
+pub(crate) const DASH_PRESETS: &[&str] =
+    &["sysDot", "dot", "sysDash", "dash", "lgDash", "sysDashDot", "dashDot", "lgDashDot", "sysDashDotDot", "lgDashDotDot"];
+
 /// A DrawingML dash as ODF `(dots1, dots1-length, dots2, dots2-length, distance)`, lengths as
 /// multiples of the line width.
-fn dash_parts(d: &Dash) -> Option<(u32, f64, u32, f64, f64)> {
+pub(crate) fn dash_parts(d: &Dash) -> Option<(u32, f64, u32, f64, f64)> {
     Some(match d {
         Dash::Preset { name } => match name.as_str() {
             "solid" => return None,
@@ -464,7 +468,47 @@ fn line_props(o: &mut Out, ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, Strin
         }
         None => v.insert(0, ("draw:stroke", "solid".into())),
     }
+    let width = l.width.unwrap_or(0.75);
+    for (end, attr, attr_w) in [(&l.head, "draw:marker-start", "draw:marker-start-width"), (&l.tail, "draw:marker-end", "draw:marker-end-width")] {
+        if let Some((name, factor)) = end.as_ref().and_then(|e| marker(o, e)) {
+            v.push((attr, name));
+            v.push((attr_w, cm(factor * width)));
+        }
+    }
     v
+}
+
+/// The named `draw:marker` for a line end, and its width as a multiple of the stroke width.
+/// Markers are named `Line_end_<kind>_<len>` so the reader gets the kind and length back.
+fn marker(o: &mut Out, e: &LineEnd) -> Option<(String, f64)> {
+    let kind = match e.kind.as_str() {
+        k @ ("triangle" | "stealth" | "diamond" | "oval" | "arrow") => k,
+        _ => return None,
+    };
+    let (len, h) = match e.len.as_str() {
+        "sm" => ("sm", 20.0),
+        "lg" => ("lg", 50.0),
+        _ => ("med", 30.0),
+    };
+    let factor = match e.w.as_str() {
+        "sm" => 2.0,
+        "lg" => 5.0,
+        _ => 3.0,
+    };
+    let name = format!("Line_end_{kind}_{len}");
+    // The tip is at the top (y = 0) of a 20-wide box; the line attaches at the bottom.
+    let d = match kind {
+        "triangle" => format!("M10 0L20 {h}H0Z"),
+        "stealth" => format!("M10 0L20 {h}L10 {}L0 {h}Z", h * 0.7),
+        "diamond" => format!("M10 0L20 {}L10 {h}L0 {}Z", h / 2.0, h / 2.0),
+        "oval" => format!("M10 0A10 {r} 0 0 1 10 {h}A10 {r} 0 0 1 10 0Z", r = h / 2.0),
+        _ => format!("M10 0L20 {h}L17 {h}L10 {}L3 {h}L0 {h}Z", h * 0.25),
+    };
+    if !o.named_seen.contains_key(&name) {
+        o.named.push_str(&format!("<draw:marker draw:name=\"{name}\" svg:viewBox=\"0 0 20 {h}\" svg:d=\"{d}\"/>"));
+        o.named_seen.insert(name.clone(), name.clone());
+    }
+    Some((name, factor))
 }
 
 /// The resolved outer shadow as ODF `draw:shadow*` graphic properties (none without one).
