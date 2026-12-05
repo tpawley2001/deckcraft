@@ -686,7 +686,7 @@ fn enhanced_path_geom(g: &El) -> Option<Geom> {
                 'Q' => 4,
                 _ => 0,
             };
-            if per == 0 || nums.is_empty() || nums.len() % per != 0 {
+            if per == 0 || nums.is_empty() || !nums.len().is_multiple_of(per) {
                 return None;
             }
             for (i, set) in nums.chunks(per).enumerate() {
