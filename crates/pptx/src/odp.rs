@@ -654,9 +654,31 @@ fn shapes_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, 
     let name = el.attr("name").unwrap_or("");
     match el.local() {
         "g" => {
+            // A grouped drawing (ODF 1.3 Part 3 §10.3.15) stays one group shape. Children keep their
+            // slide positions: the group's box and its child space are both the children's bounds.
+            let mut kids = Vec::new();
             for c in el.elements() {
-                shapes_of(cx, p, c, out, depth + 1);
+                shapes_of(cx, p, c, &mut kids, depth + 1);
             }
+            if kids.is_empty() {
+                return;
+            }
+            let bounds = kids.iter().filter_map(|k| k.xfrm.as_ref()).fold(None, |acc: Option<(f64, f64, f64, f64)>, x| {
+                let (x0, y0, x1, y1) = (x.x, x.y, x.x + x.w, x.y + x.h);
+                Some(match acc {
+                    Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
+                    None => (x0, y0, x1, y1),
+                })
+            });
+            let (x0, y0, x1, y1) = bounds.unwrap_or_default();
+            let bbox = Xfrm::new(x0, y0, x1 - x0, y1 - y0);
+            if !bbox.is_finite() {
+                return;
+            }
+            let Some(mut sh) = new_shape(p, name, bbox) else { return };
+            sh.kind = ShapeKind::Group { children: kids, child: bbox };
+            cx.shapes += 1;
+            out.push(sh);
         }
         "frame" => {
             let Some(x) = xfrm_of(el) else { return };
