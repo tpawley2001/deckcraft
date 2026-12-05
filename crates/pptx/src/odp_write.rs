@@ -1392,7 +1392,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         let dir = format!("Object {}", i + 1);
         manifest.empty(
             "manifest:file-entry",
-            A::new().a("manifest:full-path", &format!("{dir}/")).a("manifest:media-type", "application/vnd.oasis.opendocument.chart"),
+            A::new().a("manifest:full-path", format!("{dir}/")).a("manifest:media-type", "application/vnd.oasis.opendocument.chart"),
         );
         for (f, data) in [("content.xml", doc.clone()), ("styles.xml", crate::odp_chart::styles())] {
             let path = format!("{dir}/{f}");
