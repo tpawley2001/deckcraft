@@ -4,8 +4,8 @@
 //!
 //! Text animated by word or letter (`TimeIterateDataAtom`) and "Hide after animation"
 //! (a `TimeSubEffectContainer` setting `style.visibility` to `hidden`) are read with the effect.
-//! Motion paths retain their stored path; rotation and scale amounts and RGB dim after-effects
-//! are read alongside the effect.
+//! Motion paths retain their stored path; rotation and scale amounts, the to-colour of colour
+//! behaviours (RGB or scheme index) and RGB dim after-effects are read alongside the effect.
 //!
 //! Media commands (effect type 6: Play, Pause, Stop) are read as media animations, named by
 //! their preset or else by their call command. Action verbs, sounds and hide on next click
@@ -15,7 +15,7 @@ use deckcraft_model::anim::{
     AnimClass, AnimStart, Animation, Iterate, IterateDelay, IterateUnit, TextBuild, animation_info, effect_for_preset, fallback_effect,
     option_from_subtype,
 };
-use deckcraft_model::{Shape, ShapeId, find_shape};
+use deckcraft_model::{ColorRef, Rgba, Shape, ShapeId, find_shape};
 
 use crate::record::{MAX_DEPTH, Rec, Records};
 
@@ -123,11 +123,12 @@ fn tree<'a>(slide: &Rec<'a>) -> Option<Rec<'a>> {
 }
 
 /// The slide's animations from its timing tree; empty when there is none (or it holds nothing
-/// this import reads). `spids` maps OfficeArt shape ids to the converted shapes.
-pub fn animations(slide: &Rec, spids: &[(u32, ShapeId)], shapes: &[Shape]) -> Vec<Animation> {
+/// this import reads). `spids` maps OfficeArt shape ids to the converted shapes; `scheme` is the
+/// slide's colour scheme, resolving scheme-indexed effect colours.
+pub fn animations(slide: &Rec, spids: &[(u32, ShapeId)], shapes: &[Shape], scheme: &[Rgba; 8]) -> Vec<Animation> {
     let mut out = Vec::new();
     if let Some(root) = tree(slide) {
-        let cx = Cx { spids, shapes };
+        let cx = Cx { spids, shapes, scheme };
         cx.walk(&root, 0, None, &mut out);
     }
     out
@@ -136,6 +137,7 @@ pub fn animations(slide: &Rec, spids: &[(u32, ShapeId)], shapes: &[Shape]) -> Ve
 struct Cx<'s> {
     spids: &'s [(u32, ShapeId)],
     shapes: &'s [Shape],
+    scheme: &'s [Rgba; 8],
 }
 
 /// `(sequence found, trigger)` of the sequence a node is in.
@@ -221,6 +223,7 @@ impl Cx<'_> {
         };
         let amount = behaviour_amount(node, 0, ROTATION_BEHAVIOUR, ROTATION_ATOM, 20)
             .or_else(|| behaviour_amount(node, 0, SCALE_BEHAVIOUR, SCALE_ATOM, 32).map(|v| v / 100.0));
+        let color = behaviour_color(node, 0, self.scheme).map(ColorRef::rgb);
         let mut option = preset_subtype.map(|s| option_from_subtype(effect, s)).unwrap_or_default();
         if effect == "spin" && amount.is_some_and(|v| v < 0.0) {
             option = "counterClockwise".into();
@@ -231,6 +234,7 @@ impl Cx<'_> {
             effect: effect.to_string(),
             option,
             amount,
+            color,
             start,
             duration_ms,
             delay_ms: begin_delay(node),
@@ -339,6 +343,45 @@ fn behaviour_amount(node: &Rec, depth: usize, container: u16, atom: u16, min_len
         }
     }
     None
+}
+
+/// First usable "to" colour of a colour behaviour in depth-first order, searched like
+/// [`behaviour_amount`]: sub-effects (the dim colour) never supply the effect's colour.
+fn behaviour_color(node: &Rec, depth: usize, scheme: &[Rgba; 8]) -> Option<Rgba> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    for child in node.children() {
+        let found = if child.kind == COLOR_BEHAVIOUR {
+            child.child(COLOR_ATOM).and_then(|a| color_to(&a, scheme))
+        } else if child.kind == EXT_TIME_NODE {
+            behaviour_color(&child, depth + 1, scheme)
+        } else {
+            None
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+/// The `colorTo` of a `TimeColorBehaviorAtom` when its to-flag is set: RGB (model 0) or a
+/// colour-scheme index (model 2) resolved against `scheme`. Other models are not read.
+fn color_to(a: &Rec, scheme: &[Rgba; 8]) -> Option<Rgba> {
+    if a.data.len() < 60 || a.u32(0)? & 4 == 0 {
+        return None;
+    }
+    match a.u32(44)? {
+        0 => {
+            let r = u8::try_from(a.i32(48)?).ok()?;
+            let g = u8::try_from(a.i32(52)?).ok()?;
+            let b = u8::try_from(a.i32(56)?).ok()?;
+            Some(Rgba::rgb(r, g, b))
+        }
+        2 => scheme.get(usize::try_from(a.u32(48)?).ok()?).copied(),
+        _ => None,
+    }
 }
 
 /// RGB "to" colour of an after-effect. Other colour models require information this reader

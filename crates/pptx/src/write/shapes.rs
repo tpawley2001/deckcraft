@@ -167,14 +167,33 @@ fn cnvpr(w: &mut W, x: &mut Exp, o: &mut Out, id: u32, s: &Shape) {
     w.close("p:cNvPr");
 }
 
+/// What a `p:nvPr` may hold for the element it is written in: PowerPoint rejects `p:ph` in a
+/// connector's or group's non-visual properties and `isPhoto` on a group ([MS-OI29500] 2.1.1126),
+/// though ECMA-376 Part 1 §19.3.1.33 allows both everywhere.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NvKind {
+    /// `p:sp`, `p:pic`, `p:graphicFrame`: everything.
+    Any,
+    /// `p:cxnSp`: no `p:ph`.
+    Connector,
+    /// `p:grpSp`: no `p:ph`, no `isPhoto`.
+    Group,
+}
+
 fn nv_pr(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape) {
-    let a = A::new().t("userDrawn", s.user_drawn).b("isPhoto", s.is_photo);
-    if s.ph.is_none() && s.tags.is_empty() && s.mod_id.is_none() && s.wav_sound.is_none() {
+    nv_pr_for(w, x, o, s, NvKind::Any);
+}
+
+fn nv_pr_for(w: &mut W, x: &mut Exp, o: &mut Out, s: &Shape, kind: NvKind) {
+    let photo = if kind == NvKind::Group { None } else { s.is_photo };
+    let ph = if kind == NvKind::Any { s.ph.as_ref() } else { None };
+    let a = A::new().t("userDrawn", s.user_drawn).b("isPhoto", photo);
+    if ph.is_none() && s.tags.is_empty() && s.mod_id.is_none() && s.wav_sound.is_none() {
         w.empty("p:nvPr", a);
         return;
     }
     w.open("p:nvPr", a);
-    if let Some(ph) = &s.ph {
+    if let Some(ph) = ph {
         let ty = match ph.kind {
             PhType::Obj => None,
             k => Some(k.xml()),
@@ -219,7 +238,9 @@ fn locks(w: &mut W, tag: &str, s: &Shape) {
     let picture = tag == "a:picLocks";
     let group = tag == "a:grpSpLocks";
     let frame = tag == "a:graphicFrameLocks";
-    let mut a = A::new().t("noChangeAspect", picture).t("noGrp", f.no_grp || s.ph.is_some() || s.locked || frame);
+    // A connector or group never saves its placeholder (see `NvKind`), so it doesn't lock grouping.
+    let ph = s.ph.is_some() && !group && tag != "a:cxnSpLocks";
+    let mut a = A::new().t("noChangeAspect", picture).t("noGrp", f.no_grp || ph || s.locked || frame);
     if group {
         a = a.t("noUngrp", f.no_ungrp || s.locked);
     }
@@ -390,7 +411,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             w.open0("p:cNvGrpSpPr");
             locks(w, "a:grpSpLocks", s);
             w.close("p:cNvGrpSpPr");
-            nv_pr(w, x, o, s);
+            nv_pr_for(w, x, o, s, NvKind::Group);
             w.close("p:nvGrpSpPr");
             w.open("p:grpSpPr", bw_mode(s));
             let xf = s.xfrm.unwrap_or(*child);
@@ -425,7 +446,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             cnvpr(w, x, o, id, s);
             let st = start.and_then(|(sid, site)| cx.ids.get(sid).map(|i| (i, site)));
             let en = end.and_then(|(sid, site)| cx.ids.get(sid).map(|i| (i, site)));
-            if st.is_none() && en.is_none() && !s.locked && s.ph.is_none() && s.lock_flags.is_empty() {
+            if st.is_none() && en.is_none() && !s.locked && s.lock_flags.is_empty() {
                 w.empty0("p:cNvCxnSpPr");
             } else {
                 w.open0("p:cNvCxnSpPr");
@@ -438,7 +459,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
                 }
                 w.close("p:cNvCxnSpPr");
             }
-            nv_pr(w, x, o, s);
+            nv_pr_for(w, x, o, s, NvKind::Connector);
             w.close("p:nvCxnSpPr");
             let mut s2 = s.clone();
             if matches!(s2.fill, Some(Fill::Background)) {
@@ -1402,24 +1423,31 @@ pub fn controls(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, list: &[&Shap
             .a("imgH", size("imgH", h_pt))
             .o("showAsIcon", el.bool("showAsIcon").filter(|b| *b).map(|_| "1"));
         w.open("p:control", a);
-        let preview = match &s.kind {
-            ShapeKind::Opaque { preview, .. } => *preview,
-            _ => None,
-        };
-        let mut p = (*s).clone();
-        p.ph = None;
-        // A control drawn with nothing still keeps its place: no media has this id, so the
-        // picture is written with an empty `p:blipFill`.
-        p.kind = ShapeKind::Picture {
-            fill: deckcraft_model::style::PictureFill { media: preview.unwrap_or(deckcraft_model::MediaId(u32::MAX)), ..Default::default() },
-        };
-        let id = cx.id_for(s);
-        shape_with_id(w, x, o, cx, &p, id);
+        control_picture(w, x, o, cx, s);
         w.close("p:control");
     }
     if opened {
         w.close("p:controls");
     }
+}
+
+/// A control's picture as a plain `p:pic`: its preview at the control's name and position, with
+/// no ActiveX part. Written inside `p:control`, and on its own in the shape tree of a page that
+/// can't carry controls (a notes page, the notes master, the handout master).
+pub fn control_picture(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape) {
+    let preview = match &s.kind {
+        ShapeKind::Opaque { preview, .. } => *preview,
+        _ => None,
+    };
+    let mut p = s.clone();
+    p.ph = None;
+    // A control drawn with nothing still keeps its place: no media has this id, so the
+    // picture is written with an empty `p:blipFill`.
+    p.kind = ShapeKind::Picture {
+        fill: deckcraft_model::style::PictureFill { media: preview.unwrap_or(deckcraft_model::MediaId(u32::MAX)), ..Default::default() },
+    };
+    let id = cx.id_for(s);
+    shape_with_id(w, x, o, cx, &p, id);
 }
 
 /// A legacy OLE object finds its preview in the slide's VML drawing through `spid`, and PowerPoint
@@ -1540,6 +1568,7 @@ mod tests {
             table_over_cap: false,
             table_style_set: Default::default(),
             placeholder: None,
+            slide_scheme: None,
         };
         let mut o = Out::new("ppt/slides/slide1.xml");
         let mut w = W::frag();

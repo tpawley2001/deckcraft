@@ -1,8 +1,10 @@
 mod anchor;
 mod anim_auto_reverse;
+mod anim_color_scheme_allowed;
 mod anim_emphasis_written;
 mod anim_font_size_written;
 mod anim_kept_edits;
+mod anim_paragraph_in_range;
 mod anim_written_behaviours;
 mod autofit_percent_string;
 mod background_meta;
@@ -68,4 +70,7 @@ mod trigger_bookmark;
 mod trigger_events;
 mod trigger_steps;
 
+mod odp_anim_import;
+mod odp_hatch;
+mod odp_shadow;
 mod strict_percent_forms;

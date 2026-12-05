@@ -4,7 +4,8 @@ use deckcraft_model::anim::{
     AnimClass, AnimStart, Animation, BuildRole, ChartTarget, GraphicBuild, GraphicBuildKind, IterateDelay, IterateUnit, ParagraphBuild, TextBuild,
     Transition, TriggerEvent, build_filled, paragraph_build_roles,
 };
-use deckcraft_model::{Shape, ShapeId, ShapeKind};
+use deckcraft_model::style::{ColorBase, ColorRef};
+use deckcraft_model::{SchemeSlot, Shape, ShapeId, ShapeKind};
 
 use super::shapes::IdMap;
 use super::{Exp, Out};
@@ -493,6 +494,38 @@ fn fly_from(option: &str) -> (&'static str, &'static str) {
     (x, y)
 }
 
+/// The theme colours PowerPoint accepts as an `a:schemeClr` inside a timing `p:from`/`p:to`
+/// (Office's implementation notes to ECMA-376 Part 1 §19.5.43 and §19.5.90).
+fn anim_scheme_allowed(slot: SchemeSlot) -> bool {
+    matches!(
+        slot,
+        SchemeSlot::Accent1
+            | SchemeSlot::Accent2
+            | SchemeSlot::Bg1
+            | SchemeSlot::Tx1
+            | SchemeSlot::Bg2
+            | SchemeSlot::Tx2
+            | SchemeSlot::Hlink
+            | SchemeSlot::FolHlink
+    )
+}
+
+/// An animation's target colour. A theme colour PowerPoint rejects there is written as the RGB it
+/// resolves to through the slide's colour scheme (its transforms applied); others are written as kept.
+fn anim_color(w: &mut W, x: &Exp, c: &ColorRef) {
+    let ColorBase::Scheme { slot } = c.base else {
+        super::dml::color(w, c);
+        return;
+    };
+    if anim_scheme_allowed(slot) {
+        super::dml::color(w, c);
+        return;
+    }
+    let scheme =
+        x.slide_scheme.clone().or_else(|| x.p.masters.first().map(|m| m.scheme())).unwrap_or_else(|| deckcraft_model::Theme::default().colors);
+    super::dml::color(w, &ColorRef::rgb(c.resolve(&scheme, None)));
+}
+
 fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
     let a = e.a;
     let dur = a.duration_ms.clamp(1, 3_600_000);
@@ -582,7 +615,7 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                     w.close("p:attrNameLst");
                     w.close("p:cBhvr");
                     w.open0("p:to");
-                    super::dml::color(w, &c);
+                    anim_color(w, x, &c);
                     w.close("p:to");
                     w.close("p:animClr");
                 }
@@ -609,7 +642,7 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                 w.open("p:animClr", A::new().a("clrSpc", "rgb").a("dir", "cw"));
                 cbhvr(w, ids, e, dur, None, &[attr], None);
                 w.open0("p:to");
-                super::dml::color(w, &c);
+                anim_color(w, x, &c);
                 w.close("p:to");
                 w.close("p:animClr");
             }
@@ -1153,11 +1186,22 @@ fn timing_tree(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes:
             None => &no_roles,
         };
         let by_para = roles.contains(&BuildRole::Top);
+        // A paragraph range must name a paragraph the shape has (MS-OI29500 2.1.1169: st == end <
+        // paragraph count, empty paragraphs included); a dangling one animates the whole shape.
+        let paragraph = a.paragraph.filter(|&i| {
+            let ok = shape.text.as_ref().is_some_and(|t| usize::try_from(i).is_ok_and(|i| i < t.paragraphs.len()));
+            if !ok && !by_para {
+                log::warn!("pptx: animation of paragraph {i} on shape {}, which has no such paragraph, written on the whole shape", a.shape);
+            }
+            ok
+        });
         // PowerPoint keeps a shape's consecutive paragraph effects in one build (`grpId`) marked
         // `build="p"`; the reader turns them back into a by-paragraph build only if that plays them
         // the same way.
-        let para_effect = !by_para && text_sp && a.paragraph.is_some();
-        let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp);
+        let para_effect = !by_para && text_sp && paragraph.is_some();
+        // A paragraph build read from the file no longer applies once its paragraph is gone.
+        let dangling = a.paragraph.is_some() && paragraph.is_none();
+        let paragraph_build = a.paragraph_build.as_ref().filter(|_| text_sp && !dangling);
         let source_group = paragraph_build.map(|b| b.group.as_str());
         let joins = para_effect && prev_para.is_some_and(|(s, c, t, _, g)| s == a.shape && c == a.class && t == a.trigger && g == source_group);
         // Every effect of a chart or diagram build shares the build's one `grpId`.
@@ -1208,7 +1252,7 @@ fn timing_tree(w: &mut W, x: &mut Exp, o: &mut Out, anims: &[Animation], shapes:
                 e.build_kept = same;
             }
         } else {
-            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp, build_kept: false, chart: chart_target });
+            effs.push(Eff { a, spid, start: a.start, paragraph, grp, build_kept: false, chart: chart_target });
         }
         effect_count += effs.len();
         if text_sp && !joins && graphic.is_none() {
