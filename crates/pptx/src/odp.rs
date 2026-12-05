@@ -143,6 +143,8 @@ struct Styles {
     defaults: HashMap<String, Style>,
     /// `draw:gradient` definitions by name.
     gradients: HashMap<String, El>,
+    /// `draw:hatch` definitions by name.
+    hatches: HashMap<String, El>,
     /// `draw:fill-image` picture paths by name.
     images: HashMap<String, String>,
 }
@@ -153,6 +155,10 @@ impl Styles {
             if let Some(n) = st.attr("name") {
                 if st.is("gradient") {
                     self.gradients.insert(n.to_string(), st.clone());
+                    continue;
+                }
+                if st.is("hatch") {
+                    self.hatches.insert(n.to_string(), st.clone());
                     continue;
                 }
                 if st.is("fill-image") {
@@ -388,7 +394,7 @@ fn iso_ms(d: &str) -> Option<u32> {
     (total.is_finite()).then(|| (total * 1000.0).min(86_400_000.0) as u32)
 }
 
-/// A fill from style properties read through `g`: solid, gradient, bitmap or none. `implicit`: a
+/// A fill from style properties read through `g`: solid, gradient, bitmap, hatch or none. `implicit`: a
 /// fill colour with no `draw:fill` counts as solid.
 fn fill_from(cx: &Ctx, g: &dyn Fn(&str) -> Option<String>, implicit: bool) -> Option<Fill> {
     match g("fill").as_deref() {
@@ -408,9 +414,50 @@ fn fill_from(cx: &Ctx, g: &dyn Fn(&str) -> Option<String>, implicit: bool) -> Op
                 Fill::Picture(pf)
             })
             .or_else(|| g("fill-color").and_then(|c| color(&c)).map(Fill::solid)),
-        // Solid, and hatches by their background colour.
+        Some("hatch") => g("fill-hatch-name").and_then(|n| hatch(cx, &n, g)).or_else(|| g("fill-color").and_then(|c| color(&c)).map(Fill::solid)),
         _ => g("fill-color").and_then(|c| color(&c)).map(Fill::solid),
     }
+}
+
+/// A `draw:hatch` as the nearest line pattern: its style, angle (snapped to 45 degrees) and line
+/// distance pick the preset. The background is `draw:fill-color` when the hatch is drawn over a
+/// solid fill, else transparent.
+fn hatch(cx: &Ctx, name: &str, g: &dyn Fn(&str) -> Option<String>) -> Option<Fill> {
+    use deckcraft_model::ColorTransform;
+    use deckcraft_model::style::PatternFill;
+    let el = cx.styles.hatches.get(name)?;
+    let double = matches!(el.attr("style"), Some("double" | "triple"));
+    let tenths: f64 = el.attr("rotation").and_then(|r| r.trim().parse().ok()).filter(|r: &f64| r.is_finite()).unwrap_or(0.0);
+    let deg = (tenths / 10.0).rem_euclid(180.0);
+    // Nearest of 0, 45, 90, 135 (180 wraps to 0); ties go to the lower angle.
+    let angle = [0.0, 45.0, 90.0, 135.0, 180.0]
+        .into_iter()
+        .fold((0.0_f64, f64::INFINITY), |best, a| if (deg - a).abs() < best.1 { (a, (deg - a).abs()) } else { best })
+        .0 as u32
+        % 180;
+    let dist = el.attr("distance").and_then(length).unwrap_or(6.0);
+    let candidates: &[(f64, &str)] = match (double, angle) {
+        (false, 0) => &[(3.0, "narHorz"), (4.0, "dkHorz"), (6.0, "horz")],
+        (false, 90) => &[(3.0, "narVert"), (4.0, "dkVert"), (6.0, "vert")],
+        (false, 45) => &[(3.0, "ltUpDiag"), (5.0, "upDiag")],
+        (false, _) => &[(3.0, "ltDnDiag"), (5.0, "dnDiag")],
+        (true, 0 | 90) => &[(3.0, "smGrid"), (6.0, "cross")],
+        (true, _) => &[(5.0, "diagCross")],
+    };
+    let preset = candidates
+        .iter()
+        .fold(None::<(&str, f64)>, |best, &(d, p)| match best {
+            Some((_, bd)) if (dist - d).abs() >= bd => best,
+            _ => Some((p, (dist - d).abs())),
+        })?
+        .0;
+    let fg = el.attr("color").and_then(color).unwrap_or_else(|| ColorRef::rgb(Rgba::BLACK));
+    let bg = if g("fill-hatch-solid").as_deref() == Some("true") {
+        g("fill-color").and_then(|c| color(&c)).unwrap_or_else(|| ColorRef::rgb(Rgba::WHITE))
+    } else {
+        ColorRef::rgb(Rgba::WHITE).with(ColorTransform::Alpha(0))
+    };
+    Some(Fill::Pattern(PatternFill { preset: preset.into(), fg, bg }))
 }
 
 /// A `draw:gradient`: linear and axial become linear stops, the rest path gradients centred on
