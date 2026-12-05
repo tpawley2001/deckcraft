@@ -2,7 +2,8 @@ use serde_json::json;
 
 use crate::tools::{Mods, PointerEvent, PointerKind};
 use crate::{
-    DocState, History, Presentation, Session, Target, TextSel, ToolKind, Value, cmd, command_specs, connect, find_command, model, sample, tools,
+    DocState, EngineError, History, Presentation, Session, Target, TextSel, ToolKind, UiRequest, Value, cmd, command_specs, connect, find_command,
+    model, sample, tools,
 };
 use deckcraft_model::ShapeId;
 
@@ -1399,12 +1400,106 @@ fn writable_format_for_path_rejects_formats_deckcraft_does_not_write() {
     assert_eq!(f("dir/A.PPTX"), Some("pptx"));
     assert_eq!(f("a.pdf"), Some("pdf"));
     assert_eq!(f("a.jpg"), Some("jpeg"));
-    assert_eq!(f("a.txt"), Some("outline"));
+    assert_eq!(f("a.txt"), Some("txt"));
+    assert_eq!(f("a.md"), Some("outline"));
     assert_eq!(f("a.gif"), Some("gif"));
     assert_eq!(f("a.odp"), Some("odp"));
     for path in ["a.webp", "a.svg", "a.outline", "a", "dir.v2/a"] {
         assert_eq!(f(path), None, "{path}");
     }
+}
+
+#[test]
+fn txt_export_uses_crlf_even_with_explicit_outline() {
+    let dir = std::env::temp_dir().join(format!("deckcraft-txt-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    let path = dir.join("outline.txt").to_string_lossy().to_string();
+    s.execute("file.export", &json!({"path": path, "format": "outline"})).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(text.contains("\r\n"), "TXT must use CRLF: {text:?}");
+    assert!(!text.replace("\r\n", "").contains('\n'), "no bare LF: {text:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn md_export_keeps_lf() {
+    let dir = std::env::temp_dir().join(format!("deckcraft-md-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    let path = dir.join("outline.md").to_string_lossy().to_string();
+    s.execute("file.export", &json!({"path": path, "format": "outline"})).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(!bytes.windows(2).any(|w| w == b"\r\n"), "Markdown must stay LF");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn txt_outline_export_round_trips_two_slides() {
+    let mut p = deckcraft_model::defaults::new_presentation(None);
+    p.slides.clear();
+    let n = deckcraft_format::outline_to_slides(&mut p, "Alpha heading\n\tFirst body\nBeta heading\n\tSecond body\n");
+    assert_eq!(n, 2);
+    let bytes = crate::cmd::file::save_bytes(&p, "txt").unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(text.contains("\r\n"), "{text:?}");
+    assert!(!text.contains("\r\r\n"), "a CRLF input must not double the CR: {text:?}");
+
+    let mut q = deckcraft_model::defaults::new_presentation(None);
+    q.slides.clear();
+    assert_eq!(deckcraft_format::outline_to_slides(&mut q, &text), 2);
+    assert_eq!(q.slides[0].title(), "Alpha heading");
+    assert_eq!(q.slides[1].title(), "Beta heading");
+    let bodies: Vec<String> =
+        q.slides.iter().map(|s| s.shapes.iter().filter_map(|sh| sh.text.as_ref()).map(|t| t.text()).collect::<Vec<_>>().join(" ")).collect();
+    assert!(bodies[0].contains("First body"), "{:?}", bodies[0]);
+    assert!(bodies[1].contains("Second body"), "{:?}", bodies[1]);
+}
+
+#[test]
+fn txt_export_does_not_double_existing_crlf() {
+    let text = String::from_utf8(crate::cmd::file::outline_txt_bytes("Alpha\r\nBeta\r\n")).unwrap();
+    assert_eq!(text, "Alpha\r\nBeta\r\n");
+    assert!(!text.contains("\r\r\n"), "{text:?}");
+}
+
+#[test]
+fn txt_export_replaces_a_lone_cr_with_a_space() {
+    // A `.txt` import can leave a lone CR inside a body paragraph (`str::lines` splits on LF only).
+    let mut p = deckcraft_model::defaults::new_presentation(None);
+    p.slides.clear();
+    assert_eq!(deckcraft_format::outline_to_slides(&mut p, "Title\n\tGamma\rDelta\n"), 1);
+    let text = String::from_utf8(crate::cmd::file::save_bytes(&p, "txt").unwrap()).unwrap();
+    assert!(!text.replace("\r\n", "").contains('\r'), "a bare CR is a line terminator: {text:?}");
+    assert!(text.contains("\tGamma Delta\r\n"), "{text:?}");
+
+    // The paragraph must stay one line: the CR is not turned into a second outline line.
+    let mut q = deckcraft_model::defaults::new_presentation(None);
+    q.slides.clear();
+    assert_eq!(deckcraft_format::outline_to_slides(&mut q, &text), 1);
+    assert_eq!(q.slides[0].title(), "Title");
+    let body: String = q.slides[0].shapes.iter().filter_map(|sh| sh.text.as_ref()).map(|t| t.text()).collect::<Vec<_>>().join(" ");
+    assert!(body.contains("Gamma Delta"), "{body:?}");
+}
+
+#[test]
+fn save_as_txt_uses_crlf() {
+    let dir = std::env::temp_dir().join(format!("deckcraft-save-txt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new();
+    sample::open_sample(&mut s).unwrap();
+    let path = dir.join("outline.txt").to_string_lossy().to_string();
+    s.execute("file.saveAs", &json!({"path": path})).unwrap();
+    let text = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
+    assert!(text.contains("\r\n"), "TXT must use CRLF");
+    assert!(!text.replace("\r\n", "").contains('\n'), "no bare LF");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -5591,6 +5686,51 @@ fn autocorrect_options_as_you_type() {
     assert_eq!(s.execute("text.get", &json!({"id": title})).unwrap()["text"], "monday notes ");
 }
 
+/// #2184: Undo right after AutoCorrect takes back only the correction; the space that set it off
+/// stays, and typing on does not correct the word again. A second Undo removes the space.
+#[test]
+fn undo_takes_back_only_the_autocorrect() {
+    let mut s = session();
+    let title = s.doc().unwrap().current_slide().unwrap().shapes[0].id.0;
+    let text = |s: &Session| {
+        s.doc().unwrap().current_slide().unwrap().shapes.iter().find(|sh| sh.id.0 == title).unwrap().text.as_ref().unwrap().paragraphs[0].text()
+    };
+    s.execute("text.edit", &json!({"id": title})).unwrap();
+    for c in "hello ".chars() {
+        s.execute("text.insert", &json!({"text": c.to_string()})).unwrap();
+    }
+    assert_eq!(text(&s), "Hello ");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(text(&s), "hello ", "the correction is undone, the space stays");
+    assert_eq!(s.doc().unwrap().selection.text.as_ref().map(|t| t.caret), Some((0, 6)), "the caret stays after the space");
+    // Redo brings the correction back.
+    s.execute("edit.redo", &json!({})).unwrap();
+    assert_eq!(text(&s), "Hello ");
+    s.execute("edit.undo", &json!({})).unwrap();
+    for c in "world ".chars() {
+        s.execute("text.insert", &json!({"text": c.to_string()})).unwrap();
+    }
+    assert_eq!(text(&s), "hello world ", "typing on leaves the word as it is");
+    for _ in 0.."world ".len() {
+        s.execute("edit.undo", &json!({})).unwrap();
+    }
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(text(&s), "hello", "the next Undo removes the space");
+    // Typing that AutoCorrect leaves alone is still one step per character.
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(text(&s), "hell");
+    // A typed comma sets AutoCorrect off too; the space after it leaves the undone word alone.
+    s.execute("text.selectAll", &json!({})).ok();
+    s.execute("text.delete", &json!({"dir": "backward"})).ok();
+    for c in "hello,".chars() {
+        s.execute("text.insert", &json!({"text": c.to_string()})).unwrap();
+    }
+    assert_eq!(text(&s), "Hello,");
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("text.insert", &json!({"text": " "})).unwrap();
+    assert_eq!(text(&s), "hello, ", "the space after the comma leaves the undone word alone");
+}
+
 #[test]
 fn autocorrect_superscripts_ordinals_as_you_type() {
     let mut s = session();
@@ -6091,15 +6231,30 @@ fn a_long_ink_stroke_is_extended_in_place_and_capped() {
 fn double_clicking_a_capped_freeform_keeps_its_vertices() {
     let mut s = session();
     let ev = |kind, x: f64, y: f64| tools::PointerEvent { kind, x, y, mods: Default::default(), tol: 3.0, pressure: None };
+    let point_cap = 16;
     s.set_tool(tools::ToolKind::Shape { preset: "freeform".into() });
+    assert_eq!(s.tool.press_point_cap(), tools::MAX_GESTURE_POINTS);
+    s.tool.freeform_press_point_cap = Some(point_cap);
     s.pointer(ev(tools::PointerKind::Down, 100.0, 100.0)).unwrap();
     // Densely clicked vertices, each within the double-click tolerance of the last.
-    for i in 0..tools::MAX_GESTURE_POINTS + 10 {
+    // The first press counts toward the cap, so 11 of these presses add no point.
+    for i in 0..point_cap + 10 {
         s.pointer(ev(tools::PointerKind::Down, 300.0 + i as f64 * 0.001, 100.0)).unwrap();
     }
     s.pointer(ev(tools::PointerKind::DoubleClick, 300.0, 100.0)).unwrap();
     let st = s.doc().unwrap();
     let deckcraft_model::Geom::Custom { paths, .. } = &st.shapes().last().unwrap().geom else { panic!("no freeform") };
+    assert_eq!(paths[0].d.matches(" L ").count(), point_cap - 1);
+}
+
+#[test]
+fn freeform_command_keeps_points_up_to_the_gesture_cap() {
+    let mut s = session();
+    // Send one point beyond the real cap to check that the command keeps as many as the tool can draw.
+    let points: Vec<_> = (0..=tools::MAX_GESTURE_POINTS).map(|i| [i % 500, i / 500]).collect();
+    let r = s.execute("shape.freeform", &json!({"points": points, "closed": false, "smooth": false})).unwrap();
+    let id = ShapeId(r["id"].as_u64().unwrap() as u32);
+    let deckcraft_model::Geom::Custom { paths, .. } = &s.doc().unwrap().shape(id).unwrap().geom else { panic!("no freeform") };
     assert_eq!(paths[0].d.matches(" L ").count(), tools::MAX_GESTURE_POINTS - 1);
 }
 
@@ -6187,8 +6342,13 @@ fn background_loads_are_adopted_through_a_command() {
     replay.execute(&id, &params).unwrap();
     assert_eq!(replay.doc().unwrap().doc.slides.len(), 2);
     // A token staged for another path is not taken for this one.
-    let other =
-        s.stage_loaded(cmd::file::LoadedFile { path: "/elsewhere.pptx".into(), doc: Default::default(), native: true, damaged: Default::default() });
+    let other = s.stage_loaded(cmd::file::LoadedFile {
+        path: "/elsewhere.pptx".into(),
+        doc: Default::default(),
+        native: true,
+        damaged: Default::default(),
+        encrypted: false,
+    });
     s.execute("file.adopt", &json!({"path": path, "token": other})).unwrap();
     assert_eq!(s.doc().unwrap().doc.slides.len(), 2);
     assert!(s.execute("file.adopt", &json!({})).is_err());
@@ -6360,6 +6520,8 @@ fn table_resize_rejects_a_row_or_column_past_the_table() {
         let (undo, redo) = (s.doc().unwrap().history.undo.len(), s.doc().unwrap().history.redo.len());
         let e = s.execute(cmd, &params).expect_err(&format!("{cmd} {params} should be rejected"));
         assert!(e.to_string().contains(cmd), "the error should name {cmd}: {e}");
+        let key = if params.get("row").is_some() { "row" } else { "col" };
+        assert!(e.to_string().contains(&format!("`{key}`")), "the error should name the explicit parameter: {e}");
         assert!(std::sync::Arc::ptr_eq(&s.doc().unwrap().doc, &doc), "{cmd} {params} must leave the presentation unchanged");
         assert_eq!(s.doc().unwrap().history.undo.len(), undo, "{cmd} {params} must not add an undo step");
         assert_eq!(s.doc().unwrap().history.redo.len(), redo, "{cmd} {params} must keep the redo step");
@@ -6367,6 +6529,40 @@ fn table_resize_rejects_a_row_or_column_past_the_table() {
     // The history behaves as if they never ran: redo still brings back the row height.
     s.execute("edit.redo", &json!({})).unwrap();
     assert_eq!(table_of(&s, id).rows.first().map(|r| r.height), Some(30.0), "the redo step is still the row height");
+}
+
+#[test]
+fn table_resize_names_the_source_of_an_out_of_range_implicit_index() {
+    let mut s = session();
+    let source = table_at(&mut s, &[100.0, 100.0], json!([["a", "b"], ["c", "d"]]));
+    let target = table_at(&mut s, &[100.0], json!([["e"]]));
+    let check = |s: &mut Session, row_error: &str, column_error: &str| {
+        let before = s.doc().unwrap();
+        let doc = before.doc.clone();
+        let history = (before.history.undo.len(), before.history.redo.len());
+        for (cmd, params, expected) in [
+            ("table.rowHeight", json!({"id": target.0, "height": 50.0}), row_error),
+            ("table.columnWidth", json!({"id": target.0, "width": 50.0}), column_error),
+        ] {
+            let err = s.execute(cmd, &params).unwrap_err().to_string();
+            assert!(err.contains(expected), "{cmd}: {err}");
+            let after = s.doc().unwrap();
+            assert!(std::sync::Arc::ptr_eq(&after.doc, &doc), "{cmd} must leave the presentation unchanged");
+            assert_eq!((after.history.undo.len(), after.history.redo.len()), history);
+        }
+    };
+
+    s.execute("table.selectCells", &json!({"id": source.0, "from": [1, 1]})).unwrap();
+    check(&mut s, "the selected cell's row 1 is out of range", "the selected cell's column 1 is out of range");
+
+    s.execute("edit.deselect", &json!({})).unwrap();
+    // A table without rows or columns has no index zero to fall back to.
+    let doc = std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().doc);
+    let slide = std::sync::Arc::make_mut(&mut doc.slides[0]);
+    let deckcraft_model::ShapeKind::Table(table) = &mut slide.shape_mut(target).unwrap().kind else { panic!("not a table") };
+    table.rows.clear();
+    table.cols.clear();
+    check(&mut s, "the default row 0 is out of range", "the default column 0 is out of range");
 }
 
 #[test]
@@ -8746,4 +8942,151 @@ fn open_keeps_path_only_for_presentation_extensions() {
     assert!(r.as_ref().map(|v| v["needsPath"] == json!(true)).unwrap_or(true), "{r:?}");
     assert_eq!(std::fs::read(&path).unwrap(), ooxml, "the renamed .ppt was overwritten");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An encrypted package from `crates/pptx/tests/fixtures` (see its `make.py`).
+const ENCRYPTED_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../pptx/tests/fixtures/standard-aes128-sha1.pptx");
+/// The password that fixture was encrypted with.
+const PASSWORD: &str = "DeckCraft-Test-Passw0rd!";
+
+fn encrypted_bytes() -> Vec<u8> {
+    std::fs::read(ENCRYPTED_FIXTURE).expect("the encrypted fixture")
+}
+
+#[test]
+fn opening_an_encrypted_file_asks_for_a_password() {
+    let mut s = session();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    let err = s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data})).unwrap_err();
+    assert!(matches!(err, EngineError::PasswordRequired(_)), "{err}");
+    assert_eq!(s.ui_requests, vec![UiRequest::Dialog { id: "password".into(), params: json!({"name": "secret.pptx", "data": data}) }]);
+
+    // And the same by path, so the File ▸ Open route prompts too.
+    let mut s = session();
+    let err = s.execute("file.open", &json!({"path": ENCRYPTED_FIXTURE})).unwrap_err();
+    assert!(matches!(err, EngineError::PasswordRequired(_)), "{err}");
+    assert_eq!(
+        s.ui_requests,
+        vec![UiRequest::Dialog { id: "password".into(), params: json!({"name": ENCRYPTED_FIXTURE, "path": ENCRYPTED_FIXTURE}) }]
+    );
+}
+
+#[test]
+fn a_rejected_password_is_reported_without_replacing_the_open_dialog() {
+    let mut s = session();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    let err = s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data, "password": "wrong"})).unwrap_err();
+    assert!(matches!(err, EngineError::WrongPassword(_)), "{err}");
+    // The open dialog holds the text the user typed: it must not be pushed aside by a new prompt.
+    assert!(s.ui_requests.is_empty(), "{:?}", s.ui_requests);
+}
+
+#[test]
+fn the_right_password_opens_the_presentation() {
+    let mut s = session();
+    let before = s.documents().len();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    let v = s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data, "password": PASSWORD})).unwrap();
+    assert_eq!(s.documents().len(), before + 1, "the deck is opened as a new document");
+    assert_eq!(s.doc().unwrap().doc.slides.len(), 3);
+    assert_eq!(s.doc().unwrap().doc.slides[0].title(), "Encrypted fixture");
+    // DeckCraft cannot write an encrypted package back: the UI says so from this flag, before saving.
+    assert_eq!(v["encrypted"], json!(true));
+    assert!(!s.ui_requests.iter().any(|r| matches!(r, UiRequest::Dialog { .. })), "no further prompt is needed");
+}
+
+/// DeckCraft cannot encrypt on save, so a deck opened with a password gets no file path: Save asks
+/// for a new name instead of writing an unencrypted package over the protected original.
+#[test]
+fn a_deck_opened_with_a_password_has_no_path_to_save_over() {
+    let mut s = session();
+    let before = std::fs::metadata(ENCRYPTED_FIXTURE).unwrap().len();
+    let v = s.execute("file.open", &json!({"path": ENCRYPTED_FIXTURE, "password": PASSWORD})).unwrap();
+    assert_eq!(v["encrypted"], json!(true));
+    assert!(s.doc().unwrap().path.is_none(), "an encrypted source is not the save target");
+    assert_eq!(s.execute("file.save", &json!({})).unwrap(), json!({"needsPath": true}));
+    assert_eq!(std::fs::metadata(ENCRYPTED_FIXTURE).unwrap().len(), before, "the protected original is untouched");
+}
+
+/// A password is a secret: the journal is kept, replayed and may outlive the session, so it is
+/// recorded without one.
+#[test]
+fn a_password_is_not_journaled() {
+    let mut s = session();
+    s.execute("file.open", &json!({"path": ENCRYPTED_FIXTURE, "password": PASSWORD})).unwrap();
+    let (id, params) = s.journal.last().cloned().unwrap();
+    assert_eq!(id, "file.open");
+    assert!(params.get("password").is_none(), "file.open journaled the password: {params}");
+
+    let mut s = session();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data, "password": PASSWORD})).unwrap();
+    let (id, params) = s.journal.last().cloned().unwrap();
+    assert_eq!(id, "file.openBytes");
+    assert!(params.get("password").is_none(), "file.openBytes journaled the password: {params}");
+}
+
+#[test]
+fn a_legacy_compound_file_is_unsupported_and_not_a_password_prompt() {
+    // A legacy binary `.ppt` is an OLE compound file too, but carries no encryption streams.
+    let mut bytes = vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    bytes.resize(4096, 0);
+    let res = cmd::file::open_presentation("legacy.ppt", &bytes);
+    assert!(matches!(res, Err(EngineError::Other(_))), "{res:?}");
+
+    let mut s = session();
+    let data = cmd::base64_encode(&bytes);
+    let err = s.execute("file.openBytes", &json!({"name": "legacy.ppt", "data": data})).unwrap_err();
+    assert!(matches!(err, EngineError::Other(_)), "{err}");
+    assert!(s.ui_requests.is_empty(), "a legacy file must not ask for a password");
+}
+
+/// A password-protected PowerPoint 97-2003 file: its current user carries the encryption token
+/// ([MS-PPT] 2.3.2), so it can't be read without the password.
+fn encrypted_ppt_bytes() -> Vec<u8> {
+    let mut current_user = vec![0x00, 0x00, 0xF6, 0x0F];
+    current_user.extend_from_slice(&12u32.to_le_bytes());
+    current_user.extend_from_slice(&0x14u32.to_le_bytes());
+    current_user.extend_from_slice(&0xF3D1_C4DFu32.to_le_bytes());
+    current_user.extend_from_slice(&0u32.to_le_bytes());
+    craft_cfb::write_streams(craft_cfb::Version::V3, &[("Current User", &current_user), ("PowerPoint Document", &[0u8; 64])]).unwrap()
+}
+
+/// A protected legacy `.ppt` goes through the same password prompt as a protected `.pptx`.
+#[test]
+fn opening_an_encrypted_ppt_asks_for_a_password() {
+    let bytes = encrypted_ppt_bytes();
+    let res = cmd::file::open_presentation("secret.ppt", &bytes);
+    assert!(matches!(res, Err(EngineError::PasswordRequired(_))), "{res:?}");
+
+    let mut s = session();
+    let data = cmd::base64_encode(&bytes);
+    let err = s.execute("file.openBytes", &json!({"name": "secret.ppt", "data": data})).unwrap_err();
+    assert!(matches!(err, EngineError::PasswordRequired(_)), "{err}");
+    assert_eq!(s.ui_requests, vec![UiRequest::Dialog { id: "password".into(), params: json!({"name": "secret.ppt", "data": data}) }]);
+}
+
+#[test]
+fn smartart_colors_layout_and_style_answer_the_regenerated_ids() {
+    let mut s = session();
+    let r = s.execute("insert.smartArt", &json!({"kind": "process"})).unwrap();
+    let gid = r["id"].clone();
+    for (cmd, params) in [
+        ("smartArt.colors", json!({"id": gid, "colors": "colorful"})),
+        ("smartArt.layout", json!({"id": gid, "kind": "cycle"})),
+        ("smartArt.style", json!({"id": gid, "style": "intense"})),
+    ] {
+        let a = s.execute(cmd, &params).unwrap();
+        assert_eq!(a["id"], gid, "{cmd}: {a}");
+        let st = s.doc().unwrap();
+        let g = st
+            .doc
+            .slides
+            .iter()
+            .find_map(|sl| deckcraft_model::find_shape(&sl.shapes, deckcraft_model::ShapeId(gid.as_u64().unwrap() as u32)))
+            .unwrap();
+        let deckcraft_model::ShapeKind::Group { children, .. } = &g.kind else { panic!("group") };
+        let kids: Vec<u32> = children.iter().map(|c| c.id.0).collect();
+        assert_eq!(a["ids"], json!(kids), "{cmd}: {a}");
+    }
 }
