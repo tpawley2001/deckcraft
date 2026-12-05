@@ -7,10 +7,11 @@
 //! their first and last colours; dashes map to ODF stroke dashes; line patterns become hatches
 //! and dotted patterns a blended colour; picture fills become bitmap fills. Charts (and objects
 //! we only keep) are written as pictures drawn by the caller's hook; audio and video are embedded
-//! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
-//! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
+//! as plugins; ink strokes become polylines; entrance, exit, motion-path and the Spin, Grow/Shrink,
+//! Transparency and Fill Color emphasis animations become ODF animation nodes (other entrance and
+//! exit effects fall back to a fade). A shape's outer shadow
 //! becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
-//! yet: other effects (inner shadows, glow, soft edges, reflection), emphasis animations.
+//! yet: other effects (inner shadows, glow, soft edges, reflection), other emphasis animations.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -1040,7 +1041,53 @@ fn anim_kind(a: &deckcraft_model::anim::Animation) -> Option<(&'static str, Stri
         AnimClass::Entrance => Some(("entrance", format!("ooo-entrance-{}", if filter.is_none() { "appear" } else { "fade-in" }), filter)),
         AnimClass::Exit => Some(("exit", format!("ooo-exit-{}", if filter.is_none() { "disappear" } else { "fade-out" }), filter)),
         AnimClass::Path => a.path.as_ref().map(|_| ("motion-path", "ooo-motionpath-custom".to_string(), None)),
+        AnimClass::Emphasis => {
+            let id = match a.effect.as_str() {
+                "spin" => "spin",
+                "growShrink" => "grow-and-shrink",
+                "transparency" => "transparency",
+                "fillColor" => "fill-color",
+                _ => return None,
+            };
+            Some(("emphasis", format!("ooo-emphasis-{id}"), None))
+        }
         _ => None,
+    }
+}
+
+/// A finite amount, or the effect's default.
+fn amount_or(a: &deckcraft_model::anim::Animation, default: f64) -> f64 {
+    a.amount.filter(|v| v.is_finite()).unwrap_or(default)
+}
+
+/// The child element of a Spin, Grow/Shrink, Transparency or Fill Color effect.
+fn emphasis(ctx: &Ctx, a: &deckcraft_model::anim::Animation, target: &str, dur: u32, w: &mut String) {
+    let head = format!("smil:dur=\"{}\" smil:fill=\"hold\" smil:targetElement=\"{target}\"", secs(dur));
+    match a.effect.as_str() {
+        "spin" => {
+            let deg = amount_or(a, 360.0).clamp(-3600.0, 3600.0).abs();
+            let by = if a.option == "counterClockwise" { -deg } else { deg };
+            let _ = write!(w, "<anim:animateTransform {head} svg:type=\"rotate\" smil:by=\"{by}\"/>");
+        }
+        "growShrink" => {
+            let k = amount_or(a, 1.5).clamp(0.01, 10.0);
+            let (sx, sy) = match a.option.as_str() {
+                "horz" => (k, 1.0),
+                "vert" => (1.0, k),
+                _ => (k, k),
+            };
+            let _ = write!(w, "<anim:animateTransform {head} svg:type=\"scale\" smil:to=\"{sx},{sy}\"/>");
+        }
+        "transparency" => {
+            let o = 1.0 - amount_or(a, 0.5).clamp(0.0, 1.0);
+            let _ = write!(w, "<anim:set {head} smil:attributeName=\"opacity\" smil:to=\"{o}\"/>");
+        }
+        _ => {
+            let c = a.color.clone().unwrap_or(deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Accent2));
+            let c = ctx.color(&c, None);
+            let _ =
+                write!(w, "<anim:animateColor {head} smil:attributeName=\"fill-color\" smil:to=\"{}\" anim:color-interpolation=\"rgb\"/>", hex(c));
+        }
     }
 }
 
@@ -1052,9 +1099,9 @@ fn secs(ms: u32) -> String {
     format!("{}.{:03}s", ms / 1000, ms % 1000)
 }
 
-/// The slide's entrance, exit and motion-path effects as an ODF main sequence: one `par` per
+/// The slide's entrance, exit, motion-path and supported emphasis effects as an ODF main sequence: one `par` per
 /// click, then the effects starting with it (with previous) or after it.
-fn animations(sl: &Slide, w: &mut String) {
+fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
     use deckcraft_model::anim::AnimStart;
     let list: Vec<_> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
     if list.is_empty() {
@@ -1132,6 +1179,7 @@ fn animations(sl: &Slide, w: &mut String) {
                     secs(end)
                 );
             }
+            "emphasis" => emphasis(ctx, a, &target, dur, w),
             _ => {
                 let path: String = a.path.as_deref().unwrap_or("").split_whitespace().filter(|t| *t != "E").collect::<Vec<_>>().join(" ");
                 let _ = write!(
@@ -1315,7 +1363,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             }
             body.push_str("</draw:text-box></draw:frame></presentation:notes>");
         }
-        animations(sl, &mut body);
+        animations(&ctx, sl, &mut body);
         body.push_str("</draw:page>");
     }
 
