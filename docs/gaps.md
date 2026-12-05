@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-01 · **Change:** minor (D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0778: `.odp` hyperlinks and slide-number/date fields survive open and save. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
 
 
 
@@ -160,7 +160,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
   lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient and picture
-  fills and backgrounds, slide transitions and outer shadows (`draw:shadow*`) are read. Charts, hatches and animations are
+  fills and backgrounds, slide transitions, outer shadows (`draw:shadow*`), web and slide hyperlinks and slide-number/date fields are read (and saved). Charts, hatches and animations are
   dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
@@ -533,6 +533,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0778: `.odp` text hyperlinks open as web links or, for `#page-name` targets, slide links (unknown pages drop the link); `text:page-number`/`text:date`/`text:time` open as slide-number and date fields; Save As .odp writes slide links and both fields. Tests `crates/pptx/tests/odp_links_fields.rs`. Scores unchanged |
 | 2026-12-02 | minor | D0763: `.odp` outer shadows: a shape's, picture's or connector's outer shadow is saved as the ODF 1.3 `draw:shadow*` graphic properties (offset, colour, opacity) and read back from them on open (blur from a `shadow-blur` attribute when present). Other effects are still lost. Tests `crates/pptx/tests/it/odp_shadow.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0743 (storytold/deckcraft#2463): dashed and dotted chart lines (`a:prstDash`, `a:custDash`) on series lines, bar/area/pie/bubble borders, gridlines, axes, the chart frame, marker outlines and line legend keys draw dashed, in multiples of the line width as shapes do, and are read and saved with the chart. Tests `crates/render/src/tests_chart_dash.rs`, `crates/pptx/tests/it/chart_line_dash.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |

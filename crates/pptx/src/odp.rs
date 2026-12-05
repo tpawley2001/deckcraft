@@ -14,7 +14,7 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::style::Shadow;
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
+use deckcraft_model::text::{Action, Align, Anchor, Bullet, Hyperlink, Paragraph, Run, RunKind, RunProps, TextBody};
 use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
@@ -295,12 +295,68 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         }
         p.slides.push(Arc::new(slide));
     }
+    resolve_page_links(&mut p);
     if p.slides.is_empty()
         && let Some(s) = defaults::new_slide(&mut p, layout)
     {
         p.slides.push(Arc::new(s));
     }
     Ok(p)
+}
+
+/// Turn `#name` link targets into slide links once every page is read (a page may link to a
+/// later one); a name no page has drops the link.
+fn resolve_page_links(p: &mut Presentation) {
+    let pages: HashMap<String, deckcraft_model::SlideId> = p.slides.iter().filter(|s| !s.name.is_empty()).map(|s| (s.name.clone(), s.id)).collect();
+    let fix_body = |t: &mut TextBody| {
+        for para in &mut t.paragraphs {
+            for r in &mut para.runs {
+                let target = match r.props.link.as_ref().map(|l| &l.action) {
+                    Some(Action::Url { url }) => url.strip_prefix('#').map(|n| pages.get(n).copied()),
+                    _ => None,
+                };
+                match target {
+                    Some(Some(slide)) => {
+                        if let Some(l) = r.props.link.as_mut() {
+                            l.action = Action::Slide { slide };
+                        }
+                    }
+                    Some(None) => r.props.link = None,
+                    None => {}
+                }
+            }
+        }
+    };
+    fn shapes(list: &mut [Shape], fix: &dyn Fn(&mut TextBody), depth: usize) {
+        if depth > 64 {
+            return;
+        }
+        for s in list {
+            if let Some(t) = s.text.as_mut() {
+                fix(t);
+            }
+            if let ShapeKind::Table(tb) = &mut s.kind {
+                for row in &mut tb.rows {
+                    for c in &mut row.cells {
+                        fix(&mut c.text);
+                    }
+                }
+            }
+            if let Some(ch) = s.children_mut() {
+                shapes(ch, fix, depth + 1);
+            }
+        }
+    }
+    for slide in &mut p.slides {
+        let slide = Arc::make_mut(slide);
+        shapes(&mut slide.shapes, &fix_body, 0);
+        fix_body(&mut slide.notes);
+    }
+    for m in &mut p.masters {
+        for l in &mut Arc::make_mut(m).layouts {
+            shapes(&mut l.shapes, &fix_body, 0);
+        }
+    }
 }
 
 /// A page's or master page's background from its `drawing-page` style.
@@ -890,6 +946,7 @@ fn spans(cx: &Ctx, el: &El, props: &RunProps, runs: &mut Vec<Run>, depth: usize)
     let push = |runs: &mut Vec<Run>, t: &str, props: &RunProps| {
         if let Some(last) = runs.last_mut()
             && last.props == *props
+            && matches!(last.kind, RunKind::Text)
         {
             last.text.push_str(t);
         } else {
@@ -919,9 +976,34 @@ fn spans(cx: &Ctx, el: &El, props: &RunProps, runs: &mut Vec<Run>, depth: usize)
                 }
             }
             Node::El(c) => match c.local() {
-                "span" | "a" => {
+                "span" => {
                     let p2 = run_props(cx, "text", c.attr("style-name"), props);
                     spans(cx, c, &p2, runs, depth + 1);
+                }
+                "a" => {
+                    let mut p2 = run_props(cx, "text", c.attr("style-name"), props);
+                    // Page links (`#name`) stay as `#name` URLs until every page is read.
+                    if let Some(href) = c.attr("href").filter(|h| !h.is_empty() && *h != "#") {
+                        p2.link = Some(Hyperlink {
+                            action: Action::Url { url: href.to_string() },
+                            tooltip: String::new(),
+                            highlight_click: false,
+                            sound: None,
+                            stop_sound: false,
+                            zoom_return: None,
+                            history: None,
+                            target_frame: None,
+                        });
+                    }
+                    spans(cx, c, &p2, runs, depth + 1);
+                }
+                "page-number" | "date" | "time" => {
+                    let field = if c.local() == "page-number" { "slidenum" } else { "datetime" };
+                    let mut text = c.text();
+                    if text.is_empty() && field == "slidenum" {
+                        text = "\u{2039}#\u{203a}".into();
+                    }
+                    runs.push(Run { text, props: props.clone(), kind: RunKind::Field { field: field.into() }, ..Run::new("") });
                 }
                 "s" => {
                     let n = c.u32("c").unwrap_or(1).clamp(1, 1000) as usize;

@@ -696,12 +696,28 @@ fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut Strin
         let _ = write!(w, "<text:span text:style-name=\"{tstyle}\">");
         let link = match rp.link.as_ref().map(|l| &l.action) {
             Some(deckcraft_model::text::Action::Url { url }) if !url.is_empty() => Some(url.clone()),
+            // Pages are written as `page1`, `page2`, ….
+            Some(deckcraft_model::text::Action::Slide { slide }) => {
+                o.pres.slides.iter().position(|s| s.id == *slide).map(|i| format!("#page{}", i + 1))
+            }
             _ => None,
         };
         if let Some(u) = &link {
             let _ = write!(w, "<text:a xlink:type=\"simple\" xlink:href=\"{}\">", crate::xml::esc_attr(u));
         }
-        push_text(w, &r.text);
+        match &r.kind {
+            RunKind::Field { field } if field == "slidenum" => {
+                w.push_str("<text:page-number>");
+                push_text(w, &r.text);
+                w.push_str("</text:page-number>");
+            }
+            RunKind::Field { field } if field.starts_with("datetime") => {
+                w.push_str("<text:date>");
+                push_text(w, &r.text);
+                w.push_str("</text:date>");
+            }
+            _ => push_text(w, &r.text),
+        }
         if link.is_some() {
             w.push_str("</text:a>");
         }
