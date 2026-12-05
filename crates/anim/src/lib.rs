@@ -57,6 +57,13 @@ pub use show::{LinkJump, ShowAction, ShowState, looping, safe_url, show_order};
 pub use timeline::{EffectTiming, NO_BOOKMARK, Sequence, StepStamp, TextUnit, Timeline, TriggerPlay};
 pub use transition::{DEFAULT_ASPECT, Layer, Source, transition_frame, transition_layers, uses_slide_parts};
 
+/// Whether a `p:attrName` value names the property `canonical` (spelled as ECMA-376 Part 1
+/// §19.5.7 lists it, e.g. `ppt_x`, `style.visibility`). PowerPoint matches attribute names
+/// case-insensitively ([MS-OI29500] 2.1.1144), so `PPT_X` and `Style.Visibility` count too.
+pub fn attr_name_is(name: &str, canonical: &str) -> bool {
+    name.trim().eq_ignore_ascii_case(canonical)
+}
+
 /// Whether the slide show evaluator has a real animation for this catalog entry.
 /// Unsupported imported effects remain in the model catalog for round trips, but are
 /// hidden from the animation pickers until playback is implemented.

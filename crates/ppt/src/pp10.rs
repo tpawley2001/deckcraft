@@ -310,7 +310,12 @@ fn hides_after(sub: &Rec) -> bool {
             set.children_of(STRING_LIST).chain(set.children_of(BEHAVIOR_CONTAINER).flat_map(|b| b.children_of(STRING_LIST).collect::<Vec<_>>()));
         let names: Vec<String> =
             lists.filter(|l| l.instance == 1).flat_map(|l| l.children_of(VARIANT).filter_map(|v| string_variant(&v)).collect::<Vec<_>>()).collect();
-        to.as_deref() == Some("hidden") && names.len() == 1 && names.iter().all(|n| n == "style.visibility")
+        to.as_deref() == Some("hidden")
+            && names.len() == 1
+            && names.iter().all(|n| {
+                // Attribute names match case-insensitively, as in PowerPoint ([MS-OI29500] 2.1.1144).
+                n.trim().eq_ignore_ascii_case("style.visibility")
+            })
     })
 }
 

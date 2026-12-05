@@ -523,7 +523,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             c.find_all("anim", &mut found);
             let to = found
                 .into_iter()
-                .filter(|x| x.find("attrName").is_some_and(|n| n.text().trim() == "style.fontSize"))
+                .filter(|x| x.find("attrName").is_some_and(|n| deckcraft_anim::attr_name_is(n.text(), "style.fontSize")))
                 .find_map(|x| x.f64("to"))
                 .filter(|v| v.is_finite() && *v > 0.0);
             if let Some(to) = to {

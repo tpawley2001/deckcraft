@@ -105,6 +105,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0776: `p:attrName` values match case-insensitively as in PowerPoint ([MS-OI29500] 2.1.1144): `PPT_X`, `Style.Visibility`, `Style.FontSize` play and import like the lowercase spelling (kept behaviours, Change Font Size, PPT hide-after). Tests `crates/anim/src/tests_attr_case.rs`, `crates/pptx/tests/it/anim_attr_name_case.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0749 (#2526): the ribbon's Timing, Trigger and Effect Options edit only the effects picked in the Animation Pane; Ctrl/Shift+Click picks several; new row. Scores unchanged |
 | 2026-12-01 | minor | D0735 (from #2100): the slide show opens on the starting slide's transition, from black, instead of showing the slide at once (#2085); new row in the transition features. Scores unchanged |
 | 2026-12-01 | trivial | D0734: tests for PPTX paragraph builds of other patterns (#991); they already import as one effect per paragraph and keep their clicks. Scores unchanged |
