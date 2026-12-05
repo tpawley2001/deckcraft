@@ -32,7 +32,7 @@ revision history.
 | 1 | PPTX corpus is only decks we author (no PowerPoint reference renders) | File format | B | 20–35 | [file-format-parity.md](file-format-parity.md) |
 | 2 | Startup crashes on some Windows GPUs (#40, #59) | Stability | B | 4–8 | this file |
 | 3 | SVG pictures don't render (EMF/WMF do) | File format | B | 4–8 | [file-format-parity.md](file-format-parity.md) |
-| 4 | No localization: English only | Localization | B (infra + 5 languages) | 55–90 | [localization-parity.md](localization-parity.md) |
+| 4 | Localization: English and German only | Localization | B (4 more languages) | 45–80 | [localization-parity.md](localization-parity.md) |
 | 5 | No printing | Feature | B | 5–8 | [file-format-parity.md](file-format-parity.md) |
 | 6 | Fonts: faces beyond Regular/Bold/Italic resolve ("Calibri Light", "Segoe UI Semibold", "Roboto Black": the installed family's nearest weight, CSS rules) and the Font dialog has a Style list; the ribbon font list still shows families only (#69) | Feature | B | 1–2 | [ui-parity.md](ui-parity.md) |
 | 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
@@ -53,7 +53,7 @@ revision history.
 - **Estimate:** 4–8 h (backend probing outside the process or a safe-mode fallback, a software
   renderer path). Needs a tester with the hardware. **Beta blocker.**
 
-### Soak testing has no memory or timing budgets
+### Soak memory budgets run in CI on Linux only
 - **Evidence:** `crates/engine/src/soak_tests.rs` runs seeded random command sequences over a
   ~100-slide deck (validity, selection, undo/redo exactness, bounded undo, save/reopen in both
   formats every 100 steps); `DECKCRAFT_SOAK_STEPS` runs it long. It found a chart `clamp` panic
@@ -61,9 +61,13 @@ revision history.
   seeded random clicks, drags, keys (plain, Ctrl, Shift), typing and scrolling over the sample
   deck, checking document validity, bounded undo/journal/thumbnail/texture caches, zero caught
   command and render panics (`Session::panics_caught`, `deckcraft_render::panics_caught`) and a
-  mean frame under 250 ms; 4 × 3000-action runs are clean.
-- **Impact:** long-session crash rate is sampled in CI; RSS is not measured directly.
-- **Estimate:** 1–2 h (RSS sampling per platform).
+  mean frame under 250 ms; 4 × 3000-action runs are clean. Both soaks also sample resident memory
+  (`memory-stats`: `/proc` on Linux, `GetProcessMemoryInfo` on Windows, Mach task info on macOS)
+  after a quarter of the run and fail if it then grows by more than 256 MiB.
+- **Impact:** long-session crash rate is sampled in CI; the RSS budget is only exercised on Linux
+  (`ci.yml`), and the Windows and macOS code paths have never run in CI. The engine soak has no
+  wall-time budget.
+- **Estimate:** 1 h (a Windows and macOS test job; a timing budget).
 
 ## File formats
 
@@ -497,9 +501,11 @@ Detail in [hardware-parity.md](hardware-parity.md).
 
 Detail in [localization-parity.md](localization-parity.md).
 
-- **English only, no string catalog** (#15, #30; Ukrainian PR #34 open). PowerPoint for Mac ships
-  26 languages. Infrastructure 8–14 h, then 3–16 h per language plus native review. Beta needs the
-  infrastructure and at least Simplified Chinese, Spanish, French, German and Japanese (~30–45 h).
+- **English and German only** (#15, #30; Ukrainian PR #34 open). The interface reads the shared
+  craft-i18n catalogs and follows the system language; German covers the ribbon, menus, palette,
+  status bar, File tab, dialogs and panes. PowerPoint for Mac ships 26 languages: 3–16 h per
+  language plus native review. Beta needs at least Simplified Chinese, Spanish, French and Japanese
+  as well (~25–40 h).
 - **Hangul in the interface needs an installed Korean font** (#101). craft-fonts has no Korean face
   (Noto CJK is excluded by the asset policy), so the web build draws Korean file names, notes and
   outline text as boxes; desktop borrows Malgun Gothic, Apple SD Gothic Neo or Noto Sans CJK.
@@ -729,6 +735,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-02 | trivial | D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged |
 | 2026-11-02 | minor | D0074: chart marker symbols and automatic per-series markers drawn at their point size; marker size retained on PPTX save. Scores unchanged |
 | 2026-11-02 | minor | D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged |
+| 2026-10-26 | trivial | The engine and UI soaks fail if resident memory grows by more than 256 MiB after warm-up (through `memory-stats`: Linux, Windows and macOS; only Linux runs in CI) |
 | 2026-11-02 | trivial | Run alternate-language metadata now survives native and PPTX saves; UI and proofing gaps remain; scores unchanged |
 | 2026-11-02 | trivial | PPTX reflection geometry is retained through native and PPTX resaves; no rendering parity claim |
 | 2026-11-02 | trivial | Reused slide geometry and content scale to the destination; picker thumbnails remain the reuse gap |
