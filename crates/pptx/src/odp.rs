@@ -5,7 +5,8 @@
 //! with their fill and outline, lines, pictures, tables, groups (flattened), rotation and speaker
 //! notes. Embedded chart objects of the common classes open as editable charts from their local
 //! data table (`odp_chart`); other charts open as their replacement picture. Each master page
-//! becomes a layout carrying its background and decorative shapes. Everything else is skipped. Sizes, counts and depths are bounded as in the PPTX reader.
+//! becomes a layout carrying its background and decorative shapes. Everything else is skipped.
+//! Sizes, counts and depths are bounded as in the PPTX reader.
 
 use std::collections::HashMap;
 use std::io::Read;
