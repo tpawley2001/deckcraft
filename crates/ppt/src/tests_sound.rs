@@ -155,3 +155,7 @@ fn actions_play_their_sound() {
 /// Build sounds ([MS-PPT] 2.13.4 AnimationInfoAtom soundIdRef).
 #[path = "tests_build_sound.rs"]
 mod build_sound;
+
+/// Stop Previous Sound on builds ([MS-PPT] 2.13.4 AnimationInfoAtom fStopSound).
+#[path = "tests_stop_sound.rs"]
+mod stop_sound;
