@@ -653,9 +653,7 @@ fn kept_behaviours(imp: &mut Imp, part: &Part, c: &El, file_id: u32) -> Option<(
     // Stop Previous Sound is carried by `Animation::stop_sound` and written again from it.
     let mut lst = full.clone();
     lst.children.retain(|n| !matches!(n, crate::xml::Node::El(e) if is_stop_audio(e)));
-    if lst.elements().next().is_none() {
-        return None;
-    }
+    lst.elements().next()?;
     let lst = &lst;
     let mut tgts = vec![];
     lst.find_all("spTgt", &mut tgts);
