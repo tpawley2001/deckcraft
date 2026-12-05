@@ -28,6 +28,7 @@ const MAX_SHAPES: usize = 20_000;
 const MAX_GROUP_DEPTH: usize = 16;
 const MAX_MASTERS: usize = 200;
 const MAX_TABLE: usize = 1_000;
+const MAX_COMMENTS: usize = 10_000;
 
 /// Is this an OpenDocument presentation? A zip whose `mimetype` entry says so or, failing that,
 /// whose `META-INF/manifest.xml` gives that media type for the package root (ODF 1.3 Part 2,
@@ -287,7 +288,11 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         slide.transition = page_transition(&cx, page.attr("style-name"));
         slide.name = page.attr("name").unwrap_or("").to_string();
         for el in page.elements() {
-            if el.is("notes") {
+            if el.is("annotation") {
+                if slide.comments.len() < MAX_COMMENTS {
+                    slide.comments.push(annotation(&cx, el));
+                }
+            } else if el.is("notes") {
                 for f in el.children_named("frame") {
                     if f.attr("class") == Some("notes")
                         && let Some(tb) = f.child("text-box")
@@ -307,6 +312,32 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         p.slides.push(Arc::new(s));
     }
     Ok(p)
+}
+
+/// A page's `office:annotation` (ODF 1.3 Part 3 §14.1; older files use the same element in
+/// the `officeooo` namespace) as a slide comment.
+fn annotation(cx: &Ctx, el: &El) -> deckcraft_model::Comment {
+    let val = |local: &str| el.child(local).map(|c| c.text().trim().to_string()).unwrap_or_default();
+    let author = val("creator");
+    let mut initials = val("creator-initials");
+    if initials.is_empty() {
+        initials = val("sender-initials");
+    }
+    if initials.is_empty() {
+        initials = author.split_whitespace().filter_map(|w| w.chars().next()).collect();
+    }
+    let mut paras = Vec::new();
+    collect_paras(cx, el, 0, false, false, &mut paras, 0);
+    let text = paras.iter().map(|q| q.runs.iter().map(|r| r.text.replace('\u{b}', "\n")).collect::<String>()).collect::<Vec<_>>().join("\n");
+    deckcraft_model::Comment {
+        author,
+        initials,
+        text,
+        date: val("date"),
+        x: el.attr("x").and_then(length).unwrap_or(0.0),
+        y: el.attr("y").and_then(length).unwrap_or(0.0),
+        ..Default::default()
+    }
 }
 
 /// A page's or master page's background from its `drawing-page` style.

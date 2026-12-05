@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-04 · **Change:** minor (D0764: `.odp` hatch fills open as pattern fills. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-12-04 · **Change:** minor (D0779: `.odp` slide comments open and save. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
 
 
 
@@ -161,7 +161,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
-  (`draw:shadow*`) are read. Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
+  (`draw:shadow*`) and slide comments (`office:annotation`; also saved) are read. Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
   outer shadows (offset, colour, opacity; no blur) and entrance, exit and motion-path animations.
@@ -539,6 +539,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-12-01 | trivial | D0739 (from storytold/deckcraft#1494): a chart made here is saved with the label size it is drawn at (frame-scaled) on its axes and legend and its title at the drawn size, besides its gridline, axis-line and text colours, so PowerPoint does not draw it at 10 pt; imported charts keep their file's styling or none (`crates/pptx/tests/chart_saved_styling.rs`). Scores unchanged. |
 | 2026-12-01 | trivial | D0738 (from storytold/deckcraft#487): Insert › Chart and Chart Design › Change Chart Type show the main chart types as tiles with a sample of each type drawn in theme series colours (Change Chart Type marks the current type); the other types stay listed by name. Test `chartgallery`. Scores unchanged |
 | 2026-12-01 | trivial | D0737 (from storytold/deckcraft#493): Font and Size picked for a selected empty text box show in the ribbon; picked with nothing selected they set the font and size new text boxes start with (this session); the rotation handle shows and turns a text box while typing in it. Tests `an_empty_text_box_takes_and_shows_a_font`, `a_font_picked_with_nothing_selected_starts_the_next_text_boxes`, `a_text_box_being_edited_moves_by_its_edge_and_rotates`. Scores unchanged |
+| 2026-12-05 | minor | D0779: OpenDocument `.odp` slide comments (`office:annotation` on a page) open as slide comments and are written on Save As `.odp` (replies as separate annotations; ODF has no threads). Test `crates/pptx/tests/odp_comments.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0764: OpenDocument `.odp` hatch fills (`draw:hatch`) open as pattern fills (preset by style, angle and line distance; background from the solid fill or transparent) instead of their background colour. Test `crates/pptx/tests/it/odp_hatch.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0729: Interactive decks: sequences started when a clip reaches a bookmark (`onMediaBookmark`, `p14:bmkTgt`) no longer save as click triggers: they are read, saved inside `mc:AlternateContent` and played when the show's clip plays past the bookmark. Tests `crates/pptx/tests/it/trigger_bookmark.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0728: Boomerang and Basic Zoom (In, In Slightly) entrances play PowerPoint's preset timing and save it to PPTX; row #9 counts 74 effects with native playback. Scores unchanged |

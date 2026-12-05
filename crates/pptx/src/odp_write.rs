@@ -539,6 +539,26 @@ fn esc(s: &str) -> String {
     crate::xml::esc(s)
 }
 
+/// A slide comment as an `office:annotation` (ODF 1.3 Part 3 §14.1) at `at`'s position. ODF
+/// has no reply threads, so replies are written as their own annotations at the parent's place.
+fn annotation(c: &deckcraft_model::Comment, at: &deckcraft_model::Comment, w: &mut String) {
+    let pt = |v: f64| if v.is_finite() { v } else { 0.0 };
+    let _ = write!(w, "<office:annotation svg:x=\"{:.3}pt\" svg:y=\"{:.3}pt\">", pt(at.x), pt(at.y));
+    let _ = write!(w, "<dc:creator>{}</dc:creator>", esc(&c.author));
+    if !c.date.is_empty() {
+        let _ = write!(w, "<dc:date>{}</dc:date>", esc(&c.date));
+    }
+    if !c.initials.is_empty() {
+        let _ = write!(w, "<meta:creator-initials>{}</meta:creator-initials>", esc(&c.initials));
+    }
+    for line in c.text.split('\n') {
+        w.push_str("<text:p>");
+        push_text(w, line);
+        w.push_str("</text:p>");
+    }
+    w.push_str("</office:annotation>");
+}
+
 /// Text with tabs, line breaks and runs of spaces as ODF elements.
 fn push_text(w: &mut String, t: &str) {
     let mut spaces = 0usize;
@@ -1267,6 +1287,12 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         for sh in &sl.shapes {
             let xf = resolve::xfrm(&ctx, sh);
             shape(&mut o, &ctx, sh, xf, &mut body);
+        }
+        for c in &sl.comments {
+            annotation(c, c, &mut body);
+            for r in &c.replies {
+                annotation(r, c, &mut body);
+            }
         }
         if sl.notes.paragraphs.iter().any(|q| !q.is_empty()) {
             let ns = p.notes_size;
