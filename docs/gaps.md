@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-04 · **Change:** minor (D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0789: `.odp` custom shapes with equations, modifiers and arcs keep their outline. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -162,7 +162,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 ### OpenDocument `.odp` opens and saves a subset
 - **Evidence:** PowerPoint opens and saves `.odp`. `crates/pptx/src/odp.rs` imports pages, text
   frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
-  freeform custom-shape outlines (`draw:enhanced-path` without equations or arcs),
+  freeform custom-shape outlines (`draw:enhanced-path` with equations, modifiers, arcs and quadrants),
   lines, pictures, tables (widths, fills, merges), groups, rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
@@ -545,6 +545,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0789: `.odp` import: `draw:enhanced-path` custom shapes evaluate `draw:modifiers` (`$N`) and `draw:equation` formulas (`?name`; operators, view-box identifiers, `abs sqrt sin cos tan atan atan2 min max if`) and turn arcs (`T U A B W V`) and quadrants (`X Y`) into cubic Béziers (ODF 1.3 Part 3 §19.145, §19.170, §19.171); cycles, unknown names and unknown commands still open as rectangles. Tests `crates/pptx/tests/odp_custom_equations.rs`, `crates/pptx/tests/it/odp_enhanced_arcs.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0771: `.odp` import: a freeform `draw:custom-shape` (no or unknown `draw:type`, e.g. `non-primitive`) keeps its `draw:enhanced-path` outline (`M L C Q Z`, `N`, `F`, `S`; ODF 1.3 Part 3 §19.145) as custom geometry; paths with equations, modifiers or arcs still open as rectangles. Tests `crates/pptx/tests/odp_custom_path.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0769: OpenDocument `.odp` import: a `draw:object` chart frame of class bar, line, area, circle, ring, scatter, radar or filled-radar opens as an editable chart (type, stacked/percent/horizontal variants, series, categories, scatter X values, title, legend position) built from the object's local table (ODF 1.3 Part 3 §11); other classes keep the replacement picture. Tests `crates/pptx/tests/odp_chart_import.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0768: legacy `.ppt` colour emphasis effects (Fill, Line and Font Color, Color Pulse) keep the `colorTo` of their `TimeColorBehaviorAtom`, RGB or a scheme index resolved against the slide's scheme; by/from and HSL colours are not read. Tests `crates/ppt/src/tests_pp10_emphasis_color.rs`. Scores unchanged |
