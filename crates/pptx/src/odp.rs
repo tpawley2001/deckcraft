@@ -99,6 +99,8 @@ struct Styles {
     gradients: HashMap<String, El>,
     /// `draw:fill-image` picture paths by name.
     images: HashMap<String, String>,
+    /// `text:list-style` definitions by name.
+    lists: HashMap<String, El>,
 }
 
 impl Styles {
@@ -107,6 +109,10 @@ impl Styles {
             if let Some(n) = st.attr("name") {
                 if st.is("gradient") {
                     self.gradients.insert(n.to_string(), st.clone());
+                    continue;
+                }
+                if st.is("list-style") {
+                    self.lists.insert(n.to_string(), st.clone());
                     continue;
                 }
                 if st.is("fill-image") {
@@ -793,24 +799,32 @@ fn run_props(cx: &Ctx, family: &str, style: Option<&str>, base: &RunProps) -> Ru
 /// Paragraphs of a text container (`draw:text-box`, or a shape holding `text:p` directly).
 fn text_body(cx: &Ctx, el: &El, bullets: bool) -> TextBody {
     let mut paras = Vec::new();
-    collect_paras(cx, el, 0, false, bullets, &mut paras, 0);
+    collect_paras(cx, el, 0, None, bullets, &mut paras, 0);
     if paras.is_empty() {
         paras.push(Paragraph::default());
     }
     TextBody { paragraphs: paras, ..Default::default() }
 }
 
-fn collect_paras(cx: &Ctx, el: &El, level: u8, in_list: bool, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
+/// The list a paragraph sits in: `None` outside any list, else the list style in effect (if any).
+type InList<'s> = Option<Option<&'s str>>;
+
+fn collect_paras(cx: &Ctx, el: &El, level: u8, list: InList, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
     if depth > 24 || out.len() > 100_000 {
         return;
     }
     for c in el.elements() {
         match c.local() {
-            "p" | "h" => out.push(paragraph(cx, c, level, in_list && bullets)),
+            "p" | "h" => {
+                let b = list.map(|style| style.and_then(|s| list_bullet(cx, s, level)).unwrap_or_else(|| ListLevel::fallback(bullets)));
+                out.push(paragraph(cx, c, level, b));
+            }
             "list" => {
-                let next = if in_list { level.saturating_add(1).min(8) } else { level };
+                let next = if list.is_some() { level.saturating_add(1).min(8) } else { level };
+                // A nested list without its own style keeps its parent's.
+                let style = c.attr("text:style-name").or(list.flatten());
                 for item in c.elements().filter(|e| e.is("list-item") || e.is("list-header")) {
-                    collect_paras(cx, item, next, true, bullets, out, depth + 1);
+                    collect_paras(cx, item, next, Some(style), bullets, out, depth + 1);
                 }
             }
             _ => {}
@@ -818,7 +832,67 @@ fn collect_paras(cx: &Ctx, el: &El, level: u8, in_list: bool, bullets: bool, out
     }
 }
 
-fn paragraph(cx: &Ctx, el: &El, level: u8, bullet: bool) -> Paragraph {
+/// The bullet or numbering one list level gives its paragraphs.
+#[derive(Default)]
+struct ListLevel {
+    bullet: Option<Bullet>,
+    size: Option<f64>,
+    font: Option<String>,
+    color: Option<ColorRef>,
+}
+
+impl ListLevel {
+    /// A list without a usable style: outline placeholders show a plain bullet, other frames none.
+    fn fallback(bullets: bool) -> Self {
+        ListLevel { bullet: bullets.then(|| Bullet::Char { char: "\u{2022}".into() }), ..Default::default() }
+    }
+}
+
+/// Level `level` (0-based) of list style `style`: a `text:list-level-style-bullet` or
+/// `text:list-level-style-number` with `text:level` = level + 1 (ODF 1.3 Part 3 §16.31, §16.32).
+fn list_bullet(cx: &Ctx, style: &str, level: u8) -> Option<ListLevel> {
+    let ls = cx.styles.lists.get(style)?;
+    let want = u32::from(level) + 1;
+    let lv = ls.elements().find(|e| {
+        (e.is("list-level-style-bullet") || e.is("list-level-style-number") || e.is("list-level-style-image") || e.is("list-level-style-none"))
+            && e.attr("text:level").and_then(|v| v.trim().parse::<u32>().ok()) == Some(want)
+    })?;
+    let tp = lv.elements().find(|e| e.is("text-properties"));
+    let tprop = |k: &str| tp.and_then(|t| t.attr(k)).map(str::trim).filter(|v| !v.is_empty());
+    if lv.is("list-level-style-bullet") {
+        let ch = lv.attr("text:bullet-char").and_then(|c| c.chars().next())?;
+        let size = lv
+            .attr("text:bullet-relative-size")
+            .and_then(|v| v.trim().trim_end_matches('%').trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| (v / 100.0).clamp(0.25, 4.0));
+        let font =
+            tprop("fo:font-family").or_else(|| tprop("style:font-name")).map(|f| f.trim_matches(['\'', '"']).to_string()).filter(|f| !f.is_empty());
+        let color = tprop("fo:color").and_then(color);
+        return Some(ListLevel { bullet: Some(Bullet::Char { char: ch.to_string() }), size, font, color });
+    }
+    if lv.is("list-level-style-number") {
+        let base = match lv.attr("style:num-format").map(str::trim) {
+            Some("a") => "alphaLc",
+            Some("A") => "alphaUc",
+            Some("i") => "romanLc",
+            Some("I") => "romanUc",
+            _ => "arabic",
+        };
+        let suffix = match (lv.attr("style:num-prefix").unwrap_or(""), lv.attr("style:num-suffix").unwrap_or("")) {
+            ("(", ")") => "ParenBoth",
+            (_, ")") => "ParenR",
+            (_, "") => "Plain",
+            _ => "Period",
+        };
+        let start_at = lv.attr("text:start-value").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1).clamp(1, 32767);
+        let color = tprop("fo:color").and_then(color);
+        return Some(ListLevel { bullet: Some(Bullet::AutoNum { scheme: format!("{base}{suffix}"), start_at }), color, ..Default::default() });
+    }
+    None
+}
+
+fn paragraph(cx: &Ctx, el: &El, level: u8, list: Option<ListLevel>) -> Paragraph {
     let pstyle = el.attr("style-name");
     let base = run_props(cx, "paragraph", pstyle, &RunProps::default());
     let mut para = Paragraph { level, ..Default::default() };
@@ -829,8 +903,11 @@ fn paragraph(cx: &Ctx, el: &El, level: u8, bullet: bool) -> Paragraph {
         Some("start" | "left") => para.props.align = Some(Align::Left),
         _ => {}
     }
-    if bullet {
-        para.props.bullet = Some(Bullet::Char { char: "•".into() });
+    if let Some(l) = list {
+        para.props.bullet = l.bullet;
+        para.props.bullet_size = l.size;
+        para.props.bullet_font = l.font;
+        para.props.bullet_color = l.color;
     }
     spans(cx, el, &base, &mut para.runs, 0);
     para.end_props = base;
