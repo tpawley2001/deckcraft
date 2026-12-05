@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
-use deckcraft_model::style::Shadow;
+use deckcraft_model::style::{Dash, LineEnd, Shadow};
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
+use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, Spacing, TextBody};
 use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
@@ -152,6 +152,12 @@ struct Styles {
     hatches: HashMap<String, El>,
     /// `draw:fill-image` picture paths by name.
     images: HashMap<String, String>,
+    /// `draw:marker` (line end) names.
+    markers: HashMap<String, El>,
+    /// `draw:stroke-dash` definitions by name.
+    dashes: HashMap<String, El>,
+    /// `text:list-style` definitions by name.
+    lists: HashMap<String, El>,
 }
 
 impl Styles {
@@ -162,8 +168,20 @@ impl Styles {
                     self.gradients.insert(n.to_string(), st.clone());
                     continue;
                 }
+                if st.is("marker") {
+                    self.markers.insert(n.to_string(), st.clone());
+                    continue;
+                }
+                if st.is("stroke-dash") {
+                    self.dashes.insert(n.to_string(), st.clone());
+                    continue;
+                }
                 if st.is("hatch") {
                     self.hatches.insert(n.to_string(), st.clone());
+                    continue;
+                }
+                if st.is("list-style") {
+                    self.lists.insert(n.to_string(), st.clone());
                     continue;
                 }
                 if st.is("fill-image") {
@@ -291,6 +309,7 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         let Some(mut slide) = defaults::new_slide(&mut p, lay) else { break };
         slide.shapes.clear();
         slide.background = page_background(&cx, page.attr("style-name"));
+        slide.show_master_shapes = cx.styles.get("drawing-page", page.attr("style-name"), "background-objects-visible").as_deref() != Some("false");
         slide.transition = page_transition(&cx, page.attr("style-name"));
         slide.name = page.attr("name").unwrap_or("").to_string();
         cx.ids.clear();
@@ -564,10 +583,100 @@ fn graphic_line(cx: &Ctx, style: Option<&str>) -> Option<Line> {
         Some(_) => {
             let c = g("stroke-color").and_then(|c| color(&c)).unwrap_or(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)));
             let w = g("stroke-width").and_then(|v| length(&v)).unwrap_or(0.0).max(0.0);
-            Some(Line::solid(c, if w > 0.0 { w } else { 0.75 }))
+            let w = if w > 0.0 { w } else { 0.75 };
+            let mut l = Line::solid(c, w);
+            l.head = line_end(cx, g("marker-start"), g("marker-start-width"), w);
+            l.tail = line_end(cx, g("marker-end"), g("marker-end-width"), w);
+            if g("stroke").as_deref() == Some("dash") {
+                let named = g("stroke-dash").and_then(|n| cx.styles.dashes.get(&n));
+                l.dash = Some(named.and_then(|d| dash_from(d, w)).unwrap_or(Dash::Preset { name: "dash".into() }));
+            }
+            Some(l)
         }
         None => None,
     }
+}
+
+/// A line end from a `draw:marker-start`/`-end` name (only when the marker is defined) and its
+/// width. The kind comes from the marker's name; the width from its ratio to the stroke width.
+fn line_end(cx: &Ctx, name: Option<String>, width: Option<String>, stroke: f64) -> Option<LineEnd> {
+    let name = name?;
+    cx.styles.markers.get(&name)?;
+    let lower = name.to_ascii_lowercase();
+    let own = lower.strip_prefix("line_end_").and_then(|rest| {
+        let (kind, len) = rest.rsplit_once('_')?;
+        let kind = ["triangle", "stealth", "diamond", "oval", "arrow"].into_iter().find(|k| *k == kind)?;
+        let len = ["sm", "med", "lg"].into_iter().find(|l| *l == len)?;
+        Some((kind, len))
+    });
+    let (kind, len) = own.unwrap_or_else(|| {
+        let has = |w: &str| lower.contains(w);
+        let kind = if has("oval") || has("circle") {
+            "oval"
+        } else if has("diamond") {
+            "diamond"
+        } else if has("stealth") || has("concave") {
+            "stealth"
+        } else if has("line") && has("arrow") {
+            "arrow"
+        } else {
+            // Unverified: an unrecognised marker is most likely the common filled arrowhead.
+            "triangle"
+        };
+        (kind, "med")
+    });
+    let w = match width.and_then(|v| length(&v)) {
+        Some(mw) => {
+            let r = mw / stroke;
+            if r < 2.5 {
+                "sm"
+            } else if r < 4.0 {
+                "med"
+            } else {
+                "lg"
+            }
+        }
+        None => "med",
+    };
+    Some(LineEnd { kind: kind.into(), w: w.into(), len: len.into() })
+}
+
+/// A `draw:stroke-dash` as a DrawingML dash, lengths in line widths. A pattern written only in
+/// percentages that matches a preset row of the writer becomes that preset.
+fn dash_from(d: &El, stroke: f64) -> Option<Dash> {
+    let mut absolute = false;
+    let mut len = |k: &str| -> Option<f64> {
+        let v = d.attr(k)?.trim();
+        match v.strip_suffix('%') {
+            Some(p) => p.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| x / 100.0),
+            None => {
+                absolute = true;
+                length(v).map(|pt| pt / stroke)
+            }
+        }
+    };
+    let l1 = len("dots1-length").unwrap_or(1.0).max(0.0);
+    let l2 = len("dots2-length").unwrap_or(1.0).max(0.0);
+    let dist = len("distance").unwrap_or(1.0).max(0.0);
+    let count = |k: &str| d.attr(k).and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0).min(16);
+    let (d1, d2) = (count("dots1"), count("dots2"));
+    if !absolute {
+        let near = |a: f64, b: f64| (a - b).abs() <= 0.01;
+        for name in crate::odp_write::DASH_PRESETS {
+            let preset = Dash::Preset { name: (*name).into() };
+            if let Some((p1, pl1, p2, pl2, pd)) = crate::odp_write::dash_parts(&preset)
+                && p1 == d1
+                && p2 == d2
+                && near(pl1, l1)
+                && (d2 == 0 || near(pl2, l2))
+                && near(pd, dist)
+            {
+                return Some(preset);
+            }
+        }
+    }
+    let pattern: Vec<(f64, f64)> = std::iter::repeat_n((l1, dist), d1 as usize).chain(std::iter::repeat_n((l2, dist), d2 as usize)).collect();
+    if pattern.is_empty() { None } else { Some(Dash::Custom { pattern }) }
 }
 
 /// The outer shadow of a drawing's style (`draw:shadow="visible"`), or `None`.
@@ -1101,6 +1210,20 @@ fn body_props(cx: &Ctx, style: Option<&str>, body: &mut TextBody) {
         Some("top") => body.body.anchor = Some(Anchor::Top),
         _ => {}
     }
+    if g("wrap-option").as_deref().map(str::trim) == Some("no-wrap") {
+        body.body.wrap = Some(false);
+    }
+}
+
+/// A line height: a percentage (`150%` is 1.5 lines) or a length in points; `normal` and
+/// negative values give nothing.
+fn line_height(v: &str) -> Option<Spacing> {
+    let v = v.trim();
+    if let Some(n) = v.strip_suffix('%') {
+        let n: f64 = n.trim().parse().ok().filter(|x: &f64| x.is_finite() && *x >= 0.0)?;
+        return Some(Spacing::Pct(n / 100.0));
+    }
+    length(v).filter(|x| *x >= 0.0).map(Spacing::Pts)
 }
 
 /// LibreOffice's sizes for title and outline text that names none.
@@ -1151,24 +1274,32 @@ fn run_props(cx: &Ctx, family: &str, style: Option<&str>, base: &RunProps) -> Ru
 /// Paragraphs of a text container (`draw:text-box`, or a shape holding `text:p` directly).
 fn text_body(cx: &Ctx, el: &El, bullets: bool) -> TextBody {
     let mut paras = Vec::new();
-    collect_paras(cx, el, 0, false, bullets, &mut paras, 0);
+    collect_paras(cx, el, 0, None, bullets, &mut paras, 0);
     if paras.is_empty() {
         paras.push(Paragraph::default());
     }
     TextBody { paragraphs: paras, ..Default::default() }
 }
 
-fn collect_paras(cx: &Ctx, el: &El, level: u8, in_list: bool, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
+/// The list a paragraph sits in: `None` outside any list, else the list style in effect (if any).
+type InList<'s> = Option<Option<&'s str>>;
+
+fn collect_paras(cx: &Ctx, el: &El, level: u8, list: InList, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
     if depth > 24 || out.len() > 100_000 {
         return;
     }
     for c in el.elements() {
         match c.local() {
-            "p" | "h" => out.push(paragraph(cx, c, level, in_list && bullets)),
+            "p" | "h" => {
+                let b = list.map(|style| style.and_then(|s| list_bullet(cx, s, level)).unwrap_or_else(|| ListLevel::fallback(bullets)));
+                out.push(paragraph(cx, c, level, b));
+            }
             "list" => {
-                let next = if in_list { level.saturating_add(1).min(8) } else { level };
+                let next = if list.is_some() { level.saturating_add(1).min(8) } else { level };
+                // A nested list without its own style keeps its parent's.
+                let style = c.attr("text:style-name").or(list.flatten());
                 for item in c.elements().filter(|e| e.is("list-item") || e.is("list-header")) {
-                    collect_paras(cx, item, next, true, bullets, out, depth + 1);
+                    collect_paras(cx, item, next, Some(style), bullets, out, depth + 1);
                 }
             }
             _ => {}
@@ -1176,7 +1307,67 @@ fn collect_paras(cx: &Ctx, el: &El, level: u8, in_list: bool, bullets: bool, out
     }
 }
 
-fn paragraph(cx: &Ctx, el: &El, level: u8, bullet: bool) -> Paragraph {
+/// The bullet or numbering one list level gives its paragraphs.
+#[derive(Default)]
+struct ListLevel {
+    bullet: Option<Bullet>,
+    size: Option<f64>,
+    font: Option<String>,
+    color: Option<ColorRef>,
+}
+
+impl ListLevel {
+    /// A list without a usable style: outline placeholders show a plain bullet, other frames none.
+    fn fallback(bullets: bool) -> Self {
+        ListLevel { bullet: bullets.then(|| Bullet::Char { char: "\u{2022}".into() }), ..Default::default() }
+    }
+}
+
+/// Level `level` (0-based) of list style `style`: a `text:list-level-style-bullet` or
+/// `text:list-level-style-number` with `text:level` = level + 1 (ODF 1.3 Part 3 §16.31, §16.32).
+fn list_bullet(cx: &Ctx, style: &str, level: u8) -> Option<ListLevel> {
+    let ls = cx.styles.lists.get(style)?;
+    let want = u32::from(level) + 1;
+    let lv = ls.elements().find(|e| {
+        (e.is("list-level-style-bullet") || e.is("list-level-style-number") || e.is("list-level-style-image") || e.is("list-level-style-none"))
+            && e.attr("text:level").and_then(|v| v.trim().parse::<u32>().ok()) == Some(want)
+    })?;
+    let tp = lv.elements().find(|e| e.is("text-properties"));
+    let tprop = |k: &str| tp.and_then(|t| t.attr(k)).map(str::trim).filter(|v| !v.is_empty());
+    if lv.is("list-level-style-bullet") {
+        let ch = lv.attr("text:bullet-char").and_then(|c| c.chars().next())?;
+        let size = lv
+            .attr("text:bullet-relative-size")
+            .and_then(|v| v.trim().trim_end_matches('%').trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| (v / 100.0).clamp(0.25, 4.0));
+        let font =
+            tprop("fo:font-family").or_else(|| tprop("style:font-name")).map(|f| f.trim_matches(['\'', '"']).to_string()).filter(|f| !f.is_empty());
+        let color = tprop("fo:color").and_then(color);
+        return Some(ListLevel { bullet: Some(Bullet::Char { char: ch.to_string() }), size, font, color });
+    }
+    if lv.is("list-level-style-number") {
+        let base = match lv.attr("style:num-format").map(str::trim) {
+            Some("a") => "alphaLc",
+            Some("A") => "alphaUc",
+            Some("i") => "romanLc",
+            Some("I") => "romanUc",
+            _ => "arabic",
+        };
+        let suffix = match (lv.attr("style:num-prefix").unwrap_or(""), lv.attr("style:num-suffix").unwrap_or("")) {
+            ("(", ")") => "ParenBoth",
+            (_, ")") => "ParenR",
+            (_, "") => "Plain",
+            _ => "Period",
+        };
+        let start_at = lv.attr("text:start-value").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1).clamp(1, 32767);
+        let color = tprop("fo:color").and_then(color);
+        return Some(ListLevel { bullet: Some(Bullet::AutoNum { scheme: format!("{base}{suffix}"), start_at }), color, ..Default::default() });
+    }
+    None
+}
+
+fn paragraph(cx: &Ctx, el: &El, level: u8, list: Option<ListLevel>) -> Paragraph {
     let pstyle = el.attr("style-name");
     let base = run_props(cx, "paragraph", pstyle, &RunProps::default());
     let mut para = Paragraph { level, ..Default::default() };
@@ -1187,8 +1378,21 @@ fn paragraph(cx: &Ctx, el: &El, level: u8, bullet: bool) -> Paragraph {
         Some("start" | "left") => para.props.align = Some(Align::Left),
         _ => {}
     }
-    if bullet {
-        para.props.bullet = Some(Bullet::Char { char: "•".into() });
+    let len = |k: &str| cx.styles.get("paragraph", pstyle, k).and_then(|v| length(&v));
+    para.props.space_before = len("margin-top").map(Spacing::Pts);
+    para.props.space_after = len("margin-bottom").map(Spacing::Pts);
+    para.props.margin_left = len("margin-left");
+    para.props.indent = len("text-indent");
+    para.props.line_spacing = cx
+        .styles
+        .get("paragraph", pstyle, "line-height")
+        .and_then(|v| line_height(&v))
+        .or_else(|| len("line-height-at-least").filter(|x| *x >= 0.0).map(Spacing::Pts));
+    if let Some(l) = list {
+        para.props.bullet = l.bullet;
+        para.props.bullet_size = l.size;
+        para.props.bullet_font = l.font;
+        para.props.bullet_color = l.color;
     }
     spans(cx, el, &base, &mut para.runs, 0);
     para.end_props = base;
