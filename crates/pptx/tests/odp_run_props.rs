@@ -7,7 +7,7 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::Xfrm;
 use deckcraft_model::style::ColorRef;
 use deckcraft_model::text::{Caps, RunProps, Strike, TextBody};
-use deckcraft_model::{LayoutType, Presentation, Shape, ShapeId, defaults};
+use deckcraft_model::{LayoutType, Shape, ShapeId, defaults};
 use deckcraft_pptx::odp_write::export_odp;
 
 fn round_trip(props: RunProps) -> RunProps {
