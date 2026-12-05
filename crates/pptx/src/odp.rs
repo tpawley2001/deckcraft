@@ -13,7 +13,7 @@ use std::sync::Arc;
 use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
+use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, Spacing, TextBody};
 use deckcraft_model::{ColorRef, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
@@ -698,6 +698,20 @@ fn body_props(cx: &Ctx, style: Option<&str>, body: &mut TextBody) {
         Some("top") => body.body.anchor = Some(Anchor::Top),
         _ => {}
     }
+    if g("wrap-option").as_deref().map(str::trim) == Some("no-wrap") {
+        body.body.wrap = Some(false);
+    }
+}
+
+/// A line height: a percentage (`150%` is 1.5 lines) or a length in points; `normal` and
+/// negative values give nothing.
+fn line_height(v: &str) -> Option<Spacing> {
+    let v = v.trim();
+    if let Some(n) = v.strip_suffix('%') {
+        let n: f64 = n.trim().parse().ok().filter(|x: &f64| x.is_finite() && *x >= 0.0)?;
+        return Some(Spacing::Pct(n / 100.0));
+    }
+    length(v).filter(|x| *x >= 0.0).map(Spacing::Pts)
 }
 
 /// LibreOffice's sizes for title and outline text that names none.
@@ -784,6 +798,16 @@ fn paragraph(cx: &Ctx, el: &El, level: u8, bullet: bool) -> Paragraph {
         Some("start" | "left") => para.props.align = Some(Align::Left),
         _ => {}
     }
+    let len = |k: &str| cx.styles.get("paragraph", pstyle, k).and_then(|v| length(&v));
+    para.props.space_before = len("margin-top").map(Spacing::Pts);
+    para.props.space_after = len("margin-bottom").map(Spacing::Pts);
+    para.props.margin_left = len("margin-left");
+    para.props.indent = len("text-indent");
+    para.props.line_spacing = cx
+        .styles
+        .get("paragraph", pstyle, "line-height")
+        .and_then(|v| line_height(&v))
+        .or_else(|| len("line-height-at-least").filter(|x| *x >= 0.0).map(Spacing::Pts));
     if bullet {
         para.props.bullet = Some(Bullet::Char { char: "•".into() });
     }

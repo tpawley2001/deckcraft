@@ -157,7 +157,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 
 ### OpenDocument `.odp` opens and saves a subset
 - **Evidence:** PowerPoint opens and saves `.odp`. `crates/pptx/src/odp.rs` imports pages, text
-  frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
+  frames (fonts, bold/italic/underline, colour, lists, paragraph spacing, line spacing and indents, no-wrap), rectangles, ellipses, preset custom shapes,
   lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient and picture
   fills and backgrounds and slide transitions are read. Charts, hatches and animations are
