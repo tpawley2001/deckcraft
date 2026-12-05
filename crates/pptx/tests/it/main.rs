@@ -71,6 +71,7 @@ mod trigger_events;
 mod trigger_steps;
 
 mod odp_anim_import;
+mod odp_emphasis;
 mod odp_hatch;
 mod odp_shadow;
 mod strict_percent_forms;
