@@ -1,5 +1,13 @@
 use super::{Arc, FontFace, Point, Rect, Rgba};
 
+/// A run's picture fill with its picture's bytes, so the renderer needs no presentation.
+#[derive(Clone, Debug)]
+pub struct TextPicture {
+    /// The fill (duotone colours resolved to plain RGB).
+    pub fill: deckcraft_model::style::PictureFill,
+    pub data: Arc<Vec<u8>>,
+}
+
 /// A run of glyphs in one face, size and colour.
 #[derive(Clone)]
 pub struct GlyphRun {
@@ -25,6 +33,9 @@ pub struct GlyphRun {
     /// Opacity of the fill on top of `color`'s own alpha (0 for no fill).
     pub alpha: f64,
     pub gradient: Option<std::sync::Arc<deckcraft_model::style::Gradient>>,
+    /// A picture or texture fill (`a:rPr/a:blipFill`): the glyphs show the picture, laid out
+    /// over each line's text like [`Self::gradient`]; `color` is the fallback.
+    pub picture: Option<std::sync::Arc<TextPicture>>,
     /// Shadow and glow behind the glyphs (`a:rPr/a:effectLst`).
     pub effects: Option<RunEffects>,
     /// East Asian vertical text (`eaVert`): each glyph stands upright, turned a quarter turn
