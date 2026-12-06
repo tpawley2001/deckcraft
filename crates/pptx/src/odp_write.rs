@@ -24,7 +24,9 @@ use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
 use deckcraft_model::style::{Dash, GradientShape, LineEnd};
 use deckcraft_model::table::Table;
-use deckcraft_model::text::{Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody, TextDir};
+use deckcraft_model::text::{
+    Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody, TextDir,
+};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
 
 use crate::PptxError;
@@ -59,6 +61,37 @@ fn root(name: &str) -> A {
 
 fn cm(pt: f64) -> String {
     format!("{:.3}cm", if pt.is_finite() { pt } else { 0.0 } / 72.0 * 2.54)
+}
+
+/// ODF underline style and width (ODF 1.3 Part 3 §20.391, §20.393) for a DrawingML underline kind.
+fn underline_kind(u: &str) -> (&'static str, &'static str) {
+    let width = if u.ends_with("Heavy") || u == "heavy" { "bold" } else { "auto" };
+    let style = match u.trim_end_matches("Heavy") {
+        "dotted" => "dotted",
+        "dash" => "dash",
+        "dashLong" => "long-dash",
+        "dotDash" => "dot-dash",
+        "dotDotDash" => "dot-dot-dash",
+        "wavy" | "wavyDbl" => "wave",
+        _ => "solid",
+    };
+    (style, width)
+}
+
+/// Text properties for a run's highlight (`fo:background-color`) and language (`fo:language`, `fo:country`).
+fn run_attrs_more(ctx: &Ctx, rp: &deckcraft_model::text::RunProps) -> Vec<(&'static str, String)> {
+    let mut v = Vec::new();
+    if let Some(h) = &rp.highlight {
+        v.push(("fo:background-color", hex(ctx.color(h, None))));
+    }
+    if let Some(lang) = rp.lang.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+        let (l, c) = lang.split_once('-').map_or((lang, None), |(l, c)| (l, Some(c)));
+        v.push(("fo:language", l.to_string()));
+        if let Some(c) = c.filter(|c| !c.is_empty()) {
+            v.push(("fo:country", c.to_string()));
+        }
+    }
+    v
 }
 
 fn hex(c: Rgba) -> String {
@@ -785,10 +818,11 @@ fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut Strin
         let c = resolve::text_color(ctx, &rp);
         ta.push(("fo:color", hex(c)));
         if let Some(u) = rp.underline.as_deref().filter(|u| *u != "none") {
-            ta.push(("style:text-underline-style", "solid".into()));
-            ta.push(("style:text-underline-width", "auto".into()));
+            let (style, width) = underline_kind(u);
+            ta.push(("style:text-underline-style", style.into()));
+            ta.push(("style:text-underline-width", width.into()));
             ta.push(("style:text-underline-color", "font-color".into()));
-            if u == "dbl" {
+            if u == "dbl" || u == "wavyDbl" {
                 ta.push(("style:text-underline-type", "double".into()));
             }
         }
@@ -811,6 +845,7 @@ fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut Strin
         if let Some(sp) = rp.spacing.filter(|s| s.abs() > 1e-6) {
             ta.push(("fo:letter-spacing", cm(sp)));
         }
+        ta.extend(run_attrs_more(ctx, &rp));
         let tstyle = o.styles.get("T", "text", format!("<style:text-properties{}/>", attrs(&ta)));
         let _ = write!(w, "<text:span text:style-name=\"{tstyle}\">");
         run_content(o.pres, r, rp.link.as_ref(), w);
