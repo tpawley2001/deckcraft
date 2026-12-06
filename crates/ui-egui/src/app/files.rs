@@ -353,14 +353,23 @@ impl SlideApp {
             return Ok(());
         }
         let files = self.host.files();
-        let loaded = deckcraft_engine::cmd::file::read_presentation_file_with(
+        let loaded = match deckcraft_engine::cmd::file::read_presentation_file_with(
             path,
             |path| files.read_metadata(Path::new(path)).map_err(|e| e.to_string()),
             |path| files.read(Path::new(path)).map_err(|e| e.to_string()),
-        )
-        .map_err(|e| e.to_string())?;
+        ) {
+            Ok(f) => f,
+            // A locked deck asks for its password: the prompt is the message (#435).
+            Err(e @ deckcraft_engine::EngineError::PasswordRequired(_)) => {
+                self.open_dialog("password", json!({"name": path, "path": path}));
+                return Err(e.to_string());
+            }
+            Err(e) => return Err(e.to_string()),
+        };
         let token = self.session.stage_loaded(loaded);
-        self.session.execute("file.adopt", &json!({"path": path, "token": token})).map_err(|e| e.to_string())?;
+        let params = json!({"path": path, "token": token});
+        let v = self.session.execute("file.adopt", &params).map_err(|e| e.to_string())?;
+        self.opened("file.adopt", &params, &v);
         self.note_recent(path);
         Ok(())
     }
@@ -377,7 +386,7 @@ impl SlideApp {
             match self.open_path(p) {
                 Ok(()) => last = Some(p),
                 Err(e) => {
-                    self.set_status(e.clone());
+                    self.report_error("file.open", &json!({"path": p}), e.clone());
                     failed.push((p.clone(), e));
                 }
             }

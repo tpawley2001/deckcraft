@@ -15,10 +15,12 @@ use std::sync::Arc;
 
 use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
-use deckcraft_model::style::Shadow;
+use deckcraft_model::style::{Compound, Dash, LineEnd, Shadow};
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, TextBody};
-use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
+use deckcraft_model::text::{
+    Action, Align, Anchor, AutoFit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strike, TextBody, TextDir,
+};
+use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, PhType, Placeholder, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
 use crate::xml::{El, Node};
@@ -31,6 +33,7 @@ const MAX_SHAPES: usize = 20_000;
 const MAX_GROUP_DEPTH: usize = 16;
 const MAX_MASTERS: usize = 200;
 const MAX_TABLE: usize = 1_000;
+const MAX_COMMENTS: usize = 10_000;
 /// Animation effects read per page.
 const MAX_EFFECTS: usize = 10_000;
 
@@ -152,6 +155,12 @@ struct Styles {
     hatches: HashMap<String, El>,
     /// `draw:fill-image` picture paths by name.
     images: HashMap<String, String>,
+    /// `draw:marker` (line end) names.
+    markers: HashMap<String, El>,
+    /// `draw:stroke-dash` definitions by name.
+    dashes: HashMap<String, El>,
+    /// `text:list-style` definitions by name.
+    lists: HashMap<String, El>,
 }
 
 impl Styles {
@@ -162,8 +171,20 @@ impl Styles {
                     self.gradients.insert(n.to_string(), st.clone());
                     continue;
                 }
+                if st.is("marker") {
+                    self.markers.insert(n.to_string(), st.clone());
+                    continue;
+                }
+                if st.is("stroke-dash") {
+                    self.dashes.insert(n.to_string(), st.clone());
+                    continue;
+                }
                 if st.is("hatch") {
                     self.hatches.insert(n.to_string(), st.clone());
+                    continue;
+                }
+                if st.is("list-style") {
+                    self.lists.insert(n.to_string(), st.clone());
                     continue;
                 }
                 if st.is("fill-image") {
@@ -286,16 +307,22 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         cx.styles.add_from(a);
     }
     let pres = content.root.path(&["body", "presentation"]).ok_or_else(|| PptxError::NotPptx("no office:presentation".into()))?;
+    let decls = HeaderFooterDecls::read(pres, styles_doc.as_ref().and_then(|d| d.root.child("master-styles")));
     for page in pres.children_named("page").take(MAX_PAGES) {
         let lay = page.attr("master-page-name").and_then(|m| master_layouts.get(m)).copied().unwrap_or(layout);
         let Some(mut slide) = defaults::new_slide(&mut p, lay) else { break };
         slide.shapes.clear();
         slide.background = page_background(&cx, page.attr("style-name"));
+        slide.show_master_shapes = cx.styles.get("drawing-page", page.attr("style-name"), "background-objects-visible").as_deref() != Some("false");
         slide.transition = page_transition(&cx, page.attr("style-name"));
         slide.name = page.attr("name").unwrap_or("").to_string();
         cx.ids.clear();
         for el in page.elements() {
-            if el.is("notes") {
+            if el.is("annotation") {
+                if slide.comments.len() < MAX_COMMENTS {
+                    slide.comments.push(annotation(&cx, el));
+                }
+            } else if el.is("notes") {
                 for f in el.children_named("frame") {
                     if f.attr("class") == Some("notes")
                         && let Some(tb) = f.child("text-box")
@@ -307,15 +334,137 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
                 shapes_of(&mut cx, &mut p, el, &mut slide.shapes, 0);
             }
         }
+        header_footer_placeholders(&mut cx, &mut p, &decls, page, &mut slide);
         slide.animations = page_animations(page, &cx.ids);
         p.slides.push(Arc::new(slide));
     }
+    header_footer_settings(&mut p);
+    resolve_page_links(&mut p);
     if p.slides.is_empty()
         && let Some(s) = defaults::new_slide(&mut p, layout)
     {
         p.slides.push(Arc::new(s));
     }
+    read_show_settings(pres, &mut p);
     Ok(p)
+}
+
+/// Slide show set-up (ODF 1.3 Part 3 §9.7.1 `presentation:settings`) and its custom shows
+/// (§9.7.2 `presentation:show`). Page names resolve against the `draw:page` elements read.
+fn read_show_settings(pres: &El, p: &mut Presentation) {
+    let Some(set) = pres.child("settings") else { return };
+    let pages: HashMap<&str, (usize, deckcraft_model::SlideId)> = pres
+        .children_named("page")
+        .take(MAX_PAGES)
+        .zip(p.slides.iter())
+        .enumerate()
+        .filter_map(|(i, (pg, s))| pg.attr("draw:name").map(|n| (n, (i, s.id))))
+        .collect();
+    for show in set.children_named("show") {
+        let Some(name) = show.attr("presentation:name") else { continue };
+        let slides = show.attr("pages").unwrap_or("").split(',').filter_map(|n| pages.get(n.trim()).map(|(_, id)| *id)).collect();
+        p.custom_shows.push(deckcraft_model::CustomShow { name: name.to_string(), slides });
+    }
+    let on = |a: &str, v: &str| set.attr(a) == Some(v);
+    if on("endless", "true") {
+        p.show.loop_until_esc = true;
+    }
+    if on("force-manual", "true") {
+        p.show.use_timings = false;
+    }
+    if on("animations", "disabled") {
+        p.show.without_animation = true;
+    }
+    if let Some((i, _)) = set.attr("start-page").and_then(|n| pages.get(n)) {
+        let n = u32::try_from(*i).unwrap_or(u32::MAX).saturating_add(1);
+        p.show.range = Some((n, u32::try_from(p.slides.len()).unwrap_or(u32::MAX)));
+    }
+    if let Some(name) = set.attr("presentation:show")
+        && p.custom_shows.iter().any(|c| c.name == name)
+    {
+        p.show.custom_show = Some(name.to_string());
+    }
+}
+
+/// A page's `office:annotation` (ODF 1.3 Part 3 §14.1; older files use the same element in
+/// the `officeooo` namespace) as a slide comment.
+fn annotation(cx: &Ctx, el: &El) -> deckcraft_model::Comment {
+    let val = |local: &str| el.child(local).map(|c| c.text().trim().to_string()).unwrap_or_default();
+    let author = val("creator");
+    let mut initials = val("creator-initials");
+    if initials.is_empty() {
+        initials = val("sender-initials");
+    }
+    if initials.is_empty() {
+        initials = author.split_whitespace().filter_map(|w| w.chars().next()).collect();
+    }
+    let mut paras = Vec::new();
+    collect_paras(cx, el, 0, None, false, &mut paras, 0);
+    let text = paras.iter().map(|q| q.runs.iter().map(|r| r.text.replace('\u{b}', "\n")).collect::<String>()).collect::<Vec<_>>().join("\n");
+    deckcraft_model::Comment {
+        author,
+        initials,
+        text,
+        date: val("date"),
+        x: el.attr("x").and_then(length).unwrap_or(0.0),
+        y: el.attr("y").and_then(length).unwrap_or(0.0),
+        ..Default::default()
+    }
+}
+
+/// Turn `#name` link targets into slide links once every page is read (a page may link to a
+/// later one); a name no page has drops the link.
+fn resolve_page_links(p: &mut Presentation) {
+    let pages: HashMap<String, deckcraft_model::SlideId> = p.slides.iter().filter(|s| !s.name.is_empty()).map(|s| (s.name.clone(), s.id)).collect();
+    let fix_body = |t: &mut TextBody| {
+        for para in &mut t.paragraphs {
+            for r in &mut para.runs {
+                let target = match r.props.link.as_ref().map(|l| &l.action) {
+                    Some(Action::Url { url }) => url.strip_prefix('#').map(|n| pages.get(n).copied()),
+                    _ => None,
+                };
+                match target {
+                    Some(Some(slide)) => {
+                        if let Some(l) = r.props.link.as_mut() {
+                            l.action = Action::Slide { slide };
+                        }
+                    }
+                    Some(None) => r.props.link = None,
+                    None => {}
+                }
+            }
+        }
+    };
+    fn shapes(list: &mut [Shape], fix: &dyn Fn(&mut TextBody), depth: usize) {
+        if depth > 64 {
+            return;
+        }
+        for s in list {
+            if let Some(t) = s.text.as_mut() {
+                fix(t);
+            }
+            if let ShapeKind::Table(tb) = &mut s.kind {
+                for row in &mut tb.rows {
+                    for c in &mut row.cells {
+                        fix(&mut c.text);
+                    }
+                }
+            }
+            if let Some(ch) = s.children_mut() {
+                shapes(ch, fix, depth + 1);
+            }
+        }
+    }
+    for slide in &mut p.slides {
+        let slide = Arc::make_mut(slide);
+        shapes(&mut slide.shapes, &fix_body, 0);
+        fix_body(&mut slide.notes);
+    }
+    for m in &mut p.masters {
+        for l in &mut Arc::make_mut(m).layouts {
+            shapes(&mut l.shapes, &fix_body, 0);
+        }
+    }
 }
 
 /// A page's or master page's background from its `drawing-page` style.
@@ -554,7 +703,65 @@ fn xfrm_of(el: &El) -> Option<Xfrm> {
 /// default to a solid fill, text frames to none).
 fn graphic_fill(cx: &Ctx, style: Option<&str>, implicit: bool) -> Option<Fill> {
     let g = |k: &str| cx.styles.get("graphic", style, k).or_else(|| cx.styles.get("presentation", style, k));
-    fill_from(cx, &g, implicit)
+    fill_opacity(&g, fill_from(cx, &g, implicit))
+}
+
+/// An ODF opacity percentage (`NN%`, or a bare 0..1 number when `fraction` allows it), clamped to
+/// 0..100; `None` when unparsable.
+fn opacity_pct(v: &str, fraction: bool) -> Option<f64> {
+    let v = v.trim();
+    let pct = match v.strip_suffix('%') {
+        Some(p) => p.trim().parse::<f64>().ok()?,
+        None if fraction => v.parse::<f64>().ok()? * 100.0,
+        None => v.parse::<f64>().ok()?,
+    };
+    pct.is_finite().then(|| pct.clamp(0.0, 100.0))
+}
+
+/// `c` with its alpha multiplied by `pct` percent (stored as an `alpha` transform, 100000 = opaque).
+fn times_alpha(c: &ColorRef, pct: f64) -> ColorRef {
+    use deckcraft_model::ColorTransform;
+    let n = (c.alpha() * pct * 1000.0).round().clamp(0.0, 100_000.0) as i32;
+    c.clone().with(ColorTransform::Alpha(n))
+}
+
+/// Apply `draw:opacity` (ODF 1.3 Part 3 §20.105) to a solid or gradient fill; other fills are kept.
+fn fill_opacity(g: &dyn Fn(&str) -> Option<String>, fill: Option<Fill>) -> Option<Fill> {
+    let Some(pct) = g("opacity").and_then(|v| opacity_pct(&v, false)).filter(|p| *p < 100.0) else { return fill };
+    match fill {
+        Some(Fill::Solid { color }) => Some(Fill::Solid { color: times_alpha(&color, pct) }),
+        Some(Fill::Gradient(mut gr)) => {
+            for s in &mut gr.stops {
+                s.color = times_alpha(&s.color, pct);
+            }
+            Some(Fill::Gradient(gr))
+        }
+        other => other,
+    }
+}
+
+/// Stroke opacity (`svg:stroke-opacity`, §20.395), cap (`svg:stroke-linecap`, §20.394) and join
+/// (`draw:stroke-linejoin`, §20.163) of a drawn line.
+fn line_extras(g: &dyn Fn(&str) -> Option<String>, mut line: Line) -> Line {
+    use deckcraft_model::style::{LineCap, LineJoin};
+    if let Some(pct) = g("stroke-opacity").and_then(|v| opacity_pct(&v, true)).filter(|p| *p < 100.0)
+        && let Some(Fill::Solid { color }) = &mut line.fill
+    {
+        *color = times_alpha(color, pct);
+    }
+    line.cap = match g("stroke-linecap").as_deref().map(str::trim) {
+        Some("butt") => Some(LineCap::Flat),
+        Some("round") => Some(LineCap::Round),
+        Some("square") => Some(LineCap::Square),
+        _ => line.cap,
+    };
+    line.join = match g("stroke-linejoin").as_deref().map(str::trim) {
+        Some("miter") => Some(LineJoin::Miter),
+        Some("round") => Some(LineJoin::Round),
+        Some("bevel") => Some(LineJoin::Bevel),
+        _ => line.join,
+    };
+    line
 }
 
 fn graphic_line(cx: &Ctx, style: Option<&str>) -> Option<Line> {
@@ -564,10 +771,100 @@ fn graphic_line(cx: &Ctx, style: Option<&str>) -> Option<Line> {
         Some(_) => {
             let c = g("stroke-color").and_then(|c| color(&c)).unwrap_or(ColorRef::rgb(Rgba::rgb(0x34, 0x65, 0xa4)));
             let w = g("stroke-width").and_then(|v| length(&v)).unwrap_or(0.0).max(0.0);
-            Some(Line::solid(c, if w > 0.0 { w } else { 0.75 }))
+            let w = if w > 0.0 { w } else { 0.75 };
+            let mut l = Line::solid(c, w);
+            l.head = line_end(cx, g("marker-start"), g("marker-start-width"), w);
+            l.tail = line_end(cx, g("marker-end"), g("marker-end-width"), w);
+            if g("stroke").as_deref() == Some("dash") {
+                let named = g("stroke-dash").and_then(|n| cx.styles.dashes.get(&n));
+                l.dash = Some(named.and_then(|d| dash_from(d, w)).unwrap_or(Dash::Preset { name: "dash".into() }));
+            }
+            Some(line_extras(&g, l))
         }
         None => None,
     }
+}
+
+/// A line end from a `draw:marker-start`/`-end` name (only when the marker is defined) and its
+/// width. The kind comes from the marker's name; the width from its ratio to the stroke width.
+fn line_end(cx: &Ctx, name: Option<String>, width: Option<String>, stroke: f64) -> Option<LineEnd> {
+    let name = name?;
+    cx.styles.markers.get(&name)?;
+    let lower = name.to_ascii_lowercase();
+    let own = lower.strip_prefix("line_end_").and_then(|rest| {
+        let (kind, len) = rest.rsplit_once('_')?;
+        let kind = ["triangle", "stealth", "diamond", "oval", "arrow"].into_iter().find(|k| *k == kind)?;
+        let len = ["sm", "med", "lg"].into_iter().find(|l| *l == len)?;
+        Some((kind, len))
+    });
+    let (kind, len) = own.unwrap_or_else(|| {
+        let has = |w: &str| lower.contains(w);
+        let kind = if has("oval") || has("circle") {
+            "oval"
+        } else if has("diamond") {
+            "diamond"
+        } else if has("stealth") || has("concave") {
+            "stealth"
+        } else if has("line") && has("arrow") {
+            "arrow"
+        } else {
+            // Unverified: an unrecognised marker is most likely the common filled arrowhead.
+            "triangle"
+        };
+        (kind, "med")
+    });
+    let w = match width.and_then(|v| length(&v)) {
+        Some(mw) => {
+            let r = mw / stroke;
+            if r < 2.5 {
+                "sm"
+            } else if r < 4.0 {
+                "med"
+            } else {
+                "lg"
+            }
+        }
+        None => "med",
+    };
+    Some(LineEnd { kind: kind.into(), w: w.into(), len: len.into() })
+}
+
+/// A `draw:stroke-dash` as a DrawingML dash, lengths in line widths. A pattern written only in
+/// percentages that matches a preset row of the writer becomes that preset.
+fn dash_from(d: &El, stroke: f64) -> Option<Dash> {
+    let mut absolute = false;
+    let mut len = |k: &str| -> Option<f64> {
+        let v = d.attr(k)?.trim();
+        match v.strip_suffix('%') {
+            Some(p) => p.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| x / 100.0),
+            None => {
+                absolute = true;
+                length(v).map(|pt| pt / stroke)
+            }
+        }
+    };
+    let l1 = len("dots1-length").unwrap_or(1.0).max(0.0);
+    let l2 = len("dots2-length").unwrap_or(1.0).max(0.0);
+    let dist = len("distance").unwrap_or(1.0).max(0.0);
+    let count = |k: &str| d.attr(k).and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0).min(16);
+    let (d1, d2) = (count("dots1"), count("dots2"));
+    if !absolute {
+        let near = |a: f64, b: f64| (a - b).abs() <= 0.01;
+        for name in crate::odp_write::DASH_PRESETS {
+            let preset = Dash::Preset { name: (*name).into() };
+            if let Some((p1, pl1, p2, pl2, pd)) = crate::odp_write::dash_parts(&preset)
+                && p1 == d1
+                && p2 == d2
+                && near(pl1, l1)
+                && (d2 == 0 || near(pl2, l2))
+                && near(pd, dist)
+            {
+                return Some(preset);
+            }
+        }
+    }
+    let pattern: Vec<(f64, f64)> = std::iter::repeat_n((l1, dist), d1 as usize).chain(std::iter::repeat_n((l2, dist), d2 as usize)).collect();
+    if pattern.is_empty() { None } else { Some(Dash::Custom { pattern }) }
 }
 
 /// The outer shadow of a drawing's style (`draw:shadow="visible"`), or `None`.
@@ -607,6 +904,67 @@ fn graphic_shadow(cx: &Ctx, style: Option<&str>) -> Option<Shadow> {
 fn apply_shadow(cx: &Ctx, style: Option<&str>, sh: &mut Shape) {
     if let Some(s) = graphic_shadow(cx, style) {
         sh.effects.get_or_insert_with(Effects::default).outer_shadow = Some(s);
+    }
+}
+
+/// A signed percentage (`60%`, `-30%`) as a number, `None` when unreadable.
+fn percent(v: &str) -> Option<f64> {
+    v.trim().trim_end_matches('%').trim().parse::<f64>().ok().filter(|x| x.is_finite())
+}
+
+/// A picture frame's graphic-style properties (ODF 1.3 Part 3): crop (`fo:clip`, §20.179), flips
+/// (`style:mirror`, §20.312), transparency (`draw:image-opacity`, §20.142), colour mode
+/// (`draw:color-mode`, §20.135) and brightness/contrast (`draw:luminance` §20.150, `draw:contrast`
+/// §20.134).
+fn picture_props(cx: &Ctx, style: Option<&str>, p: &Presentation, sh: &mut Shape) {
+    let g = |k: &str| cx.styles.get("graphic", style, k);
+    let ShapeKind::Picture { fill } = &mut sh.kind else { return };
+    // `rect(top, right, bottom, left)`, measured on the picture's own size (pixels at 96 dpi).
+    if let Some(clip) = g("clip")
+        && let Some(inner) = clip.trim().strip_prefix("rect(").and_then(|r| r.strip_suffix(')'))
+        && let Some((w, h)) = p.media(fill.media).and_then(|m| crate::odp_write::pixel_size(&m.data))
+    {
+        let v: Vec<f64> = inner
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|t| !t.is_empty())
+            .map(|t| if t == "auto" { 0.0 } else { length(t).unwrap_or(0.0) })
+            .collect();
+        if let [t, r, b, l] = v[..] {
+            let (w, h) = (f64::from(w) * 0.75, f64::from(h) * 0.75);
+            let frac = |inset: f64, size: f64| (inset / size).clamp(0.0, 0.99);
+            fill.crop = [frac(l, w), frac(t, h), frac(r, w), frac(b, h)];
+        }
+    }
+    if let Some(a) = g("image-opacity").as_deref().and_then(percent).map(|a| a.clamp(0.0, 100.0))
+        && a < 100.0
+    {
+        fill.alpha = Some(a / 100.0);
+    }
+    match g("color-mode").as_deref().map(str::trim) {
+        Some("greyscale" | "mono") => fill.adjust.grayscale = true,
+        // Washout: the brightness and contrast PowerPoint uses for that recolour.
+        Some("watermark") => {
+            fill.adjust.brightness = 0.7;
+            fill.adjust.contrast = -0.7;
+        }
+        _ => {}
+    }
+    if let Some(v) = g("luminance").as_deref().and_then(percent) {
+        fill.adjust.brightness = (v / 100.0).clamp(-1.0, 1.0);
+    }
+    if let Some(v) = g("contrast").as_deref().and_then(percent) {
+        fill.adjust.contrast = (v / 100.0).clamp(-1.0, 1.0);
+    }
+    if let Some(m) = g("mirror")
+        && let Some(x) = sh.xfrm.as_mut()
+    {
+        for t in m.split_whitespace() {
+            match t {
+                "horizontal" | "horizontal-on-odd" | "horizontal-on-even" => x.flip_h = true,
+                "vertical" => x.flip_v = true,
+                _ => {}
+            }
+        }
     }
 }
 
@@ -1145,6 +1503,7 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
                 sh.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media, ..Default::default() } };
                 sh.descr = el.child("desc").map(|d| d.text()).unwrap_or_default();
                 apply_shadow(cx, style, &mut sh);
+                picture_props(cx, style, p, &mut sh);
                 cx.shapes += 1;
                 out.push(sh);
                 return;
@@ -1166,8 +1525,10 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
                 apply_shadow(cx, pstyle, &mut sh);
                 let mut body = text_body(cx, tb, class == "outline");
                 body_props(cx, pstyle, &mut body);
+                body_fit_and_direction(cx, pstyle, &mut body);
                 default_sizes(&mut body, class);
                 sh.text = Some(body);
+                sh.ph = header_footer_ph(class);
                 cx.shapes += 1;
                 out.push(sh);
             }
@@ -1194,6 +1555,7 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
                 let mut body = text_body(cx, el, false);
                 body.body.anchor = Some(Anchor::Middle);
                 body_props(cx, style, &mut body);
+                body_fit_and_direction(cx, style, &mut body);
                 for para in &mut body.paragraphs {
                     para.props.align.get_or_insert(Align::Center);
                 }
@@ -1408,6 +1770,9 @@ fn table(cx: &Ctx, t: &El) -> Table {
                     Some("bottom") => cell.anchor = Some(Anchor::Bottom),
                     _ => {}
                 }
+                let (borders, margins) = cell_borders_and_padding(&g);
+                cell.borders = borders;
+                cell.margins = margins;
             }
             row.cells.push(cell);
         }
@@ -1434,6 +1799,56 @@ fn table(cx: &Ctx, t: &El) -> Table {
     table
 }
 
+/// A cell's `fo:border*` sides (left, right, top, bottom; `None` = table style) and its
+/// `fo:padding*` margins in points (`None` when the style names no padding).
+fn cell_borders_and_padding(g: &dyn Fn(&str) -> Option<String>) -> ([Option<Line>; 4], Option<[f64; 4]>) {
+    let shorthand = g("border");
+    let side = |k: &str| g(k).or_else(|| shorthand.clone()).map(|v| border_line(&v));
+    let borders = [side("border-left"), side("border-right"), side("border-top"), side("border-bottom")];
+    let all_pad = g("padding");
+    let sides = ["padding-left", "padding-right", "padding-top", "padding-bottom"];
+    let margins = if all_pad.is_some() || sides.iter().any(|k| g(k).is_some()) {
+        let defaults = [7.2, 7.2, 3.6, 3.6];
+        let mut m = defaults;
+        for ((slot, key), def) in m.iter_mut().zip(sides).zip(defaults) {
+            *slot = g(key).or_else(|| all_pad.clone()).and_then(|v| length(&v)).filter(|x| *x >= 0.0).map_or(def, |x| x.min(400.0));
+        }
+        Some(m)
+    } else {
+        None
+    };
+    (borders, margins)
+}
+
+/// One XSL-FO border value (width, style and colour tokens in any order) as a line.
+fn border_line(v: &str) -> Line {
+    let (mut width, mut style, mut rgb) = (None, None, None);
+    for tok in v.split_whitespace() {
+        if tok.starts_with('#') {
+            rgb = color(tok).or(rgb);
+        } else if let Some(w) = length(tok) {
+            width = Some(w);
+        } else {
+            match tok {
+                "none" | "hidden" | "solid" | "double" | "groove" | "ridge" | "inset" | "outset" | "dashed" | "dotted" => style = Some(tok),
+                _ => width = width.or(Some(0.75)),
+            }
+        }
+    }
+    let width = width.unwrap_or(0.75).clamp(0.0, 1000.0);
+    if matches!(style, Some("none" | "hidden")) || width <= 0.0 {
+        return Line::none();
+    }
+    let mut line = Line::solid(rgb.unwrap_or_else(|| ColorRef::rgb(Rgba::rgb(0, 0, 0))), width);
+    match style {
+        Some("dashed") => line.dash = Some(Dash::Preset { name: "dash".into() }),
+        Some("dotted") => line.dash = Some(Dash::Preset { name: "sysDot".into() }),
+        Some("double") => line.compound = Some(Compound::Double),
+        _ => {}
+    }
+    line
+}
+
 /// Insets and vertical alignment from a frame's style.
 fn body_props(cx: &Ctx, style: Option<&str>, body: &mut TextBody) {
     let g = |k: &str| cx.styles.get("graphic", style, k).or_else(|| cx.styles.get("presentation", style, k));
@@ -1446,6 +1861,44 @@ fn body_props(cx: &Ctx, style: Option<&str>, body: &mut TextBody) {
         Some("middle") => body.body.anchor = Some(Anchor::Middle),
         Some("bottom") => body.body.anchor = Some(Anchor::Bottom),
         Some("top") => body.body.anchor = Some(Anchor::Top),
+        _ => {}
+    }
+    if g("wrap-option").as_deref().map(str::trim) == Some("no-wrap") {
+        body.body.wrap = Some(false);
+    }
+}
+
+/// A line height: a percentage (`150%` is 1.5 lines) or a length in points; `normal` and
+/// negative values give nothing.
+fn line_height(v: &str) -> Option<Spacing> {
+    let v = v.trim();
+    if let Some(n) = v.strip_suffix('%') {
+        let n: f64 = n.trim().parse().ok().filter(|x: &f64| x.is_finite() && *x >= 0.0)?;
+        return Some(Spacing::Pct(n / 100.0));
+    }
+    length(v).filter(|x| *x >= 0.0).map(Spacing::Pts)
+}
+
+/// Autofit (ODF 1.3 Part 3 §20.89 `draw:auto-grow-height`, §20.110 `draw:fit-to-size`), text
+/// direction (§20.404 `style:writing-mode`) and horizontal centring (§20.121
+/// `draw:textarea-horizontal-align`) from a frame's or shape's style.
+fn body_fit_and_direction(cx: &Ctx, style: Option<&str>, body: &mut TextBody) {
+    let g = |k: &str| cx.styles.get("graphic", style, k).or_else(|| cx.styles.get("presentation", style, k));
+    let shrink = g("fit-to-size").as_deref() == Some("shrink-to-fit") || g("shrink-to-fit").as_deref() == Some("true");
+    let grow = g("auto-grow-height");
+    if shrink {
+        body.body.autofit = Some(AutoFit::Shrink { font_scale: None, line_reduction: 0.0 });
+    } else if grow.as_deref() == Some("true") {
+        body.body.autofit = Some(AutoFit::Shape);
+    } else if grow.as_deref() == Some("false") {
+        body.body.autofit = Some(AutoFit::None);
+    }
+    if g("textarea-horizontal-align").as_deref() == Some("center") {
+        body.body.anchor_ctr = Some(true);
+    }
+    match g("writing-mode").as_deref() {
+        Some("tb-rl") => body.body.vert = Some(TextDir::EaVertical),
+        Some("tb-lr") => body.body.vert = Some(TextDir::MongolianVertical),
         _ => {}
     }
 }
@@ -1492,30 +1945,112 @@ fn run_props(cx: &Ctx, family: &str, style: Option<&str>, base: &RunProps) -> Ru
             r.font = Some(f);
         }
     }
+    run_props_more(family, &g, &mut r);
     r
+}
+
+/// Run properties beyond size, weight, style, colour and font (ODF 1.3 Part 3 §20.173-§20.391): line-through,
+/// underline kind, text position, caps, letter spacing, background colour and language.
+fn run_props_more(family: &str, g: &dyn Fn(&str) -> Option<String>, r: &mut RunProps) {
+    if let Some(s) = g("text-line-through-style") {
+        r.strike = Some(if s == "none" {
+            Strike::None
+        } else if g("text-line-through-type").as_deref() == Some("double") {
+            Strike::Double
+        } else {
+            Strike::Single
+        });
+    }
+    if let Some(u) = g("text-underline-style") {
+        let double = g("text-underline-type").as_deref() == Some("double");
+        let bold = g("text-underline-width").as_deref() == Some("bold");
+        let kind = match u.as_str() {
+            "none" => "none",
+            "solid" if double => "dbl",
+            "solid" if bold => "heavy",
+            "dotted" if bold => "dottedHeavy",
+            "dotted" => "dotted",
+            "dash" if bold => "dashHeavy",
+            "dash" => "dash",
+            "long-dash" if bold => "dashLongHeavy",
+            "long-dash" => "dashLong",
+            "dot-dash" if bold => "dotDashHeavy",
+            "dot-dash" => "dotDash",
+            "dot-dot-dash" if bold => "dotDotDashHeavy",
+            "dot-dot-dash" => "dotDotDash",
+            "wave" if double => "wavyDbl",
+            "wave" if bold => "wavyHeavy",
+            "wave" => "wavy",
+            _ => "sng",
+        };
+        r.underline = Some(kind.into());
+    }
+    if let Some(pos) = g("text-position") {
+        let first = pos.split_whitespace().next().unwrap_or("");
+        let b = match first {
+            "super" => Some(0.30),
+            "sub" => Some(-0.25),
+            n => n.strip_suffix('%').and_then(|n| n.trim().parse::<f64>().ok()).filter(|n| n.is_finite()).map(|n| (n / 100.0).clamp(-10.0, 10.0)),
+        };
+        if let Some(b) = b.filter(|b| b.abs() > 1e-9) {
+            r.baseline = Some(b);
+        }
+    }
+    let transform = g("text-transform");
+    let variant = g("font-variant");
+    if transform.as_deref() == Some("uppercase") {
+        r.caps = Some(Caps::All);
+    } else if variant.as_deref() == Some("small-caps") {
+        r.caps = Some(Caps::Small);
+    } else if transform.as_deref() == Some("none") || variant.as_deref() == Some("normal") {
+        r.caps = Some(Caps::None);
+    }
+    if let Some(sp) = g("letter-spacing").and_then(|v| length(&v)) {
+        r.spacing = Some(sp.clamp(-4000.0, 4000.0));
+    }
+    // Paragraph styles also carry `fo:background-color` in their paragraph properties; only text styles' is a highlight.
+    if family == "text"
+        && let Some(c) = g("background-color").and_then(|c| color(&c))
+    {
+        r.highlight = Some(c);
+    }
+    if let Some(l) = g("language").map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && l != "none" && l.len() <= 16) {
+        r.lang = Some(match g("country").map(|c| c.trim().to_string()).filter(|c| !c.is_empty() && c != "none" && c.len() <= 16) {
+            Some(c) => format!("{l}-{c}"),
+            None => l,
+        });
+    }
 }
 
 /// Paragraphs of a text container (`draw:text-box`, or a shape holding `text:p` directly).
 fn text_body(cx: &Ctx, el: &El, bullets: bool) -> TextBody {
     let mut paras = Vec::new();
-    collect_paras(cx, el, 0, false, bullets, &mut paras, 0);
+    collect_paras(cx, el, 0, None, bullets, &mut paras, 0);
     if paras.is_empty() {
         paras.push(Paragraph::default());
     }
     TextBody { paragraphs: paras, ..Default::default() }
 }
 
-fn collect_paras(cx: &Ctx, el: &El, level: u8, in_list: bool, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
+/// The list a paragraph sits in: `None` outside any list, else the list style in effect (if any).
+type InList<'s> = Option<Option<&'s str>>;
+
+fn collect_paras(cx: &Ctx, el: &El, level: u8, list: InList, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
     if depth > 24 || out.len() > 100_000 {
         return;
     }
     for c in el.elements() {
         match c.local() {
-            "p" | "h" => out.push(paragraph(cx, c, level, in_list && bullets)),
+            "p" | "h" => {
+                let b = list.map(|style| style.and_then(|s| list_bullet(cx, s, level)).unwrap_or_else(|| ListLevel::fallback(bullets)));
+                out.push(paragraph(cx, c, level, b));
+            }
             "list" => {
-                let next = if in_list { level.saturating_add(1).min(8) } else { level };
+                let next = if list.is_some() { level.saturating_add(1).min(8) } else { level };
+                // A nested list without its own style keeps its parent's.
+                let style = c.attr("text:style-name").or(list.flatten());
                 for item in c.elements().filter(|e| e.is("list-item") || e.is("list-header")) {
-                    collect_paras(cx, item, next, true, bullets, out, depth + 1);
+                    collect_paras(cx, item, next, Some(style), bullets, out, depth + 1);
                 }
             }
             _ => {}
@@ -1523,7 +2058,67 @@ fn collect_paras(cx: &Ctx, el: &El, level: u8, in_list: bool, bullets: bool, out
     }
 }
 
-fn paragraph(cx: &Ctx, el: &El, level: u8, bullet: bool) -> Paragraph {
+/// The bullet or numbering one list level gives its paragraphs.
+#[derive(Default)]
+struct ListLevel {
+    bullet: Option<Bullet>,
+    size: Option<f64>,
+    font: Option<String>,
+    color: Option<ColorRef>,
+}
+
+impl ListLevel {
+    /// A list without a usable style: outline placeholders show a plain bullet, other frames none.
+    fn fallback(bullets: bool) -> Self {
+        ListLevel { bullet: bullets.then(|| Bullet::Char { char: "\u{2022}".into() }), ..Default::default() }
+    }
+}
+
+/// Level `level` (0-based) of list style `style`: a `text:list-level-style-bullet` or
+/// `text:list-level-style-number` with `text:level` = level + 1 (ODF 1.3 Part 3 §16.31, §16.32).
+fn list_bullet(cx: &Ctx, style: &str, level: u8) -> Option<ListLevel> {
+    let ls = cx.styles.lists.get(style)?;
+    let want = u32::from(level) + 1;
+    let lv = ls.elements().find(|e| {
+        (e.is("list-level-style-bullet") || e.is("list-level-style-number") || e.is("list-level-style-image") || e.is("list-level-style-none"))
+            && e.attr("text:level").and_then(|v| v.trim().parse::<u32>().ok()) == Some(want)
+    })?;
+    let tp = lv.elements().find(|e| e.is("text-properties"));
+    let tprop = |k: &str| tp.and_then(|t| t.attr(k)).map(str::trim).filter(|v| !v.is_empty());
+    if lv.is("list-level-style-bullet") {
+        let ch = lv.attr("text:bullet-char").and_then(|c| c.chars().next())?;
+        let size = lv
+            .attr("text:bullet-relative-size")
+            .and_then(|v| v.trim().trim_end_matches('%').trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| (v / 100.0).clamp(0.25, 4.0));
+        let font =
+            tprop("fo:font-family").or_else(|| tprop("style:font-name")).map(|f| f.trim_matches(['\'', '"']).to_string()).filter(|f| !f.is_empty());
+        let color = tprop("fo:color").and_then(color);
+        return Some(ListLevel { bullet: Some(Bullet::Char { char: ch.to_string() }), size, font, color });
+    }
+    if lv.is("list-level-style-number") {
+        let base = match lv.attr("style:num-format").map(str::trim) {
+            Some("a") => "alphaLc",
+            Some("A") => "alphaUc",
+            Some("i") => "romanLc",
+            Some("I") => "romanUc",
+            _ => "arabic",
+        };
+        let suffix = match (lv.attr("style:num-prefix").unwrap_or(""), lv.attr("style:num-suffix").unwrap_or("")) {
+            ("(", ")") => "ParenBoth",
+            (_, ")") => "ParenR",
+            (_, "") => "Plain",
+            _ => "Period",
+        };
+        let start_at = lv.attr("text:start-value").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1).clamp(1, 32767);
+        let color = tprop("fo:color").and_then(color);
+        return Some(ListLevel { bullet: Some(Bullet::AutoNum { scheme: format!("{base}{suffix}"), start_at }), color, ..Default::default() });
+    }
+    None
+}
+
+fn paragraph(cx: &Ctx, el: &El, level: u8, list: Option<ListLevel>) -> Paragraph {
     let pstyle = el.attr("style-name");
     let base = run_props(cx, "paragraph", pstyle, &RunProps::default());
     let mut para = Paragraph { level, ..Default::default() };
@@ -1534,8 +2129,21 @@ fn paragraph(cx: &Ctx, el: &El, level: u8, bullet: bool) -> Paragraph {
         Some("start" | "left") => para.props.align = Some(Align::Left),
         _ => {}
     }
-    if bullet {
-        para.props.bullet = Some(Bullet::Char { char: "•".into() });
+    let len = |k: &str| cx.styles.get("paragraph", pstyle, k).and_then(|v| length(&v));
+    para.props.space_before = len("margin-top").map(Spacing::Pts);
+    para.props.space_after = len("margin-bottom").map(Spacing::Pts);
+    para.props.margin_left = len("margin-left");
+    para.props.indent = len("text-indent");
+    para.props.line_spacing = cx
+        .styles
+        .get("paragraph", pstyle, "line-height")
+        .and_then(|v| line_height(&v))
+        .or_else(|| len("line-height-at-least").filter(|x| *x >= 0.0).map(Spacing::Pts));
+    if let Some(l) = list {
+        para.props.bullet = l.bullet;
+        para.props.bullet_size = l.size;
+        para.props.bullet_font = l.font;
+        para.props.bullet_color = l.color;
     }
     spans(cx, el, &base, &mut para.runs, 0);
     para.end_props = base;
@@ -1550,6 +2158,7 @@ fn spans(cx: &Ctx, el: &El, props: &RunProps, runs: &mut Vec<Run>, depth: usize)
     let push = |runs: &mut Vec<Run>, t: &str, props: &RunProps| {
         if let Some(last) = runs.last_mut()
             && last.props == *props
+            && matches!(last.kind, RunKind::Text)
         {
             last.text.push_str(t);
         } else {
@@ -1579,9 +2188,34 @@ fn spans(cx: &Ctx, el: &El, props: &RunProps, runs: &mut Vec<Run>, depth: usize)
                 }
             }
             Node::El(c) => match c.local() {
-                "span" | "a" => {
+                "span" => {
                     let p2 = run_props(cx, "text", c.attr("style-name"), props);
                     spans(cx, c, &p2, runs, depth + 1);
+                }
+                "a" => {
+                    let mut p2 = run_props(cx, "text", c.attr("style-name"), props);
+                    // Page links (`#name`) stay as `#name` URLs until every page is read.
+                    if let Some(href) = c.attr("href").filter(|h| !h.is_empty() && *h != "#") {
+                        p2.link = Some(Hyperlink {
+                            action: Action::Url { url: href.to_string() },
+                            tooltip: String::new(),
+                            highlight_click: false,
+                            sound: None,
+                            stop_sound: false,
+                            zoom_return: None,
+                            history: None,
+                            target_frame: None,
+                        });
+                    }
+                    spans(cx, c, &p2, runs, depth + 1);
+                }
+                "page-number" | "date" | "time" => {
+                    let field = if c.local() == "page-number" { "slidenum" } else { "datetime" };
+                    let mut text = c.text();
+                    if text.is_empty() && field == "slidenum" {
+                        text = "\u{2039}#\u{203a}".into();
+                    }
+                    runs.push(Run { text, props: props.clone(), kind: RunKind::Field { field: field.into() }, ..Run::new("") });
                 }
                 "s" => {
                     let n = c.u32("c").unwrap_or(1).clamp(1, 1000) as usize;
@@ -1600,6 +2234,132 @@ fn n_text_starts_ws(n: &Node) -> bool {
 }
 fn n_text_ends_ws(n: &Node) -> bool {
     matches!(n, Node::Text(t) if t.ends_with(char::is_whitespace))
+}
+
+/// The header/footer placeholder kind of a frame's `presentation:class`.
+fn header_footer_kind(class: &str) -> Option<PhType> {
+    match class {
+        "footer" => Some(PhType::Footer),
+        "date-time" => Some(PhType::Date),
+        "page-number" => Some(PhType::SlideNum),
+        _ => None,
+    }
+}
+
+fn header_footer_ph(class: &str) -> Option<Placeholder> {
+    header_footer_kind(class).map(|kind| Placeholder { kind, ..Default::default() })
+}
+
+/// The `presentation:footer-decl` and `presentation:date-time-decl` texts of `office:presentation`,
+/// and the boxes of the master pages' footer, date and page-number frames (ODF 1.3 Part 3, §10.9 and §16.12).
+#[derive(Default)]
+struct HeaderFooterDecls {
+    footers: HashMap<String, String>,
+    /// Name to (fixed, text); the text of an automatic date is only its last shown value.
+    dates: HashMap<String, (bool, String)>,
+    /// (master page, class) to the frame's box.
+    boxes: HashMap<(String, String), Xfrm>,
+}
+
+impl HeaderFooterDecls {
+    fn read(pres: &El, masters: Option<&El>) -> Self {
+        let mut d = HeaderFooterDecls::default();
+        for el in pres.elements().take(MAX_PAGES) {
+            let Some(name) = el.attr("name") else { continue };
+            if el.is("footer-decl") {
+                d.footers.insert(name.to_string(), el.text());
+            } else if el.is("date-time-decl") {
+                d.dates.insert(name.to_string(), (el.attr("source") == Some("fixed"), el.text()));
+            }
+        }
+        for mp in masters.into_iter().flat_map(|m| m.children_named("master-page")).take(MAX_MASTERS) {
+            let Some(name) = mp.attr("name") else { continue };
+            for f in mp.children_named("frame") {
+                if let Some(class) = f.attr("class").filter(|c| header_footer_kind(c).is_some())
+                    && let Some(x) = xfrm_of(f)
+                {
+                    d.boxes.entry((name.to_string(), class.to_string())).or_insert(x);
+                }
+            }
+        }
+        d
+    }
+}
+
+/// A single-run paragraph holding field `field` showing `text`.
+fn field_body(field: &str, text: &str) -> TextBody {
+    let run = Run { text: text.to_string(), kind: RunKind::Field { field: field.into() }, ..Run::new("") };
+    TextBody { paragraphs: vec![Paragraph { runs: vec![run], ..Default::default() }], ..Default::default() }
+}
+
+/// The page's footer, date and slide number: a page frame of that class already is the placeholder
+/// (it takes the layout's index); otherwise one is added when the page's drawing-page style shows it,
+/// with the declaration's text, at the master page frame's box.
+fn header_footer_placeholders(cx: &mut Ctx, p: &mut Presentation, d: &HeaderFooterDecls, page: &El, slide: &mut deckcraft_model::Slide) {
+    let style = page.attr("style-name");
+    let layout_idx = |k: PhType| {
+        p.layout(slide.layout).and_then(|(_, l)| l.shapes.iter().find(|s| s.ph_type() == Some(k)).and_then(|s| s.ph.as_ref()).map(|ph| ph.idx))
+    };
+    let idx: Vec<(PhType, u32)> = [PhType::Footer, PhType::Date, PhType::SlideNum].into_iter().map(|k| (k, layout_idx(k).unwrap_or(0))).collect();
+    for (n, (kind, idx)) in idx.into_iter().enumerate() {
+        if let Some(ph) = slide.shapes.iter_mut().filter_map(|s| s.ph.as_mut()).find(|ph| ph.kind == kind) {
+            ph.idx = idx;
+            continue;
+        }
+        let (class, display, decl) = match kind {
+            PhType::Footer => ("footer", "display-footer", page.attr("use-footer-name")),
+            PhType::Date => ("date-time", "display-date-time", page.attr("use-date-time-name")),
+            _ => ("page-number", "display-page-number", None),
+        };
+        let shown = match cx.styles.get("drawing-page", style, display).as_deref() {
+            Some("true") => true,
+            Some(_) => false,
+            None => decl.is_some_and(|n| if kind == PhType::Footer { d.footers.contains_key(n) } else { d.dates.contains_key(n) }),
+        };
+        if !shown || cx.shapes >= MAX_SHAPES {
+            continue;
+        }
+        let (body, name) = match kind {
+            PhType::Footer => (TextBody::from_text(decl.and_then(|n| d.footers.get(n)).map_or("", String::as_str)), "Footer Placeholder"),
+            PhType::Date => match decl.and_then(|n| d.dates.get(n)) {
+                Some((true, t)) => (TextBody::from_text(t), "Date Placeholder"),
+                other => (field_body("datetime1", other.map_or("", |x| x.1.as_str())), "Date Placeholder"),
+            },
+            _ => (field_body("slidenum", "‹#›"), "Slide Number Placeholder"),
+        };
+        let Some(id) = p.alloc_id().map(ShapeId) else { return };
+        let xfrm = page.attr("master-page-name").and_then(|m| d.boxes.get(&(m.to_string(), class.to_string()))).copied();
+        cx.shapes += 1;
+        slide.shapes.push(Shape {
+            id,
+            name: format!("{name} {}", n + 1),
+            ph: Some(Placeholder { kind, idx, ..Default::default() }),
+            xfrm,
+            text: Some(body),
+            ..Default::default()
+        });
+    }
+}
+
+/// The deck's header and footer settings from the placeholders the slides opened with.
+fn header_footer_settings(p: &mut Presentation) {
+    let all = || p.slides.iter().flat_map(|s| s.shapes.iter());
+    let first = |k: PhType| all().find(|s| s.ph_type() == Some(k));
+    let footer = first(PhType::Footer).map(|s| s.text.as_ref().map(TextBody::text).unwrap_or_default());
+    let date = first(PhType::Date).is_some();
+    let date_text = all()
+        .filter(|s| s.ph_type() == Some(PhType::Date))
+        .filter_map(|s| s.text.as_ref())
+        .find(|t| !t.paragraphs.iter().flat_map(|q| q.runs.iter()).any(|r| matches!(r.kind, RunKind::Field { .. })))
+        .map(TextBody::text)
+        .unwrap_or_default();
+    let number = first(PhType::SlideNum).is_some();
+    let hf = &mut p.header_footer;
+    hf.footer = footer.is_some();
+    hf.footer_text = footer.unwrap_or_default();
+    hf.date = date;
+    hf.date_text = date_text;
+    hf.slide_number = number;
 }
 
 #[cfg(test)]

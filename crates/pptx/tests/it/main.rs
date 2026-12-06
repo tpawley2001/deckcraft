@@ -1,4 +1,5 @@
 mod anchor;
+mod anim_attr_name_case;
 mod anim_auto_reverse;
 mod anim_color_scheme_allowed;
 mod anim_emphasis_written;
