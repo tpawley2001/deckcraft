@@ -2,12 +2,15 @@
 //!
 //! An embedded chart object's `content.xml` holds `office:body/office:chart/chart:chart`: its
 //! class, a plot area with series that point at cell ranges, and (for a chart embedded in a
-//! presentation) its own local data table. Only the chart type, data, title and legend position
-//! are read; styling is left at the defaults. Anything we can't convert gives `None`, so the
+//! presentation) its own local data table. The chart type, data, title, legend position, series
+//! and data-point colours, the value axis' fixed scale, bar gap and overlap, and data labels are
+//! read; other styling is left at the defaults. Anything we can't convert gives `None`, so the
 //! caller keeps the frame's replacement picture.
 
-use deckcraft_model::Chart;
-use deckcraft_model::chart::{ChartType, Series};
+use deckcraft_color::Rgba;
+use deckcraft_model::chart::{ChartType, LabelParts, Series};
+use deckcraft_model::style::{Fill, Line};
+use deckcraft_model::{Chart, ColorRef};
 
 use crate::xml::El;
 
@@ -36,7 +39,9 @@ pub(crate) fn chart_from_object(content: &[u8]) -> Option<Chart> {
             ChartType::Scatter => s.child("domain").and_then(|d| d.attr("cell-range-address")).map(|r| grid.numbers(r)).unwrap_or_default(),
             _ => Vec::new(),
         };
-        series.push(Series { name, values, x_values, ..Default::default() });
+        let mut ser = Series { name, values, x_values, ..Default::default() };
+        series_style(&doc.root, s, kind, &mut ser);
+        series.push(ser);
     }
     if !series.iter().any(|s| s.values.iter().any(Option::is_some)) {
         return None;
@@ -53,19 +58,139 @@ pub(crate) fn chart_from_object(content: &[u8]) -> Option<Chart> {
             (1..=n).map(|i| i.to_string()).collect()
         });
 
-    Some(Chart {
+    let mut chart = Chart {
         kind,
         title: ch.child("title").map(paragraphs).filter(|t| !t.is_empty()),
         legend: ch.child("legend").map(|l| legend_pos(l.attr("legend-position")).to_string()),
         categories,
         series,
         ..Default::default()
-    })
+    };
+    if is_bar(kind)
+        && let Some(p) = props
+    {
+        if let Some(g) = percent(p, "gap-width") {
+            chart.gap_width = g.clamp(0.0, 500.0) / 100.0;
+        }
+        if let Some(o) = percent(p, "overlap") {
+            chart.overlap = o.clamp(-100.0, 100.0) / 100.0;
+        }
+    }
+    let y_props = plot
+        .children_named("axis")
+        .find(|a| a.attr("dimension") == Some("y"))
+        .and_then(|a| a.attr("style-name"))
+        .and_then(|n| chart_props(&doc.root, n));
+    if let Some(p) = y_props {
+        chart.y_min = fixed(p, "auto-minimum", "minimum");
+        chart.y_max = fixed(p, "auto-maximum", "maximum");
+        chart.y_major = fixed(p, "auto-interval-major", "interval-major");
+    }
+    Some(chart)
 }
 
-/// The `style:chart-properties` of automatic style `name` in the object's own styles.
+/// Automatic style `name` in the object's own styles.
+fn style<'a>(root: &'a El, name: &str) -> Option<&'a El> {
+    root.child("automatic-styles")?.children_named("style").find(|s| s.attr("name") == Some(name))
+}
+
+/// The `style:chart-properties` of automatic style `name`.
 fn chart_props<'a>(root: &'a El, name: &str) -> Option<&'a El> {
-    root.child("automatic-styles")?.children_named("style").find(|s| s.attr("name") == Some(name))?.child("chart-properties")
+    style(root, name)?.child("chart-properties")
+}
+
+/// The `style:graphic-properties` of automatic style `name`.
+fn graphic_props<'a>(root: &'a El, name: &str) -> Option<&'a El> {
+    style(root, name)?.child("graphic-properties")
+}
+
+fn is_bar(kind: ChartType) -> bool {
+    use ChartType as T;
+    matches!(kind, T::Column | T::StackedColumn | T::PercentColumn | T::Bar | T::StackedBar | T::PercentBar)
+}
+
+/// An integer-percent chart property (`chart:gap-width`, `chart:overlap`).
+fn percent(p: &El, key: &str) -> Option<f64> {
+    p.attr(key).and_then(|v| v.trim().trim_end_matches('%').parse::<f64>().ok()).filter(|v| v.is_finite())
+}
+
+/// An axis scale value the chart fixes: `key` unless `auto` is "true" (§20.x `chart:auto-*`).
+fn fixed(p: &El, auto: &str, key: &str) -> Option<f64> {
+    if p.attr(auto) == Some("true") {
+        return None;
+    }
+    p.attr(key).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite())
+}
+
+fn rgb(v: &str) -> Option<ColorRef> {
+    Rgba::from_hex(v.trim().trim_start_matches('#')).map(ColorRef::rgb)
+}
+
+/// A graphic style's area fill: `draw:fill="none"`, or a solid `draw:fill-color` (`draw:fill`
+/// solid or absent).
+fn area_fill(g: &El) -> Option<Fill> {
+    match g.attr("fill") {
+        Some("none") => Some(Fill::None),
+        Some("solid") | None => g.attr("fill-color").and_then(rgb).map(Fill::solid),
+        _ => None,
+    }
+}
+
+/// A series' own style (fill, line colour, data labels) and its data points' fills.
+fn series_style(root: &El, s: &El, kind: ChartType, ser: &mut Series) {
+    if let Some(name) = s.attr("style-name") {
+        if let Some(g) = graphic_props(root, name) {
+            ser.fill = area_fill(g);
+            if has_series_line(kind) {
+                if g.attr("stroke") == Some("none") {
+                    ser.line = Some(Line::none());
+                } else if let Some(c) = g.attr("stroke-color").and_then(rgb) {
+                    ser.line = Some(Line { fill: Some(Fill::solid(c)), ..Default::default() });
+                }
+            }
+        }
+        if let Some(p) = chart_props(root, name) {
+            labels(p, ser);
+        }
+    }
+    let mut idx = 0usize;
+    for dp in s.children_named("data-point") {
+        if idx >= MAX_CELLS {
+            break;
+        }
+        let n = repeat(dp, "repeated").min(MAX_CELLS - idx);
+        if let Some(f) = dp.attr("style-name").and_then(|name| graphic_props(root, name)).and_then(area_fill) {
+            ser.point_fills.extend((idx..idx + n).map(|i| (i, f.clone())));
+        }
+        idx += n;
+    }
+}
+
+/// Kinds whose series draw a line, so a series style's stroke is the series line.
+fn has_series_line(kind: ChartType) -> bool {
+    use ChartType as T;
+    matches!(kind, T::Line | T::LineMarkers | T::StackedLine | T::PercentLine | T::Scatter | T::Radar | T::RadarMarkers)
+}
+
+/// `chart:data-label-number` / `-text` / `-series` as the series' own data labels.
+fn labels(p: &El, ser: &mut Series) {
+    let (value, percent) = match p.attr("data-label-number") {
+        Some("value") => (true, false),
+        Some("percentage") => (false, true),
+        Some("value-and-percentage") => (true, true),
+        _ => (false, false),
+    };
+    let parts = LabelParts {
+        value,
+        percent,
+        category: p.attr("data-label-text") == Some("true"),
+        series_name: p.attr("data-label-series") == Some("true"),
+        ..Default::default()
+    };
+    if parts.any() {
+        ser.data_labels = Some(true);
+        ser.label_parts = Some(parts);
+    }
 }
 
 fn chart_type(class: &str, props: Option<&El>) -> Option<ChartType> {
