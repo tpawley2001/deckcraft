@@ -24,7 +24,9 @@ use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
 use deckcraft_model::style::{Dash, GradientShape, LineEnd};
 use deckcraft_model::table::Table;
-use deckcraft_model::text::{Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody, TextDir};
+use deckcraft_model::text::{
+    Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody, TextDir,
+};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
 
 use crate::PptxError;
