@@ -6,11 +6,10 @@
 //! placeholder and theme chain), so the file looks the same without our masters. Gradients keep
 //! their first and last colours; dashes map to ODF stroke dashes; line patterns become hatches
 //! and dotted or textured patterns a tiled two-colour 8×8 bitmap; picture fills become bitmap
-//! fills. Charts (and objects
-//! we only keep) are written as pictures drawn by the caller's hook; audio and video are embedded
-//! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
-//! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
-//! becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
+//! fills. Charts (and objects we only keep) are written as pictures drawn by the caller's hook;
+//! audio and video are embedded as plugins; ink strokes become polylines; entrance, exit and
+//! motion-path animations become ODF animation nodes (other effects fall back to a fade or are
+//! left out). A shape's outer shadow becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
 //! yet: other effects (inner shadows, glow, soft edges, reflection), emphasis animations.
 
 use std::collections::HashMap;
