@@ -345,7 +345,45 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
     {
         p.slides.push(Arc::new(s));
     }
+    read_show_settings(pres, &mut p);
     Ok(p)
+}
+
+/// Slide show set-up (ODF 1.3 Part 3 §9.7.1 `presentation:settings`) and its custom shows
+/// (§9.7.2 `presentation:show`). Page names resolve against the `draw:page` elements read.
+fn read_show_settings(pres: &El, p: &mut Presentation) {
+    let Some(set) = pres.child("settings") else { return };
+    let pages: HashMap<&str, (usize, deckcraft_model::SlideId)> = pres
+        .children_named("page")
+        .take(MAX_PAGES)
+        .zip(p.slides.iter())
+        .enumerate()
+        .filter_map(|(i, (pg, s))| pg.attr("draw:name").map(|n| (n, (i, s.id))))
+        .collect();
+    for show in set.children_named("show") {
+        let Some(name) = show.attr("presentation:name") else { continue };
+        let slides = show.attr("pages").unwrap_or("").split(',').filter_map(|n| pages.get(n.trim()).map(|(_, id)| *id)).collect();
+        p.custom_shows.push(deckcraft_model::CustomShow { name: name.to_string(), slides });
+    }
+    let on = |a: &str, v: &str| set.attr(a) == Some(v);
+    if on("endless", "true") {
+        p.show.loop_until_esc = true;
+    }
+    if on("force-manual", "true") {
+        p.show.use_timings = false;
+    }
+    if on("animations", "disabled") {
+        p.show.without_animation = true;
+    }
+    if let Some((i, _)) = set.attr("start-page").and_then(|n| pages.get(n)) {
+        let n = u32::try_from(*i).unwrap_or(u32::MAX).saturating_add(1);
+        p.show.range = Some((n, u32::try_from(p.slides.len()).unwrap_or(u32::MAX)));
+    }
+    if let Some(name) = set.attr("presentation:show")
+        && p.custom_shows.iter().any(|c| c.name == name)
+    {
+        p.show.custom_show = Some(name.to_string());
+    }
 }
 
 /// A page's `office:annotation` (ODF 1.3 Part 3 §14.1; older files use the same element in
