@@ -144,7 +144,7 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, including dim after the build and by-word /
-  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop), with spin degrees, grow/shrink scale the to-colour (RGB or scheme index) of colour emphasis effects or, without one, a scheme-index `colorBy`,
+  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop), with spin degrees, grow/shrink scale, the colour of colour emphasis effects (an RGB or scheme-index to-colour or, without one, a scheme-index `colorBy`)
   and the dim-after colour (RGB or scheme index)) but leaves out from colours and RGB/HSL `colorBy` offsets of emphasis colours,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
   pictures show their bitmaps and QuickDraw vector drawing (as EMF); all QuickTime images, including JPEGs, show a white outlined box. The document's header and footer settings are read, but the automatic date
