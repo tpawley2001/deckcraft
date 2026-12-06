@@ -266,9 +266,11 @@ pub fn render_shapes_scaled(pres: &Presentation, slide: &Slide, ids: &[ShapeId],
 
 /// A colour glyph (emoji): painted on the pixel context; on vector canvases rasterized over the
 /// glyph's em box. False when the glyph has no colour version.
-pub(crate) fn color_glyph(ctx: &mut dyn Canvas, run: &deckcraft_text::GlyphRun, gid: u32, at: Affine, k: f64, alpha: f64) -> bool {
+/// `desaturation` also greys the glyph's own palette colours (the text colour is already greyed).
+pub(crate) fn color_glyph(ctx: &mut dyn Canvas, run: &deckcraft_text::GlyphRun, gid: u32, at: Affine, k: f64, alpha: f64, desaturation: f64) -> bool {
+    let colors = || colr::Colors { foreground: run.color, opacity: alpha, desaturation };
     if let Some(px) = ctx.raster() {
-        return colr::paint(px, &run.face, gid, at, k, run.color, alpha);
+        return colr::paint(px, &run.face, gid, at, k, colors());
     }
     let Some(fb) = ctx.fallback() else { return false };
     if !colr::has_color(&run.face, gid) {
@@ -279,7 +281,7 @@ pub(crate) fn color_glyph(ctx: &mut dyn Canvas, run: &deckcraft_text::GlyphRun, 
     let adv = if adv.is_finite() { adv.min(em * 4.0) } else { em };
     let area = at.transform_rect_bbox(Rect::new(-0.25 * em, -1.3 * em, adv + 0.25 * em, 0.5 * em));
     let mut drawn = false;
-    canvas::rasterize(ctx, fb, area, &mut |v, pre| drawn = colr::paint(v, &run.face, gid, pre * at, k, run.color, alpha));
+    canvas::rasterize(ctx, fb, area, &mut |v, pre| drawn = colr::paint(v, &run.face, gid, pre * at, k, colors()));
     drawn
 }
 

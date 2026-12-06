@@ -406,6 +406,10 @@ mod motion;
 #[rustfmt::skip]
 #[path = "tests_pp10_amounts.rs"]
 mod amounts;
+/// Colour-change emphasis colours.
+#[rustfmt::skip]
+#[path = "tests_pp10_emphasis_color.rs"]
+mod emphasis_color;
 /// Media commands (Play, Pause, Stop).
 #[path = "tests_pp10_media.rs"]
 mod media;

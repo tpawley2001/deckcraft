@@ -27,7 +27,7 @@ fn ink_columns(img: &Image) -> Vec<u32> {
     (0..img.width).filter(|&x| (0..img.height).any(|y| img.pixel(x, y)[0] < 200)).collect()
 }
 
-const HIDDEN: ParaState = ParaState { visible: false, opacity: 1.0, offset: deckcraft_geom::Vec2::ZERO };
+const HIDDEN: ParaState = ParaState { visible: false, opacity: 1.0, offset: deckcraft_geom::Vec2::ZERO, text_desaturation: 0.0 };
 
 #[test]
 fn a_hidden_letter_is_not_drawn_and_the_others_stay_in_place() {
@@ -47,7 +47,7 @@ fn a_hidden_letter_is_not_drawn_and_the_others_stay_in_place() {
 #[test]
 fn a_unit_fades_and_moves_on_its_own() {
     let one = ink_columns(&render("H", vec![]));
-    let moved = ParaState { visible: true, opacity: 1.0, offset: deckcraft_geom::Vec2::new(300.0, 0.0) };
+    let moved = ParaState { visible: true, opacity: 1.0, offset: deckcraft_geom::Vec2::new(300.0, 0.0), text_desaturation: 0.0 };
     let img = render("HM", vec![((0, 0, 1), moved), ((0, 1, 2), HIDDEN)]);
     let cols = ink_columns(&img);
     assert_eq!(cols.first().map(|x| x - 300), one.first().copied(), "the letter moved 300 pt right");
