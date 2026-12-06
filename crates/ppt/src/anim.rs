@@ -28,6 +28,8 @@ pub struct Build {
     pub automatic: bool,
     /// `soundIdRef` when `fSound` requests a nonzero sound id.
     pub sound: Option<u32>,
+    /// `fStopSound`: every sound still playing stops when this build starts.
+    pub stop_sound: bool,
     pub delay_ms: i32,
     pub order: i16,
     /// `animBuildType`.
@@ -52,6 +54,7 @@ pub fn build(client_data: &Rec) -> Option<Build> {
     Some(Build {
         automatic: (flags >> 2) & 0x3 == 1,
         sound: if (flags >> 4) & 0x3 == 1 { Some(a.u32(8)?).filter(|id| *id != 0) } else { None },
+        stop_sound: (flags >> 6) & 0x3 == 1,
         delay_ms: a.i32(12)?,
         order: a.i16(16)?,
         build: a.u8(20)?,
@@ -162,9 +165,12 @@ pub fn animations(mut builds: Vec<(Build, ShapeId)>, shapes: &[Shape], scheme: &
 fn animation(b: &Build, shape: ShapeId, shapes: &[Shape], scheme: &[Rgba; 8], sounds: &HashMap<u32, MediaId>) -> Animation {
     let (id, option) = effect(b.effect, b.direction);
     let info = animation_info(id, AnimClass::Entrance);
+    let sound = b.sound.and_then(|id| sounds.get(&id).copied());
     let mut a = Animation {
         shape,
-        sound: b.sound.and_then(|id| sounds.get(&id).copied()),
+        sound,
+        // The Sound list is one choice: a sound to play wins over Stop Previous Sound.
+        stop_sound: b.stop_sound && sound.is_none(),
         class: AnimClass::Entrance,
         effect: id.to_string(),
         option: option.to_string(),

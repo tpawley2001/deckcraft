@@ -1,6 +1,6 @@
 # PowerPoint feature checklist
 
-> **Last updated:** 2026-11-15 · **Change:** minor (D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged.)
+> **Last updated:** 2026-12-04 · **Change:** minor (D0766 (from storytold/deckcraft#435): Password protection re-scored M → P: password-protected `.pptx` and `.ppt` open through a Password dialog; no encryption on save; earlier: D0514: perspective 3-D vertical value axes choose automatic units from the projected axis length with 1.6 label-size spacing; right-angle axes, horizontal bars and explicit bounds and units retain their behavior. Scores unchanged.)
 
 > **Last updated:** 2026-11-14 · **Change:** minor (D0482: `.ppt` text boxes use 0.1 in horizontal and 0.05 in vertical inset defaults when neither the shape nor its master stores a value; rectangles retain drawing defaults. Top/bottom follow the same rule for consistency and remain unverified against renders. Scores unchanged.)
 
@@ -42,12 +42,12 @@ The summary between `<!-- SUMMARY -->
 |---|---|---|---|---|---|
 | P0 | 73 | 63 | 10 | 0 | 93% |
 | P1 | 66 | 45 | 17 | 4 | 81% |
-| P2 | 57 | 19 | 28 | 10 | 58% |
+| P2 | 57 | 19 | 29 | 9 | 59% |
 
 | Area | Parity |
 |---|---|
 | Application shell | 81% |
-| Files | 83% |
+| Files | 84% |
 | Slides | 92% |
 | Views | 98% |
 | Masters & themes | 92% |
@@ -104,7 +104,7 @@ Open P0 items: Contextual tabs (Shape Format, Picture Format, Table Design/Layou
 | Files | Save as Picture Presentation (.pptx where each slide is one picture) | P2 | D |
 | Files | Export video (MP4) / animated GIF (GIF: one frame per slide, no transitions; no video) | P2 | P |
 | Files | Print (slides, handouts, notes, outline) | P1 | M |
-| Files | Password protection | P2 | M |
+| Files | Password protection (open only; no encryption on save) | P2 | P |
 | Files | Reuse slides from another file | P1 | P |
 | Files | Drag and drop files onto the window | P1 | D |
 | Files | OpenDocument .odp open/save | P2 | P |

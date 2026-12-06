@@ -31,6 +31,7 @@ mod hyperlink;
 mod insert_forms;
 mod language;
 mod paragraph;
+mod password;
 mod photo_album;
 /// Preferences drafts and their nested AutoCorrect transaction.
 pub(crate) mod preferences;
@@ -52,6 +53,7 @@ pub use about::version_line;
 // PLAN: assumed hyperlink::current_link_of(Option<&deckcraft_engine::DocState>) -> craft::text::ui::hyperlink::CurrentLink (dialogs-w9)
 use hyperlink::{common_click, current_link_of, link_covering};
 pub use language::selected_language;
+pub(crate) use password::{INCORRECT, NEEDS_PASSWORD, drops_password_note, rejected_password, retry_params};
 
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(test)]
@@ -95,6 +97,12 @@ pub(crate) struct DialogState {
     pub closing: Option<closing::Closing>,
     /// Settings restored when Preferences closes with Cancel.
     pub preferences_opening: Option<preferences::PrefDraft>,
+    /// Dialog keys to close at the next pump: a prompt whose question was answered elsewhere (a
+    /// deck that opened while its Password prompt was up).
+    pub dismiss: Vec<String>,
+    /// The agent settings restored when Preferences closes with Cancel.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub agents_opening: Option<craft::automation::agents::AgentSettings>,
 }
 
 /// An opener's dialog key and seed parameters.
@@ -109,6 +117,18 @@ impl SlideApp {
     /// Queues an open for the main window's dialog pump.
     pub(crate) fn open_dialog(&mut self, id: &str, params: Value) {
         self.dialogs.requests.push(DialogRequest { id: id.into(), params });
+    }
+
+    /// Closes the dialog opened under `id`, and drops a queued open of it: its question was
+    /// answered another way.
+    pub(crate) fn dismiss_dialog(&mut self, id: &str) {
+        self.dialogs.requests.retain(|r| r.id != id);
+        self.dialogs.dismiss.push(id.into());
+    }
+
+    /// Whether a dialog `id` is open or about to open.
+    pub(crate) fn dialog_requested(&self, id: &str) -> bool {
+        self.dialogs.requests.iter().any(|r| r.id == id)
     }
 }
 
@@ -168,6 +188,7 @@ pub(crate) const FORMS: &[(&str, FormSpec)] = &[
     ("photoAlbum", FormSpec { each_pass: Some(photo_album::each_pass), ..FormSpec::new(photo_album::open, photo_album::finish, true) }),
     ("chartData", FormSpec::new(chart_data::open, chart_data::finish, true)),
     ("reuseSlides", FormSpec::new(reuse_slides::open, reuse_slides::finish, true)),
+    ("password", FormSpec::new(password::open, password::finish, true)),
 ];
 
 fn form(key: &str) -> Option<&'static FormSpec> {
@@ -293,6 +314,11 @@ pub(crate) fn pump(app: &mut SlideApp, ctx: &Context) {
     WindowDialogs::of(ctx, &WindowKey::main()).with(|host| {
         let mut spelled = false;
         settle(app, ctx, host, &mut spelled);
+        for key in std::mem::take(&mut app.dialogs.dismiss) {
+            if let Some(open) = matching_dialog(host, &key) {
+                host.cancel_by_id(ctx, open);
+            }
+        }
         for request in std::mem::take(&mut app.dialogs.requests) {
             if let Err(error) = open_now(app, ctx, host, &request.id, &request.params) {
                 app.set_status(error);
