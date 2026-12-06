@@ -15,7 +15,7 @@ mod dgm;
 mod effect_graph;
 mod maps;
 mod odp;
-mod odp_chart;
+mod odp_chart_write;
 pub mod odp_write;
 mod opc;
 mod png;

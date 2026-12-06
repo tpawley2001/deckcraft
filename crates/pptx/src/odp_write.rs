@@ -6,7 +6,7 @@
 //! placeholder and theme chain), so the file looks the same without our masters. Gradients keep
 //! their first and last colours; dashes map to ODF stroke dashes; line patterns become hatches
 //! and dotted patterns a blended colour; picture fills become bitmap fills. Charts of the kinds ODF has
-//! are written as embedded, editable chart objects with their data (see `odp_chart`), with the
+//! are written as embedded, editable chart objects with their data (see `odp_chart_write`), with the
 //! caller's hook drawing their replacement picture; other charts and objects we only keep are
 //! written as pictures drawn by the hook; audio and video are embedded
 //! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
@@ -858,8 +858,8 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             }
             w.push_str("</draw:g>");
         }
-        ShapeKind::Chart(c) if crate::odp_chart::supported(c.kind) => {
-            let Some(doc) = crate::odp_chart::content(c, &cm(xf.w), &cm(xf.h), &ctx.scheme) else {
+        ShapeKind::Chart(c) if crate::odp_chart_write::supported(c.kind) => {
+            let Some(doc) = crate::odp_chart_write::content(c, &cm(xf.w), &cm(xf.h), &ctx.scheme) else {
                 o.skipped += 1;
                 return;
             };
@@ -1394,7 +1394,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             "manifest:file-entry",
             A::new().a("manifest:full-path", format!("{dir}/")).a("manifest:media-type", "application/vnd.oasis.opendocument.chart"),
         );
-        for (f, data) in [("content.xml", doc.clone()), ("styles.xml", crate::odp_chart::styles())] {
+        for (f, data) in [("content.xml", doc.clone()), ("styles.xml", crate::odp_chart_write::styles())] {
             let path = format!("{dir}/{f}");
             manifest.empty("manifest:file-entry", A::new().a("manifest:full-path", &path).a("manifest:media-type", "text/xml"));
             files.push((path, data.into_bytes(), true));
