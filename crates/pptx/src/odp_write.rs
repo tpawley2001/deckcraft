@@ -1429,6 +1429,37 @@ fn smil(t: &deckcraft_model::anim::Transition) -> Option<(&'static str, &'static
     })
 }
 
+/// Drawing-page attributes for a slide transition and its automatic advance.
+fn transition_attrs(t: &deckcraft_model::anim::Transition) -> Vec<(&'static str, String)> {
+    let mut a = Vec::new();
+    if let Some((ty, sub, rev)) = smil(t) {
+        a.push(("smil:type", ty.into()));
+        a.push(("smil:subtype", sub.into()));
+        if rev {
+            a.push(("smil:direction", "reverse".into()));
+        }
+        if sub == "fadeOverColor" {
+            a.push(("smil:fadeColor", "#000000".into()));
+        }
+        a.push((
+            "presentation:transition-speed",
+            if t.duration_ms <= 500 {
+                "fast"
+            } else if t.duration_ms <= 1000 {
+                "medium"
+            } else {
+                "slow"
+            }
+            .into(),
+        ));
+    }
+    if let Some(ms) = t.advance_after_ms {
+        a.push(("presentation:transition-type", "automatic".into()));
+        a.push(("presentation:duration", format!("PT{}.{:03}S", ms / 1000, ms % 1000)));
+    }
+    a
+}
+
 /// Write `p` as an OpenDocument presentation. `hooks.cell_look` gives table cells their table
 /// style's look and `hooks.picture` draws charts (the engine passes the renderer's): the
 /// replacement picture of a native chart object, or the only picture of a chart kind ODF lacks;
@@ -1481,31 +1512,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             None => Vec::new(),
         };
         if let Some(t) = &sl.transition {
-            if let Some((ty, sub, rev)) = smil(t) {
-                a.push(("smil:type", ty.into()));
-                a.push(("smil:subtype", sub.into()));
-                if rev {
-                    a.push(("smil:direction", "reverse".into()));
-                }
-                if sub == "fadeOverColor" {
-                    a.push(("smil:fadeColor", "#000000".into()));
-                }
-                a.push((
-                    "presentation:transition-speed",
-                    if t.duration_ms <= 500 {
-                        "fast"
-                    } else if t.duration_ms <= 1000 {
-                        "medium"
-                    } else {
-                        "slow"
-                    }
-                    .into(),
-                ));
-            }
-            if let Some(ms) = t.advance_after_ms {
-                a.push(("presentation:transition-type", "automatic".into()));
-                a.push(("presentation:duration", format!("PT{}.{:03}S", ms / 1000, ms % 1000)));
-            }
+            a.extend(transition_attrs(t));
         }
         if sl.hidden {
             a.push(("presentation:visibility", "hidden".into()));
