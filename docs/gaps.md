@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-05 · **Change:** minor (D0781: `.odp` save writes charts as native ODF chart objects. Earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0728: Boomerang and Basic Zoom entrances play natively; row #9 counts 74. Scores unchanged; earlier: D0723: OpenDocument `.odp` presentations open (import only). Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0781: `.odp` save writes charts as native ODF chart objects. Earlier: D0780: `.odp` footer, date and slide-number placeholders open and survive Save As `.odp`. Scores unchanged; earlier: D0779: `.odp` slide comments open and save. Scores unchanged; earlier: D0778: `.odp` hyperlinks and slide-number/date fields survive open and save. Scores unchanged; earlier: D0766 (from storytold/deckcraft#435): password-protected `.pptx` and `.ppt` open through a Password dialog; encrypting on save is still missing. Scores unchanged; earlier: D0772: `.odp` save writes layouts as real master pages. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -32,7 +32,7 @@ revision history.
 | 1 | PPTX corpus is only decks we author (no PowerPoint reference renders) | File format | B | 20–35 | [file-format-parity.md](file-format-parity.md) |
 | 2 | Startup crashes on some Windows GPUs (#40, #59) | Stability | B | 4–8 | this file |
 | 3 | SVG pictures don't render (EMF/WMF do) | File format | B | 4–8 | [file-format-parity.md](file-format-parity.md) |
-| 4 | No localization: English only | Localization | B (infra + 5 languages) | 55–90 | [localization-parity.md](localization-parity.md) |
+| 4 | Localization: English and German only | Localization | B (4 more languages) | 45–80 | [localization-parity.md](localization-parity.md) |
 | 5 | No printing | Feature | B | 5–8 | [file-format-parity.md](file-format-parity.md) |
 | 6 | Fonts: faces beyond Regular/Bold/Italic resolve ("Calibri Light", "Segoe UI Semibold", "Roboto Black": the installed family's nearest weight, CSS rules) and the Font dialog has a Style list; the ribbon font list still shows families only (#69) | Feature | B | 1–2 | [ui-parity.md](ui-parity.md) |
 | 7 | Image paste fails on Windows (#1414); Linux not re-checked | Feature | B | 2–4 | [ui-parity.md](ui-parity.md) |
@@ -53,7 +53,7 @@ revision history.
 - **Estimate:** 4–8 h (backend probing outside the process or a safe-mode fallback, a software
   renderer path). Needs a tester with the hardware. **Beta blocker.**
 
-### Soak testing has no memory or timing budgets
+### Soak memory budgets run in CI on Linux only
 - **Evidence:** `crates/engine/src/soak_tests.rs` runs seeded random command sequences over a
   ~100-slide deck (validity, selection, undo/redo exactness, bounded undo, save/reopen in both
   formats every 100 steps); `DECKCRAFT_SOAK_STEPS` runs it long. It found a chart `clamp` panic
@@ -61,9 +61,13 @@ revision history.
   seeded random clicks, drags, keys (plain, Ctrl, Shift), typing and scrolling over the sample
   deck, checking document validity, bounded undo/journal/thumbnail/texture caches, zero caught
   command and render panics (`Session::panics_caught`, `deckcraft_render::panics_caught`) and a
-  mean frame under 250 ms; 4 × 3000-action runs are clean.
-- **Impact:** long-session crash rate is sampled in CI; RSS is not measured directly.
-- **Estimate:** 1–2 h (RSS sampling per platform).
+  mean frame under 250 ms; 4 × 3000-action runs are clean. Both soaks also sample resident memory
+  (`memory-stats`: `/proc` on Linux, `GetProcessMemoryInfo` on Windows, Mach task info on macOS)
+  after a quarter of the run and fail if it then grows by more than 256 MiB.
+- **Impact:** long-session crash rate is sampled in CI; the RSS budget is only exercised on Linux
+  (`ci.yml`), and the Windows and macOS code paths have never run in CI. The engine soak has no
+  wall-time budget.
+- **Estimate:** 1 h (a Windows and macOS test job; a timing budget).
 
 ## File formats
 
@@ -140,13 +144,13 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, including dim after the build and by-word /
-  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop)) but leaves out
-  emphasis amounts, build sounds,
+  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop), with spin degrees, grow/shrink scale and the to-colour (RGB or scheme index) of colour emphasis effects) but leaves out
+  by/from and HSL emphasis colours, build sounds,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
   pictures show their bitmaps and QuickDraw vector drawing (as EMF); all QuickTime images, including JPEGs, show a white outlined box. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
   build animations from each shape's `AnimationInfoAtom`, slide comments, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands) but leaves out
-  emphasis amounts, build sounds, dim
+  emphasis amounts, dim
   colours, chart element builds (they play as one object), text hyperlinks, sounds (including transition
   sounds) and video; OLE objects and charts arrive as their preview pictures, WordArt as plain text; PICT
   pictures show their bitmaps, all QuickTime images (including JPEGs) as white outlined boxes, and their QuickDraw vector drawing as EMF (invert drawing, regions and fill patterns are approximated or left out). The document's header and footer settings are read, but the automatic date
@@ -157,21 +161,28 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 
 ### OpenDocument `.odp` opens and saves a subset
 - **Evidence:** PowerPoint opens and saves `.odp`. `crates/pptx/src/odp.rs` imports pages, text
-  frames (fonts, bold/italic/underline, colour, lists), rectangles, ellipses, preset custom shapes,
-  lines, pictures, tables (widths, fills, merges), groups (flattened), rotation and notes; master
+  frames (fonts, bold/italic/underline, colour, lists, paragraph spacing, line spacing and indents, no-wrap), rectangles, ellipses, preset custom shapes,
+  freeform custom-shape outlines (`draw:enhanced-path` without equations or arcs),
+  lines, pictures, tables (widths, fills, merges), groups, rotation and notes; master
   pages become layouts with their background and decorative shapes. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
-  (`draw:shadow*`) are read. Charts and animations are dropped on open. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
+  (`draw:shadow*`), web and slide hyperlinks and slide-number/date/time fields are read (links and fields also save), as are slide comments (`office:annotation`; also saved); footer, date and page-number declarations open as Footer / Date / Slide Number placeholders (saved back as classed frames). Embedded charts (bar, column, line, area,
+  pie, doughnut, scatter, radar) open as editable charts from the object's local data table, with
+  title and legend position but default styling; other chart classes and charts without a local
+  table open as their replacement picture. The main sequence's entrance, exit and motion-path
+  effects (order, start, delay, duration, target, wipe direction) are read; emphasis and triggered
+  animations are dropped on open. Arrowheads (`draw:marker-start`/`-end`) and dashed
+  lines open and save. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
-  colour only), dashes, hatches, picture fills, master graphics, transitions, notes, media, ink,
-  outer shadows (offset, colour, opacity; no blur), entrance, exit and motion-path animations,
-  and bar, line, area, pie, doughnut, scatter, bubble and radar charts as editable ODF chart objects.
-  Lost on save: other chart kinds become pictures, other effects (inner shadows, glow, soft edges,
-  reflection), emphasis and triggered animations, gradient middle stops, dotted patterns
-  (a blended colour), masters and layouts as editable masters (shapes are written with explicit
-  formatting on one `Default` master).
+  colour only), dashes, hatches, picture fills, transitions, notes, media, ink, outer shadows
+  (offset, colour, opacity; no blur), entrance, exit and motion-path animations, and each layout
+  in use as a master page (background and graphics written once; slides point at it), and bar,
+  line, area, pie, doughnut, scatter, bubble and radar charts as editable ODF chart objects. Lost on
+  save: other chart kinds become pictures, other effects (inner shadows, glow, soft edges, reflection),
+  emphasis and triggered animations, gradient middle stops, dotted patterns (a blended colour),
+  master text and list styles (slide text keeps explicit formatting).
 - **Impact:** LibreOffice users and public-sector exchange.
-- **Estimate:** 6–10 h (charts as ODF charts, effects, emphasis animations, real master pages).
+- **Estimate:** 5–9 h (charts as ODF charts, effects, emphasis animations (read and write), master text styles).
 
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
@@ -454,8 +465,8 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 ### Smaller missing rows
 remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
-audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box, merging comments: 3–5 h), password protection (4–6 h, ECMA-376
-agile encryption and an open-password prompt; RC4 CryptoAPI `.ppt` files already open given the password), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
+audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box, merging comments: 3–5 h), password protection on save (2–4 h; reading encrypted
+decks works, writing one or setting a password is still missing), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
 (6–10 h; Insert › Icons places a Lucide stroke set).
 
 ## UI/UX
@@ -498,9 +509,11 @@ Detail in [hardware-parity.md](hardware-parity.md).
 
 Detail in [localization-parity.md](localization-parity.md).
 
-- **English only, no string catalog** (#15, #30; Ukrainian PR #34 open). PowerPoint for Mac ships
-  26 languages. Infrastructure 8–14 h, then 3–16 h per language plus native review. Beta needs the
-  infrastructure and at least Simplified Chinese, Spanish, French, German and Japanese (~30–45 h).
+- **English and German only** (#15, #30; Ukrainian PR #34 open). The interface reads the shared
+  craft-i18n catalogs and follows the system language; German covers the ribbon, menus, palette,
+  status bar, File tab, dialogs and panes. PowerPoint for Mac ships 26 languages: 3–16 h per
+  language plus native review. Beta needs at least Simplified Chinese, Spanish, French and Japanese
+  as well (~25–40 h).
 - **Hangul in the interface needs an installed Korean font** (#101). craft-fonts has no Korean face
   (Noto CJK is excluded by the asset policy), so the web build draws Korean file names, notes and
   outline text as boxes; desktop borrows Malgun Gothic, Apple SD Gothic Neo or Noto Sans CJK.
@@ -534,13 +547,25 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0780: OpenDocument `.odp` footer, date and slide number (`presentation:footer-decl`, `date-time-decl`, the drawing-page `display-*` flags and `presentation:class` frames) open as Footer / Date / Slide Number placeholders and set Header & Footer; Save As `.odp` writes them as classed frames with the display flags. Test `crates/pptx/tests/odp_header_footer.rs`. Scores unchanged |
+| 2026-12-05 | minor | D0778: `.odp` text hyperlinks open as web links or, for `#page-name` targets, slide links (unknown pages drop the link); `text:page-number`/`text:date`/`text:time` open as slide-number and date fields; Save As .odp writes slide links and both fields. Tests `crates/pptx/tests/odp_links_fields.rs`. Scores unchanged |
+| 2026-12-05 | minor | D0774: `.odp` arrowheads (`draw:marker` line ends, kind from the marker name, size from its width) and dashed lines (`draw:stroke-dash`) open, and Save As `.odp` writes the arrowheads. Tests `crates/pptx/tests/odp_line_ends.rs`. Scores unchanged |
+| 2026-12-04 | minor | D0772: `.odp` save writes each layout in use as one `style:master-page` (background, master and layout graphics written once, title/outline placeholders); slides point at it, keep their own background only when they have one, and a slide hiding master graphics round-trips. Tests `crates/pptx/tests/odp_masters_roundtrip.rs`. Scores unchanged |
+| 2026-12-04 | minor | D0766 (from storytold/deckcraft#435): password-protected `.pptx` (MS-OFFCRYPTO standard and agile encryption) and `.ppt` files open through a Password dialog; a wrong password is shown under the field. Encrypting on save is still missing. Scores unchanged. |
+| 2026-12-04 | minor | D0773: an animation effect's Stop Previous Sound (`Animation::stop_sound`) is read from `.ppt` builds (`fStopSound`) and saved to and read from `.pptx` as the `onstopaudio` event command; the legacy `.ppt` entry no longer lists build sounds as left out. Scores unchanged |
+| 2026-12-04 | minor | D0771: `.odp` import: a freeform `draw:custom-shape` (no or unknown `draw:type`, e.g. `non-primitive`) keeps its `draw:enhanced-path` outline (`M L C Q Z`, `N`, `F`, `S`; ODF 1.3 Part 3 §19.145) as custom geometry; paths with equations, modifiers or arcs still open as rectangles. Tests `crates/pptx/tests/odp_custom_path.rs`. Scores unchanged |
+| 2026-12-04 | minor | D0769: OpenDocument `.odp` import: a `draw:object` chart frame of class bar, line, area, circle, ring, scatter, radar or filled-radar opens as an editable chart (type, stacked/percent/horizontal variants, series, categories, scatter X values, title, legend position) built from the object's local table (ODF 1.3 Part 3 §11); other classes keep the replacement picture. Tests `crates/pptx/tests/odp_chart_import.rs`. Scores unchanged |
+| 2026-12-04 | minor | D0768: legacy `.ppt` colour emphasis effects (Fill, Line and Font Color, Color Pulse) keep the `colorTo` of their `TimeColorBehaviorAtom`, RGB or a scheme index resolved against the slide's scheme; by/from and HSL colours are not read. Tests `crates/ppt/src/tests_pp10_emphasis_color.rs`. Scores unchanged |
 | 2026-12-02 | minor | D0763: `.odp` outer shadows: a shape's, picture's or connector's outer shadow is saved as the ODF 1.3 `draw:shadow*` graphic properties (offset, colour, opacity) and read back from them on open (blur from a `shadow-blur` attribute when present). Other effects are still lost. Tests `crates/pptx/tests/it/odp_shadow.rs`. Scores unchanged |
+| 2026-12-04 | trivial | D0770: `.odp` grouped drawings (`draw:g`) open as one group shape (nested groups nest; children keep their positions) instead of being flattened, so they move as a unit and save as `p:grpSp`. Test `crates/pptx/tests/odp_groups.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0743 (storytold/deckcraft#2463): dashed and dotted chart lines (`a:prstDash`, `a:custDash`) on series lines, bar/area/pie/bubble borders, gridlines, axes, the chart frame, marker outlines and line legend keys draw dashed, in multiples of the line width as shapes do, and are read and saved with the chart. Tests `crates/render/src/tests_chart_dash.rs`, `crates/pptx/tests/it/chart_line_dash.rs`. Scores unchanged |
+| 2026-12-04 | minor | D0765: `.odp` open reads the main sequence's entrance, exit and motion-path effects (order, start, delay, duration, target, wipe direction), so Save As `.odp` and reopen keeps them; the writer saves wipe directions (`t`/`b`/`l`/`r`) and exit effects under their own names. Emphasis still dropped. Tests `crates/pptx/tests/it/odp_anim_import.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0733 (from storytold/deckcraft#241): edited and new charts save an embedded workbook (cells updated in place when the data still fits, else a generated Sheet1), so Edit Data works in PowerPoint; rebuilt `chartEx` charts still save without one |
 | 2026-12-01 | trivial | D0739 (from storytold/deckcraft#1494): a chart made here is saved with the label size it is drawn at (frame-scaled) on its axes and legend and its title at the drawn size, besides its gridline, axis-line and text colours, so PowerPoint does not draw it at 10 pt; imported charts keep their file's styling or none (`crates/pptx/tests/chart_saved_styling.rs`). Scores unchanged. |
 | 2026-12-01 | trivial | D0738 (from storytold/deckcraft#487): Insert › Chart and Chart Design › Change Chart Type show the main chart types as tiles with a sample of each type drawn in theme series colours (Change Chart Type marks the current type); the other types stay listed by name. Test `chartgallery`. Scores unchanged |
 | 2026-12-01 | trivial | D0737 (from storytold/deckcraft#493): Font and Size picked for a selected empty text box show in the ribbon; picked with nothing selected they set the font and size new text boxes start with (this session); the rotation handle shows and turns a text box while typing in it. Tests `an_empty_text_box_takes_and_shows_a_font`, `a_font_picked_with_nothing_selected_starts_the_next_text_boxes`, `a_text_box_being_edited_moves_by_its_edge_and_rotates`. Scores unchanged |
 | 2026-12-05 | minor | D0781: `.odp` save writes bar, line, area, pie, doughnut, scatter, bubble and radar charts as embedded, editable ODF chart objects with a local data table (and the rendered picture as replacement image); other chart kinds stay pictures. Tests `crates/pptx/tests/odp_chart_write.rs`. Scores unchanged |
+| 2026-12-05 | minor | D0779: OpenDocument `.odp` slide comments (`office:annotation` on a page) open as slide comments and are written on Save As `.odp` (replies as separate annotations; ODF has no threads). Test `crates/pptx/tests/odp_comments.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0764: OpenDocument `.odp` hatch fills (`draw:hatch`) open as pattern fills (preset by style, angle and line distance; background from the solid fill or transparent) instead of their background colour. Test `crates/pptx/tests/it/odp_hatch.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0729: Interactive decks: sequences started when a clip reaches a bookmark (`onMediaBookmark`, `p14:bmkTgt`) no longer save as click triggers: they are read, saved inside `mc:AlternateContent` and played when the show's clip plays past the bookmark. Tests `crates/pptx/tests/it/trigger_bookmark.rs`. Scores unchanged |
 | 2026-12-01 | minor | D0728: Boomerang and Basic Zoom (In, In Slightly) entrances play PowerPoint's preset timing and save it to PPTX; row #9 counts 74 effects with native playback. Scores unchanged |
@@ -732,6 +757,7 @@ Detail in [localization-parity.md](localization-parity.md).
 | 2026-11-02 | trivial | D0075: line-series legend keys use 23/18 of the text size and the plot stroke colour and width; square keys unchanged. Scores unchanged |
 | 2026-11-02 | minor | D0074: chart marker symbols and automatic per-series markers drawn at their point size; marker size retained on PPTX save. Scores unchanged |
 | 2026-11-02 | minor | D0070: 100% stacked line and area charts normalize per category, use percentage axes and retain percentStacked grouping on PPTX save; aggregate scores unchanged |
+| 2026-10-26 | trivial | The engine and UI soaks fail if resident memory grows by more than 256 MiB after warm-up (through `memory-stats`: Linux, Windows and macOS; only Linux runs in CI) |
 | 2026-11-02 | trivial | Run alternate-language metadata now survives native and PPTX saves; UI and proofing gaps remain; scores unchanged |
 | 2026-11-02 | trivial | PPTX reflection geometry is retained through native and PPTX resaves; no rendering parity claim |
 | 2026-11-02 | trivial | Reused slide geometry and content scale to the destination; picker thumbnails remain the reuse gap |

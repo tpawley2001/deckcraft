@@ -80,7 +80,7 @@ pub(crate) fn open(app: &SlideApp, ctx: &egui::Context, params: &Value) -> Hoste
     HostedParamDialog::new(ctx, "font", fields, move |fields| {
         let theme_rows = Arc::clone(&theme_rows);
         let mut rows = vec![
-            Param::custom("family", "Font", move |ui, fields, custom| {
+            Param::custom("family", tl!("Font"), move |ui, fields, custom| {
                 let mut family = fields.text("family").unwrap_or_default().to_owned();
                 let groups = [HostFontGroup::new(None, theme_rows.as_slice())];
                 let output = FontPicker::new("Font", Bind::bound(&mut family), crate::ribbon::fonts::catalog()).host(&groups).show(ui);
@@ -94,10 +94,10 @@ pub(crate) fn open(app: &SlideApp, ctx: &egui::Context, params: &Value) -> Hoste
                 }
                 output.edit.response
             }),
-            Param::new("style", "Style", ParamKind::choice(style_options(fields), Some("Regular".into()))).on_change(style_sets_flags),
+            Param::new("style", tl!("Style"), ParamKind::choice(style_options(fields), Some("Regular".into()))).on_change(style_sets_flags),
             Param::number("size", "Size", 18.0, 1.0, 2).unit(UnitKind::Points),
-            Param::new("bold", "Bold", ParamKind::bool(false)).on_change(flags_set_style),
-            Param::new("italic", "Italic", ParamKind::bool(false)).on_change(flags_set_style),
+            Param::new("bold", tl!("Bold"), ParamKind::bool(false)).on_change(flags_set_style),
+            Param::new("italic", tl!("Italic"), ParamKind::bool(false)).on_change(flags_set_style),
         ];
         for (key, label, options) in [
             (
@@ -119,12 +119,12 @@ pub(crate) fn open(app: &SlideApp, ctx: &egui::Context, params: &Value) -> Hoste
         ] {
             rows.push(Param::new(
                 key,
-                label,
-                ParamKind::choice(options.iter().map(|(id, name)| ((*id).into(), (*name).into())).collect(), Some("none".into())),
+                crate::i18n::t(label),
+                ParamKind::choice(options.iter().map(|(id, name)| ((*id).into(), crate::i18n::t(name).into())).collect(), Some("none".into())),
             ));
         }
         rows.push(Param::new("color", "Color", ParamKind::text("")));
-        rows.push(Param::custom("spacing", "Spacing", |ui, fields, custom| {
+        rows.push(Param::custom("spacing", tl!("Spacing"), |ui, fields, custom| {
             let presets = [
                 Entry::new(NumberPick::Number(-3.0), "Very tight"),
                 Entry::new(NumberPick::Number(-1.5), "Tight"),
@@ -148,7 +148,7 @@ pub(crate) fn open(app: &SlideApp, ctx: &egui::Context, params: &Value) -> Hoste
         // PLAN: plan error: no hidden Json row kind in Param; the hidden custom row needs a response without a raw egui allocation
         rows.push(Param::custom("colorWas", "", |ui, _, _| ui.allocate_response(egui::Vec2::ZERO, egui::Sense::hover())).shown(false));
         let ready = !fields.text("family").unwrap_or_default().trim().is_empty();
-        ParamDialog::new("font", "Font", rows)
+        ParamDialog::new("font", tl!("Font"), rows)
             .layout(ParamLayout::Document)
             .caption_column(true)
             .ok_enabled(ready)
@@ -156,7 +156,7 @@ pub(crate) fn open(app: &SlideApp, ctx: &egui::Context, params: &Value) -> Hoste
             .below(|ui, fields| {
                 let size = fields.number("size").unwrap_or(18.0).clamp(*SAMPLE_PT.start() as f64, *SAMPLE_PT.end() as f64) as f32;
                 // PLAN: plan error: DocRun takes a data colour and the framework offers no text ink for a document-size run
-                let mut sample = DocRun::new("AaBbCcDd", FontRef::proportional(), size, DataColor::new(ui.visuals().text_color()));
+                let mut sample = DocRun::new(tl!("AaBbCcDd"), FontRef::proportional(), size, DataColor::new(ui.visuals().text_color()));
                 if fields.bool("bold").unwrap_or(false) {
                     sample = sample.bold();
                 }

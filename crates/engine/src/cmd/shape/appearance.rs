@@ -77,6 +77,8 @@ pub(super) fn change(s: &mut Session, p: &Value) -> Result<Value> {
         |sh, _| sh.lock_flags.no_change_shape_type.then_some("the object's shape can't be changed"),
         |sh| {
             sh.geom = Geom::preset(info.name);
+            let (tag, value) = crate::icons::INSERTED_ICON_TAG;
+            sh.tags.retain(|(key, tag_value)| key != tag || tag_value != value);
             Ok(())
         },
     )
