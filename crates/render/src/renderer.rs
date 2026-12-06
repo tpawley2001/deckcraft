@@ -6,7 +6,9 @@ use super::opts::{RenderOpts, ShapeState, SlideFields, TextStates};
 use super::raster::Image;
 use super::slide::{SlidePart, needs_filters, output_size};
 use super::stroke::{arrowheads, head_trims, stroke, trim_ends};
-use super::text_draw::{draw_layout_states, draw_text, line_bounds, preview_empty_bullets, prompt_body, text_transform, text_warp};
+use super::text_draw::{
+    desaturate_layout, draw_animated_layout, draw_text, line_bounds, preview_empty_bullets, prompt_body, text_transform, text_warp,
+};
 use super::*;
 
 pub struct Renderer {
@@ -1418,6 +1420,7 @@ impl Renderer {
                 if editing {
                     preview_empty_bullets(&mut l);
                 }
+                desaturate_layout(&mut l, st, rctx);
                 let raw3d = resolve::body(rctx, s).raw3d;
                 let raw3d = raw3d.as_deref();
                 // The body camera turns the laid-out block about its own centre, not the text rect's.
@@ -1440,7 +1443,7 @@ impl Renderer {
                         if let Some(raw) = raw3d {
                             text_draw::draw_extrusion(ctx, rctx, &l, tr, frame, m, raw, &st.paras);
                         }
-                        draw_layout_states(ctx, &l, tr, face, TextStates { paras: &st.paras, units: &st.units });
+                        draw_animated_layout(ctx, &l, tr, face, TextStates { paras: &st.paras, units: &st.units }, st.text_desaturation);
                     }
                 }
             } else if f.opts.edit && s.ph.is_some() {

@@ -796,6 +796,20 @@ fn kept_behaviours(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff) 
     Some(sound.is_some())
 }
 
+/// Stop Previous Sound: a command behaviour firing the slide's stop-audio event, which stops every
+/// sound still playing (ECMA-376 Part 1 §19.5.17 `p:cmd`, type `evt`; [MS-PPT] names the event
+/// "onstopaudio").
+fn stop_audio(w: &mut W, ids: &mut Ids) {
+    w.open("p:cmd", A::new().a("type", "evt").a("cmd", "onstopaudio"));
+    w.open0("p:cBhvr");
+    w.empty("p:cTn", A::new().a("id", ids.next()).a("dur", 1).a("fill", "hold"));
+    w.open0("p:tgtEl");
+    w.empty0("p:sldTgt");
+    w.close("p:tgtEl");
+    w.close("p:cBhvr");
+    w.close("p:cmd");
+}
+
 /// The effect's sound in its sub-time-node list (ECMA-376 Part 1 §19.5.83), as PowerPoint writes
 /// it: one `p:audio` whose media node starts with the effect node `effect_id` and stops on the
 /// slide's stop-audio event, targeting the sound's audio relationship.
@@ -939,6 +953,9 @@ fn effect_par(w: &mut W, x: &mut Exp, o: &mut Out, ids: &mut Ids, e: &Eff, first
         w.close("p:iterate");
     }
     w.open0("p:childTnLst");
+    if a.stop_sound && a.sound.is_none() {
+        stop_audio(w, ids);
+    }
     let kept_sound = match kept_behaviours(w, x, o, ids, e) {
         Some(wrote_sound) => wrote_sound,
         None => {
