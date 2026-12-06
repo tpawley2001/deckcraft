@@ -1683,18 +1683,46 @@ fn smil_ms(v: Option<&str>) -> u32 {
 
 /// The page's main-sequence entrance, exit, motion-path and Spin, Grow/Shrink, Transparency and
 /// Fill Color emphasis effects (ODF 1.3 Part 3 §19 `presentation:preset-class`,
-/// `presentation:node-type`). Other classes and emphasis effects are left out.
+/// `presentation:node-type`), then those of its interactive sequences with their click trigger.
+/// Other classes and emphasis effects are left out.
 fn page_animations(page: &El, ids: &HashMap<String, ShapeId>) -> Vec<deckcraft_model::anim::Animation> {
-    use deckcraft_model::anim::{self, AnimClass, AnimStart, Animation};
+    use deckcraft_model::anim::{self, AnimStart};
     let mut out = Vec::new();
-    let Some(seq) = page
-        .children_named("par")
-        .filter(|e| e.attr("presentation:node-type") == Some("timing-root"))
-        .flat_map(|root| root.children_named("seq"))
-        .find(|e| e.attr("presentation:node-type") == Some("main-sequence"))
-    else {
-        return out;
-    };
+    let roots = || page.children_named("par").filter(|e| e.attr("presentation:node-type") == Some("timing-root"));
+    if let Some(seq) = roots().flat_map(|root| root.children_named("seq")).find(|e| e.attr("presentation:node-type") == Some("main-sequence")) {
+        seq_effects(seq, ids, &mut out);
+    }
+    // Effects started by clicking a shape: one interactive sequence per click group, begun by
+    // `<id>.click` (ODF 1.3 Part 3 `presentation:node-type`; SMIL event value).
+    for seq in roots().flat_map(|root| root.children_named("seq")).filter(|e| e.attr("presentation:node-type") == Some("interactive-sequence")) {
+        let Some(trigger) = seq
+            .attr("smil:begin")
+            .and_then(|b| b.trim().rsplit_once('.'))
+            .filter(|(_, event)| *event == "click")
+            .and_then(|(id, _)| ids.get(id))
+            .copied()
+        else {
+            continue;
+        };
+        let at = out.len();
+        seq_effects(seq, ids, &mut out);
+        if let Some(added) = out.get_mut(at..) {
+            for (i, a) in added.iter_mut().enumerate() {
+                a.trigger = Some(trigger);
+                a.trigger_event = anim::TriggerEvent::Click;
+                if i == 0 {
+                    a.start = AnimStart::OnClick;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Appends the effects of one ODF animation sequence (main or interactive) to `out`, keeping the
+/// total at most [`MAX_EFFECTS`].
+fn seq_effects(seq: &El, ids: &HashMap<String, ShapeId>, out: &mut Vec<deckcraft_model::anim::Animation>) {
+    use deckcraft_model::anim::{self, AnimClass, AnimStart, Animation};
     // Depth-first in document order, bounded.
     let mut stack: Vec<(&El, usize)> = seq.elements().map(|e| (e, 0)).collect();
     stack.reverse();
@@ -1779,7 +1807,6 @@ fn page_animations(page: &El, ids: &HashMap<String, ShapeId>) -> Vec<deckcraft_m
         a.preset_subtype = anim::subtype_from_option(&a.effect, &a.option);
         out.push(a);
     }
-    out
 }
 
 /// A finite number from an attribute value.

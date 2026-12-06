@@ -1430,15 +1430,69 @@ fn secs(ms: u32) -> String {
     format!("{}.{:03}s", ms / 1000, ms % 1000)
 }
 
+/// An effect `anim_kind` can write, with its kind.
+type Kinded<'a> = (&'a deckcraft_model::anim::Animation, (&'static str, String, Option<Filter>));
+
 /// The slide's entrance, exit, motion-path and supported emphasis effects as an ODF main sequence: one `par` per
-/// click, then the effects starting with it (with previous) or after it.
+/// click, then the effects starting with it (with previous) or after it. Effects started by clicking
+/// another shape follow as interactive sequences, one per click group, begun by `shape{N}.click`.
 fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
-    use deckcraft_model::anim::AnimStart;
-    let list: Vec<_> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
-    if list.is_empty() {
+    let list: Vec<Kinded> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
+    let groups = trigger_groups(sl);
+    if list.is_empty() && groups.is_empty() {
         return;
     }
-    w.push_str("<anim:par presentation:node-type=\"timing-root\"><anim:seq presentation:node-type=\"main-sequence\">");
+    w.push_str("<anim:par presentation:node-type=\"timing-root\">");
+    if !list.is_empty() {
+        w.push_str("<anim:seq presentation:node-type=\"main-sequence\">");
+        click_groups(ctx, &list, false, w);
+        w.push_str("</anim:seq>");
+    }
+    for (trigger, group) in &groups {
+        let _ = write!(
+            w,
+            "<anim:seq presentation:node-type=\"interactive-sequence\" smil:begin=\"shape{0}.click\" smil:end=\"shape{0}.click\">",
+            trigger.0
+        );
+        click_groups(ctx, group, true, w);
+        w.push_str("</anim:seq>");
+    }
+    w.push_str("</anim:par>");
+}
+
+/// The slide's writable effects started by clicking a shape on the slide, split into click groups
+/// (each on-click effect starts a new group for its trigger; the first effect of a trigger always
+/// does), ordered by the first appearance of each group's first effect.
+fn trigger_groups(sl: &Slide) -> Vec<(deckcraft_model::ShapeId, Vec<Kinded<'_>>)> {
+    use deckcraft_model::anim::{AnimStart, TriggerEvent};
+    let mut groups: Vec<(deckcraft_model::ShapeId, Vec<Kinded>)> = Vec::new();
+    let mut current: Vec<(deckcraft_model::ShapeId, usize)> = Vec::new();
+    for a in &sl.animations {
+        let Some(t) = a.trigger.filter(|_| a.trigger_event == TriggerEvent::Click) else { continue };
+        if deckcraft_model::find_shape(&sl.shapes, t).is_none() {
+            continue;
+        }
+        let Some(k) = anim_kind(a) else { continue };
+        let at = current.iter().find(|(id, _)| *id == t).map(|c| c.1);
+        match at.filter(|_| a.start != AnimStart::OnClick).and_then(|i| groups.get_mut(i)) {
+            Some(g) => g.1.push((a, k)),
+            None => {
+                let i = groups.len();
+                groups.push((t, vec![(a, k)]));
+                match current.iter_mut().find(|(id, _)| *id == t) {
+                    Some(c) => c.1 = i,
+                    None => current.push((t, i)),
+                }
+            }
+        }
+    }
+    groups
+}
+
+/// Writes `list` as click groups (the inside of a main or interactive sequence). An interactive
+/// sequence's first group begins with its trigger's click, so at `0s`.
+fn click_groups(ctx: &Ctx, list: &[Kinded], interactive: bool, w: &mut String) {
+    use deckcraft_model::anim::AnimStart;
     let mut open_click = false;
     let mut open_group = false;
     let mut group_start = 0u32;
@@ -1452,7 +1506,7 @@ fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
             if open_click {
                 w.push_str("</anim:par>");
             }
-            let begin = if a.start == AnimStart::OnClick { "indefinite" } else { "0s" };
+            let begin = if a.start == AnimStart::OnClick && !(interactive && i == 0) { "indefinite" } else { "0s" };
             let _ = write!(w, "<anim:par smil:begin=\"{begin}\" smil:fill=\"hold\">");
             open_click = true;
             open_group = false;
@@ -1529,7 +1583,6 @@ fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
     if open_click {
         w.push_str("</anim:par>");
     }
-    w.push_str("</anim:seq></anim:par>");
 }
 
 fn package(files: Vec<(String, Vec<u8>, bool)>) -> Result<Vec<u8>, PptxError> {
@@ -1818,6 +1871,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             }
         };
         o.animated = sl.animations.iter().filter(|a| anim_kind(a).is_some()).map(|a| a.shape).collect();
+        o.animated.extend(trigger_groups(sl).iter().map(|g| g.0));
         // Without its own background the slide shows its master page's.
         let mut a = match &sl.background {
             Some(_) => {
