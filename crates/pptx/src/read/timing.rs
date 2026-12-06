@@ -523,7 +523,8 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             c.find_all("anim", &mut found);
             let to = found
                 .into_iter()
-                .filter(|x| x.find("attrName").is_some_and(|n| n.text().trim() == "style.fontSize"))
+                // Attribute names match case-insensitively, as in PowerPoint ([MS-OI29500] 2.1.1144).
+                .filter(|x| x.find("attrName").is_some_and(|n| n.text().trim().eq_ignore_ascii_case("style.fontSize")))
                 .find_map(|x| x.f64("to"))
                 .filter(|v| v.is_finite() && *v > 0.0);
             if let Some(to) = to {
@@ -538,6 +539,7 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
         a.paragraph_build = paragraph_builds.iter().find(|(s, b)| *s == file_id && b.group == grp).map(|(_, b)| b.clone());
         a.graphic_build = graphic.iter().find(|(s, g)| *s == file_id && g.group == grp).map(|(_, g)| g.clone());
         a.sound = sub_sound(imp, part, c);
+        a.stop_sound = c.child("childTnLst").is_some_and(|l| l.elements().any(is_stop_audio));
         if let Some((xml, sound)) = kept_behaviours(imp, part, c, file_id) {
             a.sound = sound.or(a.sound);
             a.kept = Some(KeptBehaviours { xml, read: Box::new(a.behaviour_settings()), paragraphs: vec![] });
@@ -634,11 +636,26 @@ fn sub_sound(imp: &mut Imp, part: &Part, c: &El) -> Option<deckcraft_model::Medi
     Some(m)
 }
 
+/// Is `e` the command behaviour that fires the slide's stop-audio event (Stop Previous Sound):
+/// `p:cmd type="evt" cmd="onstopaudio"` on `p:sldTgt` (ECMA-376 Part 1 §19.5.17; [MS-PPT] names the
+/// event "onstopaudio")?
+fn is_stop_audio(e: &El) -> bool {
+    e.local() == "cmd"
+        && e.attr("type") == Some("evt")
+        && e.attr("cmd").is_some_and(|v| v.eq_ignore_ascii_case("onstopaudio"))
+        && e.path(&["cBhvr", "tgtEl", "sldTgt"]).is_some()
+}
+
 /// The behaviour list of the effect node `c` as kept XML, when the writer can put it back as it
 /// is: every target is the effect's shape (`file_id`), every time node reference (`p:tn`) points
 /// inside the list, and the only relationship is one sound (`p:audio`'s `p:sndTgt`), returned too.
 fn kept_behaviours(imp: &mut Imp, part: &Part, c: &El, file_id: u32) -> Option<(String, Option<deckcraft_model::MediaId>)> {
-    let lst = c.child("childTnLst")?;
+    let full = c.child("childTnLst")?;
+    // Stop Previous Sound is carried by `Animation::stop_sound` and written again from it.
+    let mut lst = full.clone();
+    lst.children.retain(|n| !matches!(n, crate::xml::Node::El(e) if is_stop_audio(e)));
+    lst.elements().next()?;
+    let lst = &lst;
     let mut tgts = vec![];
     lst.find_all("spTgt", &mut tgts);
     if tgts.iter().any(|t| t.u32("spid") != Some(file_id)) {

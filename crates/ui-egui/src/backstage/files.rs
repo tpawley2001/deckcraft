@@ -36,7 +36,7 @@ struct NewTile {
 
 impl NewTile {
     fn blank() -> Self {
-        Self { key: NewChoice::Blank, label: "Blank Presentation".into(), detail: String::new(), theme: None }
+        Self { key: NewChoice::Blank, label: tl!("Blank Presentation").into(), detail: String::new(), theme: None }
     }
 }
 
@@ -56,7 +56,7 @@ fn theme_tiles(query: &str, limit: usize, blank: bool) -> Vec<NewTile> {
     if (query.is_empty() || "sample deck northern lights".contains(&query)) && tiles.len() - usize::from(blank) < limit {
         tiles.push(NewTile {
             key: NewChoice::Sample,
-            label: "Sample deck: Northern Lights".into(),
+            label: tl!("Sample deck: Northern Lights").into(),
             detail: String::new(),
             theme: themes.into_iter().find(|theme| theme.name == "DeckCraft"),
         });
@@ -88,7 +88,7 @@ const BLANK_ZOOM: f64 = 1.5625;
 /// scales the card thumbnail.
 fn show_tiles(app: &mut SlideApp, ui: &mut Ui, label: &'static str, tiles: &[NewTile], zoom: f64) {
     let source = keyed(tiles, |tile: &NewTile| tile.key.clone()).with_text(|tile| Cow::Borrowed(tile.label.as_str()));
-    let grid = TileGrid::<NewChoice>::new(label)
+    let grid = TileGrid::<NewChoice>::new(tl!(label))
         .select(SelectMode::Single)
         .activate(ActivateOn::Click)
         .caption(CaptionPlace::BelowWrapped)
@@ -153,7 +153,7 @@ fn recent_files(app: &mut SlideApp, query: &str) -> Vec<RecentFile> {
         .into_iter()
         .map(|path| {
             let file = RecentFile::new(&path, split_path(&path).0);
-            if app.recent_exists(&path) { file } else { file.note("(missing)") }
+            if app.recent_exists(&path) { file } else { file.note(tl!("(missing)")) }
         })
         .collect()
 }
@@ -165,7 +165,7 @@ fn recent_empty(query: &str, pirate_speak: bool) -> String {
     if query.trim().is_empty() {
         deckcraft_engine::brand::flavour(deckcraft_engine::brand::Flavour::EmptyRecent, pirate_speak).into()
     } else {
-        format!("No recent presentations match “{}”.", query.trim())
+        crate::i18n::fmt(tl!("No recent presentations match “{query}”."), &[("query", query.trim())])
     }
 }
 
@@ -207,17 +207,17 @@ pub(super) fn home(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &m
         });
     }
     // Plain page headings, as the New page's, with the link to the rest at their end.
-    let heading = |title: &'static str| Section::fixed(title).strength(HeaderStrength::Heading).quiet_header();
+    let heading = |title: &'static str| Section::fixed(tl!(title)).strength(HeaderStrength::Heading).quiet_header();
     heading("New")
         .controls(|ui, _| {
-            if clicked(&Link::new("More themes").show(ui)) {
+            if clicked(&Link::new(tl!("More themes")).show(ui)) {
                 out.page = Some(Page::New);
             }
         })
         .show(ui, |ui, _| show_tiles(app, ui, "New presentations", &theme_tiles("", 5, true), THEME_ZOOM));
     heading("Templates")
         .controls(|ui, _| {
-            if clicked(&Link::new("More templates").show(ui)) {
+            if clicked(&Link::new(tl!("More templates")).show(ui)) {
                 out.page = Some(Page::New);
             }
         })
@@ -229,11 +229,11 @@ pub(super) fn home(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &m
         .max_recent(8)
         .empty(empty)
         .controls(|ui, _| {
-            let _ = TextField::search("Search for a file", Bind::bound(&mut bs.query)).placeholder("Search for a file").show(ui);
+            let _ = TextField::search(tl!("Search for a file"), Bind::bound(&mut bs.query)).placeholder(tl!("Search for a file")).show(ui);
         })
         .show(ui);
     recent_actions(app, shown.actions);
-    if app.ui.recent.len() > 8 && clicked(&Link::new("More presentations").show(ui)) {
+    if app.ui.recent.len() > 8 && clicked(&Link::new(tl!("More presentations")).show(ui)) {
         out.page = Some(Page::Open);
     }
 }
@@ -242,16 +242,19 @@ pub(super) fn home(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &m
 pub(super) fn new_page(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &mut Backstage) {
     show_tiles(app, ui, "Blank presentation", &[NewTile::blank()], BLANK_ZOOM);
     let _ = Divider::horizontal().show(ui);
-    let _ = TextField::search("Search for themes and templates", Bind::bound(&mut bs.query)).placeholder("Search for themes and templates").show(ui);
+    let _ = TextField::search(tl!("Search for themes and templates"), Bind::bound(&mut bs.query))
+        .placeholder(tl!("Search for themes and templates"))
+        .show(ui);
     let themes = theme_tiles(&bs.query, usize::MAX, false);
     let templates = template_tiles(&bs.query, usize::MAX);
     show_tiles(app, ui, "Themes", &themes, THEME_ZOOM);
     if bs.query.trim().is_empty() || !templates.is_empty() {
-        let _ = Text::new("Templates").role(TypeRole::Heading).show(ui);
+        let _ = Text::new(tl!("Templates")).role(TypeRole::Heading).show(ui);
         show_tiles(app, ui, "Starter templates", &templates, THEME_ZOOM);
     }
     if themes.is_empty() && templates.is_empty() {
-        let _ = Text::new(format!("No themes or templates match “{}”.", bs.query.trim())).shade(Shade::Muted).show(ui);
+        let _ =
+            Text::new(crate::i18n::fmt(tl!("No themes or templates match “{query}”."), &[("query", bs.query.trim())])).shade(Shade::Muted).show(ui);
     }
 }
 
@@ -280,15 +283,15 @@ pub(super) fn open_page(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, b
             let places = [Place::Recent, Place::Browse];
             let source = keyed(&places, |place: &Place| *place);
             let shown = in_places(ui, |ui| {
-                List::new("Open from")
+                List::new(tl!("Open from"))
                     .select(SelectMode::Single)
                     .selection(Bind::given(Selection::single(Place::Recent)))
                     .activate(ActivateOn::Click)
                     .sizing(Sizing::FillWidth)
                     .natural_height(true)
                     .show_items(ui, &source, &mut |place, _| match place {
-                        Place::Recent => ListRow::new("Recent").icon(Icon::Recent.id().into()),
-                        Place::Browse => ListRow::new("Browse").icon(Icon::OpenFolder.id().into()),
+                        Place::Recent => ListRow::new(tl!("Recent")).icon(Icon::Recent.id().into()),
+                        Place::Browse => ListRow::new(tl!("Browse")).icon(Icon::OpenFolder.id().into()),
                     })
             });
             for event in shown.events {
@@ -296,10 +299,10 @@ pub(super) fn open_page(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, b
                     let _ = app.run("app.openDialog", json!({}));
                 }
             }
-            if app.session.recovery_dir.is_some() && clicked(&Button::new("Recover Unsaved Presentations").show(ui)) {
+            if app.session.recovery_dir.is_some() && clicked(&Button::new(tl!("Recover Unsaved Presentations")).show(ui)) {
                 match app.run("file.recovery.open", json!({})) {
                     Ok(value) if value.get("opened").and_then(Value::as_array).is_some_and(|opened| opened.is_empty()) => {
-                        app.set_status("There are no unsaved presentations to recover");
+                        app.set_status(tl!("There are no unsaved presentations to recover"));
                     }
                     _ => {}
                 }
@@ -310,8 +313,8 @@ pub(super) fn open_page(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, b
             // A search box keeps one width while its query changes, as production's does, not its text's.
             Row::new().show(ui, |ui, _| {
                 Stack::new().least_width(LeastWidth::Palette).show(ui, |ui, _| {
-                    let _ = TextField::search("Search for a file", Bind::bound(&mut bs.query))
-                        .placeholder("Search for a file")
+                    let _ = TextField::search(tl!("Search for a file"), Bind::bound(&mut bs.query))
+                        .placeholder(tl!("Search for a file"))
                         .sizing(Sizing::FillWidth)
                         .show(ui);
                 });
@@ -319,7 +322,7 @@ pub(super) fn open_page(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, b
             let files = recent_files(app, &bs.query);
             let shown = RecentList::new(&files)
                 .remove(RecentRemove::Always)
-                .heading("Presentations")
+                .heading(tl!("Presentations"))
                 .heading_sections()
                 .empty(recent_empty(&bs.query, app.ui.pirate_speak))
                 .show(ui);
