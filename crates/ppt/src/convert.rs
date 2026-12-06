@@ -1415,6 +1415,7 @@ impl<'a> Ctx<'a> {
                 if ph.is_some() { TextContext::Placeholder } else { TextContext::TextBox },
             );
             body.body.warp = Some(art.warp.into());
+            body.body.warp_adj = wordart::warp_adj(raw.shape_type, &props);
             body.body.from_word_art = Some(true);
             body.body.wrap = Some(false);
             body.body.raw3d = text3d;
