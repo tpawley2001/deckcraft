@@ -22,7 +22,7 @@ use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
 use deckcraft_model::style::{Dash, GradientShape, LineEnd};
 use deckcraft_model::table::Table;
-use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Paragraph, RunKind, Spacing, Strike, TextBody};
+use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
 
 use crate::PptxError;
@@ -587,6 +587,26 @@ fn esc(s: &str) -> String {
     crate::xml::esc(s)
 }
 
+/// A slide comment as an `office:annotation` (ODF 1.3 Part 3 §14.1) at `at`'s position. ODF
+/// has no reply threads, so replies are written as their own annotations at the parent's place.
+fn annotation(c: &deckcraft_model::Comment, at: &deckcraft_model::Comment, w: &mut String) {
+    let pt = |v: f64| if v.is_finite() { v } else { 0.0 };
+    let _ = write!(w, "<office:annotation svg:x=\"{:.3}pt\" svg:y=\"{:.3}pt\">", pt(at.x), pt(at.y));
+    let _ = write!(w, "<dc:creator>{}</dc:creator>", esc(&c.author));
+    if !c.date.is_empty() {
+        let _ = write!(w, "<dc:date>{}</dc:date>", esc(&c.date));
+    }
+    if !c.initials.is_empty() {
+        let _ = write!(w, "<meta:creator-initials>{}</meta:creator-initials>", esc(&c.initials));
+    }
+    for line in c.text.split('\n') {
+        w.push_str("<text:p>");
+        push_text(w, line);
+        w.push_str("</text:p>");
+    }
+    w.push_str("</office:annotation>");
+}
+
 /// Text with tabs, line breaks and runs of spaces as ODF elements.
 fn push_text(w: &mut String, t: &str) {
     let mut spaces = 0usize;
@@ -622,6 +642,34 @@ fn push_text(w: &mut String, t: &str) {
     }
     w.push_str(&esc(&buf));
     flush(w, &mut spaces);
+}
+
+/// A run's text inside its span: fields as `text:page-number`/`text:date`, wrapped in a
+/// `text:a` for a web link or a link to another slide (pages are named `page1`, `page2`, …).
+fn run_content(pres: &Presentation, r: &Run, link: Option<&Hyperlink>, w: &mut String) {
+    let link = match link.map(|l| &l.action) {
+        Some(deckcraft_model::text::Action::Url { url }) if !url.is_empty() => Some(url.clone()),
+        Some(deckcraft_model::text::Action::Slide { slide }) => pres.slides.iter().position(|s| s.id == *slide).map(|i| format!("#page{}", i + 1)),
+        _ => None,
+    };
+    if let Some(u) = &link {
+        let _ = write!(w, "<text:a xlink:type=\"simple\" xlink:href=\"{}\">", crate::xml::esc_attr(u));
+    }
+    let tag = match &r.kind {
+        RunKind::Field { field } if field == "slidenum" => Some("text:page-number"),
+        RunKind::Field { field } if field.starts_with("datetime") => Some("text:date"),
+        _ => None,
+    };
+    if let Some(t) = tag {
+        let _ = write!(w, "<{t}>");
+    }
+    push_text(w, &r.text);
+    if let Some(t) = tag {
+        let _ = write!(w, "</{t}>");
+    }
+    if link.is_some() {
+        w.push_str("</text:a>");
+    }
 }
 
 fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut String) {
@@ -742,17 +790,7 @@ fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut Strin
         }
         let tstyle = o.styles.get("T", "text", format!("<style:text-properties{}/>", attrs(&ta)));
         let _ = write!(w, "<text:span text:style-name=\"{tstyle}\">");
-        let link = match rp.link.as_ref().map(|l| &l.action) {
-            Some(deckcraft_model::text::Action::Url { url }) if !url.is_empty() => Some(url.clone()),
-            _ => None,
-        };
-        if let Some(u) = &link {
-            let _ = write!(w, "<text:a xlink:type=\"simple\" xlink:href=\"{}\">", crate::xml::esc_attr(u));
-        }
-        push_text(w, &r.text);
-        if link.is_some() {
-            w.push_str("</text:a>");
-        }
+        run_content(o.pres, r, rp.link.as_ref(), w);
         w.push_str("</text:span>");
     }
     w.push_str("</text:p>");
@@ -785,6 +823,9 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             let _ = write!(w, "<svg:desc>{}</svg:desc>", esc(&sh.descr));
         }
     };
+    if header_footer_frame(o, ctx, sh, xf, &name, w) {
+        return;
+    }
     match &sh.kind {
         ShapeKind::Shape => {
             let st = graphic_style(o, ctx, sh, true);
@@ -928,6 +969,37 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             w.push_str("</draw:frame>");
         }
     }
+}
+
+/// The `presentation:class` of a footer, date or slide-number placeholder (ODF 1.3 Part 3, §10.9).
+fn header_footer_class(sh: &Shape) -> Option<&'static str> {
+    match sh.ph_type()? {
+        deckcraft_model::PhType::Footer => Some("footer"),
+        deckcraft_model::PhType::Date => Some("date-time"),
+        deckcraft_model::PhType::SlideNum => Some("page-number"),
+        _ => None,
+    }
+}
+
+/// A footer, date or slide-number placeholder with text, written as a text frame carrying its class so
+/// it opens again as that placeholder. Returns whether it was written.
+fn header_footer_frame(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, name: &str, w: &mut String) -> bool {
+    let (Some(class), ShapeKind::Shape, Some(t)) = (header_footer_class(sh), &sh.kind, &sh.text) else { return false };
+    let st = graphic_style(o, ctx, sh, true);
+    let _ = write!(w, "<draw:frame draw:style-name=\"{st}\" presentation:class=\"{class}\"{name}{}><draw:text-box>", attrs(&place(&xf)));
+    text_body(o, ctx, sh, t, w);
+    w.push_str("</draw:text-box></draw:frame>");
+    true
+}
+
+/// The drawing-page flags saying whether the slide shows a footer, date and slide number.
+fn header_footer_display(sl: &Slide) -> [(&'static str, String); 3] {
+    let has = |k: deckcraft_model::PhType| sl.shapes.iter().any(|s| !s.hidden && s.ph_type() == Some(k)).to_string();
+    [
+        ("presentation:display-footer", has(deckcraft_model::PhType::Footer)),
+        ("presentation:display-date-time", has(deckcraft_model::PhType::Date)),
+        ("presentation:display-page-number", has(deckcraft_model::PhType::SlideNum)),
+    ]
 }
 
 /// `fo:clip` for a cropped picture: insets measured on the picture's own size.
@@ -1410,6 +1482,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         }
         a.push(("presentation:background-visible", "true".into()));
         a.push(("presentation:background-objects-visible", sl.show_master_shapes.to_string()));
+        a.extend(header_footer_display(sl));
         let dp = o.styles.get("dp", "drawing-page", format!("<style:drawing-page-properties{}/>", attrs(&a)));
         let _ = write!(
             body,
@@ -1420,6 +1493,12 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         for sh in &sl.shapes {
             let xf = resolve::xfrm(&ctx, sh);
             shape(&mut o, &ctx, sh, xf, &mut body);
+        }
+        for c in &sl.comments {
+            annotation(c, c, &mut body);
+            for r in &c.replies {
+                annotation(r, c, &mut body);
+            }
         }
         if sl.notes.paragraphs.iter().any(|q| !q.is_empty()) {
             let ns = p.notes_size;

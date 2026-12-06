@@ -17,8 +17,8 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::style::{Dash, LineEnd, Shadow};
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, Run, RunProps, Spacing, TextBody};
-use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, Presentation, Shape, ShapeId, ShapeKind, defaults};
+use deckcraft_model::text::{Action, Align, Anchor, Bullet, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
+use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, PhType, Placeholder, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
 use crate::xml::{El, Node};
@@ -31,6 +31,7 @@ const MAX_SHAPES: usize = 20_000;
 const MAX_GROUP_DEPTH: usize = 16;
 const MAX_MASTERS: usize = 200;
 const MAX_TABLE: usize = 1_000;
+const MAX_COMMENTS: usize = 10_000;
 /// Animation effects read per page.
 const MAX_EFFECTS: usize = 10_000;
 
@@ -304,6 +305,7 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         cx.styles.add_from(a);
     }
     let pres = content.root.path(&["body", "presentation"]).ok_or_else(|| PptxError::NotPptx("no office:presentation".into()))?;
+    let decls = HeaderFooterDecls::read(pres, styles_doc.as_ref().and_then(|d| d.root.child("master-styles")));
     for page in pres.children_named("page").take(MAX_PAGES) {
         let lay = page.attr("master-page-name").and_then(|m| master_layouts.get(m)).copied().unwrap_or(layout);
         let Some(mut slide) = defaults::new_slide(&mut p, lay) else { break };
@@ -314,7 +316,11 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
         slide.name = page.attr("name").unwrap_or("").to_string();
         cx.ids.clear();
         for el in page.elements() {
-            if el.is("notes") {
+            if el.is("annotation") {
+                if slide.comments.len() < MAX_COMMENTS {
+                    slide.comments.push(annotation(&cx, el));
+                }
+            } else if el.is("notes") {
                 for f in el.children_named("frame") {
                     if f.attr("class") == Some("notes")
                         && let Some(tb) = f.child("text-box")
@@ -326,15 +332,99 @@ pub fn import(bytes: &[u8]) -> Result<Presentation, PptxError> {
                 shapes_of(&mut cx, &mut p, el, &mut slide.shapes, 0);
             }
         }
+        header_footer_placeholders(&mut cx, &mut p, &decls, page, &mut slide);
         slide.animations = page_animations(page, &cx.ids);
         p.slides.push(Arc::new(slide));
     }
+    header_footer_settings(&mut p);
+    resolve_page_links(&mut p);
     if p.slides.is_empty()
         && let Some(s) = defaults::new_slide(&mut p, layout)
     {
         p.slides.push(Arc::new(s));
     }
     Ok(p)
+}
+
+/// A page's `office:annotation` (ODF 1.3 Part 3 §14.1; older files use the same element in
+/// the `officeooo` namespace) as a slide comment.
+fn annotation(cx: &Ctx, el: &El) -> deckcraft_model::Comment {
+    let val = |local: &str| el.child(local).map(|c| c.text().trim().to_string()).unwrap_or_default();
+    let author = val("creator");
+    let mut initials = val("creator-initials");
+    if initials.is_empty() {
+        initials = val("sender-initials");
+    }
+    if initials.is_empty() {
+        initials = author.split_whitespace().filter_map(|w| w.chars().next()).collect();
+    }
+    let mut paras = Vec::new();
+    collect_paras(cx, el, 0, None, false, &mut paras, 0);
+    let text = paras.iter().map(|q| q.runs.iter().map(|r| r.text.replace('\u{b}', "\n")).collect::<String>()).collect::<Vec<_>>().join("\n");
+    deckcraft_model::Comment {
+        author,
+        initials,
+        text,
+        date: val("date"),
+        x: el.attr("x").and_then(length).unwrap_or(0.0),
+        y: el.attr("y").and_then(length).unwrap_or(0.0),
+        ..Default::default()
+    }
+}
+
+/// Turn `#name` link targets into slide links once every page is read (a page may link to a
+/// later one); a name no page has drops the link.
+fn resolve_page_links(p: &mut Presentation) {
+    let pages: HashMap<String, deckcraft_model::SlideId> = p.slides.iter().filter(|s| !s.name.is_empty()).map(|s| (s.name.clone(), s.id)).collect();
+    let fix_body = |t: &mut TextBody| {
+        for para in &mut t.paragraphs {
+            for r in &mut para.runs {
+                let target = match r.props.link.as_ref().map(|l| &l.action) {
+                    Some(Action::Url { url }) => url.strip_prefix('#').map(|n| pages.get(n).copied()),
+                    _ => None,
+                };
+                match target {
+                    Some(Some(slide)) => {
+                        if let Some(l) = r.props.link.as_mut() {
+                            l.action = Action::Slide { slide };
+                        }
+                    }
+                    Some(None) => r.props.link = None,
+                    None => {}
+                }
+            }
+        }
+    };
+    fn shapes(list: &mut [Shape], fix: &dyn Fn(&mut TextBody), depth: usize) {
+        if depth > 64 {
+            return;
+        }
+        for s in list {
+            if let Some(t) = s.text.as_mut() {
+                fix(t);
+            }
+            if let ShapeKind::Table(tb) = &mut s.kind {
+                for row in &mut tb.rows {
+                    for c in &mut row.cells {
+                        fix(&mut c.text);
+                    }
+                }
+            }
+            if let Some(ch) = s.children_mut() {
+                shapes(ch, fix, depth + 1);
+            }
+        }
+    }
+    for slide in &mut p.slides {
+        let slide = Arc::make_mut(slide);
+        shapes(&mut slide.shapes, &fix_body, 0);
+        fix_body(&mut slide.notes);
+    }
+    for m in &mut p.masters {
+        for l in &mut Arc::make_mut(m).layouts {
+            shapes(&mut l.shapes, &fix_body, 0);
+        }
+    }
 }
 
 /// A page's or master page's background from its `drawing-page` style.
@@ -930,6 +1020,7 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
                 body_props(cx, pstyle, &mut body);
                 default_sizes(&mut body, class);
                 sh.text = Some(body);
+                sh.ph = header_footer_ph(class);
                 cx.shapes += 1;
                 out.push(sh);
             }
@@ -1407,6 +1498,7 @@ fn spans(cx: &Ctx, el: &El, props: &RunProps, runs: &mut Vec<Run>, depth: usize)
     let push = |runs: &mut Vec<Run>, t: &str, props: &RunProps| {
         if let Some(last) = runs.last_mut()
             && last.props == *props
+            && matches!(last.kind, RunKind::Text)
         {
             last.text.push_str(t);
         } else {
@@ -1436,9 +1528,34 @@ fn spans(cx: &Ctx, el: &El, props: &RunProps, runs: &mut Vec<Run>, depth: usize)
                 }
             }
             Node::El(c) => match c.local() {
-                "span" | "a" => {
+                "span" => {
                     let p2 = run_props(cx, "text", c.attr("style-name"), props);
                     spans(cx, c, &p2, runs, depth + 1);
+                }
+                "a" => {
+                    let mut p2 = run_props(cx, "text", c.attr("style-name"), props);
+                    // Page links (`#name`) stay as `#name` URLs until every page is read.
+                    if let Some(href) = c.attr("href").filter(|h| !h.is_empty() && *h != "#") {
+                        p2.link = Some(Hyperlink {
+                            action: Action::Url { url: href.to_string() },
+                            tooltip: String::new(),
+                            highlight_click: false,
+                            sound: None,
+                            stop_sound: false,
+                            zoom_return: None,
+                            history: None,
+                            target_frame: None,
+                        });
+                    }
+                    spans(cx, c, &p2, runs, depth + 1);
+                }
+                "page-number" | "date" | "time" => {
+                    let field = if c.local() == "page-number" { "slidenum" } else { "datetime" };
+                    let mut text = c.text();
+                    if text.is_empty() && field == "slidenum" {
+                        text = "\u{2039}#\u{203a}".into();
+                    }
+                    runs.push(Run { text, props: props.clone(), kind: RunKind::Field { field: field.into() }, ..Run::new("") });
                 }
                 "s" => {
                     let n = c.u32("c").unwrap_or(1).clamp(1, 1000) as usize;
@@ -1457,6 +1574,132 @@ fn n_text_starts_ws(n: &Node) -> bool {
 }
 fn n_text_ends_ws(n: &Node) -> bool {
     matches!(n, Node::Text(t) if t.ends_with(char::is_whitespace))
+}
+
+/// The header/footer placeholder kind of a frame's `presentation:class`.
+fn header_footer_kind(class: &str) -> Option<PhType> {
+    match class {
+        "footer" => Some(PhType::Footer),
+        "date-time" => Some(PhType::Date),
+        "page-number" => Some(PhType::SlideNum),
+        _ => None,
+    }
+}
+
+fn header_footer_ph(class: &str) -> Option<Placeholder> {
+    header_footer_kind(class).map(|kind| Placeholder { kind, ..Default::default() })
+}
+
+/// The `presentation:footer-decl` and `presentation:date-time-decl` texts of `office:presentation`,
+/// and the boxes of the master pages' footer, date and page-number frames (ODF 1.3 Part 3, §10.9 and §16.12).
+#[derive(Default)]
+struct HeaderFooterDecls {
+    footers: HashMap<String, String>,
+    /// Name to (fixed, text); the text of an automatic date is only its last shown value.
+    dates: HashMap<String, (bool, String)>,
+    /// (master page, class) to the frame's box.
+    boxes: HashMap<(String, String), Xfrm>,
+}
+
+impl HeaderFooterDecls {
+    fn read(pres: &El, masters: Option<&El>) -> Self {
+        let mut d = HeaderFooterDecls::default();
+        for el in pres.elements().take(MAX_PAGES) {
+            let Some(name) = el.attr("name") else { continue };
+            if el.is("footer-decl") {
+                d.footers.insert(name.to_string(), el.text());
+            } else if el.is("date-time-decl") {
+                d.dates.insert(name.to_string(), (el.attr("source") == Some("fixed"), el.text()));
+            }
+        }
+        for mp in masters.into_iter().flat_map(|m| m.children_named("master-page")).take(MAX_MASTERS) {
+            let Some(name) = mp.attr("name") else { continue };
+            for f in mp.children_named("frame") {
+                if let Some(class) = f.attr("class").filter(|c| header_footer_kind(c).is_some())
+                    && let Some(x) = xfrm_of(f)
+                {
+                    d.boxes.entry((name.to_string(), class.to_string())).or_insert(x);
+                }
+            }
+        }
+        d
+    }
+}
+
+/// A single-run paragraph holding field `field` showing `text`.
+fn field_body(field: &str, text: &str) -> TextBody {
+    let run = Run { text: text.to_string(), kind: RunKind::Field { field: field.into() }, ..Run::new("") };
+    TextBody { paragraphs: vec![Paragraph { runs: vec![run], ..Default::default() }], ..Default::default() }
+}
+
+/// The page's footer, date and slide number: a page frame of that class already is the placeholder
+/// (it takes the layout's index); otherwise one is added when the page's drawing-page style shows it,
+/// with the declaration's text, at the master page frame's box.
+fn header_footer_placeholders(cx: &mut Ctx, p: &mut Presentation, d: &HeaderFooterDecls, page: &El, slide: &mut deckcraft_model::Slide) {
+    let style = page.attr("style-name");
+    let layout_idx = |k: PhType| {
+        p.layout(slide.layout).and_then(|(_, l)| l.shapes.iter().find(|s| s.ph_type() == Some(k)).and_then(|s| s.ph.as_ref()).map(|ph| ph.idx))
+    };
+    let idx: Vec<(PhType, u32)> = [PhType::Footer, PhType::Date, PhType::SlideNum].into_iter().map(|k| (k, layout_idx(k).unwrap_or(0))).collect();
+    for (n, (kind, idx)) in idx.into_iter().enumerate() {
+        if let Some(ph) = slide.shapes.iter_mut().filter_map(|s| s.ph.as_mut()).find(|ph| ph.kind == kind) {
+            ph.idx = idx;
+            continue;
+        }
+        let (class, display, decl) = match kind {
+            PhType::Footer => ("footer", "display-footer", page.attr("use-footer-name")),
+            PhType::Date => ("date-time", "display-date-time", page.attr("use-date-time-name")),
+            _ => ("page-number", "display-page-number", None),
+        };
+        let shown = match cx.styles.get("drawing-page", style, display).as_deref() {
+            Some("true") => true,
+            Some(_) => false,
+            None => decl.is_some_and(|n| if kind == PhType::Footer { d.footers.contains_key(n) } else { d.dates.contains_key(n) }),
+        };
+        if !shown || cx.shapes >= MAX_SHAPES {
+            continue;
+        }
+        let (body, name) = match kind {
+            PhType::Footer => (TextBody::from_text(decl.and_then(|n| d.footers.get(n)).map_or("", String::as_str)), "Footer Placeholder"),
+            PhType::Date => match decl.and_then(|n| d.dates.get(n)) {
+                Some((true, t)) => (TextBody::from_text(t), "Date Placeholder"),
+                other => (field_body("datetime1", other.map_or("", |x| x.1.as_str())), "Date Placeholder"),
+            },
+            _ => (field_body("slidenum", "‹#›"), "Slide Number Placeholder"),
+        };
+        let Some(id) = p.alloc_id().map(ShapeId) else { return };
+        let xfrm = page.attr("master-page-name").and_then(|m| d.boxes.get(&(m.to_string(), class.to_string()))).copied();
+        cx.shapes += 1;
+        slide.shapes.push(Shape {
+            id,
+            name: format!("{name} {}", n + 1),
+            ph: Some(Placeholder { kind, idx, ..Default::default() }),
+            xfrm,
+            text: Some(body),
+            ..Default::default()
+        });
+    }
+}
+
+/// The deck's header and footer settings from the placeholders the slides opened with.
+fn header_footer_settings(p: &mut Presentation) {
+    let all = || p.slides.iter().flat_map(|s| s.shapes.iter());
+    let first = |k: PhType| all().find(|s| s.ph_type() == Some(k));
+    let footer = first(PhType::Footer).map(|s| s.text.as_ref().map(TextBody::text).unwrap_or_default());
+    let date = first(PhType::Date).is_some();
+    let date_text = all()
+        .filter(|s| s.ph_type() == Some(PhType::Date))
+        .filter_map(|s| s.text.as_ref())
+        .find(|t| !t.paragraphs.iter().flat_map(|q| q.runs.iter()).any(|r| matches!(r.kind, RunKind::Field { .. })))
+        .map(TextBody::text)
+        .unwrap_or_default();
+    let number = first(PhType::SlideNum).is_some();
+    let hf = &mut p.header_footer;
+    hf.footer = footer.is_some();
+    hf.footer_text = footer.unwrap_or_default();
+    hf.date = date;
+    hf.date_text = date_text;
+    hf.slide_number = number;
 }
 
 #[cfg(test)]
