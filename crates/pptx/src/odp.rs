@@ -1681,8 +1681,9 @@ fn smil_ms(v: Option<&str>) -> u32 {
     }
 }
 
-/// The page's main-sequence entrance, exit and motion-path effects (ODF 1.3 Part 3 §19
-/// `presentation:preset-class`, `presentation:node-type`). Other classes are left out.
+/// The page's main-sequence entrance, exit, motion-path and Spin, Grow/Shrink, Transparency and
+/// Fill Color emphasis effects (ODF 1.3 Part 3 §19 `presentation:preset-class`,
+/// `presentation:node-type`). Other classes and emphasis effects are left out.
 fn page_animations(page: &El, ids: &HashMap<String, ShapeId>) -> Vec<deckcraft_model::anim::Animation> {
     use deckcraft_model::anim::{self, AnimClass, AnimStart, Animation};
     let mut out = Vec::new();
@@ -1715,6 +1716,7 @@ fn page_animations(page: &El, ids: &HashMap<String, ShapeId>) -> Vec<deckcraft_m
             "entrance" => AnimClass::Entrance,
             "exit" => AnimClass::Exit,
             "motion-path" => AnimClass::Path,
+            "emphasis" => AnimClass::Emphasis,
             _ => continue,
         };
         let Some(shape) = el.elements().find_map(|c| c.attr("smil:targetElement")).and_then(|t| ids.get(t)).copied() else { continue };
@@ -1725,7 +1727,10 @@ fn page_animations(page: &El, ids: &HashMap<String, ShapeId>) -> Vec<deckcraft_m
         };
         let mut a = Animation { shape, class, start, delay_ms: smil_ms(el.attr("smil:begin")), ..Default::default() };
         let mut duration = None;
-        if class == AnimClass::Path {
+        if class == AnimClass::Emphasis {
+            let Some(d) = emphasis_child(el, &mut a) else { continue };
+            duration = Some(d).filter(|d| *d > 0);
+        } else if class == AnimClass::Path {
             let Some(m) = el.find("animateMotion") else { continue };
             let path = m.attr("svg:path").unwrap_or("").trim();
             a.path = Some(if path.ends_with('E') { path.to_string() } else { format!("{path} E") });
@@ -1775,6 +1780,62 @@ fn page_animations(page: &El, ids: &HashMap<String, ShapeId>) -> Vec<deckcraft_m
         out.push(a);
     }
     out
+}
+
+/// A finite number from an attribute value.
+fn finite(v: Option<&str>) -> Option<f64> {
+    v?.trim().parse::<f64>().ok().filter(|x| x.is_finite())
+}
+
+/// Fills `effect`, `option` and `amount`/`color` of an emphasis effect from its first recognised
+/// child (rotate or scale `animateTransform`, opacity `set`/`animate`, fill-color `animateColor`)
+/// and returns the child's duration; `None` when no child is recognised or its value is not finite.
+fn emphasis_child(el: &El, a: &mut deckcraft_model::anim::Animation) -> Option<u32> {
+    for c in el.elements() {
+        let attr = c.attr("smil:attributeName").unwrap_or("");
+        if c.is("animateTransform") {
+            match c.attr("svg:type") {
+                Some("rotate") => {
+                    let deg = finite(c.attr("smil:by").or(c.attr("smil:to")))?.clamp(-3600.0, 3600.0);
+                    a.effect = "spin".into();
+                    a.option = if deg < 0.0 { "counterClockwise" } else { "clockwise" }.into();
+                    a.amount = Some(deg.abs());
+                }
+                Some("scale") => {
+                    let v = c.attr("smil:to").or(c.attr("smil:by")).unwrap_or("");
+                    let mut it = v.split([',', ' ']).filter(|t| !t.is_empty());
+                    let sx = finite(it.next())?.clamp(0.01, 10.0);
+                    let sy = match it.next() {
+                        Some(t) => finite(Some(t))?.clamp(0.01, 10.0),
+                        None => sx,
+                    };
+                    let one = |k: f64| (k - 1.0).abs() < 1e-9;
+                    let (option, k) = if one(sy) && !one(sx) {
+                        ("horz", sx)
+                    } else if one(sx) && !one(sy) {
+                        ("vert", sy)
+                    } else {
+                        ("both", sx)
+                    };
+                    a.effect = "growShrink".into();
+                    a.option = option.into();
+                    a.amount = Some(k);
+                }
+                _ => continue,
+            }
+        } else if (c.is("set") || c.is("animate")) && attr == "opacity" {
+            let o = finite(c.attr("smil:to"))?.clamp(0.0, 1.0);
+            a.effect = "transparency".into();
+            a.amount = Some(1.0 - o);
+        } else if c.is("animateColor") && attr == "fill-color" {
+            a.color = Some(color(c.attr("smil:to")?)?);
+            a.effect = "fillColor".into();
+        } else {
+            continue;
+        }
+        return Some(smil_ms(c.attr("smil:dur")));
+    }
+    None
 }
 
 /// A `table:table`: column widths, row heights, cell text and fill, and merged cells.
