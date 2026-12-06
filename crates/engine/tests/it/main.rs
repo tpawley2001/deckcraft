@@ -1,5 +1,6 @@
 mod autoformat_network_paths;
 mod chart_native;
+mod compare_text_edits;
 mod export_format_match;
 mod export_tiff_bmp;
 mod insert_metafile;
