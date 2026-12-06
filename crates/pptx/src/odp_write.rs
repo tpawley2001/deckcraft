@@ -5,8 +5,10 @@
 //! Everything is written with explicit formatting (automatic styles resolved through the
 //! placeholder and theme chain), so the file looks the same without our masters. Gradients keep
 //! their first and last colours; dashes map to ODF stroke dashes; line patterns become hatches
-//! and dotted patterns a blended colour; picture fills become bitmap fills. Charts (and objects
-//! we only keep) are written as pictures drawn by the caller's hook; audio and video are embedded
+//! and dotted patterns a blended colour; picture fills become bitmap fills. Charts of the kinds ODF has
+//! are written as embedded, editable chart objects with their data (see `odp_chart_write`), with the
+//! caller's hook drawing their replacement picture; other charts and objects we only keep are
+//! written as pictures drawn by the hook; audio and video are embedded
 //! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
 //! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
 //! becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
@@ -139,6 +141,8 @@ struct Out<'a> {
     animated: Vec<deckcraft_model::ShapeId>,
     /// Generated pictures: (package path, PNG bytes).
     generated: Vec<(String, Vec<u8>)>,
+    /// Embedded chart objects in write order (`Object N`): content.xml and replacement picture.
+    objects: Vec<(String, Option<Vec<u8>>)>,
     media: Vec<(MediaId, String)>,
     skipped: usize,
 }
@@ -943,6 +947,29 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             }
             w.push_str("</draw:g>");
         }
+        ShapeKind::Chart(c) if crate::odp_chart_write::supported(c.kind) => {
+            let Some(doc) = crate::odp_chart_write::content(c, &cm(xf.w), &cm(xf.h), &ctx.scheme) else {
+                o.skipped += 1;
+                return;
+            };
+            let png = match (o.picture_hook, o.slide) {
+                (Some(f), Some(sl)) => f(o.pres, sl, sh),
+                _ => None,
+            };
+            let n = o.objects.len() + 1;
+            let has_png = png.is_some();
+            o.objects.push((doc, png));
+            let _ = write!(w, "<draw:frame{name}{}>", attrs(&place(&xf)));
+            let _ = write!(w, "<draw:object xlink:href=\"./Object {n}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+            if has_png {
+                let _ = write!(
+                    w,
+                    "<draw:image xlink:href=\"./ObjectReplacements/Object {n}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><text:p/></draw:image>"
+                );
+            }
+            title(w);
+            w.push_str("</draw:frame>");
+        }
         ShapeKind::Chart(_) | ShapeKind::Opaque { .. } | ShapeKind::Model3d { .. } => {
             let png = match (o.picture_hook, o.slide) {
                 (Some(f), Some(sl)) => f(o.pres, sl, sh),
@@ -1402,9 +1429,42 @@ fn smil(t: &deckcraft_model::anim::Transition) -> Option<(&'static str, &'static
     })
 }
 
+/// Drawing-page attributes for a slide transition and its automatic advance.
+fn transition_attrs(t: &deckcraft_model::anim::Transition) -> Vec<(&'static str, String)> {
+    let mut a = Vec::new();
+    if let Some((ty, sub, rev)) = smil(t) {
+        a.push(("smil:type", ty.into()));
+        a.push(("smil:subtype", sub.into()));
+        if rev {
+            a.push(("smil:direction", "reverse".into()));
+        }
+        if sub == "fadeOverColor" {
+            a.push(("smil:fadeColor", "#000000".into()));
+        }
+        a.push((
+            "presentation:transition-speed",
+            if t.duration_ms <= 500 {
+                "fast"
+            } else if t.duration_ms <= 1000 {
+                "medium"
+            } else {
+                "slow"
+            }
+            .into(),
+        ));
+    }
+    if let Some(ms) = t.advance_after_ms {
+        a.push(("presentation:transition-type", "automatic".into()));
+        a.push(("presentation:duration", format!("PT{}.{:03}S", ms / 1000, ms % 1000)));
+    }
+    a
+}
+
 /// Write `p` as an OpenDocument presentation. `hooks.cell_look` gives table cells their table
-/// style's look and `hooks.picture` draws charts (the engine passes the renderer's); without
-/// them only explicit cell formatting is written and charts are left out.
+/// style's look and `hooks.picture` draws charts (the engine passes the renderer's): the
+/// replacement picture of a native chart object, or the only picture of a chart kind ODF lacks;
+/// without them only explicit cell formatting is written, native charts have no replacement
+/// picture and other charts are left out.
 pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxError> {
     let mut o = Out {
         pres: p,
@@ -1417,6 +1477,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         slide: None,
         animated: vec![],
         generated: vec![],
+        objects: vec![],
         media: vec![],
         skipped: 0,
     };
@@ -1451,31 +1512,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             None => Vec::new(),
         };
         if let Some(t) = &sl.transition {
-            if let Some((ty, sub, rev)) = smil(t) {
-                a.push(("smil:type", ty.into()));
-                a.push(("smil:subtype", sub.into()));
-                if rev {
-                    a.push(("smil:direction", "reverse".into()));
-                }
-                if sub == "fadeOverColor" {
-                    a.push(("smil:fadeColor", "#000000".into()));
-                }
-                a.push((
-                    "presentation:transition-speed",
-                    if t.duration_ms <= 500 {
-                        "fast"
-                    } else if t.duration_ms <= 1000 {
-                        "medium"
-                    } else {
-                        "slow"
-                    }
-                    .into(),
-                ));
-            }
-            if let Some(ms) = t.advance_after_ms {
-                a.push(("presentation:transition-type", "automatic".into()));
-                a.push(("presentation:duration", format!("PT{}.{:03}S", ms / 1000, ms % 1000)));
-            }
+            a.extend(transition_attrs(t));
         }
         if sl.hidden {
             a.push(("presentation:visibility", "hidden".into()));
@@ -1596,6 +1633,23 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
     for (name, data) in &o.generated {
         manifest.empty("manifest:file-entry", A::new().a("manifest:full-path", name).a("manifest:media-type", "image/png"));
         files.push((name.clone(), data.clone(), false));
+    }
+    for (i, (doc, png)) in o.objects.iter().enumerate() {
+        let dir = format!("Object {}", i + 1);
+        manifest.empty(
+            "manifest:file-entry",
+            A::new().a("manifest:full-path", format!("{dir}/")).a("manifest:media-type", "application/vnd.oasis.opendocument.chart"),
+        );
+        for (f, data) in [("content.xml", doc.clone()), ("styles.xml", crate::odp_chart_write::styles())] {
+            let path = format!("{dir}/{f}");
+            manifest.empty("manifest:file-entry", A::new().a("manifest:full-path", &path).a("manifest:media-type", "text/xml"));
+            files.push((path, data.into_bytes(), true));
+        }
+        if let Some(png) = png {
+            let path = format!("ObjectReplacements/{dir}");
+            manifest.empty("manifest:file-entry", A::new().a("manifest:full-path", &path).a("manifest:media-type", "image/png"));
+            files.push((path, png.clone(), false));
+        }
     }
     manifest.close("manifest:manifest");
     files.push(("META-INF/manifest.xml".into(), manifest.finish(), true));

@@ -8803,7 +8803,9 @@ fn exports_odp_with_text_shapes_pictures_and_notes() {
     assert!(content.contains("smil:type=\"pushWipe\"") && content.contains("smil:subtype=\"fromRight\""));
     assert!(content.contains("fo:clip=\"rect(") && content.contains("draw:fill=\"gradient\"") && content.contains("draw:stroke=\"dash\""));
     assert!(styles.contains("<draw:gradient ") && styles.contains("draw:start-color=\"#ff0000\"") && styles.contains("<draw:stroke-dash "));
-    assert!(content.contains("Pictures/object"), "the chart is drawn as a picture");
+    assert!(content.contains("<draw:object xlink:href=\"./Object 1\""), "the chart is a native chart object");
+    assert!(content.contains("xlink:href=\"./ObjectReplacements/Object 1\""), "with a replacement picture");
+    assert!(read("Object 1/content.xml").contains("<chart:chart "));
     assert!(styles.contains("<draw:hatch ") && content.contains("draw:fill=\"hatch\""));
     assert!(content.contains("presentation:preset-id=\"ooo-entrance-fade-in\"") && content.contains("smil:targetElement=\"shape"));
     let _ = std::fs::remove_dir_all(&dir);
