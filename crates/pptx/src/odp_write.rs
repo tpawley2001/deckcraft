@@ -341,6 +341,34 @@ fn geometry(g: &Geom) -> String {
     }
 }
 
+/// Colours equal ignoring alpha.
+fn same_rgb(a: Rgba, b: Rgba) -> bool {
+    (a.r, a.g, a.b) == (b.r, b.g, b.b)
+}
+
+/// A mirrored linear gradient (sorted, resolved stops `A@0 .. B@0.5 .. A@1`, symmetric about the
+/// middle) as ODF 1.3 `draw:style="axial"`: (edge colour, middle colour, border), where the border
+/// is the share of the gradient length kept solid in the edge colour, split between both edges.
+fn axial_gradient(stops: &[(f64, Rgba)]) -> Option<(Rgba, Rgba, f64)> {
+    const TOL: f64 = 0.01;
+    if stops.len() < 3 {
+        return None;
+    }
+    let (&(_, edge), &(_, last)) = (stops.first()?, stops.last()?);
+    if !same_rgb(edge, last) {
+        return None;
+    }
+    let &(_, middle) = stops.iter().find(|(p, c)| (p - 0.5).abs() <= TOL && !same_rgb(*c, edge))?;
+    let symmetric = stops
+        .iter()
+        .all(|&(p, c)| (same_rgb(c, edge) || same_rgb(c, middle)) && stops.iter().any(|&(q, d)| (q - (1.0 - p)).abs() <= TOL && same_rgb(c, d)));
+    if !symmetric {
+        return None;
+    }
+    let solid = stops.iter().filter(|(p, c)| *p <= 0.5 + TOL && same_rgb(*c, edge)).map(|(p, _)| *p).fold(0.0_f64, f64::max);
+    Some((edge, middle, 2.0 * solid))
+}
+
 fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec<(&'static str, String)> {
     let solid = |c: Rgba| {
         let mut v = vec![("draw:fill", "solid".to_string()), ("draw:fill-color", hex(c))];
@@ -354,8 +382,8 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
         Some(Fill::Gradient(g)) if g.stops.len() >= 2 => {
             let mut stops = g.stops.clone();
             stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
-            let (Some(first), Some(last)) = (stops.first(), stops.last()) else { return vec![("draw:fill", "none".into())] };
-            let (c0, c1) = (ctx.color(&first.color, ph), ctx.color(&last.color, ph));
+            let resolved: Vec<(f64, Rgba)> = stops.iter().map(|s| (s.pos, ctx.color(&s.color, ph))).collect();
+            let (Some(&(_, c0)), Some(&(_, c1))) = (resolved.first(), resolved.last()) else { return vec![("draw:fill", "none".into())] };
             let (style, extra) = match &g.shape {
                 // DrawingML: degrees clockwise from left→right; ODF: tenths counter-clockwise from top→bottom.
                 GradientShape::Linear { angle, .. } => {
@@ -369,11 +397,22 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
             };
             // A path gradient runs from its centre (DrawingML's first stop) outwards; ODF's radial
             // runs from the border (start) to the centre (end).
-            let (start, end) = if style == "linear" { (c0, c1) } else { (c1, c0) };
-            let key = format!("{style}{extra}{}{}", hex(start), hex(end));
+            let (mut style, mut start, mut end, mut border) = if style == "linear" { (style, c0, c1, 0.0) } else { (style, c1, c0, 0.0) };
+            if style == "linear" {
+                if let Some((edge, middle, b)) = axial_gradient(&resolved) {
+                    (style, start, end, border) = ("axial", edge, middle, b);
+                } else if let Some(&(pos, _)) = resolved.get(1).filter(|(_, c)| same_rgb(*c, c0)) {
+                    border = pos;
+                }
+            } else if let Some(&(pos, _)) = resolved.len().checked_sub(2).and_then(|i| resolved.get(i)).filter(|(_, c)| same_rgb(*c, c1)) {
+                // Outer solid band: the last colour reaches the edge from `pos` outwards.
+                border = 1.0 - pos;
+            }
+            let border = format!("{:.0}%", (border.clamp(0.0, 0.99) * 100.0));
+            let key = format!("{style}{extra}{}{}/{border}", hex(start), hex(end));
             let name = o.named("Gradient_", key, |n| {
                 format!(
-                    "<draw:gradient draw:name=\"{n}\" draw:style=\"{style}\"{extra} draw:start-color=\"{}\" draw:end-color=\"{}\" draw:start-intensity=\"100%\" draw:end-intensity=\"100%\" draw:border=\"0%\"/>",
+                    "<draw:gradient draw:name=\"{n}\" draw:style=\"{style}\"{extra} draw:start-color=\"{}\" draw:end-color=\"{}\" draw:start-intensity=\"100%\" draw:end-intensity=\"100%\" draw:border=\"{border}\"/>",
                     hex(start),
                     hex(end)
                 )
