@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-05 · **Change:** minor (D0766 (from storytold/deckcraft#435): password-protected `.pptx` and `.ppt` open through a Password dialog; encrypting on save is still missing. Scores unchanged; earlier: D0772: `.odp` save writes layouts as real master pages. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0793: `.odp` save keeps mirrored (axial) gradients and solid gradient borders. Scores unchanged; earlier: D0766 (from storytold/deckcraft#435): password-protected `.pptx` and `.ppt` open through a Password dialog; encrypting on save is still missing. Scores unchanged; earlier: D0772: `.odp` save writes layouts as real master pages. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -173,8 +173,9 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   effects (order, start, delay, duration, target, wipe direction) are read; emphasis and triggered
   animations are dropped on open. Arrowheads (`draw:marker-start`/`-end`) and dashed
   lines open and save. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
-  slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (first and last
-  colour only), dashes, hatches, picture fills, transitions, notes, media, ink, outer shadows
+  slides, text, shapes, connectors, groups, pictures with crops, tables, gradients (two-colour
+  linear, mirrored axial and radial, with a solid border band; other multi-stop gradients keep
+  their first and last colour), dashes, hatches, picture fills, transitions, notes, media, ink, outer shadows
   (offset, colour, opacity; no blur), entrance, exit and motion-path animations, and each layout
   in use as a master page (background and graphics written once; slides point at it). Lost on
   save: charts become pictures, other effects (inner shadows, glow, soft edges, reflection),
@@ -546,6 +547,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0793: `.odp` save writes mirrored linear gradients as `draw:style="axial"` and a solid run at a gradient's start (linear) or outer edge (radial, rectangular) as `draw:border` (ODF 1.3 Part 3 §20.152, §20.140) instead of the first and last colour only. Tests `crates/pptx/tests/odp_gradient_save.rs`. Scores unchanged. |
 | 2026-12-05 | minor | D0774: `.odp` arrowheads (`draw:marker` line ends, kind from the marker name, size from its width) and dashed lines (`draw:stroke-dash`) open, and Save As `.odp` writes the arrowheads. Tests `crates/pptx/tests/odp_line_ends.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0772: `.odp` save writes each layout in use as one `style:master-page` (background, master and layout graphics written once, title/outline placeholders); slides point at it, keep their own background only when they have one, and a slide hiding master graphics round-trips. Tests `crates/pptx/tests/odp_masters_roundtrip.rs`. Scores unchanged |
 | 2026-12-04 | minor | D0766 (from storytold/deckcraft#435): password-protected `.pptx` (MS-OFFCRYPTO standard and agile encryption) and `.ppt` files open through a Password dialog; a wrong password is shown under the field. Encrypting on save is still missing. Scores unchanged. |
