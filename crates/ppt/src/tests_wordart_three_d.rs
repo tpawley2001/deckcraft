@@ -83,3 +83,26 @@ fn wordart_without_3d_stays_flat() {
     let (text, shape) = three_d(&[(EXTRUDE_BACKWARD, 228_600), (EXTRUSION_COLOR, 0x00CC_6600), (THREE_D_BOOLS, 0x000F_0001)]);
     assert_eq!((text, shape), (None, None));
 }
+
+/// fUsefShadow + fShadow (ShadowBooleanProperties, 0x023F).
+const SHADOW_ON: u32 = 0x0002_0002;
+const SHADOW_BOOLS: u16 = 0x023F;
+
+/// A WordArt's shadow falls from its letters, as PowerPoint draws it (measured on a legacy deck:
+/// a shadowed "Water" WordArt shows a grey copy of the letters offset down and right), so it is
+/// imported onto the runs (`RunProps::shadow`), not onto the unfilled, unlined box.
+#[test]
+fn wordart_shadow_goes_on_the_letters() {
+    let p = import(TEXT_PLAIN, &[(SHADOW_BOOLS, SHADOW_ON)]);
+    let s = &p.slides[0].shapes[0];
+    assert!(s.effects.as_ref().and_then(|e| e.outer_shadow.as_ref()).is_none(), "the box casts no shadow of its own");
+    let body = s.text.as_ref().expect("WordArt text is imported");
+    let runs: Vec<_> = body.paragraphs.iter().flat_map(|p| p.runs.iter()).collect();
+    assert!(!runs.is_empty());
+    for r in runs {
+        let sh = r.props.shadow.as_ref().expect("every run carries the WordArt's shadow");
+        // Default offsets 25400 EMU (2 pt) right and down.
+        assert!((sh.dist - 2.0 * 2f64.sqrt()).abs() < 0.01, "dist {}", sh.dist);
+        assert!((sh.dir - 45.0).abs() < 0.5, "dir {}", sh.dir);
+    }
+}
