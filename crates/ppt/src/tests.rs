@@ -778,6 +778,9 @@ mod default_line_colour;
 mod tests_master_footer_text;
 #[path = "tests_textbox_default_fill_line.rs"]
 mod tests_textbox_default_fill_line;
+/// .ppt WordArt warp adjust values (adjustValue).
+#[path = "tests_wordart_adj.rs"]
+mod tests_wordart_adj;
 /// .ppt WordArt letter spacing (gtextSpacing).
 #[path = "tests_wordart_spacing.rs"]
 mod tests_wordart_spacing;
