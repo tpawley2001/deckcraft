@@ -113,7 +113,7 @@ fn file_open_takes_the_password() {
     let path = path.to_string_lossy().to_string();
     let mut s = deckcraft_engine::Session::new();
     let err = s.execute("file.open", &serde_json::json!({"path": path, "password": "sesame"})).unwrap_err().to_string();
-    assert!(err.contains("password is incorrect"), "{err}");
+    assert!(err.ends_with("Locked.ppt: incorrect password"), "{err}");
     let err = s.execute("file.open", &serde_json::json!({"path": path})).unwrap_err().to_string();
     assert!(err.contains("password-protected"), "{err}");
     let r = s.execute("file.open", &serde_json::json!({"path": path, "password": "open sesame"})).unwrap();

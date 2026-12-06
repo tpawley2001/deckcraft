@@ -65,6 +65,26 @@ shadows, glows and reflections, chart style shadows, colour emoji, WMF/EMF pictu
 element alone (`canvas::pixels`); `vector: false` keeps the older whole-slide raster with an
 invisible text layer.
 
+### Text tab alignment and wrapping
+
+Tab positions, the current cursor and the right edge share the text column's start-edge
+coordinate system. Breaking and placement use the same absolute right edge (`x0 + avail`),
+including paragraph indents and right margins. Explicit stops are sorted once and selected
+by their configured positions before any clamping.
+
+Beyond the right edge, right-aligned segments end at the margin. Center and decimal stops
+also account for the segment width after their alignment point, keeping the whole segment
+inside the margin when it fits without moving backward. Stops at or inside the edge keep
+their alignment points, even when their suffix extends past the margin. Left stops beyond
+the edge also clamp to it; default stops retain their regular grid.
+
+Wrapping measures the following segment up to the next tab or line break. If its visible
+text does not fit here but fits together with its tab on a fresh line, the tab moves with
+it; trailing whitespace alone cannot trigger that move. Oversized segments still use
+ordinary wrapping. The hanging-indent implicit stop applies only to LTR first lines, and
+competes with explicit stops at their effective clamped positions. Fresh-line fit checks
+never reuse that first-line-only stop.
+
 ## File I/O
 
 - **PPTX** (`crates/pptx`): lenient reader (unknown parts skipped, malformed parts logged and
@@ -92,6 +112,7 @@ macOS, Windows, Linux, FreeBSD and web artifacts.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | PR #1671 merge: center/decimal tab clamping and visible-segment wrapping retain absolute-edge coordinates, binary-search stop selection and first-line hanging-indent behavior |
 | 2026-11-12 | trivial | The `bitstream`, `h264`, `hevc`, `vp9` and `av1` crates are gone: `media` decodes video with craft-video from craft-libs |
 | 2026-11-11 | trivial | The `opus`, `ogg`, `isobmff` and `matroska` crates are gone: `media` uses craft-audio and craft-media from craft-libs |
 | 2026-11-11 | minor | D0291: renderer draws through a `Canvas` trait; the PDF export is a vector canvas (upstream #1470) |

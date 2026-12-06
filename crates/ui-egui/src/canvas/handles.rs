@@ -106,7 +106,7 @@ pub(super) fn selection_box(st: &deckcraft_engine::DocState, sh: &deckcraft_mode
     // The rotation handle shows and turns the box while its text is being edited too.
     let rules = BoxRules::default().with_allow(BoxAllow::new(!sh.locked, false, false));
     // Shown boxes declare no gesture parts: the engine is the sole owner of transforms.
-    let control = TransformBox::new("Selection", Bind::given(state), start, 0.0)
+    let control = TransformBox::new(tl!("Selection"), Bind::given(state), start, 0.0)
         .reach(TransformReach::Shown)
         .rotate_zone(RotateZone::Handle)
         .look(if editing { BoxLook::DocumentEditing } else { BoxLook::Document })
