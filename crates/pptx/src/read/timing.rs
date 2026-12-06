@@ -523,7 +523,8 @@ pub fn animations(imp: &mut Imp, part: &Part, ctx: &IdCtx, timing: &El, shapes: 
             c.find_all("anim", &mut found);
             let to = found
                 .into_iter()
-                .filter(|x| x.find("attrName").is_some_and(|n| n.text().trim() == "style.fontSize"))
+                // Attribute names match case-insensitively, as in PowerPoint ([MS-OI29500] 2.1.1144).
+                .filter(|x| x.find("attrName").is_some_and(|n| n.text().trim().eq_ignore_ascii_case("style.fontSize")))
                 .find_map(|x| x.f64("to"))
                 .filter(|v| v.is_finite() && *v > 0.0);
             if let Some(to) = to {

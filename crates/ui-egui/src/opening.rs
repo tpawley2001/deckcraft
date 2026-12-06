@@ -6,8 +6,17 @@ use craft::platform::clock::monotonic_ms;
 use craft::ui::contract::{Bind, Show as _, ShowContainer as _};
 use craft::ui::dialog::BlockingOverlay;
 use craft::ui::display::{Shade, Text};
+use deckcraft_engine::EngineError;
 #[cfg(not(target_arch = "wasm32"))]
 use deckcraft_engine::cmd::file::LoadedFile;
+use serde_json::{Value, json};
+
+/// Where a read gets its bytes: a file to open, or data the host already holds (a browser open, or
+/// the retry after the password prompt).
+enum Source {
+    Path(String),
+    Bytes { name: String, data: Vec<u8> },
+}
 
 /// A presentation whose read has not yet been adopted.
 pub struct Opening {
@@ -17,6 +26,12 @@ pub struct Opening {
     pub started_ms: f64,
     /// The attempt's identity, independent of its path and queue priority.
     pub(crate) key: u64,
+    /// Opened from bytes the host held: there is no file to save back to.
+    from_bytes: bool,
+    /// The password that was tried, so a rejected one goes back into the field.
+    password: Option<String>,
+    /// What a password prompt is reopened with when the read asks for one.
+    prompt: Value,
 }
 
 impl Opening {
@@ -28,7 +43,7 @@ impl Opening {
     /// A pending opening with no submitted job, for input-routing tests.
     #[cfg(test)]
     pub(crate) fn for_test(path: &str) -> Self {
-        Opening { path: path.to_string(), started_ms: 0.0, key: 0 }
+        Opening { path: path.to_string(), started_ms: 0.0, key: 0, from_bytes: false, password: None, prompt: Value::Null }
     }
 }
 
@@ -49,6 +64,26 @@ impl SlideApp {
         if self.show_if_open(path) {
             return;
         }
+        self.start(Source::Path(path.to_string()), None, json!({"name": path, "path": path}));
+    }
+
+    /// Retry `path` with the password just typed. On the queue like any other read: the key
+    /// derivation runs up to 10,000,000 hashes, which must not freeze the window.
+    pub fn open_path_with_password_in_background(&mut self, path: &str, password: &str) {
+        self.start(Source::Path(path.to_string()), Some(password.to_string()), json!({"name": path, "path": path}));
+    }
+
+    /// Retry a bytes-open (`file.openBytes`) with the password just typed, on the same queue.
+    pub fn open_bytes_with_password_in_background(&mut self, name: &str, data: &[u8], password: &str) {
+        self.start(
+            Source::Bytes { name: name.to_string(), data: data.to_vec() },
+            Some(password.to_string()),
+            json!({"name": name, "data": deckcraft_engine::cmd::base64_encode(data)}),
+        );
+    }
+
+    /// The one place a read is started: on the host's queue here, at once in the web build.
+    fn start(&mut self, source: Source, password: Option<String>, prompt: Value) {
         if let Some(o) = &self.opening {
             let name = o.name();
             self.set_status(format!("Still opening {name}"));
@@ -56,16 +91,39 @@ impl SlideApp {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            if let Err(e) = self.open_path(path) {
-                self.notify(e);
-            }
+            let _ = prompt;
+            self.open_at_once(&source, password.as_deref());
         }
         #[cfg(not(target_arch = "wasm32"))]
-        match self.opening_jobs.submit(path, &self.host) {
-            Ok(key) => {
-                self.opening = Some(Opening { path: path.to_string(), started_ms: monotonic_ms(), key });
+        {
+            let (path, from_bytes) = match &source {
+                Source::Path(p) => (p.clone(), false),
+                Source::Bytes { name, .. } => (name.clone(), true),
+            };
+            match self.opening_jobs.submit(source, password.clone(), &self.host) {
+                Ok(key) => {
+                    self.opening = Some(Opening { path, started_ms: monotonic_ms(), key, from_bytes, password, prompt });
+                }
+                Err(error) => self.notify(error),
             }
-            Err(error) => self.notify(error),
+        }
+    }
+
+    /// Read at once, on this thread (the web build). A failure is reported as it always was (a
+    /// locked file still comes back as the prompt).
+    #[cfg(target_arch = "wasm32")]
+    fn open_at_once(&mut self, source: &Source, password: Option<&str>) {
+        let r = match (source, password) {
+            (Source::Path(p), None) => self.open_path(p),
+            (Source::Path(p), pw) => self.run("file.open", json!({"path": p, "password": pw})).map(|_| ()),
+            (Source::Bytes { name, data }, pw) => {
+                self.run("file.openBytes", json!({"name": name, "data": deckcraft_engine::cmd::base64_encode(data), "password": pw})).map(|_| ())
+            }
+        };
+        if let Err(e) = r
+            && !self.dialog_requested("password")
+        {
+            self.notify(e);
         }
     }
 
@@ -104,13 +162,36 @@ impl SlideApp {
             match finished.result {
                 Ok(f) => {
                     // Adoption belongs to the command path so it remains journaled and guarded.
+                    let path = f.path.clone();
                     let token = self.session.stage_loaded(f);
-                    match self.session.execute("file.adopt", &serde_json::json!({"path": o.path, "token": token})) {
-                        Ok(_) => self.note_recent(&o.path),
+                    let mut params = json!({"path": path, "token": token});
+                    if o.from_bytes {
+                        // A bytes-open has nothing to save back to, but a replayed journal entry would
+                        // otherwise have to read the file it was never opened from.
+                        if let Some(data) = o.prompt.get("data") {
+                            params["data"] = data.clone();
+                        }
+                    }
+                    match self.session.execute("file.adopt", &params) {
+                        Ok(v) => {
+                            self.opened("file.adopt", &params, &v);
+                            if !o.from_bytes {
+                                self.note_recent(&o.path);
+                            }
+                        }
                         Err(e) => self.notify(e.to_string()),
                     }
                 }
-                Err(e) => self.notify(e),
+                // A locked file hands the prompt back instead of an error, and a rejected password
+                // hands it back with the text typed, explained under the field.
+                Err(EngineError::PasswordRequired(_)) => self.open_dialog("password", o.prompt.clone()),
+                Err(e @ EngineError::WrongPassword(_)) => {
+                    let name = o.prompt.get("name").and_then(Value::as_str).unwrap_or(&o.path).to_string();
+                    let reason = crate::dialogs::rejected_password(&name, &e.to_string());
+                    self.open_dialog("password", crate::dialogs::retry_params(&o.prompt, o.password.as_deref(), &reason));
+                }
+                // Over the start screen too, like a failed file.open (#346).
+                Err(e) => self.notify(e.to_string()),
             }
         }
     }
@@ -141,7 +222,7 @@ impl SlideApp {
 /// The native open queue and its monotonic attempt-key allocator.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) struct OpeningJobs {
-    queue: craft::host::queue::JobQueue<u64, Result<LoadedFile, String>>,
+    queue: craft::host::queue::JobQueue<u64, Result<LoadedFile, EngineError>>,
     next_key: u64,
 }
 
@@ -152,21 +233,24 @@ impl OpeningJobs {
         Self { queue: craft::host::queue::JobQueue::new(jobs, wake, Default::default()), next_key: 0 }
     }
 
-    fn submit(&mut self, path: &str, host: &craft::host::Host) -> Result<u64, String> {
+    fn submit(&mut self, source: Source, password: Option<String>, host: &craft::host::Host) -> Result<u64, String> {
         let key = self.next_key.checked_add(1).ok_or_else(|| "The opening attempt limit was reached".to_owned())?;
         self.next_key = key;
-        let path = path.to_owned();
         let host = host.clone();
         let roots = deckcraft_engine::file_access::current();
         self.queue.submit(key, craft::host::queue::Priority::VISIBLE, move |_| {
-            deckcraft_engine::file_access::confine(roots.as_ref(), || {
-                deckcraft_engine::cmd::file::read_presentation_file_with(
-                    &path,
-                    |path| host.files().read_metadata(std::path::Path::new(path)).map_err(|error| error.to_string()),
-                    |path| host.files().read(std::path::Path::new(path)).map_err(|error| error.to_string()),
-                )
-                .map_err(|error| error.to_string())
-            })
+            let pw = password.as_deref();
+            match &source {
+                Source::Path(path) => deckcraft_engine::file_access::confine(roots.as_ref(), || {
+                    deckcraft_engine::cmd::file::read_presentation_file_with_password_with(
+                        path,
+                        pw,
+                        |path| host.files().read_metadata(std::path::Path::new(path)).map_err(|error| error.to_string()),
+                        |path| host.files().read(std::path::Path::new(path)).map_err(|error| error.to_string()),
+                    )
+                }),
+                Source::Bytes { name, data } => deckcraft_engine::cmd::file::read_presentation_bytes_with_password(name, data, pw),
+            }
         });
         Ok(key)
     }
