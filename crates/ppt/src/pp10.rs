@@ -4,8 +4,8 @@
 //!
 //! Text animated by word or letter (`TimeIterateDataAtom`) and "Hide after animation"
 //! (a `TimeSubEffectContainer` setting `style.visibility` to `hidden`) are read with the effect.
-//! Motion paths retain their stored path; rotation and scale amounts, the to-colour of colour
-//! behaviours (RGB or scheme index) and RGB dim after-effects are read alongside the effect.
+//! Motion paths retain their stored path; rotation and scale amounts, the colour of colour
+//! behaviours (RGB or scheme index) and dim after-effect colours (RGB or scheme index) are read alongside the effect.
 //!
 //! Media commands (effect type 6: Play, Pause, Stop) are read as media animations, named by
 //! their preset or else by their call command. Action verbs, sounds and hide on next click
