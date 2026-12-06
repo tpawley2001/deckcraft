@@ -1,6 +1,6 @@
 //! OpenDocument (.odp) import: a freeform `draw:custom-shape` (`draw:type="non-primitive"`) keeps its
 //! outline from `draw:enhanced-path` (ODF 1.3 Part 3 §19.145) as custom geometry, instead of opening
-//! as a rectangle. Equation references and arcs are out of scope and keep today's fallback.
+//! as a rectangle. Equations, modifiers and arcs: `odp_custom_equations.rs`.
 
 use std::io::{Cursor, Write};
 
@@ -80,12 +80,9 @@ fn fractional_coordinates_keep_their_fraction() {
 }
 
 #[test]
-fn paths_with_equations_or_arcs_and_known_presets_keep_todays_geometry() {
-    // Equation reference: out of scope, falls back to the rectangle as today.
-    let s = shape(Some("non-primitive"), "0 0 100 100", "M ?f0 0 L 100 100 Z N");
-    assert_eq!(s.geom.preset_name(), Some("rect"));
-    // Arc: out of scope.
-    let s = shape(Some("non-primitive"), "0 0 100 100", "M 0 0 A 0 0 100 100 0 0 100 100 N");
+fn unknown_commands_and_known_presets_keep_todays_geometry() {
+    // An unknown command: falls back to the rectangle as today.
+    let s = shape(Some("non-primitive"), "0 0 100 100", "M 0 0 G 10 10 0 90 N");
     assert_eq!(s.geom.preset_name(), Some("rect"));
     // A known preset keeps its preset even with a path.
     let s = shape(Some("ellipse"), "0 0 21600 21600", "M 0 0 L 21600 21600 N");

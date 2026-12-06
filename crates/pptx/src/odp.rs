@@ -1007,10 +1007,342 @@ fn preset_for(kind: &str) -> &'static str {
     }
 }
 
+/// Deepest nesting of formula sub-expressions and equation references before a shape gives up.
+const MAX_FORMULA_DEPTH: usize = 64;
+
+/// The values `draw:equation` formulas and enhanced-path parameters may use (ODF 1.3 Part 3
+/// §19.145, §19.170, §19.171): the view box, the shape's logical size, the modifiers and the named
+/// equations, which are evaluated on first use and remembered.
+struct Formulas<'a> {
+    view: [f64; 4],
+    log: (f64, f64),
+    modifiers: Vec<f64>,
+    source: HashMap<&'a str, &'a str>,
+    done: HashMap<&'a str, f64>,
+    busy: Vec<&'a str>,
+}
+
+impl<'a> Formulas<'a> {
+    fn new(g: &'a El, view: [f64; 4], log: (f64, f64)) -> Self {
+        let modifiers = g
+            .attr("modifiers")
+            .unwrap_or("")
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|t| !t.is_empty())
+            .map(|t| t.parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0))
+            .collect();
+        let mut source = HashMap::new();
+        for e in g.children_named("equation") {
+            if let (Some(n), Some(f)) = (e.attr("name"), e.attr("formula")) {
+                source.entry(n).or_insert(f);
+            }
+        }
+        Formulas { view, log, modifiers, source, done: HashMap::new(), busy: Vec::new() }
+    }
+
+    /// A path parameter: a number, `?name` or `$N`.
+    fn param(&mut self, t: &str) -> Option<f64> {
+        let v = if let Some(name) = t.strip_prefix('?') {
+            self.equation(name, 0)?
+        } else if let Some(i) = t.strip_prefix('$') {
+            self.modifier(i)?
+        } else {
+            t.parse::<f64>().ok()?
+        };
+        v.is_finite().then_some(v)
+    }
+
+    fn modifier(&self, index: &str) -> Option<f64> {
+        let i: usize = index.parse().ok()?;
+        Some(self.modifiers.get(i).copied().unwrap_or(0.0))
+    }
+
+    fn equation(&mut self, name: &str, depth: usize) -> Option<f64> {
+        if let Some(v) = self.done.get(name) {
+            return Some(*v);
+        }
+        if depth > MAX_FORMULA_DEPTH {
+            return None;
+        }
+        let (&key, &formula) = self.source.get_key_value(name)?;
+        if self.busy.contains(&key) {
+            return None;
+        }
+        self.busy.push(key);
+        let mut p = Expr { s: formula.as_bytes(), pos: 0 };
+        let v = p.sum(self, depth + 1).filter(|_| p.at_end());
+        self.busy.retain(|k| *k != key);
+        let v = v.filter(|v| v.is_finite())?;
+        self.done.insert(key, v);
+        Some(v)
+    }
+
+    fn identifier(&self, id: &str) -> Option<f64> {
+        let [x, y, w, h] = self.view;
+        Some(match id {
+            "pi" => std::f64::consts::PI,
+            "left" => x,
+            "top" => y,
+            "right" => x + w,
+            "bottom" => y + h,
+            "width" => w,
+            "height" => h,
+            "xstretch" | "ystretch" => 0.0,
+            "hasstroke" | "hasfill" => 1.0,
+            "logwidth" => self.log.0,
+            "logheight" => self.log.1,
+            _ => return None,
+        })
+    }
+}
+
+/// A recursive-descent reader of one `draw:formula` (ODF 1.3 Part 3 §19.171).
+struct Expr<'s> {
+    s: &'s [u8],
+    pos: usize,
+}
+
+impl Expr<'_> {
+    fn skip_space(&mut self) {
+        while self.s.get(self.pos).is_some_and(|c| c.is_ascii_whitespace()) {
+            self.pos += 1;
+        }
+    }
+    fn peek(&mut self) -> Option<u8> {
+        self.skip_space();
+        self.s.get(self.pos).copied()
+    }
+    fn eat(&mut self, c: u8) -> bool {
+        if self.peek() == Some(c) {
+            self.pos += 1;
+            true
+        } else {
+            false
+        }
+    }
+    fn at_end(&mut self) -> bool {
+        self.peek().is_none()
+    }
+    fn word(&mut self) -> &str {
+        let start = self.pos;
+        while self.s.get(self.pos).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+            self.pos += 1;
+        }
+        std::str::from_utf8(self.s.get(start..self.pos).unwrap_or_default()).unwrap_or("")
+    }
+    fn finite(v: f64) -> Option<f64> {
+        v.is_finite().then_some(v)
+    }
+
+    fn sum(&mut self, f: &mut Formulas, depth: usize) -> Option<f64> {
+        if depth > MAX_FORMULA_DEPTH {
+            return None;
+        }
+        let mut v = self.product(f, depth)?;
+        loop {
+            if self.eat(b'+') {
+                v = Self::finite(v + self.product(f, depth)?)?;
+            } else if self.eat(b'-') {
+                v = Self::finite(v - self.product(f, depth)?)?;
+            } else {
+                return Some(v);
+            }
+        }
+    }
+
+    fn product(&mut self, f: &mut Formulas, depth: usize) -> Option<f64> {
+        let mut v = self.unary(f, depth)?;
+        loop {
+            if self.eat(b'*') {
+                v = Self::finite(v * self.unary(f, depth)?)?;
+            } else if self.eat(b'/') {
+                v = Self::finite(v / self.unary(f, depth)?)?;
+            } else {
+                return Some(v);
+            }
+        }
+    }
+
+    fn unary(&mut self, f: &mut Formulas, depth: usize) -> Option<f64> {
+        if depth > MAX_FORMULA_DEPTH {
+            return None;
+        }
+        if self.eat(b'-') {
+            return Some(-self.unary(f, depth + 1)?);
+        }
+        if self.eat(b'+') {
+            return self.unary(f, depth + 1);
+        }
+        self.primary(f, depth)
+    }
+
+    fn primary(&mut self, f: &mut Formulas, depth: usize) -> Option<f64> {
+        let c = self.peek()?;
+        if self.eat(b'(') {
+            let v = self.sum(f, depth + 1)?;
+            return self.eat(b')').then_some(v);
+        }
+        if c.is_ascii_digit() || c == b'.' {
+            let start = self.pos;
+            while self.s.get(self.pos).is_some_and(|c| c.is_ascii_digit() || *c == b'.') {
+                self.pos += 1;
+            }
+            let t = std::str::from_utf8(self.s.get(start..self.pos)?).ok()?;
+            return Self::finite(t.parse().ok()?);
+        }
+        if self.eat(b'$') {
+            let i = self.word().to_string();
+            return f.modifier(&i);
+        }
+        if self.eat(b'?') {
+            let name = self.word().to_string();
+            return f.equation(&name, depth + 1);
+        }
+        let id = self.word().to_string();
+        if id.is_empty() {
+            return None;
+        }
+        if !self.eat(b'(') {
+            return f.identifier(&id);
+        }
+        let mut args = Vec::new();
+        if !self.eat(b')') {
+            loop {
+                args.push(self.sum(f, depth + 1)?);
+                if self.eat(b')') {
+                    break;
+                }
+                if !self.eat(b',') {
+                    return None;
+                }
+            }
+        }
+        let v = match (id.as_str(), &args[..]) {
+            ("abs", [a]) => a.abs(),
+            ("sqrt", [a]) => a.sqrt(),
+            ("sin", [a]) => a.sin(),
+            ("cos", [a]) => a.cos(),
+            ("tan", [a]) => a.tan(),
+            ("atan", [a]) => a.atan(),
+            ("atan2", [y, x]) => y.atan2(*x),
+            ("min", [a, b]) => a.min(*b),
+            ("max", [a, b]) => a.max(*b),
+            ("if", [c, a, b]) => {
+                if *c > 0.0 {
+                    *a
+                } else {
+                    *b
+                }
+            }
+            _ => return None,
+        };
+        Self::finite(v)
+    }
+}
+
+/// Appends enhanced-path drawing in view-box coordinates to one `CustomPath::d`, keeping the
+/// current point and the sub-path start for arcs and quadrants.
+struct PathOut {
+    origin: (f64, f64),
+    d: String,
+    cur: (f64, f64),
+    start: (f64, f64),
+}
+
+impl PathOut {
+    fn push(&mut self, letter: char, pts: &[(f64, f64)]) {
+        if !self.d.is_empty() {
+            self.d.push(' ');
+        }
+        self.d.push(letter);
+        for &(x, y) in pts {
+            // Snap rounding noise from arcs so the path reads cleanly (`-0` becomes `0`).
+            let snap = |v: f64| {
+                let r = (v * 1e9).round() / 1e9;
+                if r.is_finite() { r + 0.0 } else { v }
+            };
+            self.d.push_str(&format!(" {} {}", snap(x - self.origin.0), snap(y - self.origin.1)));
+        }
+        if let Some(&last) = pts.last() {
+            self.cur = last;
+        }
+        if letter == 'M' {
+            self.start = self.cur;
+        }
+    }
+
+    /// An elliptical arc about `c` with radii `r`, from parameter angle `a0` swept by `sweep`
+    /// radians (positive turns clockwise on the page, y down), as cubic Béziers of at most a
+    /// quarter turn each. The start is joined by `join` (`M` or `L`).
+    fn arc(&mut self, join: char, c: (f64, f64), r: (f64, f64), a0: f64, sweep: f64) {
+        let at = |a: f64| (c.0 + r.0 * a.cos(), c.1 + r.1 * a.sin());
+        self.push(join, &[at(a0)]);
+        let n = (sweep.abs() / std::f64::consts::FRAC_PI_2).ceil().clamp(1.0, 8.0);
+        let step = sweep / n;
+        let k = 4.0 / 3.0 * (step / 4.0).tan();
+        let mut a = a0;
+        for _ in 0..n as usize {
+            let b = a + step;
+            let (p0, p3) = (at(a), at(b));
+            let p1 = (p0.0 - k * r.0 * a.sin(), p0.1 + k * r.1 * a.cos());
+            let p2 = (p3.0 + k * r.0 * b.sin(), p3.1 - k * r.1 * b.cos());
+            self.push('C', &[p1, p2, p3]);
+            a = b;
+        }
+    }
+
+    /// A quarter ellipse from the current point to `p`, leaving horizontally (`x_first`) or vertically.
+    fn quadrant(&mut self, p: (f64, f64), x_first: bool) {
+        const K: f64 = 0.552_284_749_830_793_6;
+        let (x0, y0) = self.cur;
+        let (p1, p2) =
+            if x_first { ((x0 + K * (p.0 - x0), y0), (p.0, p.1 - K * (p.1 - y0))) } else { ((x0, y0 + K * (p.1 - y0)), (p.0 - K * (p.0 - x0), p.1)) };
+        self.push('C', &[p1, p2, p]);
+    }
+}
+
+/// `A`/`B`/`W`/`V`: the ellipse in box `x1 y1 x2 y2` from the ray towards `x3 y3` to the ray
+/// towards `x4 y4`; counter-clockwise on the page unless `clockwise`. Equal rays draw the whole ellipse.
+fn box_arc(out: &mut PathOut, join: char, v: &[f64], clockwise: bool) -> Option<()> {
+    let [x1, y1, x2, y2, x3, y3, x4, y4] = *v else { return None };
+    let c = ((x1 + x2) / 2.0, (y1 + y2) / 2.0);
+    let r = ((x2 - x1).abs() / 2.0, (y2 - y1).abs() / 2.0);
+    if r.0 <= 0.0 || r.1 <= 0.0 {
+        out.push(join, &[(x3, y3)]);
+        return Some(());
+    }
+    let angle = |x: f64, y: f64| ((y - c.1) / r.1).atan2((x - c.0) / r.0);
+    let (a0, a1) = (angle(x3, y3), angle(x4, y4));
+    let tau = std::f64::consts::TAU;
+    let mut sweep = if clockwise { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
+    if sweep.abs() < 1e-12 {
+        sweep = if clockwise { tau } else { -tau };
+    }
+    out.arc(join, c, r, a0, sweep);
+    Some(())
+}
+
+/// `T`/`U`: centre `cx cy`, radii `w h`, start and end angles in degrees, counter-clockwise on the
+/// page from the positive x axis. The two size values are read as the radii, which is how
+/// saved files use them: a full ellipse filling its view box gives half the box as `w h`.
+fn angle_arc(out: &mut PathOut, join: char, v: &[f64]) -> Option<()> {
+    let [cx, cy, w, h, t0, t1] = *v else { return None };
+    let mut sweep = (t1 - t0).rem_euclid(360.0);
+    if sweep < 1e-9 && (t1 - t0).abs() >= 1e-9 {
+        sweep = 360.0;
+    }
+    // Page angles run clockwise (y down), so the page parameter is the negated angle.
+    out.arc(join, (cx, cy), (w.abs(), h.abs()), -t0.to_radians(), -sweep.to_radians());
+    Some(())
+}
+
 /// Custom geometry from `draw:enhanced-path` and `svg:viewBox` (ODF 1.3 Part 3 §19.145, §19.570):
-/// `M L C Q Z` drawing commands, `N` ends a sub-path, `F` turns its fill off and `S` its stroke.
-/// `None` for anything else (equations, modifiers, arcs), a bad set count, a bad view box or no drawing.
-fn enhanced_path_geom(g: &El) -> Option<Geom> {
+/// `M L C Q Z` drawing commands, the arcs `T U A B W V` and quadrants `X Y` (turned into cubic
+/// Béziers), `N` ends a sub-path, `F` turns its fill off and `S` its stroke. Parameters may be
+/// numbers, `$N` modifiers or `?name` equations (§19.170, §19.171); `log` is the shape's size in
+/// 1/100 mm (`logwidth`, `logheight`). `None` for unknown commands, a bad set count, a formula
+/// that does not evaluate, a bad view box or no drawing.
+fn enhanced_path_geom(g: &El, log: (f64, f64)) -> Option<Geom> {
     let vb: Vec<f64> = g
         .attr("viewBox")?
         .split(|c: char| c.is_whitespace() || c == ',')
@@ -1021,68 +1353,83 @@ fn enhanced_path_geom(g: &El) -> Option<Geom> {
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
+    let mut formulas = Formulas::new(g, [min_x, min_y, w, h], log);
+    let fresh = || PathOut { origin: (min_x, min_y), d: String::new(), cur: (min_x, min_y), start: (min_x, min_y) };
     let mut paths = Vec::new();
-    let mut cur = deckcraft_model::CustomPath { w, h, d: String::new(), fill: deckcraft_geom::preset::FillMode::Norm, stroke: true };
+    let mut out = fresh();
+    let mut fill = deckcraft_geom::preset::FillMode::Norm;
+    let mut stroke = true;
     let mut cmd: Option<char> = None;
     let mut nums: Vec<f64> = Vec::new();
     let tokens = g.attr("enhanced-path")?.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty());
     for t in tokens.map(Some).chain(std::iter::once(None)) {
         if let Some(t) = t
-            && let Ok(v) = t.parse::<f64>()
+            && (t.starts_with(['?', '$']) || t.parse::<f64>().is_ok())
         {
-            if !v.is_finite() || cmd.is_none() {
-                return None;
-            }
-            nums.push(v);
+            cmd?;
+            nums.push(formulas.param(t)?);
             continue;
         }
         // A command letter (or the end): flush the pending command's number sets.
         if let Some(c) = cmd.take() {
             let per = match c {
-                'M' | 'L' => 2,
+                'M' | 'L' | 'X' | 'Y' => 2,
                 'C' => 6,
                 'Q' => 4,
+                'T' | 'U' => 6,
+                'A' | 'B' | 'W' | 'V' => 8,
                 _ => 0,
             };
             if per == 0 || nums.is_empty() || !nums.len().is_multiple_of(per) {
                 return None;
             }
             for (i, set) in nums.chunks(per).enumerate() {
-                let letter = if c == 'M' && i > 0 { 'L' } else { c };
-                if !cur.d.is_empty() {
-                    cur.d.push(' ');
-                }
-                cur.d.push(letter);
-                for (j, v) in set.iter().enumerate() {
-                    let v = if j % 2 == 0 { v - min_x } else { v - min_y };
-                    cur.d.push_str(&format!(" {v}"));
+                let line = if out.d.is_empty() { 'M' } else { 'L' };
+                let pts: Vec<(f64, f64)> = set.chunks(2).filter_map(|p| if let [x, y] = *p { Some((x, y)) } else { None }).collect();
+                match c {
+                    'M' if i > 0 => out.push('L', &pts),
+                    'M' | 'L' | 'C' | 'Q' => out.push(c, &pts),
+                    // Quadrants alternate direction within one command.
+                    'X' | 'Y' => {
+                        let p = *pts.first()?;
+                        out.quadrant(p, (c == 'X') == (i % 2 == 0));
+                    }
+                    'T' => angle_arc(&mut out, 'M', set)?,
+                    'U' => angle_arc(&mut out, line, set)?,
+                    'B' => box_arc(&mut out, 'M', set, false)?,
+                    'V' => box_arc(&mut out, 'M', set, true)?,
+                    'A' => box_arc(&mut out, line, set, false)?,
+                    'W' => box_arc(&mut out, line, set, true)?,
+                    _ => return None,
                 }
             }
             nums.clear();
         }
         let Some(t) = t else { break };
         match t {
-            "M" | "L" | "C" | "Q" => cmd = t.chars().next(),
+            "M" | "L" | "C" | "Q" | "T" | "U" | "A" | "B" | "W" | "V" | "X" | "Y" => cmd = t.chars().next(),
             // A close with nothing drawn before it does not make a sub-path.
             "Z" => {
-                if !cur.d.is_empty() {
-                    cur.d.push_str(" Z");
+                if !out.d.is_empty() {
+                    out.d.push_str(" Z");
+                    out.cur = out.start;
                 }
             }
-            "F" => cur.fill = deckcraft_geom::preset::FillMode::None,
-            "S" => cur.stroke = false,
+            "F" => fill = deckcraft_geom::preset::FillMode::None,
+            "S" => stroke = false,
             "N" => {
-                let next = deckcraft_model::CustomPath { w, h, d: String::new(), fill: deckcraft_geom::preset::FillMode::Norm, stroke: true };
-                let done = std::mem::replace(&mut cur, next);
+                let done = std::mem::replace(&mut out, fresh());
                 if !done.d.is_empty() {
-                    paths.push(done);
+                    paths.push(deckcraft_model::CustomPath { w, h, d: done.d, fill, stroke });
                 }
+                fill = deckcraft_geom::preset::FillMode::Norm;
+                stroke = true;
             }
             _ => return None,
         }
     }
-    if !cur.d.is_empty() {
-        paths.push(cur);
+    if !out.d.is_empty() {
+        paths.push(deckcraft_model::CustomPath { w, h, d: out.d, fill, stroke });
     }
     if paths.is_empty() { None } else { Some(Geom::custom(paths)) }
 }
@@ -1197,7 +1544,7 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
             if el.local() == "custom-shape"
                 && let Some(g) = el.child("enhanced-geometry")
                 && (g.attr("type").is_none() || (preset_for(kind) == "rect" && kind != "rectangle" && kind != "rect"))
-                && let Some(geom) = enhanced_path_geom(g)
+                && let Some(geom) = enhanced_path_geom(g, (x.w * 2540.0 / 72.0, x.h * 2540.0 / 72.0))
             {
                 sh.geom = geom;
             }
@@ -1685,25 +2032,51 @@ fn text_body(cx: &Ctx, el: &El, bullets: bool) -> TextBody {
     TextBody { paragraphs: paras, ..Default::default() }
 }
 
-/// The list a paragraph sits in: `None` outside any list, else the list style in effect (if any).
-type InList<'s> = Option<Option<&'s str>>;
+/// The list a paragraph sits in (`None` outside any list).
+#[derive(Clone, Copy)]
+struct InList<'s> {
+    /// The list style in effect, if any.
+    style: Option<&'s str>,
+    /// Inside a `text:list-header`: its paragraphs are neither bulleted nor numbered (ODF 1.3 Part 3 §5.3.3).
+    header: bool,
+    /// The numbering restart set by a `text:start-value` on this or an earlier item of the same list.
+    start: Option<u32>,
+}
 
-fn collect_paras(cx: &Ctx, el: &El, level: u8, list: InList, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
+fn collect_paras(cx: &Ctx, el: &El, level: u8, list: Option<InList>, bullets: bool, out: &mut Vec<Paragraph>, depth: usize) {
     if depth > 24 || out.len() > 100_000 {
         return;
     }
     for c in el.elements() {
         match c.local() {
             "p" | "h" => {
-                let b = list.map(|style| style.and_then(|s| list_bullet(cx, s, level)).unwrap_or_else(|| ListLevel::fallback(bullets)));
+                let b = list.map(|l| {
+                    if l.header {
+                        return ListLevel { bullet: bullets.then_some(Bullet::None), ..Default::default() };
+                    }
+                    let mut b = l.style.and_then(|s| list_bullet(cx, s, level)).unwrap_or_else(|| ListLevel::fallback(bullets));
+                    if let (Some(n), Some(Bullet::AutoNum { start_at, .. })) = (l.start, b.bullet.as_mut()) {
+                        *start_at = n;
+                    }
+                    b
+                });
                 out.push(paragraph(cx, c, level, b));
             }
             "list" => {
                 let next = if list.is_some() { level.saturating_add(1).min(8) } else { level };
                 // A nested list without its own style keeps its parent's.
-                let style = c.attr("text:style-name").or(list.flatten());
-                for item in c.elements().filter(|e| e.is("list-item") || e.is("list-header")) {
-                    collect_paras(cx, item, next, Some(style), bullets, out, depth + 1);
+                let style = c.attr("text:style-name").or(list.and_then(|l| l.style));
+                let mut start = None;
+                for item in c.elements() {
+                    let header = item.is("list-header");
+                    if !header && !item.is("list-item") {
+                        continue;
+                    }
+                    // §19.880: the item gets this number and later items continue from it.
+                    if let Some(n) = (!header).then(|| item.attr("text:start-value")).flatten().and_then(|v| v.trim().parse::<u32>().ok()) {
+                        start = Some(n.clamp(1, 32767));
+                    }
+                    collect_paras(cx, item, next, Some(InList { style, header, start }), bullets, out, depth + 1);
                 }
             }
             _ => {}
@@ -1728,7 +2101,7 @@ impl ListLevel {
 }
 
 /// Level `level` (0-based) of list style `style`: a `text:list-level-style-bullet` or
-/// `text:list-level-style-number` with `text:level` = level + 1 (ODF 1.3 Part 3 §16.31, §16.32).
+/// `text:list-level-style-number` (or `-none`) with `text:level` = level + 1 (ODF 1.3 Part 3 §16.31-§16.33).
 fn list_bullet(cx: &Ctx, style: &str, level: u8) -> Option<ListLevel> {
     let ls = cx.styles.lists.get(style)?;
     let want = u32::from(level) + 1;
@@ -1767,6 +2140,10 @@ fn list_bullet(cx: &Ctx, style: &str, level: u8) -> Option<ListLevel> {
         let start_at = lv.attr("text:start-value").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1).clamp(1, 32767);
         let color = tprop("fo:color").and_then(color);
         return Some(ListLevel { bullet: Some(Bullet::AutoNum { scheme: format!("{base}{suffix}"), start_at }), color, ..Default::default() });
+    }
+    if lv.is("list-level-style-none") {
+        // §16.33: this level has no bullet or number.
+        return Some(ListLevel { bullet: Some(Bullet::None), ..Default::default() });
     }
     None
 }
