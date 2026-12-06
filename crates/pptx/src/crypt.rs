@@ -610,3 +610,27 @@ mod tests {
         assert!(e.to_string().contains("spin count"), "{e}");
     }
 }
+
+// -------------------------------------------------------------------------------------------------
+// Agile encryption on save (MS-OFFCRYPTO §2.3.4.10 - §2.3.4.15). Stubs: to be implemented.
+
+/// The random inputs of one agile encryption; [`encrypt`] draws them from the OS, tests fix them.
+pub struct EncryptRandom {
+    pub key_data_salt: [u8; 16],
+    pub password_salt: [u8; 16],
+    pub secret_key: [u8; 32],
+    pub verifier_input: [u8; 16],
+    pub hmac_key: [u8; 64],
+}
+
+/// Encrypt a presentation package with `password` (agile, AES-256-CBC, SHA-512, spin count 100000).
+pub fn encrypt(package: &[u8], password: &str) -> Result<Vec<u8>, PptxError> {
+    let _ = (package, password);
+    Err(PptxError::Encrypted("encrypting is not implemented".into()))
+}
+
+/// [`encrypt`] with fixed random inputs (deterministic output).
+pub fn encrypt_with(package: &[u8], password: &str, random: &EncryptRandom) -> Result<Vec<u8>, PptxError> {
+    let _ = (package, password, random);
+    Err(PptxError::Encrypted("encrypting is not implemented".into()))
+}
