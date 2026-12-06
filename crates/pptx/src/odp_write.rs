@@ -9,8 +9,9 @@
 //! fills. Charts (and objects we only keep) are written as pictures drawn by the caller's hook;
 //! audio and video are embedded as plugins; ink strokes become polylines; entrance, exit and
 //! motion-path animations become ODF animation nodes (other effects fall back to a fade or are
-//! left out). A shape's outer shadow becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
-//! yet: other effects (inner shadows, glow, soft edges, reflection), emphasis animations.
+//! left out). A shape's outer shadow becomes the `draw:shadow*` graphic properties (offset,
+//! colour, opacity; no blur). Not written yet: other effects (inner shadows, glow, soft edges,
+//! reflection), emphasis animations.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -370,8 +371,8 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
                 None => match pattern_bitmap(o, &pf.preset, fg, bg) {
                     Some(href) => {
                         let name = o.named("Bitmap_", format!("bmp:{href}"), |n| {
-                        format!("<draw:fill-image draw:name=\"{n}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>", crate::xml::esc_attr(&href))
-                    });
+                            format!("<draw:fill-image draw:name=\"{n}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>", crate::xml::esc_attr(&href))
+                        });
                         // One pattern cell is one 96-dpi pixel (0.75 pt), so the tile is 6 pt square.
                         vec![
                             ("draw:fill", "bitmap".into()),
