@@ -471,9 +471,9 @@ fn the_app_opens_a_ppt_and_save_asks_for_a_new_name() {
     assert_eq!(back.slides[0].shapes[0].text.as_ref().unwrap().text(), "Hello\nWorld");
     std::fs::remove_dir_all(&dir).ok();
 
-    // Password-protected: the same message as for a .pptx.
+    // Password-protected: the same needs-password message as for a .pptx (#435).
     let err = deckcraft_engine::cmd::file::open_presentation("Locked.ppt", &file_with(0xF3D1_C4DF)).unwrap_err().to_string();
-    assert!(err.contains("Locked.ppt is password-protected"), "{err}");
+    assert!(err.contains("Locked.ppt: this file is password-protected"), "{err}");
 }
 
 #[path = "tests_actions.rs"]

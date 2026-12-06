@@ -1,5 +1,5 @@
 use super::geometry::{blur, color, pre_translate, scale_of};
-use super::opts::{ParaState, TextStates};
+use super::opts::{ParaState, ShapeState, TextStates};
 use super::slide::color_glyph;
 use super::*;
 
@@ -121,6 +121,41 @@ pub fn draw_layout(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, tr: Rec
     draw_layout_with(ctx, l, tr, m, &[]);
 }
 
+/// Apply Desaturate after layout, where every run already has its own resolved colours.
+pub(crate) fn desaturate_layout(layout: &mut deckcraft_text::TextLayout, state: &ShapeState, ctx: &Ctx) {
+    use deckcraft_anim::desaturate_color;
+
+    if state.text_desaturation <= 0.0 && state.paras.iter().all(|(_, p)| p.text_desaturation <= 0.0) {
+        return;
+    }
+    let amount = |para| {
+        let extra = state.paras.iter().find(|(i, _)| *i == para).map_or(0.0, |(_, p)| p.text_desaturation);
+        combined_desaturation(state.text_desaturation, extra)
+    };
+    for run in &mut layout.runs {
+        let amount = amount(run.para);
+        if amount <= 0.0 {
+            continue;
+        }
+        run.color = desaturate_color(run.color, amount);
+        if let Some((color, _)) = &mut run.outline {
+            *color = desaturate_color(*color, amount);
+        }
+        if let Some(gradient) = &mut run.gradient {
+            for stop in &mut Arc::make_mut(gradient).stops {
+                stop.color = deckcraft_model::ColorRef::rgb(desaturate_color(ctx.color(&stop.color, None), amount));
+            }
+        }
+    }
+    for deco in layout.decos.iter_mut().filter(|d| !d.behind) {
+        deco.color = desaturate_color(deco.color, amount(deco.para));
+    }
+}
+
+fn combined_desaturation(shape: f64, paragraph: f64) -> f64 {
+    shape + (1.0 - shape) * paragraph
+}
+
 /// Draw a laid-out text block with per-paragraph animation states.
 pub fn draw_layout_with(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, tr: Rect, m: Affine, paras: &[(usize, ParaState)]) {
     draw_layout_states(ctx, l, tr, m, TextStates { paras, units: &[] });
@@ -129,6 +164,19 @@ pub fn draw_layout_with(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, tr
 /// Draw a laid-out text block with per-paragraph and per-unit (word or letter) animation states.
 /// A glyph's state never moves the others: hiding a letter leaves the line as it is.
 pub fn draw_layout_states(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, tr: Rect, m: Affine, states: TextStates) {
+    draw_animated_layout(ctx, l, tr, m, states, 0.0);
+}
+
+/// [`draw_layout_states`] for a layout that already carries animated text colours; pass the same
+/// amount to any glyph's own palette.
+pub(crate) fn draw_animated_layout(
+    ctx: &mut dyn Canvas,
+    l: &deckcraft_text::TextLayout,
+    tr: Rect,
+    m: Affine,
+    states: TextStates,
+    text_desaturation: f64,
+) {
     let para = |i: usize| states.para(i);
     let m = text_transform(m, tr, l.rotation);
     let lines_of = LineIndex::new(l);
@@ -211,8 +259,9 @@ pub fn draw_layout_states(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, 
                 continue;
             }
             let at = m * Affine::translate(ps.offset) * glyph_place(run, *gid, *x, *y);
+            let desaturation = combined_desaturation(text_desaturation, ps.text_desaturation);
             let Some(g) = run.gradient.as_ref().filter(|g| !g.stops.is_empty()) else {
-                draw_glyph(ctx, run, *gid, at, ps.opacity);
+                draw_glyph_with(ctx, run, *gid, at, ps.opacity, None, desaturation);
                 continue;
             };
             let key = (lines_of.line_at(run.para, *y), ps.opacity.to_bits());
@@ -221,7 +270,7 @@ pub fn draw_layout_states(ctx: &mut dyn Canvas, l: &deckcraft_text::TextLayout, 
                 grads.push((key, text_gradient(g, bounds, run.alpha * ps.opacity)));
             }
             let fill = grads.iter().find(|(k, _)| *k == key).map(|(_, g)| (g, Affine::translate((-*x, -*y))));
-            draw_glyph_with(ctx, run, *gid, at, ps.opacity, fill);
+            draw_glyph_with(ctx, run, *gid, at, ps.opacity, fill, desaturation);
         }
     }
     for d in l.decos.iter().filter(|d| !d.behind) {
@@ -708,7 +757,7 @@ fn text_reflection_px(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, r
             x0 = x0.min(*x);
             x1 = x1.max(*x);
             let at = m * mirror * glyph_place(run, *gid, *x, *y);
-            draw_glyph_with(ctx, run, *gid, at, opacity, grad.as_ref().map(|g| (g, Affine::translate((-*x, -*y)))));
+            draw_glyph_with(ctx, run, *gid, at, opacity, grad.as_ref().map(|g| (g, Affine::translate((-*x, -*y)))), 0.0);
         }
         // Fade: keep the mirrored glyphs at `start_alpha` on the axis, `end_alpha` from `end_pos`.
         ctx.set_transform(m);
@@ -726,12 +775,20 @@ fn text_reflection_px(ctx: &mut RenderContext, l: &deckcraft_text::TextLayout, r
 
 /// Draw glyph `gid` of `run` with its origin (on the baseline) mapped by `at`, faded by `opacity`.
 pub(crate) fn draw_glyph(ctx: &mut dyn Canvas, run: &deckcraft_text::GlyphRun, gid: u32, at: Affine, opacity: f64) {
-    draw_glyph_with(ctx, run, gid, at, opacity, None);
+    draw_glyph_with(ctx, run, gid, at, opacity, None, 0.0);
 }
 
 /// [`draw_glyph`], filled with `fill` (a gradient laid out in the text's space, and the map from
 /// the glyph's origin to that space) instead of the run's colour.
-fn draw_glyph_with(ctx: &mut dyn Canvas, run: &deckcraft_text::GlyphRun, gid: u32, at: Affine, opacity: f64, fill: Option<(&Paint, Affine)>) {
+fn draw_glyph_with(
+    ctx: &mut dyn Canvas,
+    run: &deckcraft_text::GlyphRun,
+    gid: u32,
+    at: Affine,
+    opacity: f64,
+    fill: Option<(&Paint, Affine)>,
+    desaturation: f64,
+) {
     let alpha = run.alpha * opacity;
     if (alpha <= 0.0 || run.color.a == 0) && run.outline.is_none() {
         return;
@@ -739,7 +796,7 @@ fn draw_glyph_with(ctx: &mut dyn Canvas, run: &deckcraft_text::GlyphRun, gid: u3
     let k = run.size / run.face.upem.max(1.0);
     // Colour glyphs (emoji) paint their own colours; an outline (text outline effect) still
     // strokes the plain glyph below.
-    if alpha > 0.0 && run.outline.is_none() && run.face.is_color() && color_glyph(ctx, run, gid, at, k, alpha) {
+    if alpha > 0.0 && run.outline.is_none() && run.face.is_color() && color_glyph(ctx, run, gid, at, k, alpha, desaturation) {
         return;
     }
     let path = glyph(&run.face, gid);

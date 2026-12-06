@@ -18,6 +18,8 @@ pub struct ShapeState {
     pub reveal: Option<deckcraft_anim::Reveal>,
     /// Colour override for emphasis effects (fill).
     pub tint: Option<Rgba>,
+    /// Fraction by which to reduce the saturation of the text colours.
+    pub text_desaturation: f64,
     /// Per-paragraph states of by-paragraph text builds (paragraph index, state).
     pub paras: Vec<(usize, ParaState)>,
     /// States of text units (words or letters) animated one after another: (paragraph, first
@@ -37,8 +39,27 @@ impl Default for ShapeState {
             clip: None,
             reveal: None,
             tint: None,
+            text_desaturation: 0.0,
             paras: vec![],
             units: vec![],
+        }
+    }
+}
+
+impl From<deckcraft_anim::AnimState> for ShapeState {
+    fn from(state: deckcraft_anim::AnimState) -> Self {
+        ShapeState {
+            visible: state.visible,
+            opacity: state.opacity,
+            offset: Vec2::new(state.offset_x, state.offset_y),
+            scale: (state.scale_x, state.scale_y),
+            rotate: state.rotate,
+            clip: state.clip,
+            reveal: state.reveal,
+            tint: state.tint,
+            text_desaturation: state.text_desaturation,
+            paras: Vec::new(),
+            units: Vec::new(),
         }
     }
 }
@@ -50,6 +71,7 @@ pub struct ParaState {
     pub opacity: f64,
     /// Translation in shape-local points.
     pub offset: Vec2,
+    pub text_desaturation: f64,
 }
 
 /// The animation states of a shape's text: per paragraph, and per text unit.
@@ -90,7 +112,18 @@ impl TextStates<'_> {
 
 impl Default for ParaState {
     fn default() -> Self {
-        ParaState { visible: true, opacity: 1.0, offset: Vec2::ZERO }
+        ParaState { visible: true, opacity: 1.0, offset: Vec2::ZERO, text_desaturation: 0.0 }
+    }
+}
+
+impl From<deckcraft_anim::AnimState> for ParaState {
+    fn from(state: deckcraft_anim::AnimState) -> Self {
+        ParaState {
+            visible: state.visible,
+            opacity: state.opacity,
+            offset: Vec2::new(state.offset_x, state.offset_y),
+            text_desaturation: state.text_desaturation,
+        }
     }
 }
 

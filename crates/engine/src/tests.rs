@@ -2,7 +2,8 @@ use serde_json::json;
 
 use crate::tools::{Mods, PointerEvent, PointerKind};
 use crate::{
-    DocState, History, Presentation, Session, Target, TextSel, ToolKind, Value, cmd, command_specs, connect, find_command, model, sample, tools,
+    DocState, EngineError, History, Presentation, Session, Target, TextSel, ToolKind, UiRequest, Value, cmd, command_specs, connect, find_command,
+    model, sample, tools,
 };
 use deckcraft_model::ShapeId;
 
@@ -6341,8 +6342,13 @@ fn background_loads_are_adopted_through_a_command() {
     replay.execute(&id, &params).unwrap();
     assert_eq!(replay.doc().unwrap().doc.slides.len(), 2);
     // A token staged for another path is not taken for this one.
-    let other =
-        s.stage_loaded(cmd::file::LoadedFile { path: "/elsewhere.pptx".into(), doc: Default::default(), native: true, damaged: Default::default() });
+    let other = s.stage_loaded(cmd::file::LoadedFile {
+        path: "/elsewhere.pptx".into(),
+        doc: Default::default(),
+        native: true,
+        damaged: Default::default(),
+        encrypted: false,
+    });
     s.execute("file.adopt", &json!({"path": path, "token": other})).unwrap();
     assert_eq!(s.doc().unwrap().doc.slides.len(), 2);
     assert!(s.execute("file.adopt", &json!({})).is_err());
@@ -8797,7 +8803,9 @@ fn exports_odp_with_text_shapes_pictures_and_notes() {
     assert!(content.contains("smil:type=\"pushWipe\"") && content.contains("smil:subtype=\"fromRight\""));
     assert!(content.contains("fo:clip=\"rect(") && content.contains("draw:fill=\"gradient\"") && content.contains("draw:stroke=\"dash\""));
     assert!(styles.contains("<draw:gradient ") && styles.contains("draw:start-color=\"#ff0000\"") && styles.contains("<draw:stroke-dash "));
-    assert!(content.contains("Pictures/object"), "the chart is drawn as a picture");
+    assert!(content.contains("<draw:object xlink:href=\"./Object 1\""), "the chart is a native chart object");
+    assert!(content.contains("xlink:href=\"./ObjectReplacements/Object 1\""), "with a replacement picture");
+    assert!(read("Object 1/content.xml").contains("<chart:chart "));
     assert!(styles.contains("<draw:hatch ") && content.contains("draw:fill=\"hatch\""));
     assert!(content.contains("presentation:preset-id=\"ooo-entrance-fade-in\"") && content.contains("smil:targetElement=\"shape"));
     let _ = std::fs::remove_dir_all(&dir);
@@ -8936,6 +8944,128 @@ fn open_keeps_path_only_for_presentation_extensions() {
     assert!(r.as_ref().map(|v| v["needsPath"] == json!(true)).unwrap_or(true), "{r:?}");
     assert_eq!(std::fs::read(&path).unwrap(), ooxml, "the renamed .ppt was overwritten");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An encrypted package from `crates/pptx/tests/fixtures` (see its `make.py`).
+const ENCRYPTED_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../pptx/tests/fixtures/standard-aes128-sha1.pptx");
+/// The password that fixture was encrypted with.
+const PASSWORD: &str = "DeckCraft-Test-Passw0rd!";
+
+fn encrypted_bytes() -> Vec<u8> {
+    std::fs::read(ENCRYPTED_FIXTURE).expect("the encrypted fixture")
+}
+
+#[test]
+fn opening_an_encrypted_file_asks_for_a_password() {
+    let mut s = session();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    let err = s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data})).unwrap_err();
+    assert!(matches!(err, EngineError::PasswordRequired(_)), "{err}");
+    assert_eq!(s.ui_requests, vec![UiRequest::Dialog { id: "password".into(), params: json!({"name": "secret.pptx", "data": data}) }]);
+
+    // And the same by path, so the File ▸ Open route prompts too.
+    let mut s = session();
+    let err = s.execute("file.open", &json!({"path": ENCRYPTED_FIXTURE})).unwrap_err();
+    assert!(matches!(err, EngineError::PasswordRequired(_)), "{err}");
+    assert_eq!(
+        s.ui_requests,
+        vec![UiRequest::Dialog { id: "password".into(), params: json!({"name": ENCRYPTED_FIXTURE, "path": ENCRYPTED_FIXTURE}) }]
+    );
+}
+
+#[test]
+fn a_rejected_password_is_reported_without_replacing_the_open_dialog() {
+    let mut s = session();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    let err = s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data, "password": "wrong"})).unwrap_err();
+    assert!(matches!(err, EngineError::WrongPassword(_)), "{err}");
+    // The open dialog holds the text the user typed: it must not be pushed aside by a new prompt.
+    assert!(s.ui_requests.is_empty(), "{:?}", s.ui_requests);
+}
+
+#[test]
+fn the_right_password_opens_the_presentation() {
+    let mut s = session();
+    let before = s.documents().len();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    let v = s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data, "password": PASSWORD})).unwrap();
+    assert_eq!(s.documents().len(), before + 1, "the deck is opened as a new document");
+    assert_eq!(s.doc().unwrap().doc.slides.len(), 3);
+    assert_eq!(s.doc().unwrap().doc.slides[0].title(), "Encrypted fixture");
+    // DeckCraft cannot write an encrypted package back: the UI says so from this flag, before saving.
+    assert_eq!(v["encrypted"], json!(true));
+    assert!(!s.ui_requests.iter().any(|r| matches!(r, UiRequest::Dialog { .. })), "no further prompt is needed");
+}
+
+/// DeckCraft cannot encrypt on save, so a deck opened with a password gets no file path: Save asks
+/// for a new name instead of writing an unencrypted package over the protected original.
+#[test]
+fn a_deck_opened_with_a_password_has_no_path_to_save_over() {
+    let mut s = session();
+    let before = std::fs::metadata(ENCRYPTED_FIXTURE).unwrap().len();
+    let v = s.execute("file.open", &json!({"path": ENCRYPTED_FIXTURE, "password": PASSWORD})).unwrap();
+    assert_eq!(v["encrypted"], json!(true));
+    assert!(s.doc().unwrap().path.is_none(), "an encrypted source is not the save target");
+    assert_eq!(s.execute("file.save", &json!({})).unwrap(), json!({"needsPath": true}));
+    assert_eq!(std::fs::metadata(ENCRYPTED_FIXTURE).unwrap().len(), before, "the protected original is untouched");
+}
+
+/// A password is a secret: the journal is kept, replayed and may outlive the session, so it is
+/// recorded without one.
+#[test]
+fn a_password_is_not_journaled() {
+    let mut s = session();
+    s.execute("file.open", &json!({"path": ENCRYPTED_FIXTURE, "password": PASSWORD})).unwrap();
+    let (id, params) = s.journal.last().cloned().unwrap();
+    assert_eq!(id, "file.open");
+    assert!(params.get("password").is_none(), "file.open journaled the password: {params}");
+
+    let mut s = session();
+    let data = cmd::base64_encode(&encrypted_bytes());
+    s.execute("file.openBytes", &json!({"name": "secret.pptx", "data": data, "password": PASSWORD})).unwrap();
+    let (id, params) = s.journal.last().cloned().unwrap();
+    assert_eq!(id, "file.openBytes");
+    assert!(params.get("password").is_none(), "file.openBytes journaled the password: {params}");
+}
+
+#[test]
+fn a_legacy_compound_file_is_unsupported_and_not_a_password_prompt() {
+    // A legacy binary `.ppt` is an OLE compound file too, but carries no encryption streams.
+    let mut bytes = vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    bytes.resize(4096, 0);
+    let res = cmd::file::open_presentation("legacy.ppt", &bytes);
+    assert!(matches!(res, Err(EngineError::Other(_))), "{res:?}");
+
+    let mut s = session();
+    let data = cmd::base64_encode(&bytes);
+    let err = s.execute("file.openBytes", &json!({"name": "legacy.ppt", "data": data})).unwrap_err();
+    assert!(matches!(err, EngineError::Other(_)), "{err}");
+    assert!(s.ui_requests.is_empty(), "a legacy file must not ask for a password");
+}
+
+/// A password-protected PowerPoint 97-2003 file: its current user carries the encryption token
+/// ([MS-PPT] 2.3.2), so it can't be read without the password.
+fn encrypted_ppt_bytes() -> Vec<u8> {
+    let mut current_user = vec![0x00, 0x00, 0xF6, 0x0F];
+    current_user.extend_from_slice(&12u32.to_le_bytes());
+    current_user.extend_from_slice(&0x14u32.to_le_bytes());
+    current_user.extend_from_slice(&0xF3D1_C4DFu32.to_le_bytes());
+    current_user.extend_from_slice(&0u32.to_le_bytes());
+    craft_cfb::write_streams(craft_cfb::Version::V3, &[("Current User", &current_user), ("PowerPoint Document", &[0u8; 64])]).unwrap()
+}
+
+/// A protected legacy `.ppt` goes through the same password prompt as a protected `.pptx`.
+#[test]
+fn opening_an_encrypted_ppt_asks_for_a_password() {
+    let bytes = encrypted_ppt_bytes();
+    let res = cmd::file::open_presentation("secret.ppt", &bytes);
+    assert!(matches!(res, Err(EngineError::PasswordRequired(_))), "{res:?}");
+
+    let mut s = session();
+    let data = cmd::base64_encode(&bytes);
+    let err = s.execute("file.openBytes", &json!({"name": "secret.ppt", "data": data})).unwrap_err();
+    assert!(matches!(err, EngineError::PasswordRequired(_)), "{err}");
+    assert_eq!(s.ui_requests, vec![UiRequest::Dialog { id: "password".into(), params: json!({"name": "secret.ppt", "data": data}) }]);
 }
 
 #[test]
