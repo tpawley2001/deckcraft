@@ -1370,14 +1370,20 @@ impl<'a> Ctx<'a> {
             s.fill = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(255, 255, 255))));
             s.line = Some(Line::solid(ColorRef::rgb(Rgba::rgb(0, 0, 0)), OLE_FRAME_WIDTH));
         }
-        if let Some(shadow) = self.shadow(&props, scope) {
-            s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
-        }
-        // 3-D: on the text for turned WordArt, whose letters are what is drawn in 3-D.
         let art = wordart::word_art(raw.shape_type, &props);
+        // A WordArt's shadow falls from its letters (put on the runs below), not from its box.
+        let mut letter_shadow = None;
+        if let Some(shadow) = self.shadow(&props, scope) {
+            if art.is_some() {
+                letter_shadow = Some(shadow);
+            } else {
+                s.effects = Some(Effects { outer_shadow: Some(shadow), ..Default::default() });
+            }
+        }
+        // 3-D: on the text for WordArt, whose letters are what is drawn in 3-D, whatever the camera.
         let mut text3d = None;
-        if let Some(raw3d) = self.three_d(&props, scope) {
-            if art.is_some() && raw3d.contains("<a:rot ") {
+        if let Some(raw3d) = self.three_d(&props, scope, art.is_some()) {
+            if art.is_some() {
                 text3d = Some(raw3d);
             } else {
                 s.effects.get_or_insert_with(Effects::default).raw3d = Some(raw3d);
@@ -1395,6 +1401,7 @@ impl<'a> Ctx<'a> {
                 fill: s.fill.replace(Fill::None),
                 outline: s.line.replace(Line::none()),
                 spacing: art.spacing,
+                shadow: letter_shadow,
                 ..Default::default()
             };
             let align = Some(art.align);
@@ -1898,7 +1905,10 @@ impl<'a> Ctx<'a> {
     /// (`fc3DParallel` clear; see [`Self::perspective_camera`]), else `legacyObliqueFront`. The
     /// turn about the vertical axis is the other way round from `a:rot`'s longitude: PowerPoint
     /// draws a shape turned 18° about both with its left end nearer.
-    fn three_d(&self, props: &Props, scope: &Scope) -> Option<String> {
+    ///
+    /// On WordArt (`wordart`) a stored `c3DExtrusionColor` is used even with
+    /// fc3DUseExtrusionColor clear: PowerPoint draws legacy WordArt sides in that colour.
+    fn three_d(&self, props: &Props, scope: &Scope, wordart: bool) -> Option<String> {
         if !props.flag(prop::THREE_D_OBJECT_BOOLS, 3).unwrap_or(false) {
             return None;
         }
@@ -1931,7 +1941,8 @@ impl<'a> Ctx<'a> {
             BY_OCTANT.get(octant).copied().unwrap_or("legacyObliqueTopRight")
         };
         // fc3DUseExtrusionColor: otherwise the sides take the fill colour.
-        let color = if props.flag(prop::THREE_D_OBJECT_BOOLS, 1).unwrap_or(false) {
+        let stored = wordart && props.get(prop::C3D_EXTRUSION_COLOR).is_some();
+        let color = if stored || props.flag(prop::THREE_D_OBJECT_BOOLS, 1).unwrap_or(false) {
             let c = self.color(props.get(prop::C3D_EXTRUSION_COLOR).unwrap_or(0x0080_8080), props, scope, 0);
             format!(r#"<a:extrusionClr><a:srgbClr val="{:02X}{:02X}{:02X}"/></a:extrusionClr>"#, c.r, c.g, c.b)
         } else {

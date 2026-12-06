@@ -132,9 +132,12 @@ fn three_d_rotation_none_imports_as_before() {
         let p = import(RECTANGLE, &own);
         assert_eq!(only(&p).effects, None, "{own:?}");
     }
-    // Unturned 3-D WordArt: the text body carries no 3-D of its own.
+    // Unturned 3-D WordArt: the oblique 3-D goes on the letters (the text body), no `a:rot`, and
+    // the box carries none (see tests_wordart_three_d.rs).
     let p = import(TEXT_PLAIN, &[(prop::THREE_D_OBJECT_BOOLS, F3D)]);
-    assert_eq!(only(&p).text.as_ref().unwrap().body.raw3d, None);
+    let text3d = only(&p).text.as_ref().unwrap().body.raw3d.clone().unwrap();
+    assert!(text3d.contains("legacyOblique") && !text3d.contains("<a:rot "), "{text3d}");
+    assert_eq!(only(&p).effects.as_ref().and_then(|e| e.raw3d.clone()), None);
 }
 
 #[test]
