@@ -17,7 +17,9 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::style::{Compound, Dash, LineEnd, Shadow};
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Action, Align, Anchor, AutoFit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strike, TextBody, TextDir};
+use deckcraft_model::text::{
+    Action, Align, Anchor, AutoFit, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, Strike, TextBody, TextDir,
+};
 use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, PhType, Placeholder, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
