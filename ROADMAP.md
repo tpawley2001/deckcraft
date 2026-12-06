@@ -1,6 +1,6 @@
 # DeckCraft roadmap
 
-> **Last updated:** 2026-12-01 · **Change:** minor (D0748: animated GIFs play every frame: long GIFs are scaled down to fit the frame budget instead of looping their first frames, from #2140. Scores unchanged; earlier: D0735: the slide show opens on the starting slide's transition, from black, from #2100. Scores unchanged; earlier: D0678: zoom tiles show their target slide as it is now and zoom into it in the slide show. Scores unchanged)
+> **Last updated:** 2026-12-04 · **Change:** minor (D0766 (from storytold/deckcraft#435): password-protected `.pptx` files open: MS-OFFCRYPTO standard and agile decryption, and the desktop asks for the password in a dialog that keeps the typed text and shows a wrong password under the field; protected `.ppt` files use the same dialog. Saving still writes an unencrypted copy under a new name. Scores unchanged; earlier: D0748: animated GIFs play every frame: long GIFs are scaled down to fit the frame budget instead of looping their first frames, from #2140. Scores unchanged; earlier: D0735: the slide show opens on the starting slide's transition, from black, from #2100. Scores unchanged)
 
 
 
@@ -63,7 +63,7 @@ EMF/SVG pictures, the data-loss and startup-crash bugs (#60, #40, #59) and the b
 | UI/UX fidelity | ~60% | 30–50 | [docs/ui-parity.md](docs/ui-parity.md) |
 | File formats (PPTX, PDF, legacy, export) | ~58% | 60–110 | [docs/file-format-parity.md](docs/file-format-parity.md) |
 | Hardware (GPU raster, video decode, displays, pens) | ~40% | 25–45 | [docs/hardware-parity.md](docs/hardware-parity.md) |
-| Localization | ~8% | 55–90 + native review | [docs/localization-parity.md](docs/localization-parity.md) |
+| Localization | ~15% | 45–80 + native review | [docs/localization-parity.md](docs/localization-parity.md) |
 | Performance (unmeasured) | ~55% | 10–20 | [docs/hardware-parity.md](docs/hardware-parity.md#performance) |
 | Stability | ~60% | 10–20 | [docs/gaps.md](docs/gaps.md#stability) |
 | Platforms | ~80% | 5–10 | [Downloads in README](README.md#downloads) |
@@ -98,7 +98,7 @@ EMF/SVG pictures, the data-loss and startup-crash bugs (#60, #40, #59) and the b
 
 ## Languages
 
-English only today; no string catalog yet (Ukrainian is in review as PR #34). Detail:
+English and German. Interface text comes from the shared [craft-i18n](https://github.com/storytold/craft-i18n) catalogs (`locales/<lang>/deckcraft.tsv`); the interface follows the system language, or Preferences › Interface language (#15). Detail:
 [docs/localization-parity.md](docs/localization-parity.md).
 
 | Language | Code | UI strings | Status | Hours to full |
@@ -112,11 +112,11 @@ English only today; no string catalog yet (Ukrainian is in review as PR #34). De
 | Portuguese | pt | 0% | none | 3–5 |
 | Indonesian | id | 0% | none | 3–5 |
 | Japanese | ja | 0% | none | 4–7 |
-| German | de | 0% | none | 3–5 |
+| German | de | ~80% | partial | 1–3 |
 | Korean | ko | 0% | none | 4–7 |
 | Vietnamese | vi | 0% | none | 3–5 |
 
-Plus 8–14 h once for the catalog infrastructure. Other languages shipped: none. PowerPoint for Mac
+The catalog infrastructure is in place: a new language is a `deckcraft.tsv` in craft-i18n plus one entry in `LANGUAGES` (`crates/ui-egui/src/i18n.rs`). PowerPoint for Mac
 ships 26.
 
 ## Upcoming
@@ -145,6 +145,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | What landed |
 | 2026-12-01 | D0753: Hide Slide / Show Slide on the thumbnail pane's and Slide Sorter's right-click menu apply to every selected slide when the clicked slide is in a multi-slide selection; the row reads Show Slide only when all of them are hidden (storytold/deckcraft#2553). Scores unchanged. |
+| 2026-12-04 | D0766 (from storytold/deckcraft#435): password-protected `.pptx` files open (MS-OFFCRYPTO standard and agile decryption); the desktop asks for the password in a dialog with an inline retry, the background open hands a locked file back as that prompt, and a protected `.ppt` asks the same way. Fixtures cross-validated against msoffcrypto-tool. |
 | 2026-12-01 | D0749: Animation Pane: with effects picked in the pane, the Animations ribbon's Start, Duration, Delay, Trigger and Effect Options change only those effects (and show blank where they differ); Ctrl/Cmd+Click picks several, Shift+Click a range; `animation.timing` and `animation.options` take `indices` (#2526). Scores unchanged. |
 | 2026-12-01 | D0741: Sections in the thumbnail pane and Slide Sorter: a section left without slides keeps its header bar and takes slides dropped into it (an empty `p14:section` round-trips through .pptx); slides dropped just under a section's header start that section instead of ending the one above, and `slide.move {section}` picks the section from the control channel and MCP; double-clicking a section name in the thumbnail pane renames it in place, one undo step (from storytold/deckcraft#2193). Scores unchanged. |
 | 2026-12-01 | D0732: Save as PowerPoint Picture Presentation (from storytold/deckcraft#2097, #1927): `file.export` format `picture-presentation` and the Save As / Change File Type lists write a .pptx where every slide is one rendered PNG; hidden slides, slide names, the first slide number and document properties are kept. Tests `crates/engine/src/picture_presentation.rs`. Scores unchanged. |
@@ -371,6 +372,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-10-31 | PPTX: a master without `p:txStyles` or a presentation without `p:defaultTextStyle` (LibreOffice writes neither) is saved without them, so text keeps its size and kerning; LibreOffice-written decks now round-trip pixel-exact |
 | 2026-10-31 | PPTX charts: a title's run size wins over its paragraph default (LibreOffice writes a 13 pt default around an 18 pt run) |
 | 2026-10-31 | Save never writes the native format over a `.pptm`/`.ppsm`/`.potm`/`.ppt`/`.odp` it opened: Ctrl+S asks for a new name (offered as .pptx); an explicit path in such a format is refused |
+| 2026-10-28 | Interface languages (#15): DeckCraft reads the craft-i18n catalogs (`CRAFT_I18N_DIR`, pinned in `craft-i18n.rev`), follows the system language and has Preferences › Interface language and `app.language`. German is the first language: ribbon, menus, command palette, status bar, File tab, dialogs and panes |
 | 2026-10-30 | Print-preview tests use the URL emitted by egui and its exact file path; previews are explicitly removed before the macOS process exits |
 | 2026-10-30 | `slide.actions` lists shape click and hover actions and text-run hyperlinks (including table cells and grouped shapes) for audit; listing never runs an action. The UI pane is a follow-up |
 | 2026-10-29 | Slide Show: going back to the previous slide plays the transition of the slide being left, reversed, as PowerPoint does, instead of the previous slide's own entrance transition (#1531); a jump (Go to Slide, links) still plays the target slide's transition |
@@ -545,6 +547,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-04 | minor | Progress log: password-protected `.pptx` and `.ppt` open through a Password dialog (#435); `docs/file-format-parity.md` encryption row `no` → `yes` for reading |
 | 2026-12-01 | trivial | Progress log: Save as Picture Presentation (from storytold/deckcraft#2097); parity scores unchanged |
 | 2026-11-29 | trivial | Progress log: next-slide prefetch covers slides with animated GIFs (#1657); parity scores unchanged |
 | 2026-11-28 | trivial | Progress log: 43 more Lucide icons in Insert › Icons (#1650). Scores unchanged |
@@ -635,6 +638,7 @@ app's JSON control channel (`deckcraft --control PORT`).
 | 2026-10-31 | minor | Missing-image pictures keep their kind and formatting, render a black device hairline and save as `p:pic` with an empty `p:blipFill` and no image relationship. Scores unchanged |
 | 2026-10-31 | minor | chart theme override colours drive scheme fills and the default palette; original theme override bytes, relationships and content types survive save, including chart data edits. Scores unchanged |
 | 2026-10-31 | minor | preserve layout/master transitions; slides inherit layout then master, with explicit none taking precedence. Scores unchanged |
+| 2026-10-28 | minor | Interface languages from craft-i18n with German (#15): Localization ~8% → ~15%, German row partial |
 | 2026-10-30 | trivial | Progress log: read-only slide action inspection; parity scores unchanged |
 | 2026-10-29 | trivial | Progress log: going back in the slide show reverses the left slide's transition (#1531). Scores and milestone names unchanged |
 | 2026-10-29 | trivial | Progress log: the Picture Styles row leaves room for Crop and Size (#1232). Scores and milestone names unchanged |

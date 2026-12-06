@@ -24,6 +24,7 @@ mod keys;
 mod playback;
 
 pub(crate) use commands::GRID_SPACING_RANGE;
+pub(crate) use control::AgentInput;
 pub(crate) use files::FileOperation;
 #[cfg(test)]
 pub(crate) use files::web_image_files;
@@ -138,6 +139,10 @@ impl SlideApp {
         let mut app = Self {
             host,
             control,
+            control_roots: None,
+            agent_input: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agents: None,
             autosave: None,
             notices,
             palette_open: false,
@@ -255,6 +260,45 @@ impl SlideApp {
         self.status = Some((msg.into(), self.clock.now() * 1000.0));
     }
 
+    /// Show a failed command in the status bar, except for the Password prompt's own questions: an
+    /// unlock request is not an error to report, and a rejected password belongs under that
+    /// dialog's field, so the prompt comes back with the text typed and the reason.
+    pub(crate) fn report_error(&mut self, id: &str, params: &Value, e: String) {
+        if e.ends_with(dialogs::NEEDS_PASSWORD) && self.dialog_requested("password") {
+            return;
+        }
+        if matches!(id, "file.open" | "file.openBytes")
+            && e.ends_with(dialogs::INCORRECT)
+            && let Some(name) = params.get("path").or_else(|| params.get("name")).and_then(Value::as_str)
+        {
+            let mut prompt = json!({"name": name});
+            for key in ["path", "data"] {
+                if let Some(v) = params.get(key) {
+                    prompt[key] = v.clone();
+                }
+            }
+            let typed = params.get("password").and_then(Value::as_str);
+            self.open_dialog("password", dialogs::retry_params(&prompt, typed, &dialogs::rejected_password(name, &e)));
+            return;
+        }
+        self.set_status(e);
+    }
+
+    /// After a command succeeded: a deck that opened has answered the Password prompt, so the prompt
+    /// is dismissed; and a deck read with a password cannot be written back encrypted, so the user
+    /// is told once it is open, whatever opened it (File ▸ Open, the prompt, the background read).
+    pub(crate) fn opened(&mut self, id: &str, params: &Value, v: &Value) {
+        if !matches!(id, "file.open" | "file.openBytes" | "file.adopt") {
+            return;
+        }
+        self.dismiss_dialog("password");
+        if v.get("encrypted").and_then(Value::as_bool) == Some(true)
+            && let Some(name) = params.get("path").or_else(|| params.get("name")).and_then(Value::as_str)
+        {
+            self.notify(dialogs::drops_password_note(name));
+        }
+    }
+
     /// Posts a notice through the next shell pass, including over the File and show pages.
     pub fn notify(&mut self, msg: impl Into<String>) {
         self.notices.enqueue(craft::ui::notices::PostedNotice::new(msg));
@@ -306,6 +350,12 @@ impl SlideApp {
     /// Supplies commands and root values once before the frame's first input pass.
     /// Additional layout passes read that input and apply only their own events.
     pub fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Commands the keys and clicks an agent queued fire here, held to its folders.
+        let roots = self.agent_scope();
+        deckcraft_engine::file_access::confine(roots.as_ref(), || self.input_pass(ctx, raw));
+    }
+
+    fn input_pass(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         self.withdraw_if_retargeted(ctx);
         if !Self::root_viewport_admitted(ctx) {
             return;
@@ -357,6 +407,11 @@ impl SlideApp {
 
     /// Pumps background work even while the window is hidden, then runs its one close path.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        let roots = self.agent_scope();
+        deckcraft_engine::file_access::confine(roots.as_ref(), || self.logic_pass(ctx));
+    }
+
+    fn logic_pass(&mut self, ctx: &egui::Context) {
         if !Self::root_viewport_admitted(ctx) {
             return;
         }
@@ -366,7 +421,8 @@ impl SlideApp {
             self.poll_opening();
             self.take_file_answers();
         }
-        self.autosave_if_due(ctx);
+        // AutoRecover writes the app's own folder, also while an agent's input is handled.
+        deckcraft_engine::file_access::unconfined(|| self.autosave_if_due(ctx));
         self.tick_media_clock(ctx);
         // Exit work must finish before the platform quits inside this callback.
         embed::logic(ctx, || {
@@ -380,9 +436,24 @@ impl SlideApp {
 
     /// Lays out the title, ribbon, status and document, or the one active full-window page.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        let roots = self.agent_scope();
+        deckcraft_engine::file_access::confine(roots.as_ref(), || self.ui_pass(ui));
+        self.settle_agent_input(ui.ctx());
+    }
+
+    fn ui_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         if !Self::root_viewport_admitted(&ctx) {
             return;
+        }
+        // The language every label this pass draws is looked up in (Preferences › Language).
+        let lang = crate::i18n::Lang::from_pref(&self.ui.language);
+        crate::i18n::set_current(lang);
+        // craft-ui draws its own words and `Word` labels in the host's language: a new host on a switch.
+        let host_lang = crate::i18n::host_lang(lang);
+        if self.host.i18n().is_some() && self.host.lang() != host_lang {
+            self.host = self.host.with_lang(host_lang);
+            self.host.clone().install(&ctx);
         }
         let started = craft::platform::clock::monotonic_ms();
         self.media.sync_video_textures(&ctx);
@@ -451,7 +522,7 @@ impl SlideApp {
                 &entries,
                 &craft::ui::menu::search::Synonyms::of(&view.words::<craft::ui::menu::search::SearchWords>()),
             );
-            let out = craft::ui::patterns::panels::CommandPalette::new("Command Palette", &entries, &index, Bind::bound(&mut self.palette_open))
+            let out = craft::ui::patterns::panels::CommandPalette::new(tl!("Command Palette"), &entries, &index, Bind::bound(&mut self.palette_open))
                 .state(Bind::bound(&mut self.palette_state))
                 .recents(Bind::bound(&mut self.palette_recents))
                 .show(ui);
