@@ -364,16 +364,12 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
             if style == "linear" {
                 if let Some((edge, middle, b)) = axial_gradient(&resolved) {
                     (style, start, end, border) = ("axial", edge, middle, b);
-                } else if let Some(&(pos, c)) = resolved.get(1) {
-                    if same_rgb(c, c0) {
-                        border = pos;
-                    }
+                } else if let Some(&(pos, _)) = resolved.get(1).filter(|(_, c)| same_rgb(*c, c0)) {
+                    border = pos;
                 }
-            } else if let Some(&(pos, c)) = resolved.len().checked_sub(2).and_then(|i| resolved.get(i)) {
-                // Outer solid band: the colour reaches the edge from `pos` outwards.
-                if same_rgb(c, c1) {
-                    border = 1.0 - pos;
-                }
+            } else if let Some(&(pos, _)) = resolved.len().checked_sub(2).and_then(|i| resolved.get(i)).filter(|(_, c)| same_rgb(*c, c1)) {
+                // Outer solid band: the last colour reaches the edge from `pos` outwards.
+                border = 1.0 - pos;
             }
             let border = format!("{:.0}%", (border.clamp(0.0, 0.99) * 100.0));
             let key = format!("{style}{extra}{}{}/{border}", hex(start), hex(end));
