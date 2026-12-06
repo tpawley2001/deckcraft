@@ -5,7 +5,8 @@
 //! Everything is written with explicit formatting (automatic styles resolved through the
 //! placeholder and theme chain), so the file looks the same without our masters. Gradients keep
 //! their first and last colours; dashes map to ODF stroke dashes; line patterns become hatches
-//! and dotted patterns a blended colour; picture fills become bitmap fills. Charts (and objects
+//! and dotted or textured patterns a tiled two-colour 8×8 bitmap; picture fills become bitmap
+//! fills. Charts (and objects
 //! we only keep) are written as pictures drawn by the caller's hook; audio and video are embedded
 //! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
 //! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
@@ -139,6 +140,8 @@ struct Out<'a> {
     animated: Vec<deckcraft_model::ShapeId>,
     /// Generated pictures: (package path, PNG bytes).
     generated: Vec<(String, Vec<u8>)>,
+    /// Generated pattern tiles: (preset and colours) → package path.
+    pattern_parts: HashMap<String, String>,
     media: Vec<(MediaId, String)>,
     skipped: usize,
 }
@@ -364,12 +367,29 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
                         ("draw:fill-color", hex(bg)),
                     ]
                 }
-                // Dotted and textured patterns: their average colour.
-                None => {
-                    let k = pattern_cover(&pf.preset);
-                    let mix = |a: u8, b: u8| (a as f64 * k + b as f64 * (1.0 - k)).round() as u8;
-                    solid(Rgba { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 255 })
-                }
+                // Dotted and textured patterns: their 8×8 cell as a tiled two-colour bitmap.
+                None => match pattern_bitmap(o, &pf.preset, fg, bg) {
+                    Some(href) => {
+                        let name = o.named("Bitmap_", format!("bmp:{href}"), |n| {
+                        format!("<draw:fill-image draw:name=\"{n}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>", crate::xml::esc_attr(&href))
+                    });
+                        // One pattern cell is one 96-dpi pixel (0.75 pt), so the tile is 6 pt square.
+                        vec![
+                            ("draw:fill", "bitmap".into()),
+                            ("draw:fill-image-name", name),
+                            ("style:repeat", "repeat".into()),
+                            ("draw:fill-image-width", cm(6.0)),
+                            ("draw:fill-image-height", cm(6.0)),
+                            ("draw:fill-color", hex(bg)),
+                        ]
+                    }
+                    // An unknown preset: its average colour.
+                    None => {
+                        let k = pattern_cover(&pf.preset);
+                        let mix = |a: u8, b: u8| (a as f64 * k + b as f64 * (1.0 - k)).round() as u8;
+                        solid(Rgba { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 255 })
+                    }
+                },
             }
         }
         Some(Fill::Picture(pf)) => {
@@ -407,6 +427,33 @@ fn hatch(preset: &str) -> Option<(&'static str, i32, f64)> {
         "diagCross" | "openDmnd" => ("double", 45, 5.0),
         _ => return None,
     })
+}
+
+/// The package path of a preset pattern's 8×8 cell drawn in `fg` on `bg` as a PNG, generating
+/// the part the first time a preset and colour pair is used. `None` for an unknown preset.
+fn pattern_bitmap(o: &mut Out, preset: &str, fg: Rgba, bg: Rgba) -> Option<String> {
+    let key = format!("pattern:{preset}:{:02x}{:02x}{:02x}{:02x}:{:02x}{:02x}{:02x}{:02x}", fg.r, fg.g, fg.b, fg.a, bg.r, bg.g, bg.b, bg.a);
+    if let Some(href) = o.pattern_parts.get(&key) {
+        return Some(href.clone());
+    }
+    let (_, rows) = deckcraft_model::pattern::PRESET_TILES.iter().find(|(n, _)| *n == preset)?;
+    let alpha = fg.a < 255 || bg.a < 255;
+    let mut px = Vec::with_capacity(8 * 8 * 4);
+    for row in rows {
+        for x in 0..8u8 {
+            let c = if row & (0x80 >> x) != 0 { fg } else { bg };
+            px.extend_from_slice(&[c.r, c.g, c.b]);
+            if alpha {
+                px.push(c.a);
+            }
+        }
+    }
+    let color = if alpha { crate::png::ColorType::Rgba } else { crate::png::ColorType::Rgb };
+    let png = crate::png::encode(8, 8, color, &px)?;
+    let href = format!("Pictures/pattern-{}.png", o.pattern_parts.len() + 1);
+    o.generated.push((href.clone(), png));
+    o.pattern_parts.insert(key, href.clone());
+    Some(href)
 }
 
 /// How much of a dotted pattern is foreground (`pct20` → 0.2).
@@ -1345,6 +1392,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         slide: None,
         animated: vec![],
         generated: vec![],
+        pattern_parts: HashMap::new(),
         media: vec![],
         skipped: 0,
     };
