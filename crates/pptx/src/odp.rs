@@ -17,7 +17,7 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Size, Xfrm};
 use deckcraft_model::style::{Dash, LineEnd, Shadow};
 use deckcraft_model::table::{Cell, Row, Table};
-use deckcraft_model::text::{Action, Align, Anchor, Bullet, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, TextBody};
+use deckcraft_model::text::{Action, Align, Anchor, AutoFit, Bullet, Hyperlink, Paragraph, Run, RunKind, RunProps, Spacing, TextBody, TextDir};
 use deckcraft_model::{ColorRef, Effects, Fill, Geom, LayoutType, Line, PhType, Placeholder, Presentation, Shape, ShapeId, ShapeKind, defaults};
 
 use crate::PptxError;
@@ -1018,6 +1018,7 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
                 apply_shadow(cx, pstyle, &mut sh);
                 let mut body = text_body(cx, tb, class == "outline");
                 body_props(cx, pstyle, &mut body);
+                body_fit_and_direction(cx, pstyle, &mut body);
                 default_sizes(&mut body, class);
                 sh.text = Some(body);
                 sh.ph = header_footer_ph(class);
@@ -1047,6 +1048,7 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
                 let mut body = text_body(cx, el, false);
                 body.body.anchor = Some(Anchor::Middle);
                 body_props(cx, style, &mut body);
+                body_fit_and_direction(cx, style, &mut body);
                 for para in &mut body.paragraphs {
                     para.props.align.get_or_insert(Align::Center);
                 }
@@ -1315,6 +1317,30 @@ fn line_height(v: &str) -> Option<Spacing> {
         return Some(Spacing::Pct(n / 100.0));
     }
     length(v).filter(|x| *x >= 0.0).map(Spacing::Pts)
+}
+
+/// Autofit (ODF 1.3 Part 3 §20.89 `draw:auto-grow-height`, §20.110 `draw:fit-to-size`), text
+/// direction (§20.404 `style:writing-mode`) and horizontal centring (§20.121
+/// `draw:textarea-horizontal-align`) from a frame's or shape's style.
+fn body_fit_and_direction(cx: &Ctx, style: Option<&str>, body: &mut TextBody) {
+    let g = |k: &str| cx.styles.get("graphic", style, k).or_else(|| cx.styles.get("presentation", style, k));
+    let shrink = g("fit-to-size").as_deref() == Some("shrink-to-fit") || g("shrink-to-fit").as_deref() == Some("true");
+    let grow = g("auto-grow-height");
+    if shrink {
+        body.body.autofit = Some(AutoFit::Shrink { font_scale: None, line_reduction: 0.0 });
+    } else if grow.as_deref() == Some("true") {
+        body.body.autofit = Some(AutoFit::Shape);
+    } else if grow.as_deref() == Some("false") {
+        body.body.autofit = Some(AutoFit::None);
+    }
+    if g("textarea-horizontal-align").as_deref() == Some("center") {
+        body.body.anchor_ctr = Some(true);
+    }
+    match g("writing-mode").as_deref() {
+        Some("tb-rl") => body.body.vert = Some(TextDir::EaVertical),
+        Some("tb-lr") => body.body.vert = Some(TextDir::MongolianVertical),
+        _ => {}
+    }
 }
 
 /// LibreOffice's sizes for title and outline text that names none.

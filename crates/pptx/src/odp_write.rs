@@ -24,7 +24,7 @@ use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
 use deckcraft_model::style::{Dash, GradientShape, LineEnd};
 use deckcraft_model::table::Table;
-use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody};
+use deckcraft_model::text::{Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody, TextDir};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
 
 use crate::PptxError;
@@ -530,6 +530,25 @@ fn shadow_props(ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// Autofit (ODF 1.3 Part 3 §20.89, §20.110) and text direction (§20.404) of a text body.
+fn fit_and_direction_props(b: &BodyProps) -> Vec<(&'static str, String)> {
+    let mut a = Vec::new();
+    match b.autofit {
+        Some(AutoFit::Shape) => a.push(("draw:auto-grow-height", "true".into())),
+        Some(AutoFit::Shrink { .. }) => {
+            a.push(("draw:auto-grow-height", "false".into()));
+            a.push(("draw:fit-to-size", "shrink-to-fit".into()));
+        }
+        _ => a.push(("draw:auto-grow-height", "false".into())),
+    }
+    match b.vert {
+        Some(TextDir::Vertical | TextDir::EaVertical | TextDir::Stacked) => a.push(("style:writing-mode", "tb-rl".into())),
+        Some(TextDir::MongolianVertical) => a.push(("style:writing-mode", "tb-lr".into())),
+        _ => {}
+    }
+    a
+}
+
 fn graphic_style(o: &mut Out, ctx: &Ctx, shape: &Shape, with_text: bool) -> String {
     let (f, ph) = resolve::fill(ctx, shape);
     let mut a = fill_props(o, ctx, f.as_ref(), ph);
@@ -547,7 +566,7 @@ fn graphic_style(o: &mut Out, ctx: &Ctx, shape: &Shape, with_text: bool) -> Stri
         if b.anchor_ctr == Some(true) {
             a.push(("draw:textarea-horizontal-align", "center".into()));
         }
-        a.push(("draw:auto-grow-height", "false".into()));
+        a.extend(fit_and_direction_props(&b));
         a.push(("draw:auto-grow-width", "false".into()));
         a.push(("fo:wrap-option", if b.wrap == Some(false) { "no-wrap" } else { "wrap" }.into()));
         a.push(("fo:padding-left", cm(b.inset_l.unwrap_or(7.2))));
