@@ -144,8 +144,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
 - **Evidence:** `crates/ppt` opens PowerPoint 97–2003 files (slides, masters, text and styles, shapes,
   pictures, notes, slide transitions with their speed and advance timing, shape and text click/hover actions with their sounds, transition sounds, custom shows and Set Up Slide Show options, tables,
   build animations from each shape's `AnimationInfoAtom`, including dim after the build and by-word /
-  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop), with spin degrees, grow/shrink scale and the to-colour (RGB or scheme index) of colour emphasis effects) but leaves out
-  by/from and HSL emphasis colours, build sounds,
+  by-letter text, slide comments, WordArt text with its font and preset warp, and PowerPoint 2002+ entrance, emphasis, exit and motion-path animations and media commands (Play, Pause, Stop), with spin degrees, grow/shrink scale, the colour of colour emphasis effects (an RGB or scheme-index to-colour or, without one, a scheme-index `colorBy`)
+  and the dim-after colour (RGB or scheme index)) but leaves out from colours and RGB/HSL `colorBy` offsets of emphasis colours,
   chart element builds (they play as one object) and video; OLE objects and charts arrive as their preview pictures, WordArt warps lose their adjust values; PICT
   pictures show their bitmaps and QuickDraw vector drawing (as EMF); all QuickTime images, including JPEGs, show a white outlined box. The document's header and footer settings are read, but the automatic date
   pictures, notes, slide transitions with their speed and advance timing, shape click/hover actions, tables,
@@ -549,6 +549,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0792: legacy `.ppt` animations: the "dim after" colour of a sub-effect also resolves a scheme index (model 2) against the slide's scheme, and a colour emphasis effect with only a by-colour takes a scheme-index `colorBy` as its colour ([MS-PPT] 2.8.55); RGB and HSL `colorBy` offsets are still not read. Tests `crates/ppt/src/tests_pp10_dim_scheme.rs`. Scores unchanged |
 | 2026-12-05 | minor | D0791: `.odp` save writes the master's title and body text styles (levels 1-9: size, bold, italic, colour, latin font, alignment, indents, point spacing) as `presentation`-family styles `<mp>-title` / `<mp>-outline1..9` that the master page's placeholders name (ODF 1.3 Part 3 §16.2); open reads them back into the master. Master bullets still lost. Tests `crates/pptx/tests/odp_master_text_styles.rs`. Scores unchanged |
 | 2026-12-05 | minor | D0790: `.odp` import: `text:list-header` paragraphs and `text:list-level-style-none` levels get an explicit no-bullet (ODF 1.3 Part 3 §5.3.3, §16.33); a `text:list-item text:start-value` restarts the numbering for that item and the rest of the list (§19.880). Tests `crates/pptx/tests/odp_list_headers.rs`. Scores unchanged |
 | 2026-12-05 | minor | D0789: `.odp` import: `draw:enhanced-path` custom shapes evaluate `draw:modifiers` (`$N`) and `draw:equation` formulas (`?name`; operators, view-box identifiers, `abs sqrt sin cos tan atan atan2 min max if`) and turn arcs (`T U A B W V`) and quadrants (`X Y`) into cubic Béziers (ODF 1.3 Part 3 §19.145, §19.170, §19.171); cycles, unknown names and unknown commands still open as rectangles. Tests `crates/pptx/tests/odp_custom_equations.rs`, `crates/pptx/tests/it/odp_enhanced_arcs.rs`. Scores unchanged |
