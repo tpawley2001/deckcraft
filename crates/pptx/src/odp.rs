@@ -869,6 +869,67 @@ fn apply_shadow(cx: &Ctx, style: Option<&str>, sh: &mut Shape) {
     }
 }
 
+/// A signed percentage (`60%`, `-30%`) as a number, `None` when unreadable.
+fn percent(v: &str) -> Option<f64> {
+    v.trim().trim_end_matches('%').trim().parse::<f64>().ok().filter(|x| x.is_finite())
+}
+
+/// A picture frame's graphic-style properties (ODF 1.3 Part 3): crop (`fo:clip`, §20.179), flips
+/// (`style:mirror`, §20.312), transparency (`draw:image-opacity`, §20.142), colour mode
+/// (`draw:color-mode`, §20.135) and brightness/contrast (`draw:luminance` §20.150, `draw:contrast`
+/// §20.134).
+fn picture_props(cx: &Ctx, style: Option<&str>, p: &Presentation, sh: &mut Shape) {
+    let g = |k: &str| cx.styles.get("graphic", style, k);
+    let ShapeKind::Picture { fill } = &mut sh.kind else { return };
+    // `rect(top, right, bottom, left)`, measured on the picture's own size (pixels at 96 dpi).
+    if let Some(clip) = g("clip")
+        && let Some(inner) = clip.trim().strip_prefix("rect(").and_then(|r| r.strip_suffix(')'))
+        && let Some((w, h)) = p.media(fill.media).and_then(|m| crate::odp_write::pixel_size(&m.data))
+    {
+        let v: Vec<f64> = inner
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|t| !t.is_empty())
+            .map(|t| if t == "auto" { 0.0 } else { length(t).unwrap_or(0.0) })
+            .collect();
+        if let [t, r, b, l] = v[..] {
+            let (w, h) = (f64::from(w) * 0.75, f64::from(h) * 0.75);
+            let frac = |inset: f64, size: f64| (inset / size).clamp(0.0, 0.99);
+            fill.crop = [frac(l, w), frac(t, h), frac(r, w), frac(b, h)];
+        }
+    }
+    if let Some(a) = g("image-opacity").as_deref().and_then(percent).map(|a| a.clamp(0.0, 100.0))
+        && a < 100.0
+    {
+        fill.alpha = Some(a / 100.0);
+    }
+    match g("color-mode").as_deref().map(str::trim) {
+        Some("greyscale" | "mono") => fill.adjust.grayscale = true,
+        // Washout: the brightness and contrast PowerPoint uses for that recolour.
+        Some("watermark") => {
+            fill.adjust.brightness = 0.7;
+            fill.adjust.contrast = -0.7;
+        }
+        _ => {}
+    }
+    if let Some(v) = g("luminance").as_deref().and_then(percent) {
+        fill.adjust.brightness = (v / 100.0).clamp(-1.0, 1.0);
+    }
+    if let Some(v) = g("contrast").as_deref().and_then(percent) {
+        fill.adjust.contrast = (v / 100.0).clamp(-1.0, 1.0);
+    }
+    if let Some(m) = g("mirror")
+        && let Some(x) = sh.xfrm.as_mut()
+    {
+        for t in m.split_whitespace() {
+            match t {
+                "horizontal" | "horizontal-on-odd" | "horizontal-on-even" => x.flip_h = true,
+                "vertical" => x.flip_v = true,
+                _ => {}
+            }
+        }
+    }
+}
+
 fn preset_for(kind: &str) -> &'static str {
     match kind {
         "ellipse" | "circle" => "ellipse",
@@ -1057,6 +1118,7 @@ fn shape_of(cx: &mut Ctx, p: &mut Presentation, el: &El, out: &mut Vec<Shape>, d
                 sh.kind = ShapeKind::Picture { fill: deckcraft_model::style::PictureFill { media, ..Default::default() } };
                 sh.descr = el.child("desc").map(|d| d.text()).unwrap_or_default();
                 apply_shadow(cx, style, &mut sh);
+                picture_props(cx, style, p, &mut sh);
                 cx.shapes += 1;
                 out.push(sh);
                 return;
