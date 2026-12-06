@@ -172,7 +172,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   title and legend position but default styling; other chart classes and charts without a local
   table open as their replacement picture. The main sequence's entrance, exit and motion-path
   effects (order, start, delay, duration, target, wipe direction) are read, and click-triggered
-  effects from interactive sequences (`smil:begin="<id>.click"`); other emphasis effects are dropped on open. Arrowheads (`draw:marker-start`/`-end`) and dashed
+  effects from interactive sequences (`smil:begin="<id>.click"`); other emphasis effects and
+  trigger events are dropped on open. Arrowheads (`draw:marker-start`/`-end`) and dashed
   lines open and save. `crates/pptx/src/odp_write.rs` saves (`file.saveAs`, `convert`, Save As):
   slides, text, shapes, connectors, groups, pictures with crops, flips, transparency, greyscale and brightness/contrast, tables, gradients (two-colour linear, mirrored axial
   and radial, with a solid border band; other multi-stop gradients keep their first and last colour), dashes, hatches, picture fills, transitions, notes, media, ink, outer shadows
