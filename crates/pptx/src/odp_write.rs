@@ -1526,10 +1526,93 @@ fn master_page(o: &mut Out, slide_ctx: &Ctx, name: &str, display: &str, w: &mut 
         };
         let xf = resolve::xfrm(&ctx, sh);
         let pos = [("svg:x", cm(xf.x)), ("svg:y", cm(xf.y)), ("svg:width", cm(xf.w)), ("svg:height", cm(xf.h))];
-        let _ =
-            write!(w, "<draw:frame presentation:class=\"{class}\" presentation:placeholder=\"true\"{}><draw:text-box/></draw:frame>", attrs(&pos));
+        let pstyle = format!("{name}-{}", if class == "title" { "title" } else { "outline1" });
+        let _ = write!(
+            w,
+            "<draw:frame presentation:style-name=\"{}\" presentation:class=\"{class}\" presentation:placeholder=\"true\"{}><draw:text-box/></draw:frame>",
+            crate::xml::esc_attr(&pstyle),
+            attrs(&pos)
+        );
     }
     w.push_str("</style:master-page>");
+    presentation_styles(o, &ctx, name);
+}
+
+/// The master's title and body text styles as `presentation`-family styles in `office:styles`
+/// (ODF 1.3 Part 3 §16.2): `<mp>-title` and `<mp>-outline1` .. `<mp>-outline9`, each outline level
+/// inheriting from the one above.
+fn presentation_styles(o: &mut Out, ctx: &Ctx, mp: &str) {
+    let title = level_style(ctx, ctx.master.title_style.level(0));
+    let _ = write!(
+        o.named,
+        "<style:style style:name=\"{}\" style:family=\"presentation\">{title}</style:style>",
+        crate::xml::esc_attr(&format!("{mp}-title"))
+    );
+    for n in 1..=9u8 {
+        let props = level_style(ctx, ctx.master.body_style.level(n - 1));
+        let parent =
+            if n >= 2 { format!(" style:parent-style-name=\"{}\"", crate::xml::esc_attr(&format!("{mp}-outline{}", n - 1))) } else { String::new() };
+        let _ = write!(
+            o.named,
+            "<style:style style:name=\"{}\" style:family=\"presentation\"{parent}>{props}</style:style>",
+            crate::xml::esc_attr(&format!("{mp}-outline{n}"))
+        );
+    }
+}
+
+/// Paragraph and text properties of one list level; unset fields write nothing.
+fn level_style(ctx: &Ctx, lv: Option<&deckcraft_model::text::LevelStyle>) -> String {
+    let Some(lv) = lv else { return String::new() };
+    let (pp, rp) = (&lv.para, &lv.run);
+    let mut pa: Vec<(&str, String)> = vec![];
+    if let Some(a) = pp.align {
+        let v = match a {
+            Align::Center => "center",
+            Align::Right => "end",
+            Align::Left => "start",
+            _ => "justify",
+        };
+        pa.push(("fo:text-align", v.into()));
+    }
+    if let Some(v) = pp.margin_left {
+        pa.push(("fo:margin-left", cm(v)));
+    }
+    if let Some(v) = pp.indent {
+        pa.push(("fo:text-indent", cm(v)));
+    }
+    if let Some(v) = spacing(&pp.space_before) {
+        pa.push(("fo:margin-top", v));
+    }
+    if let Some(v) = spacing(&pp.space_after) {
+        pa.push(("fo:margin-bottom", v));
+    }
+    let mut ta: Vec<(&str, String)> = vec![];
+    if let Some(f) = rp.font.as_deref() {
+        let name = ctx.master.theme.font(f);
+        if !name.is_empty() {
+            ta.push(("fo:font-family", name));
+        }
+    }
+    if let Some(sz) = rp.size.filter(|s| s.is_finite()) {
+        ta.push(("fo:font-size", format!("{sz}pt")));
+    }
+    if let Some(b) = rp.bold {
+        ta.push(("fo:font-weight", if b { "bold" } else { "normal" }.into()));
+    }
+    if let Some(i) = rp.italic {
+        ta.push(("fo:font-style", if i { "italic" } else { "normal" }.into()));
+    }
+    if let Some(Fill::Solid { color }) = &rp.fill {
+        ta.push(("fo:color", hex(ctx.color(color, None))));
+    }
+    let mut out = String::new();
+    if !pa.is_empty() {
+        let _ = write!(out, "<style:paragraph-properties{}/>", attrs(&pa));
+    }
+    if !ta.is_empty() {
+        let _ = write!(out, "<style:text-properties{}/>", attrs(&ta));
+    }
+    out
 }
 
 /// Write `p` as an OpenDocument presentation.

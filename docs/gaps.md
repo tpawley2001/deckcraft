@@ -1,6 +1,6 @@
 # Where DeckCraft falls short of PowerPoint
 
-> **Last updated:** 2026-12-05 · **Change:** minor (D0790: `.odp` list headers and `none` list levels open without a bullet; item start values restart numbering. Earlier: D0789: `.odp` custom shapes with equations, modifiers and arcs keep their outline. Earlier: D0787: `.odp` pictures keep crop, flips, transparency, greyscale/washout and brightness/contrast on open and save. Earlier: D0786: `.odp` fill and line transparency, line caps and joins open; caps and joins also save. Earlier: D0785: `.odp` table cell borders and padding open from `.odp`. Earlier: D0781: `.odp` save writes charts as native ODF chart objects. Earlier: D0780: `.odp` footer, date and slide-number placeholders open and survive Save As `.odp`. Scores unchanged; earlier: D0779: `.odp` slide comments open and save. Scores unchanged; earlier: D0778: `.odp` hyperlinks and slide-number/date fields survive open and save. Scores unchanged; earlier: D0766 (from storytold/deckcraft#435): password-protected `.pptx` and `.ppt` open through a Password dialog; encrypting on save is still missing. Scores unchanged; earlier: D0772: `.odp` save writes layouts as real master pages. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
+> **Last updated:** 2026-12-05 · **Change:** minor (D0791: `.odp` master title/body text styles open and save as presentation styles. Earlier: D0790: `.odp` list headers and `none` list levels open without a bullet; item start values restart numbering. Earlier: D0789: `.odp` custom shapes with equations, modifiers and arcs keep their outline. Earlier: D0787: `.odp` pictures keep crop, flips, transparency, greyscale/washout and brightness/contrast on open and save. Earlier: D0786: `.odp` fill and line transparency, line caps and joins open; caps and joins also save. Earlier: D0785: `.odp` table cell borders and padding open from `.odp`. Earlier: D0781: `.odp` save writes charts as native ODF chart objects. Earlier: D0780: `.odp` footer, date and slide-number placeholders open and survive Save As `.odp`. Scores unchanged; earlier: D0779: `.odp` slide comments open and save. Scores unchanged; earlier: D0778: `.odp` hyperlinks and slide-number/date fields survive open and save. Scores unchanged; earlier: D0766 (from storytold/deckcraft#435): password-protected `.pptx` and `.ppt` open through a Password dialog; encrypting on save is still missing. Scores unchanged; earlier: D0772: `.odp` save writes layouts as real master pages. Scores unchanged; earlier: D0771: `.odp` freeform custom shapes open with their `draw:enhanced-path` outline instead of as rectangles. Scores unchanged; earlier: D0765: OpenDocument `.odp` entrance, exit and motion-path animations open. Scores unchanged; earlier: D0769: OpenDocument `.odp` charts open as editable charts. Scores unchanged; earlier: D0768: legacy `.ppt` colour emphasis effects keep their to-colour. Scores unchanged; earlier: D0729: Interactive decks: media-bookmark triggers are read, saved and played in the show. Scores unchanged; earlier: D0764: `.odp` hatch fills open as pattern fills. Scores unchanged)
 
 
 
@@ -164,7 +164,8 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   frames (fonts, bold/italic/underline, colour, lists incl. headers, `none` levels and item restarts, paragraph spacing, line spacing and indents, no-wrap), rectangles, ellipses, preset custom shapes,
   freeform custom-shape outlines (`draw:enhanced-path` with equations, modifiers, arcs and quadrants),
   lines, pictures, tables (widths, fills, merges), groups, rotation and notes; master
-  pages become layouts with their background and decorative shapes. Solid, gradient, picture
+  pages become layouts with their background and decorative shapes, and the first master page's
+  title and outline presentation styles become the master's title and body text styles. Solid, gradient, picture
   and hatch (as line patterns) fills and backgrounds, slide transitions and outer shadows
   (`draw:shadow*`), web and slide hyperlinks and slide-number/date/time fields are read (links and fields also save), as are slide comments (`office:annotation`; also saved); pictures keep crop, flips, transparency, greyscale/washout and brightness/contrast (also saved); footer, date and page-number declarations open as Footer / Date / Slide Number placeholders (saved back as classed frames). Embedded charts (bar, column, line, area,
   pie, doughnut, scatter, radar) open as editable charts from the object's local data table, with
@@ -176,13 +177,14 @@ Bulleted placeholders retain their resolved margins and indents without a synthe
   slides, text, shapes, connectors, groups, pictures with crops, flips, transparency, greyscale and brightness/contrast, tables, gradients (first and last
   colour only), dashes, hatches, picture fills, transitions, notes, media, ink, outer shadows
   (offset, colour, opacity; no blur), entrance, exit and motion-path animations, and each layout
-  in use as a master page (background and graphics written once; slides point at it), and bar,
-  line, area, pie, doughnut, scatter, bubble and radar charts as editable ODF chart objects. Lost on
-  save: other chart kinds become pictures, other effects (inner shadows, glow, soft edges, reflection),
-  emphasis and triggered animations, gradient middle stops, dotted patterns (a blended colour),
-  master text and list styles (slide text keeps explicit formatting).
+  in use as a master page (background and graphics written once; slides point at it) with the
+  master's title and body text styles as presentation styles, and bar, line, area, pie, doughnut,
+  scatter, bubble and radar charts as editable ODF chart objects. Lost on save: other chart kinds
+  become pictures, other effects (inner shadows, glow, soft edges, reflection), emphasis and
+  triggered animations, gradient middle stops, dotted patterns (a blended colour), master list
+  styles (bullets).
 - **Impact:** LibreOffice users and public-sector exchange.
-- **Estimate:** 5–9 h (charts as ODF charts, effects, emphasis animations (read and write), master text styles).
+- **Estimate:** 5–9 h (charts as ODF charts, effects, emphasis animations (read and write), master list styles).
 
 ### No printing
 - **Evidence:** checklist row "Print" is missing; PR #66 (browser print) is open.
@@ -547,6 +549,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-05 | minor | D0791: `.odp` save writes the master's title and body text styles (levels 1-9: size, bold, italic, colour, latin font, alignment, indents, point spacing) as `presentation`-family styles `<mp>-title` / `<mp>-outline1..9` that the master page's placeholders name (ODF 1.3 Part 3 §16.2); open reads them back into the master. Master bullets still lost. Tests `crates/pptx/tests/odp_master_text_styles.rs`. Scores unchanged |
 | 2026-12-05 | minor | D0790: `.odp` import: `text:list-header` paragraphs and `text:list-level-style-none` levels get an explicit no-bullet (ODF 1.3 Part 3 §5.3.3, §16.33); a `text:list-item text:start-value` restarts the numbering for that item and the rest of the list (§19.880). Tests `crates/pptx/tests/odp_list_headers.rs`. Scores unchanged |
 | 2026-12-05 | minor | D0789: `.odp` import: `draw:enhanced-path` custom shapes evaluate `draw:modifiers` (`$N`) and `draw:equation` formulas (`?name`; operators, view-box identifiers, `abs sqrt sin cos tan atan atan2 min max if`) and turn arcs (`T U A B W V`) and quadrants (`X Y`) into cubic Béziers (ODF 1.3 Part 3 §19.145, §19.170, §19.171); cycles, unknown names and unknown commands still open as rectangles. Tests `crates/pptx/tests/odp_custom_equations.rs`, `crates/pptx/tests/it/odp_enhanced_arcs.rs`. Scores unchanged |
 | 2026-12-05 | minor | D0787: `.odp` pictures: crop (`fo:clip`, on the picture's 96 dpi size), flips (`style:mirror`), transparency (`draw:image-opacity`), greyscale and washout (`draw:color-mode`) and brightness/contrast (`draw:luminance`, `draw:contrast`) are read on open and written on save (washout as brightness/contrast). Test `crates/pptx/tests/odp_picture_props.rs`. Scores unchanged |
