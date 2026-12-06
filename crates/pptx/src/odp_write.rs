@@ -448,8 +448,13 @@ fn pattern_bitmap(o: &mut Out, preset: &str, fg: Rgba, bg: Rgba) -> Option<Strin
             }
         }
     }
-    let color = if alpha { crate::png::ColorType::Rgba } else { crate::png::ColorType::Rgb };
-    let png = crate::png::encode(8, 8, color, &px)?;
+    let img = if alpha {
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(8, 8, px)?)
+    } else {
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_raw(8, 8, px)?)
+    };
+    let mut png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
     let href = format!("Pictures/pattern-{}.png", o.pattern_parts.len() + 1);
     o.generated.push((href.clone(), png));
     o.pattern_parts.insert(key, href.clone());
