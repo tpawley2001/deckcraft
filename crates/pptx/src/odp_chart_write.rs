@@ -346,7 +346,7 @@ fn data_points(w: &mut String, i: usize, s: &deckcraft_model::chart::Series) {
             let _ = write!(w, "<chart:data-point chart:repeated=\"{}\"/>", idx - next);
         }
         let _ = write!(w, "<chart:data-point chart:style-name=\"ser{}p{idx}\"/>", i + 1);
-        next = idx + 1;
+        next = idx.saturating_add(1);
     }
 }
 
