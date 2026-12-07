@@ -140,6 +140,8 @@ mod tests_text_camera_pivot;
 #[cfg(test)]
 mod tests_text_oblique_extrusion;
 #[cfg(test)]
+mod tests_text_picture_fill;
+#[cfg(test)]
 mod tests_wild;
 #[cfg(test)]
 mod tests_wmf_masknot_mask;

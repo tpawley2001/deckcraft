@@ -668,6 +668,7 @@ fn text_run(part: &[(Glyph, usize)], chars: &[char], em: f64, color: [u8; 4], bo
         link: false,
         alpha: 1.0,
         gradient: None,
+        picture: None,
         effects: None,
         upright: false,
         label: None,
