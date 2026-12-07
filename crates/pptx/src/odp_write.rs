@@ -9,10 +9,11 @@
 //! are written as embedded, editable chart objects with their data (see `odp_chart_write`), with the
 //! caller's hook drawing their replacement picture; other charts and objects we only keep are
 //! written as pictures drawn by the hook; audio and video are embedded
-//! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
-//! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
+//! as plugins; ink strokes become polylines; entrance, exit, motion-path and the Spin, Grow/Shrink,
+//! Transparency and Fill Color emphasis animations become ODF animation nodes (other entrance and
+//! exit effects fall back to a fade). A shape's outer shadow
 //! becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
-//! yet: other effects (inner shadows, glow, soft edges, reflection), emphasis animations.
+//! yet: other effects (inner shadows, glow, soft edges, reflection), other emphasis animations.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -341,6 +342,34 @@ fn geometry(g: &Geom) -> String {
     }
 }
 
+/// Colours equal ignoring alpha.
+fn same_rgb(a: Rgba, b: Rgba) -> bool {
+    (a.r, a.g, a.b) == (b.r, b.g, b.b)
+}
+
+/// A mirrored linear gradient (sorted, resolved stops `A@0 .. B@0.5 .. A@1`, symmetric about the
+/// middle) as ODF 1.3 `draw:style="axial"`: (edge colour, middle colour, border), where the border
+/// is the share of the gradient length kept solid in the edge colour, split between both edges.
+fn axial_gradient(stops: &[(f64, Rgba)]) -> Option<(Rgba, Rgba, f64)> {
+    const TOL: f64 = 0.01;
+    if stops.len() < 3 {
+        return None;
+    }
+    let (&(_, edge), &(_, last)) = (stops.first()?, stops.last()?);
+    if !same_rgb(edge, last) {
+        return None;
+    }
+    let &(_, middle) = stops.iter().find(|(p, c)| (p - 0.5).abs() <= TOL && !same_rgb(*c, edge))?;
+    let symmetric = stops
+        .iter()
+        .all(|&(p, c)| (same_rgb(c, edge) || same_rgb(c, middle)) && stops.iter().any(|&(q, d)| (q - (1.0 - p)).abs() <= TOL && same_rgb(c, d)));
+    if !symmetric {
+        return None;
+    }
+    let solid = stops.iter().filter(|(p, c)| *p <= 0.5 + TOL && same_rgb(*c, edge)).map(|(p, _)| *p).fold(0.0_f64, f64::max);
+    Some((edge, middle, 2.0 * solid))
+}
+
 fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec<(&'static str, String)> {
     let solid = |c: Rgba| {
         let mut v = vec![("draw:fill", "solid".to_string()), ("draw:fill-color", hex(c))];
@@ -354,8 +383,8 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
         Some(Fill::Gradient(g)) if g.stops.len() >= 2 => {
             let mut stops = g.stops.clone();
             stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
-            let (Some(first), Some(last)) = (stops.first(), stops.last()) else { return vec![("draw:fill", "none".into())] };
-            let (c0, c1) = (ctx.color(&first.color, ph), ctx.color(&last.color, ph));
+            let resolved: Vec<(f64, Rgba)> = stops.iter().map(|s| (s.pos, ctx.color(&s.color, ph))).collect();
+            let (Some(&(_, c0)), Some(&(_, c1))) = (resolved.first(), resolved.last()) else { return vec![("draw:fill", "none".into())] };
             let (style, extra) = match &g.shape {
                 // DrawingML: degrees clockwise from left→right; ODF: tenths counter-clockwise from top→bottom.
                 GradientShape::Linear { angle, .. } => {
@@ -369,11 +398,22 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
             };
             // A path gradient runs from its centre (DrawingML's first stop) outwards; ODF's radial
             // runs from the border (start) to the centre (end).
-            let (start, end) = if style == "linear" { (c0, c1) } else { (c1, c0) };
-            let key = format!("{style}{extra}{}{}", hex(start), hex(end));
+            let (mut style, mut start, mut end, mut border) = if style == "linear" { (style, c0, c1, 0.0) } else { (style, c1, c0, 0.0) };
+            if style == "linear" {
+                if let Some((edge, middle, b)) = axial_gradient(&resolved) {
+                    (style, start, end, border) = ("axial", edge, middle, b);
+                } else if let Some(&(pos, _)) = resolved.get(1).filter(|(_, c)| same_rgb(*c, c0)) {
+                    border = pos;
+                }
+            } else if let Some(&(pos, _)) = resolved.len().checked_sub(2).and_then(|i| resolved.get(i)).filter(|(_, c)| same_rgb(*c, c1)) {
+                // Outer solid band: the last colour reaches the edge from `pos` outwards.
+                border = 1.0 - pos;
+            }
+            let border = format!("{:.0}%", (border.clamp(0.0, 0.99) * 100.0));
+            let key = format!("{style}{extra}{}{}/{border}", hex(start), hex(end));
             let name = o.named("Gradient_", key, |n| {
                 format!(
-                    "<draw:gradient draw:name=\"{n}\" draw:style=\"{style}\"{extra} draw:start-color=\"{}\" draw:end-color=\"{}\" draw:start-intensity=\"100%\" draw:end-intensity=\"100%\" draw:border=\"0%\"/>",
+                    "<draw:gradient draw:name=\"{n}\" draw:style=\"{style}\"{extra} draw:start-color=\"{}\" draw:end-color=\"{}\" draw:start-intensity=\"100%\" draw:end-intensity=\"100%\" draw:border=\"{border}\"/>",
                     hex(start),
                     hex(end)
                 )
@@ -1332,7 +1372,53 @@ fn anim_kind(a: &deckcraft_model::anim::Animation) -> Option<(&'static str, Stri
         AnimClass::Entrance => Some(("entrance", format!("ooo-entrance-{}", if filter.is_none() { "appear" } else { "fade-in" }), filter)),
         AnimClass::Exit => Some(("exit", format!("ooo-exit-{}", if filter.is_none() { "disappear" } else { "fade-out" }), filter)),
         AnimClass::Path => a.path.as_ref().map(|_| ("motion-path", "ooo-motionpath-custom".to_string(), None)),
+        AnimClass::Emphasis => {
+            let id = match a.effect.as_str() {
+                "spin" => "spin",
+                "growShrink" => "grow-and-shrink",
+                "transparency" => "transparency",
+                "fillColor" => "fill-color",
+                _ => return None,
+            };
+            Some(("emphasis", format!("ooo-emphasis-{id}"), None))
+        }
         _ => None,
+    }
+}
+
+/// A finite amount, or the effect's default.
+fn amount_or(a: &deckcraft_model::anim::Animation, default: f64) -> f64 {
+    a.amount.filter(|v| v.is_finite()).unwrap_or(default)
+}
+
+/// The child element of a Spin, Grow/Shrink, Transparency or Fill Color effect.
+fn emphasis(ctx: &Ctx, a: &deckcraft_model::anim::Animation, target: &str, dur: u32, w: &mut String) {
+    let head = format!("smil:dur=\"{}\" smil:fill=\"hold\" smil:targetElement=\"{target}\"", secs(dur));
+    match a.effect.as_str() {
+        "spin" => {
+            let deg = amount_or(a, 360.0).clamp(-3600.0, 3600.0).abs();
+            let by = if a.option == "counterClockwise" { -deg } else { deg };
+            let _ = write!(w, "<anim:animateTransform {head} svg:type=\"rotate\" smil:by=\"{by}\"/>");
+        }
+        "growShrink" => {
+            let k = amount_or(a, 1.5).clamp(0.01, 10.0);
+            let (sx, sy) = match a.option.as_str() {
+                "horz" => (k, 1.0),
+                "vert" => (1.0, k),
+                _ => (k, k),
+            };
+            let _ = write!(w, "<anim:animateTransform {head} svg:type=\"scale\" smil:to=\"{sx},{sy}\"/>");
+        }
+        "transparency" => {
+            let o = 1.0 - amount_or(a, 0.5).clamp(0.0, 1.0);
+            let _ = write!(w, "<anim:set {head} smil:attributeName=\"opacity\" smil:to=\"{o}\"/>");
+        }
+        _ => {
+            let c = a.color.clone().unwrap_or(deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Accent2));
+            let c = ctx.color(&c, None);
+            let _ =
+                write!(w, "<anim:animateColor {head} smil:attributeName=\"fill-color\" smil:to=\"{}\" anim:color-interpolation=\"rgb\"/>", hex(c));
+        }
     }
 }
 
@@ -1344,9 +1430,9 @@ fn secs(ms: u32) -> String {
     format!("{}.{:03}s", ms / 1000, ms % 1000)
 }
 
-/// The slide's entrance, exit and motion-path effects as an ODF main sequence: one `par` per
+/// The slide's entrance, exit, motion-path and supported emphasis effects as an ODF main sequence: one `par` per
 /// click, then the effects starting with it (with previous) or after it.
-fn animations(sl: &Slide, w: &mut String) {
+fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
     use deckcraft_model::anim::AnimStart;
     let list: Vec<_> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
     if list.is_empty() {
@@ -1424,6 +1510,7 @@ fn animations(sl: &Slide, w: &mut String) {
                     secs(end)
                 );
             }
+            "emphasis" => emphasis(ctx, a, &target, dur, w),
             _ => {
                 let path: String = a.path.as_deref().unwrap_or("").split_whitespace().filter(|t| *t != "E").collect::<Vec<_>>().join(" ");
                 let _ = write!(
@@ -1798,7 +1885,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             }
             body.push_str("</draw:text-box></draw:frame></presentation:notes>");
         }
-        animations(sl, &mut body);
+        animations(&ctx, sl, &mut body);
         body.push_str("</draw:page>");
     }
     write_show_settings(p, &mut body);
