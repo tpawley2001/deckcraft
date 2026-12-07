@@ -407,14 +407,25 @@ pub(crate) fn draw_extrusion(
     raw: &str,
     paras: &[(usize, ParaState)],
 ) {
-    let (Some(ex), Some(cam)) = (crate::extrude::from_raw(raw), crate::camera::from_raw(raw)) else { return };
+    let Some(ex) = crate::extrude::from_raw(raw) else { return };
     let (w, h) = (frame.width(), frame.height());
-    let Some(turn) = crate::camera::affine(&cam, w, h).filter(|t| t.determinant().abs() > 1e-9) else { return };
-    let lit = crate::light::Lighting::from_raw(raw);
+    let turned =
+        crate::camera::from_raw(raw).and_then(|cam| crate::camera::affine(&cam, w, h).filter(|t| t.determinant().abs() > 1e-9).map(|t| (cam, t)));
+    let turn = turned.map(|(_, t)| t);
+    let oblique = if turn.is_none() { crate::camera::legacy_oblique(raw) } else { None };
+    if turn.is_none() && oblique.is_none() {
+        return;
+    }
+    let lit = match oblique {
+        Some(_) => crate::light::Lighting::legacy_oblique(raw).unwrap_or_else(|| crate::light::Lighting::from_raw(raw)),
+        None => crate::light::Lighting::from_raw(raw),
+    };
     let m = text_transform(m, tr, l.rotation);
     let origin = Affine::translate(-frame.origin().to_vec2());
     for run in &l.runs {
-        if run.alpha <= 0.0 || run.color.a == 0 {
+        let filled = run.alpha > 0.0 && run.color.a != 0;
+        // Under a legacy oblique camera an unfilled run still sweeps its outline's colour.
+        if !filled && (oblique.is_none() || run.outline.is_none()) {
             continue;
         }
         let ps = paras.iter().find(|(p, _)| *p == run.para).map(|(_, s)| *s).unwrap_or_default();
@@ -433,9 +444,30 @@ pub(crate) fn draw_extrusion(
         if outline.elements().is_empty() {
             continue;
         }
-        let side = crate::extrude::side_color(rctx, &ex, Some(run.color));
         let pre = m * Affine::translate(frame.origin().to_vec2());
-        crate::extrude::draw(ctx, &outline, w, h, &cam, ex.depth, pre, turn, side, &lit);
+        match (turned, oblique) {
+            (Some((cam, turn)), _) => {
+                let side = crate::extrude::side_color(rctx, &ex, Some(run.color));
+                crate::extrude::draw(ctx, &outline, w, h, &cam, ex.depth, pre, turn, side, &lit);
+            }
+            (None, Some(dir)) => {
+                // The back face moves along the preset's direction on the page, whatever the
+                // shape's rotation or flips: map the page offset back into text space.
+                let c = pre.as_coeffs();
+                let lin = Affine::new([c[0], c[1], c[2], c[3], 0.0, 0.0]);
+                if lin.determinant().abs() <= 1e-12 {
+                    continue;
+                }
+                let out = dir * (ex.depth * crate::camera::LEGACY_OBLIQUE_SKEW * crate::scale_of(pre));
+                let offset = (lin.inverse() * out.to_point()).to_vec2();
+                let face = (filled && run.gradient.is_none()).then_some(run.color);
+                let line = run.outline.map(|(c, _)| c);
+                if let Some(side) = crate::extrude::oblique_side_color(rctx, &ex, face, face.is_none(), line) {
+                    crate::extrude::draw_oblique(ctx, &outline, pre, offset, side, &lit);
+                }
+            }
+            (None, None) => {}
+        }
     }
 }
 

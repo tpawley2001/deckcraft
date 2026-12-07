@@ -79,6 +79,17 @@ pub fn warp_of(shape_type: u16) -> Option<&'static str> {
     }
 }
 
+/// The DrawingML adjust values (`prstTxWarp` guide values, 1/100000 units) of a WordArt shape's
+/// stored `adjustValue`, empty to keep the preset's default. Only the fade, slant, inflate /
+/// deflate, can and plain warps are mapped: their handle measures the same fraction of the box in
+/// the 21600-unit shape space as the DrawingML guide does of 100000. Others keep their defaults.
+pub fn warp_adj(shape_type: u16, props: &Props) -> Vec<f64> {
+    if !matches!(shape_type, 136 | 160 | 161 | 168..=175) {
+        return Vec::new();
+    }
+    props.get(prop::ADJUST_VALUE).map_or_else(Vec::new, |v| vec![(f64::from(v as i32) * 100_000.0 / 21_600.0).round()])
+}
+
 /// The geometry text of a WordArt shape, `None` when it is not WordArt or has no text.
 pub fn word_art(shape_type: u16, props: &Props) -> Option<WordArt> {
     let warp = warp_of(shape_type)?;

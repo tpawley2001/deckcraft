@@ -5,7 +5,7 @@
 //! Everything is written with explicit formatting (automatic styles resolved through the
 //! placeholder and theme chain), so the file looks the same without our masters. Gradients keep
 //! their first and last colours; dashes map to ODF stroke dashes; line patterns become hatches
-//! and dotted patterns a blended colour; picture fills become bitmap fills. Charts of the kinds ODF has
+//! and dotted or textured patterns a tiled two-colour 8×8 bitmap; picture fills become bitmap fills. Charts of the kinds ODF has
 //! are written as embedded, editable chart objects with their data (see `odp_chart_write`), with the
 //! caller's hook drawing their replacement picture; other charts and objects we only keep are
 //! written as pictures drawn by the hook; audio and video are embedded
@@ -175,6 +175,8 @@ struct Out<'a> {
     animated: Vec<deckcraft_model::ShapeId>,
     /// Generated pictures: (package path, PNG bytes).
     generated: Vec<(String, Vec<u8>)>,
+    /// Generated pattern tiles: (preset and colours) → package path.
+    pattern_parts: HashMap<String, String>,
     /// Embedded chart objects in write order (`Object N`): content.xml and replacement picture.
     objects: Vec<(String, Option<Vec<u8>>)>,
     media: Vec<(MediaId, String)>,
@@ -441,12 +443,29 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
                         ("draw:fill-color", hex(bg)),
                     ]
                 }
-                // Dotted and textured patterns: their average colour.
-                None => {
-                    let k = pattern_cover(&pf.preset);
-                    let mix = |a: u8, b: u8| (a as f64 * k + b as f64 * (1.0 - k)).round() as u8;
-                    solid(Rgba { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 255 })
-                }
+                // Dotted and textured patterns: their 8×8 cell as a tiled two-colour bitmap.
+                None => match pattern_bitmap(o, &pf.preset, fg, bg) {
+                    Some(href) => {
+                        let name = o.named("Bitmap_", format!("bmp:{href}"), |n| {
+                            format!("<draw:fill-image draw:name=\"{n}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>", crate::xml::esc_attr(&href))
+                        });
+                        // One pattern cell is one 96-dpi pixel (0.75 pt), so the tile is 6 pt square.
+                        vec![
+                            ("draw:fill", "bitmap".into()),
+                            ("draw:fill-image-name", name),
+                            ("style:repeat", "repeat".into()),
+                            ("draw:fill-image-width", cm(6.0)),
+                            ("draw:fill-image-height", cm(6.0)),
+                            ("draw:fill-color", hex(bg)),
+                        ]
+                    }
+                    // An unknown preset: its average colour.
+                    None => {
+                        let k = pattern_cover(&pf.preset);
+                        let mix = |a: u8, b: u8| (a as f64 * k + b as f64 * (1.0 - k)).round() as u8;
+                        solid(Rgba { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 255 })
+                    }
+                },
             }
         }
         Some(Fill::Picture(pf)) => {
@@ -484,6 +503,38 @@ fn hatch(preset: &str) -> Option<(&'static str, i32, f64)> {
         "diagCross" | "openDmnd" => ("double", 45, 5.0),
         _ => return None,
     })
+}
+
+/// The package path of a preset pattern's 8×8 cell drawn in `fg` on `bg` as a PNG, generating
+/// the part the first time a preset and colour pair is used. `None` for an unknown preset.
+fn pattern_bitmap(o: &mut Out, preset: &str, fg: Rgba, bg: Rgba) -> Option<String> {
+    let key = format!("pattern:{preset}:{:02x}{:02x}{:02x}{:02x}:{:02x}{:02x}{:02x}{:02x}", fg.r, fg.g, fg.b, fg.a, bg.r, bg.g, bg.b, bg.a);
+    if let Some(href) = o.pattern_parts.get(&key) {
+        return Some(href.clone());
+    }
+    let (_, rows) = deckcraft_model::pattern::PRESET_TILES.iter().find(|(n, _)| *n == preset)?;
+    let alpha = fg.a < 255 || bg.a < 255;
+    let mut px = Vec::with_capacity(8 * 8 * 4);
+    for row in rows {
+        for x in 0..8u8 {
+            let c = if row & (0x80 >> x) != 0 { fg } else { bg };
+            px.extend_from_slice(&[c.r, c.g, c.b]);
+            if alpha {
+                px.push(c.a);
+            }
+        }
+    }
+    let img = if alpha {
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(8, 8, px)?)
+    } else {
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_raw(8, 8, px)?)
+    };
+    let mut png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    let href = format!("Pictures/pattern-{}.png", o.pattern_parts.len() + 1);
+    o.generated.push((href.clone(), png));
+    o.pattern_parts.insert(key, href.clone());
+    Some(href)
 }
 
 /// How much of a dotted pattern is foreground (`pct20` → 0.2).
@@ -1430,15 +1481,69 @@ fn secs(ms: u32) -> String {
     format!("{}.{:03}s", ms / 1000, ms % 1000)
 }
 
+/// An effect `anim_kind` can write, with its kind.
+type Kinded<'a> = (&'a deckcraft_model::anim::Animation, (&'static str, String, Option<Filter>));
+
 /// The slide's entrance, exit, motion-path and supported emphasis effects as an ODF main sequence: one `par` per
-/// click, then the effects starting with it (with previous) or after it.
+/// click, then the effects starting with it (with previous) or after it. Effects started by clicking
+/// another shape follow as interactive sequences, one per click group, begun by `shape{N}.click`.
 fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
-    use deckcraft_model::anim::AnimStart;
-    let list: Vec<_> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
-    if list.is_empty() {
+    let list: Vec<Kinded> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
+    let groups = trigger_groups(sl);
+    if list.is_empty() && groups.is_empty() {
         return;
     }
-    w.push_str("<anim:par presentation:node-type=\"timing-root\"><anim:seq presentation:node-type=\"main-sequence\">");
+    w.push_str("<anim:par presentation:node-type=\"timing-root\">");
+    if !list.is_empty() {
+        w.push_str("<anim:seq presentation:node-type=\"main-sequence\">");
+        click_groups(ctx, &list, false, w);
+        w.push_str("</anim:seq>");
+    }
+    for (trigger, group) in &groups {
+        let _ = write!(
+            w,
+            "<anim:seq presentation:node-type=\"interactive-sequence\" smil:begin=\"shape{0}.click\" smil:end=\"shape{0}.click\">",
+            trigger.0
+        );
+        click_groups(ctx, group, true, w);
+        w.push_str("</anim:seq>");
+    }
+    w.push_str("</anim:par>");
+}
+
+/// The slide's writable effects started by clicking a shape on the slide, split into click groups
+/// (each on-click effect starts a new group for its trigger; the first effect of a trigger always
+/// does), ordered by the first appearance of each group's first effect.
+fn trigger_groups(sl: &Slide) -> Vec<(deckcraft_model::ShapeId, Vec<Kinded<'_>>)> {
+    use deckcraft_model::anim::{AnimStart, TriggerEvent};
+    let mut groups: Vec<(deckcraft_model::ShapeId, Vec<Kinded>)> = Vec::new();
+    let mut current: Vec<(deckcraft_model::ShapeId, usize)> = Vec::new();
+    for a in &sl.animations {
+        let Some(t) = a.trigger.filter(|_| a.trigger_event == TriggerEvent::Click) else { continue };
+        if deckcraft_model::find_shape(&sl.shapes, t).is_none() {
+            continue;
+        }
+        let Some(k) = anim_kind(a) else { continue };
+        let at = current.iter().find(|(id, _)| *id == t).map(|c| c.1);
+        match at.filter(|_| a.start != AnimStart::OnClick).and_then(|i| groups.get_mut(i)) {
+            Some(g) => g.1.push((a, k)),
+            None => {
+                let i = groups.len();
+                groups.push((t, vec![(a, k)]));
+                match current.iter_mut().find(|(id, _)| *id == t) {
+                    Some(c) => c.1 = i,
+                    None => current.push((t, i)),
+                }
+            }
+        }
+    }
+    groups
+}
+
+/// Writes `list` as click groups (the inside of a main or interactive sequence). An interactive
+/// sequence's first group begins with its trigger's click, so at `0s`.
+fn click_groups(ctx: &Ctx, list: &[Kinded], interactive: bool, w: &mut String) {
+    use deckcraft_model::anim::AnimStart;
     let mut open_click = false;
     let mut open_group = false;
     let mut group_start = 0u32;
@@ -1452,7 +1557,7 @@ fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
             if open_click {
                 w.push_str("</anim:par>");
             }
-            let begin = if a.start == AnimStart::OnClick { "indefinite" } else { "0s" };
+            let begin = if a.start == AnimStart::OnClick && !(interactive && i == 0) { "indefinite" } else { "0s" };
             let _ = write!(w, "<anim:par smil:begin=\"{begin}\" smil:fill=\"hold\">");
             open_click = true;
             open_group = false;
@@ -1529,7 +1634,6 @@ fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
     if open_click {
         w.push_str("</anim:par>");
     }
-    w.push_str("</anim:seq></anim:par>");
 }
 
 fn package(files: Vec<(String, Vec<u8>, bool)>) -> Result<Vec<u8>, PptxError> {
@@ -1792,6 +1896,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         slide: None,
         animated: vec![],
         generated: vec![],
+        pattern_parts: HashMap::new(),
         objects: vec![],
         media: vec![],
         skipped: 0,
@@ -1818,6 +1923,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             }
         };
         o.animated = sl.animations.iter().filter(|a| anim_kind(a).is_some()).map(|a| a.shape).collect();
+        o.animated.extend(trigger_groups(sl).iter().map(|g| g.0));
         // Without its own background the slide shows its master page's.
         let mut a = match &sl.background {
             Some(_) => {

@@ -26,6 +26,7 @@ aes = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 zeroize = { workspace = true }
+image = { workspace = true }
 
 [dev-dependencies]
 deckcraft-anim = { workspace = true }
@@ -33,5 +34,4 @@ deckcraft-engine = { workspace = true }
 serde_json = { workspace = true }
 deckcraft-color = { workspace = true }
 deckcraft-geom = { workspace = true }
-image = { workspace = true }
 zip = { workspace = true }

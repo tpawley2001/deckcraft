@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 
 use deckcraft_color::ColorScheme;
-use deckcraft_model::chart::{Chart, ChartType};
+use deckcraft_model::chart::{Chart, ChartType, LabelParts};
 use deckcraft_model::style::Fill;
 
 use crate::xml::{esc, esc_attr};
@@ -128,27 +128,9 @@ pub(crate) fn content(c: &Chart, width: &str, height: &str, scheme: &ColorScheme
     let mut w = String::new();
     let _ = write!(w, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content{} office:version=\"1.3\">", ns());
     w.push_str("<office:automatic-styles>");
-    let _ = write!(w, "<style:style style:name=\"ch1\" style:family=\"chart\"><style:chart-properties{props}/></style:style>");
-    let fills: Vec<Option<String>> = c
-        .series
-        .iter()
-        .map(|s| match &s.fill {
-            Some(Fill::Solid { color }) => {
-                let rgb = color.resolve(scheme, None);
-                Some(format!("#{:02x}{:02x}{:02x}", rgb.r, rgb.g, rgb.b))
-            }
-            _ => None,
-        })
-        .collect();
-    for (i, f) in fills.iter().enumerate() {
-        if let Some(f) = f {
-            let _ = write!(
-                w,
-                "<style:style style:name=\"ser{}\" style:family=\"chart\"><style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"{f}\"/></style:style>",
-                i + 1
-            );
-        }
-    }
+    let _ = write!(w, "<style:style style:name=\"ch1\" style:family=\"chart\"><style:chart-properties{props}{}/></style:style>", gap_overlap(c));
+    let ser_styles: Vec<bool> = c.series.iter().enumerate().map(|(i, s)| series_style(&mut w, c, i, s, scheme)).collect();
+    let axis_style = y_axis_style(&mut w, c);
     w.push_str("</office:automatic-styles><office:body><office:chart>");
     let _ = write!(w, "<chart:chart svg:width=\"{width}\" svg:height=\"{height}\" chart:class=\"{class}\">");
     if let Some(t) = c.title.as_deref().filter(|t| !t.is_empty()) {
@@ -167,11 +149,12 @@ pub(crate) fn content(c: &Chart, width: &str, height: &str, scheme: &ColorScheme
         if !xy && rows > 0 {
             let _ = write!(w, "<chart:categories table:cell-range-address=\"{}\"/>", esc_attr(&range(0, 1, 0, rows)));
         }
-        w.push_str("</chart:axis><chart:axis chart:dimension=\"y\" chart:name=\"primary-y\"/>");
+        let style = if axis_style { " chart:style-name=\"axy\"" } else { "" };
+        let _ = write!(w, "</chart:axis><chart:axis chart:dimension=\"y\" chart:name=\"primary-y\"{style}/>");
     }
     for i in 0..c.series.len() {
         let vc = 1 + i * per;
-        let style = if fills.get(i).is_some_and(Option::is_some) { format!(" chart:style-name=\"ser{}\"", i + 1) } else { String::new() };
+        let style = if ser_styles.get(i).copied().unwrap_or(false) { format!(" chart:style-name=\"ser{}\"", i + 1) } else { String::new() };
         // Bubbles: the values are the sizes, the first domain the y values and the second the x
         // values (§11.11); scatter: the values are y and the domain x.
         let values_col = if bubble { vc + 1 } else { vc };
@@ -186,11 +169,14 @@ pub(crate) fn content(c: &Chart, width: &str, height: &str, scheme: &ColorScheme
             }
             let _ = write!(w, "<chart:domain table:cell-range-address=\"{}\"/>", esc_attr(&range(0, 1, 0, rows)));
         }
+        if let Some(s) = c.series.get(i) {
+            data_points(&mut w, i, s);
+        }
         w.push_str("</chart:series>");
     }
-    w.push_str("</chart:plot-area></chart:chart>");
+    w.push_str("</chart:plot-area>");
 
-    // The local table.
+    // The local table (a child of `chart:chart`, §11.1).
     let _ = write!(w, "<table:table table:name=\"{TABLE}\">");
     w.push_str("<table:table-header-columns><table:table-column/></table:table-header-columns>");
     if ncols > 1 {
@@ -218,8 +204,150 @@ pub(crate) fn content(c: &Chart, width: &str, height: &str, scheme: &ColorScheme
         }
         w.push_str("</table:table-row>");
     }
-    w.push_str("</table:table-rows></table:table></office:chart></office:body></office:document-content>");
+    w.push_str("</table:table-rows></table:table></chart:chart></office:chart></office:body></office:document-content>");
     Some(w)
+}
+
+/// A solid fill's colour as `#rrggbb`.
+fn solid_hex(f: &Fill, scheme: &ColorScheme) -> Option<String> {
+    match f {
+        Fill::Solid { color } => {
+            let rgb = color.resolve(scheme, None);
+            Some(format!("#{:02x}{:02x}{:02x}", rgb.r, rgb.g, rgb.b))
+        }
+        _ => None,
+    }
+}
+
+/// `draw:fill` / `draw:fill-color` for a fill we can write (solid or none), else "".
+fn fill_attrs(f: Option<&Fill>, scheme: &ColorScheme) -> String {
+    match f {
+        Some(Fill::None) => " draw:fill=\"none\"".into(),
+        Some(f) => solid_hex(f, scheme).map(|h| format!(" draw:fill=\"solid\" draw:fill-color=\"{h}\"")).unwrap_or_default(),
+        None => String::new(),
+    }
+}
+
+/// Kinds whose series draw a line (`svg:stroke-color` is the series line).
+fn has_series_line(kind: ChartType) -> bool {
+    use ChartType as T;
+    matches!(kind, T::Line | T::LineMarkers | T::StackedLine | T::PercentLine | T::Scatter | T::Radar | T::RadarMarkers)
+}
+
+fn is_bar(kind: ChartType) -> bool {
+    use ChartType as T;
+    matches!(kind, T::Column | T::StackedColumn | T::PercentColumn | T::Bar | T::StackedBar | T::PercentBar)
+}
+
+/// The plot area's `chart:gap-width` / `chart:overlap` (percent) when they differ from the
+/// defaults; bar and column charts only.
+fn gap_overlap(c: &Chart) -> String {
+    let d = Chart::default();
+    let mut s = String::new();
+    if !is_bar(c.kind) {
+        return s;
+    }
+    let pct = |v: f64| (v * 100.0).round() as i64;
+    if c.gap_width.is_finite() && pct(c.gap_width) != pct(d.gap_width) {
+        let _ = write!(s, " chart:gap-width=\"{}\"", pct(c.gap_width).clamp(0, 500));
+    }
+    if c.overlap.is_finite() && pct(c.overlap) != pct(d.overlap) {
+        let _ = write!(s, " chart:overlap=\"{}\"", pct(c.overlap).clamp(-100, 100));
+    }
+    s
+}
+
+/// The value axis' style `axy` when the chart fixes any of its scale; whether one was written.
+fn y_axis_style(w: &mut String, c: &Chart) -> bool {
+    let mut props = String::new();
+    for (v, auto, key) in
+        [(c.y_min, "auto-minimum", "minimum"), (c.y_max, "auto-maximum", "maximum"), (c.y_major, "auto-interval-major", "interval-major")]
+    {
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            let _ = write!(props, " chart:{auto}=\"false\" chart:{key}=\"{v}\"");
+        }
+    }
+    if props.is_empty() || matches!(c.kind, ChartType::Pie | ChartType::Doughnut) {
+        return false;
+    }
+    let _ = write!(w, "<style:style style:name=\"axy\" style:family=\"chart\"><style:chart-properties{props}/></style:style>");
+    true
+}
+
+/// `chart:data-label-*` attributes for a series' labels, or "" when it shows none.
+fn label_attrs(c: &Chart, s: &deckcraft_model::chart::Series) -> String {
+    if !s.data_labels.unwrap_or(c.data_labels) {
+        return String::new();
+    }
+    let parts = s.label_parts.clone().or_else(|| c.label_parts.clone()).unwrap_or(LabelParts { value: true, ..Default::default() });
+    let number = match (parts.value, parts.percent) {
+        (true, true) => "value-and-percentage",
+        (false, true) => "percentage",
+        (true, false) => "value",
+        (false, false) => "none",
+    };
+    let mut a = format!(" chart:data-label-number=\"{number}\"");
+    if parts.category {
+        a.push_str(" chart:data-label-text=\"true\"");
+    }
+    if parts.series_name {
+        a.push_str(" chart:data-label-series=\"true\"");
+    }
+    a
+}
+
+/// Series `i`'s style `ser{i+1}` (fill, line colour, data labels) and its data points' styles
+/// `ser{i+1}p{idx}`; whether the series style was written.
+fn series_style(w: &mut String, c: &Chart, i: usize, s: &deckcraft_model::chart::Series, scheme: &ColorScheme) -> bool {
+    let mut graphic = fill_attrs(s.fill.as_ref(), scheme);
+    if has_series_line(c.kind)
+        && let Some(f) = s.line.as_ref().and_then(|l| l.fill.as_ref())
+    {
+        match f {
+            Fill::None => graphic.push_str(" draw:stroke=\"none\""),
+            f => {
+                if let Some(h) = solid_hex(f, scheme) {
+                    let _ = write!(graphic, " draw:stroke=\"solid\" svg:stroke-color=\"{h}\"");
+                }
+            }
+        }
+    }
+    let labels = label_attrs(c, s);
+    let n = i + 1;
+    for (idx, f) in &s.point_fills {
+        let a = fill_attrs(Some(f), scheme);
+        if !a.is_empty() {
+            let _ = write!(w, "<style:style style:name=\"ser{n}p{idx}\" style:family=\"chart\"><style:graphic-properties{a}/></style:style>");
+        }
+    }
+    if graphic.is_empty() && labels.is_empty() {
+        return false;
+    }
+    let _ = write!(w, "<style:style style:name=\"ser{n}\" style:family=\"chart\">");
+    if !labels.is_empty() {
+        let _ = write!(w, "<style:chart-properties{labels}/>");
+    }
+    if !graphic.is_empty() {
+        let _ = write!(w, "<style:graphic-properties{graphic}/>");
+    }
+    w.push_str("</style:style>");
+    true
+}
+
+/// Series `i`'s `chart:data-point` elements, in point order, for its point fills (§11.18); runs of
+/// points without their own fill are one `chart:repeated` element.
+fn data_points(w: &mut String, i: usize, s: &deckcraft_model::chart::Series) {
+    let mut idxs: Vec<usize> = s.point_fills.iter().filter(|(_, f)| matches!(f, Fill::Solid { .. } | Fill::None)).map(|(i, _)| *i).collect();
+    idxs.sort_unstable();
+    idxs.dedup();
+    let mut next = 0usize;
+    for idx in idxs {
+        if idx > next {
+            let _ = write!(w, "<chart:data-point chart:repeated=\"{}\"/>", idx - next);
+        }
+        let _ = write!(w, "<chart:data-point chart:style-name=\"ser{}p{idx}\"/>", i + 1);
+        next = idx.saturating_add(1);
+    }
 }
 
 /// A minimal `Object N/styles.xml`.
