@@ -852,7 +852,13 @@ fn compare(s: &mut Session, p: &Value) -> Result<Value> {
         s.push_step(crate::HistoryEntry { label: "Merge Comments".into(), doc: before, selection, vertex_kind });
     }
     let st = s.doc_mut()?;
-    st.compare = Some(crate::compare::Compare { name, revised: Arc::new(revised), by_position, rejected: Default::default(), rejected_text: Default::default() });
+    st.compare = Some(crate::compare::Compare {
+        name,
+        revised: Arc::new(revised),
+        by_position,
+        rejected: Default::default(),
+        rejected_text: Default::default(),
+    });
     s.ui_requests.push(UiRequest::Pane { id: "revisions".into() });
     let mut out = revisions_json(s.doc()?)?;
     if let Some(o) = out.as_object_mut() {
