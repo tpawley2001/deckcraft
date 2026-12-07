@@ -79,11 +79,11 @@ fn text_edits(ui: &mut Ui, changes: &[Value]) -> Option<(&'static str, Value)> {
                 continue;
             }
             let label = sc["label"].as_str().unwrap_or("");
-            Text::new(label).show(ui);
+            Text::new(label.to_owned()).show(ui);
             for (text, e) in edits.iter().enumerate() {
                 let detail = e["detail"].as_str().unwrap_or("");
                 Row::new().show(ui, |ui, _| {
-                    Text::new(detail).show(ui);
+                    Text::new(detail.to_owned()).show(ui);
                     let params = json!({"index": index, "shape": shape, "text": text});
                     if Button::new(tl!("Accept")).show(ui).clicked() {
                         picked = Some(("review.accept", params.clone()));
