@@ -105,8 +105,8 @@ fn the_right_password_opens_the_deck_and_warns_about_saving() {
     h.state_mut().run("file.open", json!({"path": ENCRYPTED, "password": PASSWORD})).unwrap();
     h.run_steps(2);
     assert!(prompt(&h).is_none(), "the dialog closes once the deck opens");
-    // The app cannot write an encrypted package back, so the user is told before they save.
-    assert!(notices(&h).iter().any(|t| t.contains("can't encrypt on save")), "{:?}", notices(&h));
+    // Save asks for a new name and keeps the password: the user is told before they save.
+    assert!(notices(&h).iter().any(|t| t.contains("keeps the password")), "{:?}", notices(&h));
     let doc = h.state().session.active().expect("the deck opened");
     assert_eq!(doc.doc.slides.len(), 3);
     assert_eq!(doc.doc.slides[0].title(), "Encrypted fixture");
@@ -185,7 +185,7 @@ fn a_locked_deck_opened_in_the_background_asks_for_the_password() {
     let doc = h.state().session.active().expect("the deck opened");
     assert_eq!(doc.doc.slides.len(), 3);
     assert_eq!(doc.path, None);
-    assert!(notices(&h).iter().any(|t| t.contains("can't encrypt on save")), "{:?}", notices(&h));
+    assert!(notices(&h).iter().any(|t| t.contains("keeps the password")), "{:?}", notices(&h));
 }
 
 /// A protected deck dropped as bytes retries on the queue with the bytes it came with.
@@ -206,4 +206,20 @@ fn a_bytes_open_retries_with_its_data() {
     let doc = h.state().session.active().expect("the deck opened");
     assert_eq!(doc.doc.slides.len(), 3);
     assert_eq!(doc.path, None, "data has no file to save back to");
+}
+
+/// File › Info › Encrypt with Password opens its dialog; two different entries are refused with
+/// the reason, and matching ones protect the deck.
+#[test]
+fn encrypt_with_password_opens_its_dialog_and_refuses_a_mismatch() {
+    let mut h = harness();
+    h.state_mut().run("file.new", json!({})).unwrap();
+    h.state_mut().run("file.encryptWithPassword", json!({})).unwrap();
+    h.run_steps(2);
+    assert!(crate::dialogs::open_keys(&h.ctx).iter().any(|key| key == "encryptPassword"), "the dialog is up");
+    let err = h.state_mut().run("file.encryptWithPassword", json!({"password": "one", "confirm": "two"})).unwrap_err();
+    assert!(err.contains("The passwords don't match"), "{err}");
+    assert!(h.state().session.active().unwrap().password.is_none());
+    h.state_mut().run("file.encryptWithPassword", json!({"password": "one", "confirm": "one"})).unwrap();
+    assert!(h.state().session.active().unwrap().password.is_some());
 }

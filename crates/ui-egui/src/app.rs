@@ -285,8 +285,8 @@ impl SlideApp {
     }
 
     /// After a command succeeded: a deck that opened has answered the Password prompt, so the prompt
-    /// is dismissed; and a deck read with a password cannot be written back encrypted, so the user
-    /// is told once it is open, whatever opened it (File ▸ Open, the prompt, the background read).
+    /// is dismissed; and a deck read with a password is saved under a new name, still encrypted, so
+    /// the user is told once it is open, whatever opened it (File ▸ Open, the prompt, the background read).
     pub(crate) fn opened(&mut self, id: &str, params: &Value, v: &Value) {
         if !matches!(id, "file.open" | "file.openBytes" | "file.adopt") {
             return;
@@ -295,7 +295,7 @@ impl SlideApp {
         if v.get("encrypted").and_then(Value::as_bool) == Some(true)
             && let Some(name) = params.get("path").or_else(|| params.get("name")).and_then(Value::as_str)
         {
-            self.notify(dialogs::drops_password_note(name));
+            self.notify(dialogs::opened_with_password_note(name));
         }
     }
 

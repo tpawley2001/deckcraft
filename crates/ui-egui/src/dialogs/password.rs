@@ -15,14 +15,11 @@ pub(crate) const NEEDS_PASSWORD: &str = ": this file is password-protected";
 /// The engine's message for a rejected password ([`deckcraft_engine::EngineError::WrongPassword`]).
 pub(crate) const INCORRECT: &str = ": incorrect password";
 
-/// What the user is told when a deck opened with a password is saved: the app cannot write an
-/// encrypted package, so saving drops the protection the file had.
-pub(crate) fn drops_password_note(name: &str) -> String {
+/// What the user is told when a deck opened with a password is open: Save asks for a new name
+/// (the original is never written over) and the copy keeps the password.
+pub(crate) fn opened_with_password_note(name: &str) -> String {
     let label = std::path::Path::new(name).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string());
-    format!(
-        "{label}: opened decrypted — {} can't encrypt on save, so Save will ask for a new file name; the original stays protected",
-        deckcraft_engine::brand::APP_NAME
-    )
+    format!("{label}: opened with its password — Save will ask for a new file name and keeps the password on the copy; the original is left as it is")
 }
 
 /// The message under a rejected password field. The engine reports a bad password as

@@ -259,6 +259,19 @@ pub struct DocState {
     /// The slide whose editor's consecutive notes changes share one undo step.
     pub notes_run: Option<SlideId>,
     notes_before: Option<Arc<Presentation>>,
+    /// The password Save encrypts `.pptx` packages with (File › Info › Encrypt with Password, or
+    /// the one the file was opened with); `None` saves an unprotected file.
+    pub password: Option<DocPassword>,
+}
+
+/// A document password. Its `Debug` hides the text, so logging a document never leaks it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct DocPassword(pub String);
+
+impl std::fmt::Debug for DocPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DocPassword(..)")
+    }
 }
 
 static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -291,6 +304,7 @@ impl DocState {
             autocorrected: None,
             notes_run: None,
             notes_before: None,
+            password: None,
         }
     }
     pub fn is_dirty(&self) -> bool {
@@ -835,6 +849,7 @@ impl Session {
             let mut kept = params.clone();
             if let Some(o) = kept.as_object_mut() {
                 o.remove("password");
+                o.remove("confirm");
             }
             self.journal.push((id.to_string(), kept));
             if self.journal.len() > 10_000 {

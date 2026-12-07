@@ -4,7 +4,7 @@
 //! `craft-cfb` crate, which bounds every chain and falls back to a UTF-16 name search when a
 //! damaged file's directory cannot be followed.
 
-use craft_cfb::{ENDOFCHAIN as END_OF_CHAIN, MAXREGSECT as MAX_REG_SECT, SIGNATURE};
+use craft_cfb::{DIFSECT, ENDOFCHAIN as END_OF_CHAIN, FATSECT, FREESECT, MAXREGSECT as MAX_REG_SECT, SIGNATURE};
 
 /// DIFAT sectors followed at most.
 const MAX_DIFAT_SECTORS: usize = 1024;
@@ -260,6 +260,289 @@ impl<'a> Compound<'a> {
     }
 }
 
+// -------------------------------------------------------------------------------------------------
+// Writing ([MS-CFB] version 3: 512-byte sectors, 64-byte mini sectors, 4096-byte mini stream cutoff).
+
+const W_SECTOR: usize = 512;
+const W_MINI: usize = 64;
+const W_CUTOFF: usize = 4096;
+/// Sector ids per FAT sector.
+const W_PER: usize = W_SECTOR / 4;
+/// FAT sector ids the header holds; the rest go in DIFAT sectors of 127 ids and a next pointer.
+const HEADER_DIFAT: usize = 109;
+const ROOT_OBJECT: u8 = 5;
+const STORAGE_OBJECT: u8 = 1;
+const RED: u8 = 0;
+const BLACK: u8 = 1;
+
+struct WNode<'a> {
+    name: String,
+    kind: u8,
+    data: &'a [u8],
+    children: Vec<usize>,
+    left: u32,
+    right: u32,
+    color: u8,
+    start: u32,
+}
+
+fn sectors_for(bytes: usize, size: usize) -> usize {
+    bytes.div_ceil(size)
+}
+
+/// `count` contiguous sectors from `start`, chained in `fat`.
+fn chain(fat: &mut [u32], start: usize, count: usize) {
+    for i in 0..count {
+        let next = if i + 1 == count { END_OF_CHAIN } else { (start + i + 1) as u32 };
+        if let Some(slot) = fat.get_mut(start + i) {
+            *slot = next;
+        }
+    }
+}
+
+/// Link `sorted` (children in sibling order) as a balanced binary search tree coloured as a valid
+/// red-black tree (§2.6.4): every node black except the deepest level of a tree that is not full.
+/// Returns the subtree's root.
+fn link_siblings(nodes: &mut [WNode<'_>], sorted: &[usize], depth: u32, red_depth: Option<u32>) -> u32 {
+    if sorted.is_empty() {
+        return NO_STREAM;
+    }
+    let mid = sorted.len() / 2;
+    let left = link_siblings(nodes, sorted.get(..mid).unwrap_or(&[]), depth + 1, red_depth);
+    let right = link_siblings(nodes, sorted.get(mid + 1..).unwrap_or(&[]), depth + 1, red_depth);
+    let Some(&id) = sorted.get(mid) else { return NO_STREAM };
+    if let Some(n) = nodes.get_mut(id) {
+        n.left = left;
+        n.right = right;
+        n.color = if red_depth == Some(depth) { RED } else { BLACK };
+    }
+    id as u32
+}
+
+/// A compound file holding `streams`: `(path, contents)` pairs, the path `/`-separated below the
+/// root (storages on the way are created). Layout: header, FAT, DIFAT, directory, mini FAT, mini
+/// stream, then the streams of 4096 bytes or more in the order given, each contiguous.
+pub(crate) fn write_compound(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
+    let mut nodes = vec![WNode {
+        name: "Root Entry".into(),
+        kind: ROOT_OBJECT,
+        data: &[],
+        children: vec![],
+        left: NO_STREAM,
+        right: NO_STREAM,
+        color: BLACK,
+        start: END_OF_CHAIN,
+    }];
+    for (path, data) in streams {
+        let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+        let mut cur = 0usize;
+        for (k, part) in parts.iter().enumerate() {
+            craft_cfb::validate_name(part).map_err(|e| e.to_string())?;
+            let last = k + 1 == parts.len();
+            let existing = nodes
+                .get(cur)
+                .and_then(|n| n.children.iter().copied().find(|&c| nodes.get(c).is_some_and(|x| craft_cfb::compare_names(&x.name, part).is_eq())));
+            cur = match existing {
+                Some(c) if !last && nodes.get(c).is_some_and(|x| x.kind == STORAGE_OBJECT) => c,
+                Some(_) => return Err(format!("duplicate compound file entry {path:?}")),
+                None => {
+                    let id = nodes.len();
+                    let kind = if last { STREAM_OBJECT } else { STORAGE_OBJECT };
+                    let data: &[u8] = if last { data } else { &[] };
+                    nodes.push(WNode {
+                        name: (*part).into(),
+                        kind,
+                        data,
+                        children: vec![],
+                        left: NO_STREAM,
+                        right: NO_STREAM,
+                        color: BLACK,
+                        start: END_OF_CHAIN,
+                    });
+                    if let Some(parent) = nodes.get_mut(cur) {
+                        parent.children.push(id);
+                    }
+                    id
+                }
+            };
+        }
+    }
+
+    // Mini stream: every stream under the cutoff, in 64-byte mini sectors.
+    let mut mini_fat: Vec<u32> = Vec::new();
+    for n in nodes.iter_mut().filter(|n| n.kind == STREAM_OBJECT && n.data.len() < W_CUTOFF) {
+        let count = sectors_for(n.data.len(), W_MINI);
+        if count > 0 {
+            n.start = mini_fat.len() as u32;
+            let start = mini_fat.len();
+            mini_fat.resize(start + count, 0);
+            chain(&mut mini_fat, start, count);
+        }
+    }
+    let mini_bytes = mini_fat.len() * W_MINI;
+
+    let n_dir = sectors_for(nodes.len() * 128, W_SECTOR);
+    let n_minifat = sectors_for(mini_fat.len() * 4, W_SECTOR);
+    let n_ministream = sectors_for(mini_bytes, W_SECTOR);
+    let big: Vec<usize> = (0..nodes.len()).filter(|&i| nodes.get(i).is_some_and(|n| n.kind == STREAM_OBJECT && n.data.len() >= W_CUTOFF)).collect();
+    let n_big: usize = big.iter().filter_map(|&i| nodes.get(i)).map(|n| sectors_for(n.data.len(), W_SECTOR)).sum();
+    let rest = n_dir + n_minifat + n_ministream + n_big;
+
+    // The FAT covers itself and the DIFAT: grow both until they agree.
+    let (mut n_fat, mut n_difat) = (0usize, 0usize);
+    loop {
+        let fat = sectors_for(n_fat + n_difat + rest, W_PER);
+        let difat = sectors_for(fat.saturating_sub(HEADER_DIFAT), W_PER - 1);
+        if (fat, difat) == (n_fat, n_difat) {
+            break;
+        }
+        (n_fat, n_difat) = (fat, difat);
+    }
+    let total = n_fat + n_difat + rest;
+    if total >= MAX_REG_SECT as usize {
+        return Err("too large for a compound file".into());
+    }
+
+    let difat_start = n_fat;
+    let dir_start = difat_start + n_difat;
+    let minifat_start = dir_start + n_dir;
+    let ministream_start = minifat_start + n_minifat;
+    let mut next = ministream_start + n_ministream;
+
+    let mut fat = vec![FREESECT; n_fat * W_PER];
+    for slot in fat.iter_mut().take(n_fat) {
+        *slot = FATSECT;
+    }
+    for slot in fat.iter_mut().skip(difat_start).take(n_difat) {
+        *slot = DIFSECT;
+    }
+    chain(&mut fat, dir_start, n_dir);
+    chain(&mut fat, minifat_start, n_minifat);
+    chain(&mut fat, ministream_start, n_ministream);
+    for &i in &big {
+        let Some(n) = nodes.get_mut(i) else { continue };
+        let count = sectors_for(n.data.len(), W_SECTOR);
+        n.start = next as u32;
+        chain(&mut fat, next, count);
+        next += count;
+    }
+    if let Some(root) = nodes.first_mut()
+        && n_ministream > 0
+    {
+        root.start = ministream_start as u32;
+    }
+
+    // Sibling trees.
+    for parent in 0..nodes.len() {
+        let mut kids = nodes.get(parent).map(|n| n.children.clone()).unwrap_or_default();
+        kids.sort_by(|&a, &b| match (nodes.get(a), nodes.get(b)) {
+            (Some(x), Some(y)) => craft_cfb::compare_names(&x.name, &y.name),
+            _ => std::cmp::Ordering::Equal,
+        });
+        let n = kids.len();
+        let max_depth = if n == 0 { 0 } else { usize::BITS - 1 - n.leading_zeros() };
+        let full = n.checked_add(1).is_some_and(usize::is_power_of_two);
+        let red_depth = (!full && max_depth > 0).then_some(max_depth);
+        let top = link_siblings(&mut nodes, &kids, 0, red_depth);
+        if let Some(p) = nodes.get_mut(parent) {
+            p.children = vec![top as usize];
+        }
+    }
+
+    // Header (§2.2).
+    let mut out = Vec::with_capacity((total + 1) * W_SECTOR);
+    out.extend_from_slice(&SIGNATURE);
+    out.extend_from_slice(&[0; 16]);
+    out.extend_from_slice(&0x003Eu16.to_le_bytes());
+    out.extend_from_slice(&3u16.to_le_bytes());
+    out.extend_from_slice(&0xFFFEu16.to_le_bytes());
+    out.extend_from_slice(&9u16.to_le_bytes());
+    out.extend_from_slice(&6u16.to_le_bytes());
+    out.extend_from_slice(&[0; 6]);
+    out.extend_from_slice(&0u32.to_le_bytes()); // directory sectors: 0 in version 3
+    out.extend_from_slice(&(n_fat as u32).to_le_bytes());
+    out.extend_from_slice(&(dir_start as u32).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&(W_CUTOFF as u32).to_le_bytes());
+    out.extend_from_slice(&(if n_minifat > 0 { minifat_start as u32 } else { END_OF_CHAIN }).to_le_bytes());
+    out.extend_from_slice(&(n_minifat as u32).to_le_bytes());
+    out.extend_from_slice(&(if n_difat > 0 { difat_start as u32 } else { END_OF_CHAIN }).to_le_bytes());
+    out.extend_from_slice(&(n_difat as u32).to_le_bytes());
+    for i in 0..HEADER_DIFAT {
+        out.extend_from_slice(&(if i < n_fat { i as u32 } else { FREESECT }).to_le_bytes());
+    }
+
+    // FAT, then DIFAT sectors (127 FAT sector ids and the next DIFAT sector each).
+    for v in &fat {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    let mut extra = (HEADER_DIFAT..n_fat).map(|i| i as u32);
+    for d in 0..n_difat {
+        for _ in 0..W_PER - 1 {
+            out.extend_from_slice(&extra.next().unwrap_or(FREESECT).to_le_bytes());
+        }
+        let next = if d + 1 == n_difat { END_OF_CHAIN } else { (difat_start + d + 1) as u32 };
+        out.extend_from_slice(&next.to_le_bytes());
+    }
+
+    // Directory (§2.6).
+    for n in &nodes {
+        let units: Vec<u16> = n.name.encode_utf16().collect();
+        let mut name = [0u8; 64];
+        for (slot, u) in name.chunks_exact_mut(2).zip(&units) {
+            slot.copy_from_slice(&u.to_le_bytes());
+        }
+        out.extend_from_slice(&name);
+        out.extend_from_slice(&(((units.len() + 1) * 2) as u16).to_le_bytes());
+        out.push(n.kind);
+        out.push(n.color);
+        out.extend_from_slice(&n.left.to_le_bytes());
+        out.extend_from_slice(&n.right.to_le_bytes());
+        out.extend_from_slice(&n.children.first().map_or(NO_STREAM, |&c| c as u32).to_le_bytes());
+        out.extend_from_slice(&[0; 16 + 4 + 8 + 8]); // class id, state bits, creation and modified times
+        out.extend_from_slice(&n.start.to_le_bytes());
+        let size = match n.kind {
+            ROOT_OBJECT => mini_bytes as u64,
+            STREAM_OBJECT => n.data.len() as u64,
+            _ => 0,
+        };
+        out.extend_from_slice(&size.to_le_bytes());
+    }
+    for _ in nodes.len()..n_dir * W_SECTOR / 128 {
+        out.extend_from_slice(&[0; 64 + 4]);
+        out.extend_from_slice(&[0xFF; 12]);
+        out.extend_from_slice(&[0; 48]);
+    }
+
+    // Mini FAT, mini stream, then the large streams.
+    for v in &mini_fat {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    pad_to(&mut out, W_SECTOR, FREESECT);
+    for n in nodes.iter().filter(|n| n.kind == STREAM_OBJECT && n.data.len() < W_CUTOFF) {
+        out.extend_from_slice(n.data);
+        pad_to(&mut out, W_MINI, 0);
+    }
+    pad_to(&mut out, W_SECTOR, 0);
+    for &i in &big {
+        if let Some(n) = nodes.get(i) {
+            out.extend_from_slice(n.data);
+            pad_to(&mut out, W_SECTOR, 0);
+        }
+    }
+    Ok(out)
+}
+
+/// Pad `out` to a multiple of `size` with `fill` (a little-endian u32 pattern, or zero bytes).
+fn pad_to(out: &mut Vec<u8>, size: usize, fill: u32) {
+    let bytes = fill.to_le_bytes();
+    let mut k = 0usize;
+    while !out.len().is_multiple_of(size) {
+        out.push(bytes.get(k % 4).copied().unwrap_or(0));
+        k += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -366,5 +649,21 @@ mod tests {
         let err = deckcraft_engine::cmd::file::open_presentation("Old.ppt", &ppt).unwrap_err().to_string();
         assert!(!err.contains("password"), "{err}");
         assert!(err.contains("legacy binary PowerPoint"), "{err}");
+    }
+
+    /// The writer's files read back through both readers, nested storages and the mini stream
+    /// included, and a stream large enough to need more than one FAT sector.
+    #[test]
+    fn a_written_compound_file_reads_back() {
+        let big: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let small = b"small stream".to_vec();
+        let file = write_compound(&[("\u{6}Store/Inner/Leaf", &small[..]), ("Big", &big[..]), ("Small", &small[..])]).expect("writes");
+        let cf = Compound::open(&file).expect("our reader opens it");
+        assert_eq!(cf.root_stream_capped("Big", MAX_STREAM).expect("reads"), Some(big.clone()));
+        assert_eq!(cf.root_stream_capped("Small", MAX_STREAM).expect("reads"), Some(small.clone()));
+        let other = craft_cfb::CompoundFile::open(&file).expect("craft-cfb opens it");
+        assert_eq!(other.read_path("\u{6}Store/Inner/Leaf").expect("nested stream"), small);
+        assert_eq!(other.read_path("Big").expect("big stream"), big);
+        assert!(write_compound(&[("A", &small[..]), ("a", &small[..])]).is_err(), "names compare case-insensitively");
     }
 }

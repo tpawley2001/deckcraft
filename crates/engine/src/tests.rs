@@ -6348,6 +6348,7 @@ fn background_loads_are_adopted_through_a_command() {
         native: true,
         damaged: Default::default(),
         encrypted: false,
+        password: None,
     });
     s.execute("file.adopt", &json!({"path": path, "token": other})).unwrap();
     assert_eq!(s.doc().unwrap().doc.slides.len(), 2);
@@ -8992,13 +8993,14 @@ fn the_right_password_opens_the_presentation() {
     assert_eq!(s.documents().len(), before + 1, "the deck is opened as a new document");
     assert_eq!(s.doc().unwrap().doc.slides.len(), 3);
     assert_eq!(s.doc().unwrap().doc.slides[0].title(), "Encrypted fixture");
-    // DeckCraft cannot write an encrypted package back: the UI says so from this flag, before saving.
+    // The UI tells the user from this flag that Save asks for a new name and keeps the password.
     assert_eq!(v["encrypted"], json!(true));
     assert!(!s.ui_requests.iter().any(|r| matches!(r, UiRequest::Dialog { .. })), "no further prompt is needed");
 }
 
-/// DeckCraft cannot encrypt on save, so a deck opened with a password gets no file path: Save asks
-/// for a new name instead of writing an unencrypted package over the protected original.
+/// A deck opened with a password gets no file path: Save asks for a new name instead of writing
+/// over the protected original (the copy is encrypted with the same password, see
+/// `a_deck_opened_with_a_password_saves_encrypted`).
 #[test]
 fn a_deck_opened_with_a_password_has_no_path_to_save_over() {
     let mut s = session();
@@ -9008,6 +9010,58 @@ fn a_deck_opened_with_a_password_has_no_path_to_save_over() {
     assert!(s.doc().unwrap().path.is_none(), "an encrypted source is not the save target");
     assert_eq!(s.execute("file.save", &json!({})).unwrap(), json!({"needsPath": true}));
     assert_eq!(std::fs::metadata(ENCRYPTED_FIXTURE).unwrap().len(), before, "the protected original is untouched");
+}
+
+/// Saving a copy of a deck opened with a password keeps it protected with that password.
+#[test]
+fn a_deck_opened_with_a_password_saves_encrypted() {
+    let mut s = session();
+    s.execute("file.open", &json!({"path": ENCRYPTED_FIXTURE, "password": PASSWORD})).unwrap();
+    assert_eq!(s.execute("file.info", &json!({})).unwrap()["encrypted"], json!(true));
+    let dir = std::env::temp_dir().join(format!("deckcraft-save-encrypted-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("copy.pptx").to_string_lossy().into_owned();
+    let v = s.execute("file.saveAs", &json!({"path": copy})).unwrap();
+    assert_eq!(v["encrypted"], json!(true));
+    let bytes = std::fs::read(&copy).unwrap();
+    assert!(deckcraft_pptx::is_encrypted(&bytes), "the copy is protected");
+    let reopened = deckcraft_pptx::import_with_password(&bytes, Some(PASSWORD)).expect("the same password opens the copy");
+    assert_eq!(reopened.slides.len(), s.doc().unwrap().doc.slides.len());
+    // A later Save to the copy's path keeps encrypting.
+    s.execute("file.save", &json!({})).unwrap();
+    assert!(deckcraft_pptx::is_encrypted(&std::fs::read(&copy).unwrap()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// File › Info › Encrypt with Password: the dialog is asked for, mismatched entries are refused,
+/// a password makes Save write an encrypted package, an empty one removes the protection, and
+/// formats with no encryption refuse to save a protected deck.
+#[test]
+fn encrypt_with_password_protects_later_saves() {
+    let mut s = session();
+    s.execute("file.new", &json!({})).unwrap();
+    assert_eq!(s.execute("file.encryptWithPassword", &json!({})).unwrap(), json!({"needsPassword": true}));
+    assert!(s.ui_requests.iter().any(|r| matches!(r, UiRequest::Dialog { id, .. } if id == "encryptPassword")));
+    let err = s.execute("file.encryptWithPassword", &json!({"password": "a", "confirm": "b"})).unwrap_err();
+    assert!(err.to_string().contains("The passwords don't match"), "{err}");
+    assert!(s.doc().unwrap().password.is_none(), "a mismatch sets nothing");
+
+    s.execute("file.encryptWithPassword", &json!({"password": "Pa55", "confirm": "Pa55"})).unwrap();
+    let (id, params) = s.journal.last().cloned().unwrap();
+    assert_eq!(id, "file.encryptWithPassword");
+    assert!(params.get("password").is_none() && params.get("confirm").is_none(), "journaled a password: {params}");
+    let data = s.execute("file.saveBytes", &json!({"format": "pptx"})).unwrap();
+    let bytes = cmd::base64_decode(data["data"].as_str().unwrap()).unwrap();
+    assert!(deckcraft_pptx::is_encrypted(&bytes));
+    assert!(matches!(deckcraft_pptx::import_with_password(&bytes, Some("wrong")), Err(deckcraft_pptx::PptxError::WrongPassword)));
+    deckcraft_pptx::import_with_password(&bytes, Some("Pa55")).expect("opens with the password");
+    let err = s.execute("file.saveBytes", &json!({"format": "odp"})).unwrap_err();
+    assert!(err.to_string().contains("password"), "{err}");
+
+    s.execute("file.encryptWithPassword", &json!({"password": ""})).unwrap();
+    let data = s.execute("file.saveBytes", &json!({"format": "pptx"})).unwrap();
+    let bytes = cmd::base64_decode(data["data"].as_str().unwrap()).unwrap();
+    assert!(deckcraft_pptx::sniff(&bytes), "an empty password saves a plain package");
 }
 
 /// A password is a secret: the journal is kept, replayed and may outlive the session, so it is

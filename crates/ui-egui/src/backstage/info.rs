@@ -115,6 +115,14 @@ pub(super) fn info(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &m
             if task_row(ui, Icon::ResetSlide, "Revert", "Manage Presentation", detail, enabled) {
                 let _ = app.run("file.revert", json!({}));
             }
+            let detail = if v.get("encrypted").and_then(Value::as_bool) == Some(true) {
+                "A password is required to open this presentation."
+            } else {
+                "Require a password to open this presentation when it is saved as a PowerPoint file."
+            };
+            if task_row(ui, Icon::Lock, "Encrypt with Password", "Protect Presentation", detail, true) {
+                let _ = app.run("file.encryptWithPassword", json!({}));
+            }
         });
         Stack::new().show(ui, |ui, _| {
             Text::new(tl!("Properties")).role(TypeRole::Heading).show(ui);

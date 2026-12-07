@@ -28,6 +28,10 @@ sha2 = { workspace = true }
 zeroize = { workspace = true }
 image = { workspace = true }
 
+# The browser build has no OS random source wired in; saving with a password is refused there.
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+getrandom = { workspace = true }
+
 [dev-dependencies]
 deckcraft-anim = { workspace = true }
 deckcraft-engine = { workspace = true }
