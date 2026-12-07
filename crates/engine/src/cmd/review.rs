@@ -58,7 +58,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text,
             insert_synonym
         ),
-        cmd!(noundo "review.compare", "Compare", ["Review", "Compare"], None, "{path} | {name, data: base64} — compare the open deck with another file → {name, changes: [{kind, slide, number, onlyIn?, revised, details, shapes?: [{kind, onlyIn?, id?, revisedId?, label, details}]}]}; a changed slide lists each top-level object's change in `shapes` (`id` the open deck's shape, `revisedId` the file's), each accepted or rejected on its own with `shape`; each change is described from the open deck: `onlyIn: \"deck\"` is in the deck and not in the file, `onlyIn: \"file\"` is in the file and not in the deck, `changed` is in both and differs; `slide` is 0-based, `number` the editor's slide number; review.accept takes the FILE's side, so it deletes what is only in the deck (Accept All keeps the deck's last remaining slide rather than deleting it)", has_doc, compare),
+        cmd!(noundo "review.compare", "Compare", ["Review", "Compare"], None, "{path} | {name, data: base64} — compare the open deck with another file (its comments and replies join the open deck's matching slides at once, one undo step, none twice) → {name, commentsMerged, changes: [{kind, slide, number, onlyIn?, revised, details, shapes?: [{kind, onlyIn?, id?, revisedId?, label, details}]}]}; a changed slide lists each top-level object's change in `shapes` (`id` the open deck's shape, `revisedId` the file's), each accepted or rejected on its own with `shape`; each change is described from the open deck: `onlyIn: \"deck\"` is in the deck and not in the file, `onlyIn: \"file\"` is in the file and not in the deck, `changed` is in both and differs; `slide` is 0-based, `number` the editor's slide number; review.accept takes the FILE's side, so it deletes what is only in the deck (Accept All keeps the deck's last remaining slide rather than deleting it)", has_doc, compare),
         cmd!(query "review.revisions", "Revisions", [], None, "{} → {name, changes: [{kind: inserted|deleted|changed, slide (0-based), number (editor's), onlyIn?: deck|file, revised, details, shapes?: [{kind: inserted|deleted|changed, onlyIn?: deck|file, id? (open deck's shape), revisedId? (file's shape), label, details}]}]}; `onlyIn: deck` = only in the open deck, `file` = only in the compared file; accepting takes the file's side; a changed slide whose object changes are all settled and that differs in nothing else is no longer listed", has_doc, revisions),
         cmd!(
             "review.accept",
@@ -844,9 +844,21 @@ fn compare(s: &mut Session, p: &Value) -> Result<Value> {
     let revised = super::file::open_presentation(&name, &bytes)?;
     let st = s.doc_mut()?;
     let by_position = crate::compare::unrelated(&st.doc, &revised);
+    // The file's comments join the open deck at once (no accept step), as one undo step.
+    let (before, selection) = (st.doc.clone(), st.selection.clone());
+    let merged = s.edit(|doc, _| Ok(crate::compare::merge_comments(doc, &revised, by_position)))?;
+    if merged > 0 {
+        let vertex_kind = s.tool.vertex_kind.clone();
+        s.push_step(crate::HistoryEntry { label: "Merge Comments".into(), doc: before, selection, vertex_kind });
+    }
+    let st = s.doc_mut()?;
     st.compare = Some(crate::compare::Compare { name, revised: Arc::new(revised), by_position, rejected: Default::default() });
     s.ui_requests.push(UiRequest::Pane { id: "revisions".into() });
-    revisions_json(s.doc()?)
+    let mut out = revisions_json(s.doc()?)?;
+    if let Some(o) = out.as_object_mut() {
+        o.insert("commentsMerged".into(), json!(merged));
+    }
+    Ok(out)
 }
 
 fn revisions(s: &mut Session, _: &Value) -> Result<Value> {

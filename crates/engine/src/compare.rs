@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use deckcraft_model::resolve::Ctx;
-use deckcraft_model::{MediaId, Presentation, Shape, ShapeId, ShapeKind, Slide, SlideId};
+use deckcraft_model::{Comment, MediaId, Presentation, Shape, ShapeId, ShapeKind, Slide, SlideId};
 use serde::Serialize;
 
 /// The revised presentation a document is being compared with.
@@ -229,6 +229,54 @@ pub fn diff(cur: &Presentation, rev: &Presentation, by_position: bool) -> Vec<Ch
     }
     out.sort_by_key(|c| (c.slide, c.revised.unwrap_or(0)));
     out
+}
+
+/// The same comment or reply: written by the same author at the same time with the same text.
+fn same_comment(a: &Comment, b: &Comment) -> bool {
+    a.author == b.author && a.date == b.date && a.text == b.text
+}
+
+/// Bring the revised file's comments and replies into the open deck's matching slides (matched as
+/// [`diff`] matches them), leaving out those the open deck already has. Slides only in the file
+/// are skipped: their comments come with them when they are accepted. Returns how many comments
+/// and replies were added.
+pub fn merge_comments(doc: &mut Presentation, rev: &Presentation, by_position: bool) -> usize {
+    let mut added = 0usize;
+    for (i, j) in pairs(doc, rev, by_position) {
+        let (Some(open), Some(theirs)) = (doc.slides.get_mut(i), rev.slides.get(j)) else { continue };
+        let missing = |o: &Slide| {
+            theirs.comments.iter().any(|rc| match o.comments.iter().find(|c| same_comment(c, rc)) {
+                Some(mine) => rc.replies.iter().any(|r| !mine.replies.iter().any(|m| same_comment(m, r))),
+                None => true,
+            })
+        };
+        if !missing(open) {
+            // Untouched slides stay shared with the undo history.
+            continue;
+        }
+        let open = Arc::make_mut(open);
+        for rc in &theirs.comments {
+            match open.comments.iter_mut().find(|c| same_comment(c, rc)) {
+                Some(mine) => {
+                    for reply in &rc.replies {
+                        if !mine.replies.iter().any(|r| same_comment(r, reply)) {
+                            mine.replies.push(reply.clone());
+                            added = added.saturating_add(1);
+                        }
+                    }
+                }
+                None => {
+                    let mut c = rc.clone();
+                    if c.shape.is_some_and(|id| deckcraft_model::find_shape(&open.shapes, id).is_none()) {
+                        c.shape = None;
+                    }
+                    added = added.saturating_add(1).saturating_add(c.replies.len());
+                    open.comments.push(c);
+                }
+            }
+        }
+    }
+    added
 }
 
 fn slide_title(s: &Slide) -> String {
