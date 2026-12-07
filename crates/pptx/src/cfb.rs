@@ -319,10 +319,8 @@ fn link_siblings(nodes: &mut [WNode<'_>], sorted: &[usize], depth: u32, red_dept
     id as u32
 }
 
-/// A compound file holding `streams`: `(path, contents)` pairs, the path `/`-separated below the
-/// root (storages on the way are created). Layout: header, FAT, DIFAT, directory, mini FAT, mini
-/// stream, then the streams of 4096 bytes or more in the order given, each contiguous.
-pub(crate) fn write_compound(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
+/// The root, storages and streams for `streams`' paths, each node listing its children.
+fn entry_tree<'a>(streams: &[(&str, &'a [u8])]) -> Result<Vec<WNode<'a>>, String> {
     let mut nodes = vec![WNode {
         name: "Root Entry".into(),
         kind: ROOT_OBJECT,
@@ -367,6 +365,33 @@ pub(crate) fn write_compound(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, Strin
             };
         }
     }
+    Ok(nodes)
+}
+
+/// Replace each node's child list by the root of its children's sibling tree (§2.6.4).
+fn link_all_siblings(nodes: &mut [WNode<'_>]) {
+    for parent in 0..nodes.len() {
+        let mut kids = nodes.get(parent).map(|n| n.children.clone()).unwrap_or_default();
+        kids.sort_by(|&a, &b| match (nodes.get(a), nodes.get(b)) {
+            (Some(x), Some(y)) => craft_cfb::compare_names(&x.name, &y.name),
+            _ => std::cmp::Ordering::Equal,
+        });
+        let n = kids.len();
+        let max_depth = if n == 0 { 0 } else { usize::BITS - 1 - n.leading_zeros() };
+        let full = n.checked_add(1).is_some_and(usize::is_power_of_two);
+        let red_depth = (!full && max_depth > 0).then_some(max_depth);
+        let top = link_siblings(nodes, &kids, 0, red_depth);
+        if let Some(p) = nodes.get_mut(parent) {
+            p.children = vec![top as usize];
+        }
+    }
+}
+
+/// A compound file holding `streams`: `(path, contents)` pairs, the path `/`-separated below the
+/// root (storages on the way are created). Layout: header, FAT, DIFAT, directory, mini FAT, mini
+/// stream, then the streams of 4096 bytes or more in the order given, each contiguous.
+pub(crate) fn write_compound(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
+    let mut nodes = entry_tree(streams)?;
 
     // Mini stream: every stream under the cutoff, in 64-byte mini sectors.
     let mut mini_fat: Vec<u32> = Vec::new();
@@ -432,22 +457,7 @@ pub(crate) fn write_compound(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, Strin
         root.start = ministream_start as u32;
     }
 
-    // Sibling trees.
-    for parent in 0..nodes.len() {
-        let mut kids = nodes.get(parent).map(|n| n.children.clone()).unwrap_or_default();
-        kids.sort_by(|&a, &b| match (nodes.get(a), nodes.get(b)) {
-            (Some(x), Some(y)) => craft_cfb::compare_names(&x.name, &y.name),
-            _ => std::cmp::Ordering::Equal,
-        });
-        let n = kids.len();
-        let max_depth = if n == 0 { 0 } else { usize::BITS - 1 - n.leading_zeros() };
-        let full = n.checked_add(1).is_some_and(usize::is_power_of_two);
-        let red_depth = (!full && max_depth > 0).then_some(max_depth);
-        let top = link_siblings(&mut nodes, &kids, 0, red_depth);
-        if let Some(p) = nodes.get_mut(parent) {
-            p.children = vec![top as usize];
-        }
-    }
+    link_all_siblings(&mut nodes);
 
     // Header (§2.2).
     let mut out = Vec::with_capacity((total + 1) * W_SECTOR);
@@ -485,11 +495,33 @@ pub(crate) fn write_compound(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, Strin
         out.extend_from_slice(&next.to_le_bytes());
     }
 
-    // Directory (§2.6).
-    for n in &nodes {
+    write_directory(&mut out, &nodes, n_dir, mini_bytes);
+
+    // Mini FAT, mini stream, then the large streams.
+    for v in &mini_fat {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    pad_to(&mut out, W_SECTOR, FREESECT);
+    for n in nodes.iter().filter(|n| n.kind == STREAM_OBJECT && n.data.len() < W_CUTOFF) {
+        out.extend_from_slice(n.data);
+        pad_to(&mut out, W_MINI, 0);
+    }
+    pad_to(&mut out, W_SECTOR, 0);
+    for &i in &big {
+        if let Some(n) = nodes.get(i) {
+            out.extend_from_slice(n.data);
+            pad_to(&mut out, W_SECTOR, 0);
+        }
+    }
+    Ok(out)
+}
+
+/// The directory entries (§2.6), padded to `n_dir` sectors with unused entries.
+fn write_directory(out: &mut Vec<u8>, nodes: &[WNode<'_>], n_dir: usize, mini_bytes: usize) {
+    for n in nodes {
         let units: Vec<u16> = n.name.encode_utf16().collect();
         let mut name = [0u8; 64];
-        for (slot, u) in name.chunks_exact_mut(2).zip(&units) {
+        for (slot, u) in name.as_chunks_mut::<2>().0.iter_mut().zip(&units) {
             slot.copy_from_slice(&u.to_le_bytes());
         }
         out.extend_from_slice(&name);
@@ -513,24 +545,6 @@ pub(crate) fn write_compound(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, Strin
         out.extend_from_slice(&[0xFF; 12]);
         out.extend_from_slice(&[0; 48]);
     }
-
-    // Mini FAT, mini stream, then the large streams.
-    for v in &mini_fat {
-        out.extend_from_slice(&v.to_le_bytes());
-    }
-    pad_to(&mut out, W_SECTOR, FREESECT);
-    for n in nodes.iter().filter(|n| n.kind == STREAM_OBJECT && n.data.len() < W_CUTOFF) {
-        out.extend_from_slice(n.data);
-        pad_to(&mut out, W_MINI, 0);
-    }
-    pad_to(&mut out, W_SECTOR, 0);
-    for &i in &big {
-        if let Some(n) = nodes.get(i) {
-            out.extend_from_slice(n.data);
-            pad_to(&mut out, W_SECTOR, 0);
-        }
-    }
-    Ok(out)
 }
 
 /// Pad `out` to a multiple of `size` with `fill` (a little-endian u32 pattern, or zero bytes).
