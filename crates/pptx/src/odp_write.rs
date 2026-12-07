@@ -5,14 +5,15 @@
 //! Everything is written with explicit formatting (automatic styles resolved through the
 //! placeholder and theme chain), so the file looks the same without our masters. Gradients keep
 //! their first and last colours; dashes map to ODF stroke dashes; line patterns become hatches
-//! and dotted patterns a blended colour; picture fills become bitmap fills. Charts of the kinds ODF has
+//! and dotted or textured patterns a tiled two-colour 8×8 bitmap; picture fills become bitmap fills. Charts of the kinds ODF has
 //! are written as embedded, editable chart objects with their data (see `odp_chart_write`), with the
 //! caller's hook drawing their replacement picture; other charts and objects we only keep are
 //! written as pictures drawn by the hook; audio and video are embedded
-//! as plugins; ink strokes become polylines; entrance, exit and motion-path animations become ODF
-//! animation nodes (other effects fall back to a fade or are left out). A shape's outer shadow
+//! as plugins; ink strokes become polylines; entrance, exit, motion-path and the Spin, Grow/Shrink,
+//! Transparency and Fill Color emphasis animations become ODF animation nodes (other entrance and
+//! exit effects fall back to a fade). A shape's outer shadow
 //! becomes the `draw:shadow*` graphic properties (offset, colour, opacity; no blur). Not written
-//! yet: other effects (inner shadows, glow, soft edges, reflection), emphasis animations.
+//! yet: other effects (inner shadows, glow, soft edges, reflection), other emphasis animations.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -22,9 +23,11 @@ use deckcraft_color::Rgba;
 use deckcraft_geom::{Rect, Xfrm};
 use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::Fill;
-use deckcraft_model::style::{Dash, GradientShape, LineEnd};
+use deckcraft_model::style::{Dash, GradientShape, LineCap, LineEnd, LineJoin};
 use deckcraft_model::table::Table;
-use deckcraft_model::text::{Align, Anchor, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody};
+use deckcraft_model::text::{
+    Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Hyperlink, Paragraph, Run, RunKind, Spacing, Strike, TextBody, TextDir,
+};
 use deckcraft_model::{Geom, MediaId, Presentation, Shape, ShapeKind, Slide};
 
 use crate::PptxError;
@@ -59,6 +62,37 @@ fn root(name: &str) -> A {
 
 fn cm(pt: f64) -> String {
     format!("{:.3}cm", if pt.is_finite() { pt } else { 0.0 } / 72.0 * 2.54)
+}
+
+/// ODF underline style and width (ODF 1.3 Part 3 §20.391, §20.393) for a DrawingML underline kind.
+fn underline_kind(u: &str) -> (&'static str, &'static str) {
+    let width = if u.ends_with("Heavy") || u == "heavy" { "bold" } else { "auto" };
+    let style = match u.trim_end_matches("Heavy") {
+        "dotted" => "dotted",
+        "dash" => "dash",
+        "dashLong" => "long-dash",
+        "dotDash" => "dot-dash",
+        "dotDotDash" => "dot-dot-dash",
+        "wavy" | "wavyDbl" => "wave",
+        _ => "solid",
+    };
+    (style, width)
+}
+
+/// Text properties for a run's highlight (`fo:background-color`) and language (`fo:language`, `fo:country`).
+fn run_attrs_more(ctx: &Ctx, rp: &deckcraft_model::text::RunProps) -> Vec<(&'static str, String)> {
+    let mut v = Vec::new();
+    if let Some(h) = &rp.highlight {
+        v.push(("fo:background-color", hex(ctx.color(h, None))));
+    }
+    if let Some(lang) = rp.lang.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+        let (l, c) = lang.split_once('-').map_or((lang, None), |(l, c)| (l, Some(c)));
+        v.push(("fo:language", l.to_string()));
+        if let Some(c) = c.filter(|c| !c.is_empty()) {
+            v.push(("fo:country", c.to_string()));
+        }
+    }
+    v
 }
 
 fn hex(c: Rgba) -> String {
@@ -141,6 +175,8 @@ struct Out<'a> {
     animated: Vec<deckcraft_model::ShapeId>,
     /// Generated pictures: (package path, PNG bytes).
     generated: Vec<(String, Vec<u8>)>,
+    /// Generated pattern tiles: (preset and colours) → package path.
+    pattern_parts: HashMap<String, String>,
     /// Embedded chart objects in write order (`Object N`): content.xml and replacement picture.
     objects: Vec<(String, Option<Vec<u8>>)>,
     media: Vec<(MediaId, String)>,
@@ -308,6 +344,34 @@ fn geometry(g: &Geom) -> String {
     }
 }
 
+/// Colours equal ignoring alpha.
+fn same_rgb(a: Rgba, b: Rgba) -> bool {
+    (a.r, a.g, a.b) == (b.r, b.g, b.b)
+}
+
+/// A mirrored linear gradient (sorted, resolved stops `A@0 .. B@0.5 .. A@1`, symmetric about the
+/// middle) as ODF 1.3 `draw:style="axial"`: (edge colour, middle colour, border), where the border
+/// is the share of the gradient length kept solid in the edge colour, split between both edges.
+fn axial_gradient(stops: &[(f64, Rgba)]) -> Option<(Rgba, Rgba, f64)> {
+    const TOL: f64 = 0.01;
+    if stops.len() < 3 {
+        return None;
+    }
+    let (&(_, edge), &(_, last)) = (stops.first()?, stops.last()?);
+    if !same_rgb(edge, last) {
+        return None;
+    }
+    let &(_, middle) = stops.iter().find(|(p, c)| (p - 0.5).abs() <= TOL && !same_rgb(*c, edge))?;
+    let symmetric = stops
+        .iter()
+        .all(|&(p, c)| (same_rgb(c, edge) || same_rgb(c, middle)) && stops.iter().any(|&(q, d)| (q - (1.0 - p)).abs() <= TOL && same_rgb(c, d)));
+    if !symmetric {
+        return None;
+    }
+    let solid = stops.iter().filter(|(p, c)| *p <= 0.5 + TOL && same_rgb(*c, edge)).map(|(p, _)| *p).fold(0.0_f64, f64::max);
+    Some((edge, middle, 2.0 * solid))
+}
+
 fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec<(&'static str, String)> {
     let solid = |c: Rgba| {
         let mut v = vec![("draw:fill", "solid".to_string()), ("draw:fill-color", hex(c))];
@@ -321,8 +385,8 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
         Some(Fill::Gradient(g)) if g.stops.len() >= 2 => {
             let mut stops = g.stops.clone();
             stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
-            let (Some(first), Some(last)) = (stops.first(), stops.last()) else { return vec![("draw:fill", "none".into())] };
-            let (c0, c1) = (ctx.color(&first.color, ph), ctx.color(&last.color, ph));
+            let resolved: Vec<(f64, Rgba)> = stops.iter().map(|s| (s.pos, ctx.color(&s.color, ph))).collect();
+            let (Some(&(_, c0)), Some(&(_, c1))) = (resolved.first(), resolved.last()) else { return vec![("draw:fill", "none".into())] };
             let (style, extra) = match &g.shape {
                 // DrawingML: degrees clockwise from left→right; ODF: tenths counter-clockwise from top→bottom.
                 GradientShape::Linear { angle, .. } => {
@@ -336,11 +400,22 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
             };
             // A path gradient runs from its centre (DrawingML's first stop) outwards; ODF's radial
             // runs from the border (start) to the centre (end).
-            let (start, end) = if style == "linear" { (c0, c1) } else { (c1, c0) };
-            let key = format!("{style}{extra}{}{}", hex(start), hex(end));
+            let (mut style, mut start, mut end, mut border) = if style == "linear" { (style, c0, c1, 0.0) } else { (style, c1, c0, 0.0) };
+            if style == "linear" {
+                if let Some((edge, middle, b)) = axial_gradient(&resolved) {
+                    (style, start, end, border) = ("axial", edge, middle, b);
+                } else if let Some(&(pos, _)) = resolved.get(1).filter(|(_, c)| same_rgb(*c, c0)) {
+                    border = pos;
+                }
+            } else if let Some(&(pos, _)) = resolved.len().checked_sub(2).and_then(|i| resolved.get(i)).filter(|(_, c)| same_rgb(*c, c1)) {
+                // Outer solid band: the last colour reaches the edge from `pos` outwards.
+                border = 1.0 - pos;
+            }
+            let border = format!("{:.0}%", (border.clamp(0.0, 0.99) * 100.0));
+            let key = format!("{style}{extra}{}{}/{border}", hex(start), hex(end));
             let name = o.named("Gradient_", key, |n| {
                 format!(
-                    "<draw:gradient draw:name=\"{n}\" draw:style=\"{style}\"{extra} draw:start-color=\"{}\" draw:end-color=\"{}\" draw:start-intensity=\"100%\" draw:end-intensity=\"100%\" draw:border=\"0%\"/>",
+                    "<draw:gradient draw:name=\"{n}\" draw:style=\"{style}\"{extra} draw:start-color=\"{}\" draw:end-color=\"{}\" draw:start-intensity=\"100%\" draw:end-intensity=\"100%\" draw:border=\"{border}\"/>",
                     hex(start),
                     hex(end)
                 )
@@ -368,12 +443,29 @@ fn fill_props(o: &mut Out, ctx: &Ctx, f: Option<&Fill>, ph: Option<Rgba>) -> Vec
                         ("draw:fill-color", hex(bg)),
                     ]
                 }
-                // Dotted and textured patterns: their average colour.
-                None => {
-                    let k = pattern_cover(&pf.preset);
-                    let mix = |a: u8, b: u8| (a as f64 * k + b as f64 * (1.0 - k)).round() as u8;
-                    solid(Rgba { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 255 })
-                }
+                // Dotted and textured patterns: their 8×8 cell as a tiled two-colour bitmap.
+                None => match pattern_bitmap(o, &pf.preset, fg, bg) {
+                    Some(href) => {
+                        let name = o.named("Bitmap_", format!("bmp:{href}"), |n| {
+                            format!("<draw:fill-image draw:name=\"{n}\" xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>", crate::xml::esc_attr(&href))
+                        });
+                        // One pattern cell is one 96-dpi pixel (0.75 pt), so the tile is 6 pt square.
+                        vec![
+                            ("draw:fill", "bitmap".into()),
+                            ("draw:fill-image-name", name),
+                            ("style:repeat", "repeat".into()),
+                            ("draw:fill-image-width", cm(6.0)),
+                            ("draw:fill-image-height", cm(6.0)),
+                            ("draw:fill-color", hex(bg)),
+                        ]
+                    }
+                    // An unknown preset: its average colour.
+                    None => {
+                        let k = pattern_cover(&pf.preset);
+                        let mix = |a: u8, b: u8| (a as f64 * k + b as f64 * (1.0 - k)).round() as u8;
+                        solid(Rgba { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 255 })
+                    }
+                },
             }
         }
         Some(Fill::Picture(pf)) => {
@@ -411,6 +503,38 @@ fn hatch(preset: &str) -> Option<(&'static str, i32, f64)> {
         "diagCross" | "openDmnd" => ("double", 45, 5.0),
         _ => return None,
     })
+}
+
+/// The package path of a preset pattern's 8×8 cell drawn in `fg` on `bg` as a PNG, generating
+/// the part the first time a preset and colour pair is used. `None` for an unknown preset.
+fn pattern_bitmap(o: &mut Out, preset: &str, fg: Rgba, bg: Rgba) -> Option<String> {
+    let key = format!("pattern:{preset}:{:02x}{:02x}{:02x}{:02x}:{:02x}{:02x}{:02x}{:02x}", fg.r, fg.g, fg.b, fg.a, bg.r, bg.g, bg.b, bg.a);
+    if let Some(href) = o.pattern_parts.get(&key) {
+        return Some(href.clone());
+    }
+    let (_, rows) = deckcraft_model::pattern::PRESET_TILES.iter().find(|(n, _)| *n == preset)?;
+    let alpha = fg.a < 255 || bg.a < 255;
+    let mut px = Vec::with_capacity(8 * 8 * 4);
+    for row in rows {
+        for x in 0..8u8 {
+            let c = if row & (0x80 >> x) != 0 { fg } else { bg };
+            px.extend_from_slice(&[c.r, c.g, c.b]);
+            if alpha {
+                px.push(c.a);
+            }
+        }
+    }
+    let img = if alpha {
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(8, 8, px)?)
+    } else {
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_raw(8, 8, px)?)
+    };
+    let mut png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    let href = format!("Pictures/pattern-{}.png", o.pattern_parts.len() + 1);
+    o.generated.push((href.clone(), png));
+    o.pattern_parts.insert(key, href.clone());
+    Some(href)
 }
 
 /// How much of a dotted pattern is foreground (`pct20` → 0.2).
@@ -458,6 +582,28 @@ fn line_props(o: &mut Out, ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, Strin
     let mut v = vec![("svg:stroke-color", hex(color)), ("svg:stroke-width", cm(l.width.unwrap_or(0.75)))];
     if color.a < 255 {
         v.push(("svg:stroke-opacity", format!("{:.0}%", color.a as f64 / 2.55)));
+    }
+    if let Some(cap) = l.cap {
+        v.push((
+            "svg:stroke-linecap",
+            match cap {
+                LineCap::Flat => "butt",
+                LineCap::Round => "round",
+                LineCap::Square => "square",
+            }
+            .into(),
+        ));
+    }
+    if let Some(join) = l.join {
+        v.push((
+            "draw:stroke-linejoin",
+            match join {
+                LineJoin::Miter => "miter",
+                LineJoin::Round => "round",
+                LineJoin::Bevel => "bevel",
+            }
+            .into(),
+        ));
     }
     match l.dash.as_ref().and_then(dash_parts) {
         Some((d1, l1, d2, l2, dist)) => {
@@ -530,6 +676,25 @@ fn shadow_props(ctx: &Ctx, shape: &Shape) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// Autofit (ODF 1.3 Part 3 §20.89, §20.110) and text direction (§20.404) of a text body.
+fn fit_and_direction_props(b: &BodyProps) -> Vec<(&'static str, String)> {
+    let mut a = Vec::new();
+    match b.autofit {
+        Some(AutoFit::Shape) => a.push(("draw:auto-grow-height", "true".into())),
+        Some(AutoFit::Shrink { .. }) => {
+            a.push(("draw:auto-grow-height", "false".into()));
+            a.push(("draw:fit-to-size", "shrink-to-fit".into()));
+        }
+        _ => a.push(("draw:auto-grow-height", "false".into())),
+    }
+    match b.vert {
+        Some(TextDir::Vertical | TextDir::EaVertical | TextDir::Stacked) => a.push(("style:writing-mode", "tb-rl".into())),
+        Some(TextDir::MongolianVertical) => a.push(("style:writing-mode", "tb-lr".into())),
+        _ => {}
+    }
+    a
+}
+
 fn graphic_style(o: &mut Out, ctx: &Ctx, shape: &Shape, with_text: bool) -> String {
     let (f, ph) = resolve::fill(ctx, shape);
     let mut a = fill_props(o, ctx, f.as_ref(), ph);
@@ -547,7 +712,7 @@ fn graphic_style(o: &mut Out, ctx: &Ctx, shape: &Shape, with_text: bool) -> Stri
         if b.anchor_ctr == Some(true) {
             a.push(("draw:textarea-horizontal-align", "center".into()));
         }
-        a.push(("draw:auto-grow-height", "false".into()));
+        a.extend(fit_and_direction_props(&b));
         a.push(("draw:auto-grow-width", "false".into()));
         a.push(("fo:wrap-option", if b.wrap == Some(false) { "no-wrap" } else { "wrap" }.into()));
         a.push(("fo:padding-left", cm(b.inset_l.unwrap_or(7.2))));
@@ -585,6 +750,45 @@ fn num_format(scheme: &str) -> (&'static str, &'static str, &'static str) {
         ("", ".")
     };
     (fmt, pre, suf)
+}
+
+/// `presentation:settings` (ODF 1.3 Part 3 §9.7.1) with one `presentation:show` per custom show
+/// (§9.7.2), naming pages by the `pageN` names the `draw:page` elements carry. Written only when
+/// the show set-up differs from the default or there are custom shows. ODF stores only a start
+/// page, so the end of a slide range is dropped.
+fn write_show_settings(p: &Presentation, w: &mut String) {
+    let s = &p.show;
+    let mut a: Vec<(&str, String)> = vec![];
+    if s.loop_until_esc || s.show_type == "kiosk" {
+        a.push(("presentation:endless", "true".into()));
+    }
+    if !s.use_timings {
+        a.push(("presentation:force-manual", "true".into()));
+    }
+    if s.without_animation {
+        a.push(("presentation:animations", "disabled".into()));
+    }
+    if let Some((start, _)) = s.range
+        && start > 1
+        && usize::try_from(start).is_ok_and(|n| n <= p.slides.len())
+    {
+        a.push(("presentation:start-page", format!("page{start}")));
+    }
+    if let Some(name) = &s.custom_show {
+        a.push(("presentation:show", name.clone()));
+    }
+    if a.is_empty() && p.custom_shows.is_empty() {
+        return;
+    }
+    w.push_str("<presentation:settings");
+    w.push_str(&attrs(&a));
+    w.push('>');
+    for c in &p.custom_shows {
+        let pages: Vec<String> =
+            c.slides.iter().filter_map(|id| p.slides.iter().position(|s| s.id == *id)).map(|i| format!("page{}", i + 1)).collect();
+        let _ = write!(w, "<presentation:show presentation:name=\"{}\" presentation:pages=\"{}\"/>", crate::xml::esc_attr(&c.name), pages.join(","));
+    }
+    w.push_str("</presentation:settings>");
 }
 
 fn esc(s: &str) -> String {
@@ -766,10 +970,11 @@ fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut Strin
         let c = resolve::text_color(ctx, &rp);
         ta.push(("fo:color", hex(c)));
         if let Some(u) = rp.underline.as_deref().filter(|u| *u != "none") {
-            ta.push(("style:text-underline-style", "solid".into()));
-            ta.push(("style:text-underline-width", "auto".into()));
+            let (style, width) = underline_kind(u);
+            ta.push(("style:text-underline-style", style.into()));
+            ta.push(("style:text-underline-width", width.into()));
             ta.push(("style:text-underline-color", "font-color".into()));
-            if u == "dbl" {
+            if u == "dbl" || u == "wavyDbl" {
                 ta.push(("style:text-underline-type", "double".into()));
             }
         }
@@ -792,6 +997,7 @@ fn paragraph(o: &mut Out, ctx: &Ctx, shape: &Shape, p: &Paragraph, w: &mut Strin
         if let Some(sp) = rp.spacing.filter(|s| s.abs() > 1e-6) {
             ta.push(("fo:letter-spacing", cm(sp)));
         }
+        ta.extend(run_attrs_more(ctx, &rp));
         let tstyle = o.styles.get("T", "text", format!("<style:text-properties{}/>", attrs(&ta)));
         let _ = write!(w, "<text:span text:style-name=\"{tstyle}\">");
         run_content(o.pres, r, rp.link.as_ref(), w);
@@ -852,6 +1058,7 @@ fn shape(o: &mut Out, ctx: &Ctx, sh: &Shape, xf: Xfrm, w: &mut String) {
             if let Some(clip) = clip(o.pres, fill) {
                 a.push(("fo:clip", clip));
             }
+            a.extend(picture_props(fill, &xf));
             let st = o.styles.get("gr", "graphic", format!("<style:graphic-properties{}/>", attrs(&a)));
             let _ = write!(w, "<draw:frame draw:style-name=\"{st}\"{name}{}>", attrs(&place(&xf)));
             let _ = write!(
@@ -1040,8 +1247,37 @@ fn clip(p: &Presentation, f: &deckcraft_model::style::PictureFill) -> Option<Str
     Some(format!("rect({}, {}, {}, {})", cm(t * h), cm(r * w), cm(b * h), cm(l * w)))
 }
 
+/// A picture's flips (`style:mirror`), transparency (`draw:image-opacity`), greyscale
+/// (`draw:color-mode`) and brightness/contrast (`draw:luminance`, `draw:contrast`).
+fn picture_props(f: &deckcraft_model::style::PictureFill, xf: &Xfrm) -> Vec<(&'static str, String)> {
+    let mut a = Vec::new();
+    let mirror = match (xf.flip_h, xf.flip_v) {
+        (true, true) => Some("horizontal vertical"),
+        (true, false) => Some("horizontal"),
+        (false, true) => Some("vertical"),
+        (false, false) => None,
+    };
+    if let Some(m) = mirror {
+        a.push(("style:mirror", m.to_string()));
+    }
+    if let Some(alpha) = f.alpha.filter(|x| x.is_finite() && *x < 1.0) {
+        a.push(("draw:image-opacity", format!("{}%", (alpha.clamp(0.0, 1.0) * 100.0).round())));
+    }
+    if f.adjust.grayscale {
+        a.push(("draw:color-mode", "greyscale".to_string()));
+    }
+    let pct = |v: f64| if v.is_finite() { (v.clamp(-1.0, 1.0) * 100.0).round() } else { 0.0 };
+    if pct(f.adjust.brightness) != 0.0 {
+        a.push(("draw:luminance", format!("{}%", pct(f.adjust.brightness))));
+    }
+    if pct(f.adjust.contrast) != 0.0 {
+        a.push(("draw:contrast", format!("{}%", pct(f.adjust.contrast))));
+    }
+    a
+}
+
 /// A PNG, JPEG or GIF's size in pixels, from its header.
-fn pixel_size(b: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn pixel_size(b: &[u8]) -> Option<(u32, u32)> {
     let be32 = |i: usize| b.get(i..i + 4).map(|x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]));
     let be16 = |i: usize| b.get(i..i + 2).map(|x| u16::from_be_bytes([x[0], x[1]]) as u32);
     if b.starts_with(&[0x89, b'P', b'N', b'G']) {
@@ -1187,7 +1423,53 @@ fn anim_kind(a: &deckcraft_model::anim::Animation) -> Option<(&'static str, Stri
         AnimClass::Entrance => Some(("entrance", format!("ooo-entrance-{}", if filter.is_none() { "appear" } else { "fade-in" }), filter)),
         AnimClass::Exit => Some(("exit", format!("ooo-exit-{}", if filter.is_none() { "disappear" } else { "fade-out" }), filter)),
         AnimClass::Path => a.path.as_ref().map(|_| ("motion-path", "ooo-motionpath-custom".to_string(), None)),
+        AnimClass::Emphasis => {
+            let id = match a.effect.as_str() {
+                "spin" => "spin",
+                "growShrink" => "grow-and-shrink",
+                "transparency" => "transparency",
+                "fillColor" => "fill-color",
+                _ => return None,
+            };
+            Some(("emphasis", format!("ooo-emphasis-{id}"), None))
+        }
         _ => None,
+    }
+}
+
+/// A finite amount, or the effect's default.
+fn amount_or(a: &deckcraft_model::anim::Animation, default: f64) -> f64 {
+    a.amount.filter(|v| v.is_finite()).unwrap_or(default)
+}
+
+/// The child element of a Spin, Grow/Shrink, Transparency or Fill Color effect.
+fn emphasis(ctx: &Ctx, a: &deckcraft_model::anim::Animation, target: &str, dur: u32, w: &mut String) {
+    let head = format!("smil:dur=\"{}\" smil:fill=\"hold\" smil:targetElement=\"{target}\"", secs(dur));
+    match a.effect.as_str() {
+        "spin" => {
+            let deg = amount_or(a, 360.0).clamp(-3600.0, 3600.0).abs();
+            let by = if a.option == "counterClockwise" { -deg } else { deg };
+            let _ = write!(w, "<anim:animateTransform {head} svg:type=\"rotate\" smil:by=\"{by}\"/>");
+        }
+        "growShrink" => {
+            let k = amount_or(a, 1.5).clamp(0.01, 10.0);
+            let (sx, sy) = match a.option.as_str() {
+                "horz" => (k, 1.0),
+                "vert" => (1.0, k),
+                _ => (k, k),
+            };
+            let _ = write!(w, "<anim:animateTransform {head} svg:type=\"scale\" smil:to=\"{sx},{sy}\"/>");
+        }
+        "transparency" => {
+            let o = 1.0 - amount_or(a, 0.5).clamp(0.0, 1.0);
+            let _ = write!(w, "<anim:set {head} smil:attributeName=\"opacity\" smil:to=\"{o}\"/>");
+        }
+        _ => {
+            let c = a.color.clone().unwrap_or(deckcraft_model::ColorRef::scheme(deckcraft_color::SchemeSlot::Accent2));
+            let c = ctx.color(&c, None);
+            let _ =
+                write!(w, "<anim:animateColor {head} smil:attributeName=\"fill-color\" smil:to=\"{}\" anim:color-interpolation=\"rgb\"/>", hex(c));
+        }
     }
 }
 
@@ -1199,15 +1481,69 @@ fn secs(ms: u32) -> String {
     format!("{}.{:03}s", ms / 1000, ms % 1000)
 }
 
-/// The slide's entrance, exit and motion-path effects as an ODF main sequence: one `par` per
-/// click, then the effects starting with it (with previous) or after it.
-fn animations(sl: &Slide, w: &mut String) {
-    use deckcraft_model::anim::AnimStart;
-    let list: Vec<_> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
-    if list.is_empty() {
+/// An effect `anim_kind` can write, with its kind.
+type Kinded<'a> = (&'a deckcraft_model::anim::Animation, (&'static str, String, Option<Filter>));
+
+/// The slide's entrance, exit, motion-path and supported emphasis effects as an ODF main sequence: one `par` per
+/// click, then the effects starting with it (with previous) or after it. Effects started by clicking
+/// another shape follow as interactive sequences, one per click group, begun by `shape{N}.click`.
+fn animations(ctx: &Ctx, sl: &Slide, w: &mut String) {
+    let list: Vec<Kinded> = sl.animations.iter().filter(|a| a.trigger.is_none()).filter_map(|a| anim_kind(a).map(|k| (a, k))).collect();
+    let groups = trigger_groups(sl);
+    if list.is_empty() && groups.is_empty() {
         return;
     }
-    w.push_str("<anim:par presentation:node-type=\"timing-root\"><anim:seq presentation:node-type=\"main-sequence\">");
+    w.push_str("<anim:par presentation:node-type=\"timing-root\">");
+    if !list.is_empty() {
+        w.push_str("<anim:seq presentation:node-type=\"main-sequence\">");
+        click_groups(ctx, &list, false, w);
+        w.push_str("</anim:seq>");
+    }
+    for (trigger, group) in &groups {
+        let _ = write!(
+            w,
+            "<anim:seq presentation:node-type=\"interactive-sequence\" smil:begin=\"shape{0}.click\" smil:end=\"shape{0}.click\">",
+            trigger.0
+        );
+        click_groups(ctx, group, true, w);
+        w.push_str("</anim:seq>");
+    }
+    w.push_str("</anim:par>");
+}
+
+/// The slide's writable effects started by clicking a shape on the slide, split into click groups
+/// (each on-click effect starts a new group for its trigger; the first effect of a trigger always
+/// does), ordered by the first appearance of each group's first effect.
+fn trigger_groups(sl: &Slide) -> Vec<(deckcraft_model::ShapeId, Vec<Kinded<'_>>)> {
+    use deckcraft_model::anim::{AnimStart, TriggerEvent};
+    let mut groups: Vec<(deckcraft_model::ShapeId, Vec<Kinded>)> = Vec::new();
+    let mut current: Vec<(deckcraft_model::ShapeId, usize)> = Vec::new();
+    for a in &sl.animations {
+        let Some(t) = a.trigger.filter(|_| a.trigger_event == TriggerEvent::Click) else { continue };
+        if deckcraft_model::find_shape(&sl.shapes, t).is_none() {
+            continue;
+        }
+        let Some(k) = anim_kind(a) else { continue };
+        let at = current.iter().find(|(id, _)| *id == t).map(|c| c.1);
+        match at.filter(|_| a.start != AnimStart::OnClick).and_then(|i| groups.get_mut(i)) {
+            Some(g) => g.1.push((a, k)),
+            None => {
+                let i = groups.len();
+                groups.push((t, vec![(a, k)]));
+                match current.iter_mut().find(|(id, _)| *id == t) {
+                    Some(c) => c.1 = i,
+                    None => current.push((t, i)),
+                }
+            }
+        }
+    }
+    groups
+}
+
+/// Writes `list` as click groups (the inside of a main or interactive sequence). An interactive
+/// sequence's first group begins with its trigger's click, so at `0s`.
+fn click_groups(ctx: &Ctx, list: &[Kinded], interactive: bool, w: &mut String) {
+    use deckcraft_model::anim::AnimStart;
     let mut open_click = false;
     let mut open_group = false;
     let mut group_start = 0u32;
@@ -1221,7 +1557,7 @@ fn animations(sl: &Slide, w: &mut String) {
             if open_click {
                 w.push_str("</anim:par>");
             }
-            let begin = if a.start == AnimStart::OnClick { "indefinite" } else { "0s" };
+            let begin = if a.start == AnimStart::OnClick && !(interactive && i == 0) { "indefinite" } else { "0s" };
             let _ = write!(w, "<anim:par smil:begin=\"{begin}\" smil:fill=\"hold\">");
             open_click = true;
             open_group = false;
@@ -1279,6 +1615,7 @@ fn animations(sl: &Slide, w: &mut String) {
                     secs(end)
                 );
             }
+            "emphasis" => emphasis(ctx, a, &target, dur, w),
             _ => {
                 let path: String = a.path.as_deref().unwrap_or("").split_whitespace().filter(|t| *t != "E").collect::<Vec<_>>().join(" ");
                 let _ = write!(
@@ -1297,7 +1634,6 @@ fn animations(sl: &Slide, w: &mut String) {
     if open_click {
         w.push_str("</anim:par>");
     }
-    w.push_str("</anim:seq></anim:par>");
 }
 
 fn package(files: Vec<(String, Vec<u8>, bool)>) -> Result<Vec<u8>, PptxError> {
@@ -1381,10 +1717,93 @@ fn master_page(o: &mut Out, slide_ctx: &Ctx, name: &str, display: &str, w: &mut 
         };
         let xf = resolve::xfrm(&ctx, sh);
         let pos = [("svg:x", cm(xf.x)), ("svg:y", cm(xf.y)), ("svg:width", cm(xf.w)), ("svg:height", cm(xf.h))];
-        let _ =
-            write!(w, "<draw:frame presentation:class=\"{class}\" presentation:placeholder=\"true\"{}><draw:text-box/></draw:frame>", attrs(&pos));
+        let pstyle = format!("{name}-{}", if class == "title" { "title" } else { "outline1" });
+        let _ = write!(
+            w,
+            "<draw:frame presentation:style-name=\"{}\" presentation:class=\"{class}\" presentation:placeholder=\"true\"{}><draw:text-box/></draw:frame>",
+            crate::xml::esc_attr(&pstyle),
+            attrs(&pos)
+        );
     }
     w.push_str("</style:master-page>");
+    presentation_styles(o, &ctx, name);
+}
+
+/// The master's title and body text styles as `presentation`-family styles in `office:styles`
+/// (ODF 1.3 Part 3 §16.2): `<mp>-title` and `<mp>-outline1` .. `<mp>-outline9`, each outline level
+/// inheriting from the one above.
+fn presentation_styles(o: &mut Out, ctx: &Ctx, mp: &str) {
+    let title = level_style(ctx, ctx.master.title_style.level(0));
+    let _ = write!(
+        o.named,
+        "<style:style style:name=\"{}\" style:family=\"presentation\">{title}</style:style>",
+        crate::xml::esc_attr(&format!("{mp}-title"))
+    );
+    for n in 1..=9u8 {
+        let props = level_style(ctx, ctx.master.body_style.level(n - 1));
+        let parent =
+            if n >= 2 { format!(" style:parent-style-name=\"{}\"", crate::xml::esc_attr(&format!("{mp}-outline{}", n - 1))) } else { String::new() };
+        let _ = write!(
+            o.named,
+            "<style:style style:name=\"{}\" style:family=\"presentation\"{parent}>{props}</style:style>",
+            crate::xml::esc_attr(&format!("{mp}-outline{n}"))
+        );
+    }
+}
+
+/// Paragraph and text properties of one list level; unset fields write nothing.
+fn level_style(ctx: &Ctx, lv: Option<&deckcraft_model::text::LevelStyle>) -> String {
+    let Some(lv) = lv else { return String::new() };
+    let (pp, rp) = (&lv.para, &lv.run);
+    let mut pa: Vec<(&str, String)> = vec![];
+    if let Some(a) = pp.align {
+        let v = match a {
+            Align::Center => "center",
+            Align::Right => "end",
+            Align::Left => "start",
+            _ => "justify",
+        };
+        pa.push(("fo:text-align", v.into()));
+    }
+    if let Some(v) = pp.margin_left {
+        pa.push(("fo:margin-left", cm(v)));
+    }
+    if let Some(v) = pp.indent {
+        pa.push(("fo:text-indent", cm(v)));
+    }
+    if let Some(v) = spacing(&pp.space_before) {
+        pa.push(("fo:margin-top", v));
+    }
+    if let Some(v) = spacing(&pp.space_after) {
+        pa.push(("fo:margin-bottom", v));
+    }
+    let mut ta: Vec<(&str, String)> = vec![];
+    if let Some(f) = rp.font.as_deref() {
+        let name = ctx.master.theme.font(f);
+        if !name.is_empty() {
+            ta.push(("fo:font-family", name));
+        }
+    }
+    if let Some(sz) = rp.size.filter(|s| s.is_finite()) {
+        ta.push(("fo:font-size", format!("{sz}pt")));
+    }
+    if let Some(b) = rp.bold {
+        ta.push(("fo:font-weight", if b { "bold" } else { "normal" }.into()));
+    }
+    if let Some(i) = rp.italic {
+        ta.push(("fo:font-style", if i { "italic" } else { "normal" }.into()));
+    }
+    if let Some(Fill::Solid { color }) = &rp.fill {
+        ta.push(("fo:color", hex(ctx.color(color, None))));
+    }
+    let mut out = String::new();
+    if !pa.is_empty() {
+        let _ = write!(out, "<style:paragraph-properties{}/>", attrs(&pa));
+    }
+    if !ta.is_empty() {
+        let _ = write!(out, "<style:text-properties{}/>", attrs(&ta));
+    }
+    out
 }
 
 /// Write `p` as an OpenDocument presentation.
@@ -1477,6 +1896,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
         slide: None,
         animated: vec![],
         generated: vec![],
+        pattern_parts: HashMap::new(),
         objects: vec![],
         media: vec![],
         skipped: 0,
@@ -1503,6 +1923,7 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             }
         };
         o.animated = sl.animations.iter().filter(|a| anim_kind(a).is_some()).map(|a| a.shape).collect();
+        o.animated.extend(trigger_groups(sl).iter().map(|g| g.0));
         // Without its own background the slide shows its master page's.
         let mut a = match &sl.background {
             Some(_) => {
@@ -1570,9 +1991,10 @@ pub fn export_odp_with(p: &Presentation, hooks: Hooks) -> Result<Vec<u8>, PptxEr
             }
             body.push_str("</draw:text-box></draw:frame></presentation:notes>");
         }
-        animations(sl, &mut body);
+        animations(&ctx, sl, &mut body);
         body.push_str("</draw:page>");
     }
+    write_show_settings(p, &mut body);
 
     let mut content = W::new();
     content.open("office:document-content", root("content"));

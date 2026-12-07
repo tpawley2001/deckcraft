@@ -138,6 +138,8 @@ mod tests_metafile_xor_mask;
 #[cfg(test)]
 mod tests_text_camera_pivot;
 #[cfg(test)]
+mod tests_text_oblique_extrusion;
+#[cfg(test)]
 mod tests_wild;
 #[cfg(test)]
 mod tests_wmf_masknot_mask;
