@@ -77,6 +77,7 @@ pub(crate) struct Style {
     pub(crate) outline_dash: Vec<f64>,
     pub(crate) link: bool,
     pub(crate) gradient: Option<std::sync::Arc<deckcraft_model::style::Gradient>>,
+    pub(crate) picture: Option<std::sync::Arc<crate::TextPicture>>,
     pub(crate) effects: Option<RunEffects>,
     /// "Regular", "Bold"… for the slot and fallback faces.
     pub(crate) style_name: &'static str,
@@ -281,7 +282,20 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
             (g.stops.first().map(|s| ctx.color(&s.color, None)).unwrap_or(Rgba::BLACK), 1.0, Some(std::sync::Arc::new(g)))
         }
         Some(Fill::None) => (Rgba::TRANSPARENT, 0.0, None),
+        // No pattern text fill in PowerPoint's UI: drawn in the pattern's foreground colour.
+        Some(Fill::Pattern(p)) => (ctx.color(&p.fg, None), 1.0, None),
         _ => (resolve::text_color(ctx, r), 1.0, None),
+    };
+    let picture = match &r.fill {
+        Some(Fill::Picture(pf)) => ctx.pres.media(pf.media).map(|item| {
+            // Duotone colours resolved here, so the renderer needs no colour scheme.
+            let mut fill = pf.clone();
+            if let Some((d, l)) = &pf.adjust.duotone {
+                fill.adjust.duotone = Some((deckcraft_model::ColorRef::rgb(ctx.color(d, None)), deckcraft_model::ColorRef::rgb(ctx.color(l, None))));
+            }
+            std::sync::Arc::new(crate::TextPicture { fill, data: item.data.clone() })
+        }),
+        _ => None,
     };
     if let Some(p) = prompt {
         color = p;
@@ -322,6 +336,7 @@ pub(crate) fn make_style(ctx: &Ctx, r: &RunProps, scale: f64, prompt: Option<Rgb
         outline_dash,
         link: r.link.is_some(),
         gradient,
+        picture,
         effects: run_effects(ctx, r, size_scale),
         style_name: style_name(bold, italic),
         lang: r.lang.clone().filter(|l| !l.is_empty()),

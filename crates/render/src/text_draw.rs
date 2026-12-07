@@ -243,12 +243,21 @@ pub(crate) fn draw_animated_layout(
             if !ps.visible || ps.opacity <= 0.001 {
                 continue;
             }
-            // Vector canvases draw plain runs as real text; gradient fills and colour glyphs
-            // (emoji) are drawn below, glyph by glyph.
+            // Vector canvases draw plain runs as real text; gradient and picture fills and colour
+            // glyphs (emoji) are drawn below, glyph by glyph.
             let text = l.texts.get(run.para).map_or("", String::as_str);
-            if run.gradient.is_none() && !run.face.is_color() && ctx.glyph_run(run, text, m * Affine::translate(ps.offset), ps.opacity) {
+            if run.gradient.is_none()
+                && run.picture.is_none()
+                && !run.face.is_color()
+                && ctx.glyph_run(run, text, m * Affine::translate(ps.offset), ps.opacity)
+            {
                 continue;
             }
+        }
+        if let Some(pic) = run.picture.as_deref()
+            && picture_run(ctx, l, &lines_of, run, pic, tr, m, &states)
+        {
+            continue;
         }
         // A gradient fill starts over on every line and spans that line's text (from its top to
         // its bottom, from its first to its last character), as in PowerPoint.
@@ -276,6 +285,68 @@ pub(crate) fn draw_animated_layout(
     for d in l.decos.iter().filter(|d| !d.behind) {
         deco(ctx, d);
     }
+}
+
+/// Draw `run` filled with its picture `pic`, laid out over each line's text box as a gradient
+/// fill is (see `text_gradient`): the glyph outlines of a line clip the picture drawn over that
+/// box. `false` (nothing drawn) when the picture can't be read, so the run's colour stands in.
+#[allow(clippy::too_many_arguments)]
+fn picture_run(
+    ctx: &mut dyn Canvas,
+    l: &deckcraft_text::TextLayout,
+    lines_of: &LineIndex,
+    run: &deckcraft_text::GlyphRun,
+    pic: &deckcraft_text::TextPicture,
+    tr: Rect,
+    m: Affine,
+    states: &TextStates,
+) -> bool {
+    if !(crate::metafile::is_metafile(&pic.data) || crate::images::natural_size(&pic.data).is_some()) {
+        return false;
+    }
+    if run.alpha > 0.0 {
+        let k = run.size / run.face.upem.max(1.0);
+        let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
+        // The glyph outlines in text space, one path per line and animation state.
+        let mut groups: Vec<((usize, u64, u64, u64), BezPath)> = Vec::new();
+        for (gi, (gid, x, y)) in run.glyphs.iter().enumerate() {
+            let ps = states.glyph(run, gi);
+            if !ps.visible || ps.opacity <= 0.001 {
+                continue;
+            }
+            let outline = glyph(&run.face, *gid);
+            if outline.elements().is_empty() {
+                continue;
+            }
+            let mut placed = (*outline).clone();
+            placed.apply_affine(glyph_place(run, *gid, *x, *y) * skew * Affine::scale(k));
+            let key = (lines_of.line_at(run.para, *y), ps.opacity.to_bits(), ps.offset.x.to_bits(), ps.offset.y.to_bits());
+            match groups.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, path)) => path.extend(placed),
+                None => groups.push((key, placed)),
+            }
+        }
+        for ((line, opacity, ox, oy), path) in &groups {
+            let alpha = (run.alpha * f64::from_bits(*opacity)).clamp(0.0, 1.0);
+            let at = m * Affine::translate((f64::from_bits(*ox), f64::from_bits(*oy)));
+            let bounds = l.lines.get(*line).and_then(line_bounds).unwrap_or(tr);
+            ctx.set_transform(at);
+            ctx.push_layer(Some(path), (alpha < 0.999).then_some(alpha as f32));
+            paint::picture_bytes(ctx, &pic.data, &pic.fill, bounds, at, None);
+            ctx.pop_layer();
+        }
+    }
+    // The text outline on top, as on any run.
+    if run.outline.is_some() {
+        let bare = deckcraft_text::GlyphRun { alpha: 0.0, picture: None, gradient: None, ..run.clone() };
+        for (gi, (gid, x, y)) in run.glyphs.iter().enumerate() {
+            let ps = states.glyph(run, gi);
+            if ps.visible && ps.opacity > 0.001 {
+                draw_glyph(ctx, &bare, *gid, m * Affine::translate(ps.offset) * glyph_place(run, *gid, *x, *y), ps.opacity);
+            }
+        }
+    }
+    true
 }
 
 /// Draws a picture bullet at its height, its width following the picture's aspect ratio from

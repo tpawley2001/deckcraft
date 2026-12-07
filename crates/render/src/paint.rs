@@ -199,6 +199,12 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         canvas::missing_picture(ctx, bounds);
         return;
     };
+    picture_bytes(ctx, &item.data, pf, bounds, m, gif_time);
+}
+
+/// [`picture`] with the picture's bytes `data` already looked up (`pf.media` is not used), for
+/// fills carried outside the presentation (text filled with a picture).
+pub fn picture_bytes(ctx: &mut dyn Canvas, data: &std::sync::Arc<Vec<u8>>, pf: &PictureFill, bounds: Rect, m: Affine, gif_time: Option<f64>) {
     let fallback = ctx.fallback();
     let px_scale = crate::scale_of(m) * fallback.map_or(1.0, |f| f.scale);
     let (dest, inner) = match &pf.mode {
@@ -221,7 +227,7 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         && matches!(pf.mode, PictureMode::Stretch { .. })
         && pf.adjust == PictureAdjust::default()
         && pf.artistic.is_none()
-        && crate::metafile::is_metafile(&item.data)
+        && crate::metafile::is_metafile(data)
     {
         // A positive crop (srcRect) makes `dest` the whole picture, larger than the frame: only the
         // part inside the frame shows, so clip to the crop window. No crop adds no layer.
@@ -236,7 +242,7 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
             ctx.set_transform(m);
             ctx.push_layer(None, Some(alpha as f32));
         }
-        let drawn = crate::metafile::draw(ctx, &item.data, dest, m);
+        let drawn = crate::metafile::draw(ctx, data, dest, m);
         if faded {
             ctx.pop_layer();
         }
@@ -250,8 +256,8 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
     // Vector canvases embed an unchanged JPEG or PNG file as it is.
     let encoded = fallback
         .filter(|_| gif_time.is_none() && pf.adjust == PictureAdjust::default())
-        .and_then(|_| images::encoded_size(&item.data))
-        .map(|(w, h)| CanvasImage { width: w as f64, height: h as f64, pixmap: None, encoded: Some(&item.data) });
+        .and_then(|_| images::encoded_size(data))
+        .map(|(w, h)| CanvasImage { width: w as f64, height: h as f64, pixmap: None, encoded: Some(data) });
     let image = match encoded {
         Some(img) => img,
         None => {
@@ -259,8 +265,8 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
             // canvases), not the box's: a cropped picture shows only part of it, magnified (#762).
             // Metafiles (WMF, EMF) are drawn to pixels at that size too.
             let want = (dest.width().abs().max(dest.height().abs()) * px_scale).max(1.0);
-            let frame = gif_time.and_then(|t| images::gif_pixmap(&item.data, &pf.adjust, t));
-            let Some(pm) = frame.or_else(|| images::decode_for(&item.data, want, &pf.adjust)) else {
+            let frame = gif_time.and_then(|t| images::gif_pixmap(data, &pf.adjust, t));
+            let Some(pm) = frame.or_else(|| images::decode_for(data, want, &pf.adjust)) else {
                 canvas::missing_picture(ctx, bounds);
                 return;
             };
@@ -278,7 +284,7 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         if !(*sx > 0.0 && *sy > 0.0 && sx.is_finite() && sy.is_finite()) {
             return;
         }
-        let (nw, nh) = images::natural_size(&item.data).unwrap_or((iw, ih));
+        let (nw, nh) = images::natural_size(data).unwrap_or((iw, ih));
         let (tile_w, tile_h) = (nw * 0.75 * sx, nh * 0.75 * sy);
         // On pixels PowerPoint draws the tile at a whole number of output pixels. Per axis: a group
         // can stretch its child space unevenly, and a pixel is then a different number of shape
@@ -335,7 +341,7 @@ pub fn picture(ctx: &mut dyn Canvas, pres: &Presentation, pf: &PictureFill, boun
         if !(0..=4000).contains(&count) {
             let area = m.transform_rect_bbox(bounds);
             let tile = |v: &mut vello_cpu::RenderContext, pre: Affine| {
-                let Some(pm) = images::decode_for(&item.data, (tile_w.max(tile_h) * px_scale).max(1.0), &pf.adjust) else { return };
+                let Some(pm) = images::decode_for(data, (tile_w.max(tile_h) * px_scale).max(1.0), &pf.adjust) else { return };
                 let (pw, ph) = (pm.width() as f64, pm.height() as f64);
                 let ext = |mirror: bool| if mirror { peniko::Extend::Reflect } else { peniko::Extend::Repeat };
                 v.set_transform(pre * m);
