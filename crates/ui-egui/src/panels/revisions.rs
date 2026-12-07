@@ -2,8 +2,11 @@ use super::{SlideApp, Ui, Value, json, run};
 use craft::i18n::Word;
 use craft::review::ui::RevisionsPanel;
 use craft::review::{Revision, RevisionAction, RevisionKind};
+use craft::ui::buttons::Button;
 use craft::ui::contract::Show as _;
+use craft::ui::contract::ShowContainer as _;
 use craft::ui::display::{Shade, Text};
+use craft::ui::layout_components::Row;
 use craft::ui::runtime::env::Env;
 
 craft::ui::words! {
@@ -41,6 +44,9 @@ pub(super) fn revisions(app: &mut SlideApp, ui: &mut Ui) {
         .collect();
     let name = value["name"].as_str().unwrap_or("?");
     let out = RevisionsPanel::new(Word::plain("Revisions"), name, &revisions).by_position(value["byPosition"].as_bool() == Some(true)).show(ui);
+    if let Some((verb, params)) = text_edits(ui, &changes) {
+        run(app, verb, params);
+    }
     for action in out.actions {
         match action {
             RevisionAction::AcceptAll => run(app, "review.accept", json!({"all": true})),
@@ -60,4 +66,34 @@ pub(super) fn revisions(app: &mut SlideApp, ui: &mut Ui) {
             _ => {}
         }
     }
+}
+
+/// Each changed text box's word-level revisions under its slide's change, each with its own
+/// Accept and Reject; returns the command a click asks for.
+fn text_edits(ui: &mut Ui, changes: &[Value]) -> Option<(&'static str, Value)> {
+    let mut picked = None;
+    for (index, change) in changes.iter().enumerate() {
+        for (shape, sc) in change["shapes"].as_array().into_iter().flatten().enumerate() {
+            let edits = sc["textEdits"].as_array().cloned().unwrap_or_default();
+            if edits.is_empty() {
+                continue;
+            }
+            let label = sc["label"].as_str().unwrap_or("");
+            Text::new(label).show(ui);
+            for (text, e) in edits.iter().enumerate() {
+                let detail = e["detail"].as_str().unwrap_or("");
+                Row::new().show(ui, |ui, _| {
+                    Text::new(detail).show(ui);
+                    let params = json!({"index": index, "shape": shape, "text": text});
+                    if Button::new(tl!("Accept")).show(ui).clicked() {
+                        picked = Some(("review.accept", params.clone()));
+                    }
+                    if Button::new(tl!("Reject")).show(ui).clicked() {
+                        picked = Some(("review.reject", params));
+                    }
+                });
+            }
+        }
+    }
+    picked
 }

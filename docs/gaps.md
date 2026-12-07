@@ -469,7 +469,7 @@ and starts at that effect. The pane has an advanced timeline with draggable bars
 ### Smaller missing rows
 remove
 background (6–10 h; needs a model or a classical matte), insert screenshot (2–3 h), record
-audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's or object's revision, or all (#850; text-run revisions inside one text box: 2–4 h), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
+audio/screen and record slide show (8–12 h), compare presentations beyond accepting and rejecting each slide's, object's or word-level text revision, or all, and merging comments (#850), ink to text and math beyond Ink to Shape (6–10 h), 3-D models and stock content
 (6–10 h; Insert › Icons places a Lucide stroke set).
 
 ## UI/UX
@@ -550,6 +550,7 @@ Detail in [localization-parity.md](localization-parity.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-06 | minor | D0801: Compare lists each inserted, deleted or changed piece of text inside a changed text box (`textEdits`), accepted or rejected on its own (`review.accept`/`review.reject {index, shape, text}`) with the rest of the box's formatting kept; the #850 entry now keeps comment merging only. Tests `crates/engine/tests/it/compare_text_edits.rs`. Scores unchanged. |
 | 2026-12-06 | minor | D0800: saving with a password: File › Info › Protect Presentation › Encrypt with Password (`file.encryptWithPassword`, `file.save {password}`) writes `.pptx` as an MS-OFFCRYPTO agile package (AES-256-CBC, SHA-512, spin count 100000, data integrity HMAC, `\x06DataSpaces`) in a compound file; a deck opened with a password keeps it when saved; `.odp` and `.deckcraft` refuse to save a protected deck. Not in the browser build (no random source). Tests `crates/pptx/tests/crypt_save.rs`. Scores unchanged |
 | 2026-12-06 | minor | D0803: Text: percentage space before / after (`a:spcBef`/`a:spcAft` with `a:spcPct`, `.ppt` space in lines) is measured from the largest run on the paragraph's first / last line, not its first run, so a 16 pt then 28 pt paragraph is no longer 2.9 pt too tight. Tests `crates/text/src/tests_space_pct_largest_run.rs`. Scores unchanged |
 | 2026-12-06 | minor | D0802: Review › Compare merges the compared file's comments and replies into the open deck's matching slides at once (`commentsMerged` in `review.compare`'s result): no duplicates (same author, date and text), not listed as slide changes, one undo step. Tests `crates/engine/tests/compare_comments.rs`. Scores unchanged |

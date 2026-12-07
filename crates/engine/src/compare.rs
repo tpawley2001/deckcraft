@@ -11,6 +11,9 @@ use deckcraft_model::resolve::Ctx;
 use deckcraft_model::{Comment, MediaId, Presentation, Shape, ShapeId, ShapeKind, Slide, SlideId};
 use serde::Serialize;
 
+mod text_edits;
+pub use text_edits::TextEdit;
+
 /// The revised presentation a document is being compared with.
 #[derive(Clone, Debug)]
 pub struct Compare {
@@ -21,6 +24,10 @@ pub struct Compare {
     pub by_position: bool,
     /// Revisions rejected: no longer listed and never accepted, the open deck left as it is.
     pub rejected: HashSet<ChangeKey>,
+    /// Word-level text revisions rejected: (the shape's key, the deck's text, the file's text,
+    /// its occurrence among identical edits of that shape), so it stays rejected while other
+    /// edits of the shape are accepted.
+    pub rejected_text: HashSet<(ChangeKey, String, String, usize)>,
 }
 
 /// What a revision is about, stable while slides move: the open slide (for changed and deleted)
@@ -59,6 +66,21 @@ pub fn pending(doc: &Presentation, c: &Compare) -> Vec<Change> {
             ch.shapes = all.into_iter().filter(|sc| !shape_rejected(doc, c, ch, sc)).collect();
         }
     }
+    // Rejected text edits; a shape whose text edits are all settled and that differs in nothing
+    // else is no longer listed.
+    for ch in &mut out {
+        let keys: Vec<ChangeKey> = ch.shapes.iter().map(|sc| ChangeKey::of_shape(doc, ch, sc)).collect();
+        for (sc, key) in ch.shapes.iter_mut().zip(&keys) {
+            if sc.text_edits.is_empty() {
+                continue;
+            }
+            sc.text_edits.retain(|e| !text_rejected(c, key, e));
+            if sc.text_edits.is_empty() {
+                sc.details.retain(|d| d != "text");
+            }
+        }
+        ch.shapes.retain(|sc| !sc.details.is_empty());
+    }
     // A changed slide whose object changes are all settled and that differs in nothing else.
     out.retain(|ch| ch.kind != ChangeKind::Changed || ch.slide_level || !ch.shapes.is_empty());
     out
@@ -69,6 +91,18 @@ pub fn pending(doc: &Presentation, c: &Compare) -> Vec<Change> {
 fn shape_rejected(doc: &Presentation, c: &Compare, ch: &Change, sc: &ShapeChange) -> bool {
     let key = ChangeKey::of_shape(doc, ch, sc);
     c.rejected.contains(&key) || (c.by_position && c.rejected.iter().any(|k| k.shape == key.shape && k.revised == key.revised))
+}
+
+/// Whether the text edit `e` of the shape keyed `key` was rejected (with positional matching, by
+/// the revised slide and the shape ids, as for object changes).
+fn text_rejected(c: &Compare, key: &ChangeKey, e: &TextEdit) -> bool {
+    let same = |k: &(ChangeKey, String, String, usize)| k.1 == e.deck && k.2 == e.file && k.3 == e.occurrence;
+    c.rejected_text.iter().any(|k| same(k) && (k.0 == *key || (c.by_position && k.0.shape == key.shape && k.0.revised == key.revised)))
+}
+
+/// The key that rejects text edit `e` of the object change `sc` on the changed slide `ch`.
+pub fn text_key(doc: &Presentation, ch: &Change, sc: &ShapeChange, e: &TextEdit) -> (ChangeKey, String, String, usize) {
+    (ChangeKey::of_shape(doc, ch, sc), e.deck.clone(), e.file.clone(), e.occurrence)
 }
 
 /// Whether `ch` was rejected. Positional matching re-pairs slides by index when the open deck gains
@@ -154,6 +188,10 @@ pub struct ShapeChange {
     pub label: String,
     /// What differs: `text`, `moved`, `formatting`…; for a shape one side has alone, which side.
     pub details: Vec<String>,
+    /// For a changed text box: each inserted, deleted or changed piece of its text, accepted or
+    /// rejected on its own (empty past the diff's limits; the whole-object change stays).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub text_edits: Vec<TextEdit>,
 }
 
 const MAX_DETAILS: usize = 50;
@@ -355,9 +393,16 @@ fn turn(ctx: Option<&Ctx>, s: &Shape) -> (f64, bool, bool) {
 fn shape_details(ca: Option<&Ctx>, a: &Shape, cb: Option<&Ctx>, b: &Shape, media: &mut Media) -> Vec<&'static str> {
     let text = |s: &Shape| s.text.as_ref().map(|t| t.text()).unwrap_or_default();
     let mut what = vec![];
+    // Runs split differently with the same formatting are the same text.
+    let tidy = |s: &Shape| {
+        s.text.clone().map(|mut t| {
+            t.paragraphs.iter_mut().for_each(deckcraft_model::Paragraph::normalize);
+            t
+        })
+    };
     if text(a) != text(b) {
         what.push("text");
-    } else if a.text != b.text {
+    } else if a.text != b.text && tidy(a) != tidy(b) {
         what.push("text formatting");
     }
     // Boxes as drawn: a stored box equal to the inherited one is no change.
@@ -459,6 +504,10 @@ fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, med
                 if !what.is_empty() {
                     let label = shape_label(sb);
                     out.push(format!("{label}: {}", what.join(", ")));
+                    let text_edits = match (&sa.kind, &sb.kind, &sa.text, &sb.text) {
+                        (ShapeKind::Shape, ShapeKind::Shape, Some(x), Some(y)) if what.contains(&"text") => text_edits::diff(x, y),
+                        _ => vec![],
+                    };
                     shapes.push(ShapeChange {
                         kind: ChangeKind::Changed,
                         only_in: None,
@@ -466,6 +515,7 @@ fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, med
                         revised_id: Some(sb.id.0),
                         label,
                         details: what.into_iter().map(String::from).collect(),
+                        text_edits,
                     });
                 }
             }
@@ -479,6 +529,7 @@ fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, med
                     revised_id: None,
                     label,
                     details: vec!["only in the deck".into()],
+                    text_edits: vec![],
                 });
             }
         }
@@ -494,6 +545,7 @@ fn slide_details(cp: &Presentation, a: &Slide, rp: &Presentation, b: &Slide, med
                 revised_id: Some(sb.id.0),
                 label,
                 details: vec!["only in the file".into()],
+                text_edits: vec![],
             });
         }
     }
@@ -832,6 +884,26 @@ pub fn accept_shape(
             Ok(Some((at, None)))
         }
     }
+}
+
+/// Apply text edit `edit` of the changed object `sc` on the changed slide `change` (from
+/// [`pending`]) to `doc`: the deck's characters of the edit become the file's, the rest of the
+/// text box stays as it is. Returns the slide index and the shape (`None` when the edit no longer
+/// applies).
+pub fn accept_text(doc: &mut Presentation, rev: &Presentation, change: &Change, sc: &ShapeChange, edit: &TextEdit) -> Option<(usize, ShapeId)> {
+    if change.kind != ChangeKind::Changed || sc.kind != ChangeKind::Changed {
+        return None;
+    }
+    let file = change.revised.and_then(|r| rev.slides.get(r))?;
+    let at = change.slide;
+    let open = doc.slides.get(at)?;
+    let matches = match_shapes(open, file);
+    let i = sc.id.and_then(|id| open.shapes.iter().position(|x| x.id.0 == id))?;
+    let fs = matches.get(i).copied().flatten().and_then(|k| file.shapes.get(k))?;
+    let body = text_edits::apply(open.shapes.get(i)?.text.as_ref()?, fs.text.as_ref()?, edit)?;
+    let sh = Arc::make_mut(doc.slides.get_mut(at)?).shapes.get_mut(i)?;
+    sh.text = Some(body);
+    Some((at, sh.id))
 }
 
 #[cfg(test)]
