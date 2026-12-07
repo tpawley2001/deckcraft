@@ -58,14 +58,14 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text,
             insert_synonym
         ),
-        cmd!(noundo "review.compare", "Compare", ["Review", "Compare"], None, "{path} | {name, data: base64} — compare the open deck with another file (its comments and replies join the open deck's matching slides at once, one undo step, none twice) → {name, commentsMerged, changes: [{kind, slide, number, onlyIn?, revised, details, shapes?: [{kind, onlyIn?, id?, revisedId?, label, details}]}]}; a changed slide lists each top-level object's change in `shapes` (`id` the open deck's shape, `revisedId` the file's), each accepted or rejected on its own with `shape`; each change is described from the open deck: `onlyIn: \"deck\"` is in the deck and not in the file, `onlyIn: \"file\"` is in the file and not in the deck, `changed` is in both and differs; `slide` is 0-based, `number` the editor's slide number; review.accept takes the FILE's side, so it deletes what is only in the deck (Accept All keeps the deck's last remaining slide rather than deleting it)", has_doc, compare),
-        cmd!(query "review.revisions", "Revisions", [], None, "{} → {name, changes: [{kind: inserted|deleted|changed, slide (0-based), number (editor's), onlyIn?: deck|file, revised, details, shapes?: [{kind: inserted|deleted|changed, onlyIn?: deck|file, id? (open deck's shape), revisedId? (file's shape), label, details}]}]}; `onlyIn: deck` = only in the open deck, `file` = only in the compared file; accepting takes the file's side; a changed slide whose object changes are all settled and that differs in nothing else is no longer listed", has_doc, revisions),
+        cmd!(noundo "review.compare", "Compare", ["Review", "Compare"], None, "{path} | {name, data: base64} — compare the open deck with another file (its comments and replies join the open deck's matching slides at once, one undo step, none twice) → {name, commentsMerged, changes: [{kind, slide, number, onlyIn?, revised, details, shapes?: [{kind, onlyIn?, id?, revisedId?, label, details, textEdits?: [{kind, onlyIn?, paragraph, deck, file, detail}]}]}]}; a changed slide lists each top-level object's change in `shapes` (`id` the open deck's shape, `revisedId` the file's), each accepted or rejected on its own with `shape`; a changed text box lists each inserted, deleted or changed piece of its text in `textEdits` (`deck` its text in the open deck, `file` in the compared file, `paragraph` the open deck's 0-based paragraph), each accepted or rejected on its own with `shape` and `text`; each change is described from the open deck: `onlyIn: \"deck\"` is in the deck and not in the file, `onlyIn: \"file\"` is in the file and not in the deck, `changed` is in both and differs; `slide` is 0-based, `number` the editor's slide number; review.accept takes the FILE's side, so it deletes what is only in the deck (Accept All keeps the deck's last remaining slide rather than deleting it)", has_doc, compare),
+        cmd!(query "review.revisions", "Revisions", [], None, "{} → {name, changes: [{kind: inserted|deleted|changed, slide (0-based), number (editor's), onlyIn?: deck|file, revised, details, shapes?: [{kind: inserted|deleted|changed, onlyIn?: deck|file, id? (open deck's shape), revisedId? (file's shape), label, details, textEdits?: [{kind: inserted|deleted|changed, onlyIn?: deck|file, paragraph (open deck's, 0-based), deck, file, detail}]}]}]}; `onlyIn: deck` = only in the open deck, `file` = only in the compared file; accepting takes the file's side; a changed slide whose object changes are all settled and that differs in nothing else is no longer listed, nor is a changed text box whose text edits are all settled and that differs in nothing else", has_doc, revisions),
         cmd!(
             "review.accept",
             "Accept Revision",
             ["Review", "Compare"],
             None,
-            "{index, shape?} | {all: true} → {accepted} — accept the compared file's side of a change (or all): what is only in the file is added, what is only in the open deck is deleted (all: true leaves the deck's last remaining slide in place), a changed slide becomes the file's; with `shape` (an index into that change's `shapes`) only that object's change: a changed object becomes the file's, an object only in the file is added, one only in the deck is removed, and the slide's other objects stay",
+            "{index, shape?, text?} | {all: true} → {accepted} — accept the compared file's side of a change (or all): what is only in the file is added, what is only in the open deck is deleted (all: true leaves the deck's last remaining slide in place), a changed slide becomes the file's; with `shape` (an index into that change's `shapes`) only that object's change: a changed object becomes the file's, an object only in the file is added, one only in the deck is removed, and the slide's other objects stay; with `shape` and `text` (an index into that object's `textEdits`) only that piece of text: the deck's text of it becomes the file's (inserted text keeps the file's formatting) and the rest of the text box stays as it is",
             comparing,
             accept
         ),
@@ -74,7 +74,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reject Revision",
             ["Review", "Compare"],
             None,
-            "{index, shape?} | {all: true} → {rejected} (drop revisions without applying them: the open deck stays as it is; not an undo step; with `shape`, only that object's change of a changed slide, which stays rejected while others are accepted)",
+            "{index, shape?, text?} | {all: true} → {rejected} (drop revisions without applying them: the open deck stays as it is; not an undo step; with `shape`, only that object's change of a changed slide, which stays rejected while others are accepted; with `shape` and `text`, only that text edit of the object, which stays rejected while the object's other text edits are accepted)",
             comparing,
             reject
         ),
@@ -852,7 +852,13 @@ fn compare(s: &mut Session, p: &Value) -> Result<Value> {
         s.push_step(crate::HistoryEntry { label: "Merge Comments".into(), doc: before, selection, vertex_kind });
     }
     let st = s.doc_mut()?;
-    st.compare = Some(crate::compare::Compare { name, revised: Arc::new(revised), by_position, rejected: Default::default() });
+    st.compare = Some(crate::compare::Compare {
+        name,
+        revised: Arc::new(revised),
+        by_position,
+        rejected: Default::default(),
+        rejected_text: Default::default(),
+    });
     s.ui_requests.push(UiRequest::Pane { id: "revisions".into() });
     let mut out = revisions_json(s.doc()?)?;
     if let Some(o) = out.as_object_mut() {
@@ -874,6 +880,24 @@ fn accept(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("review.accept", "give `index` or `all`"));
     }
     let shape = super::opt_usize_param(p, "shape", "review.accept")?;
+    let text = super::opt_usize_param(p, "text", "review.accept")?;
+    if text.is_some() && (all || shape.is_none()) {
+        return Err(bad("review.accept", "`text` needs `index` and `shape`"));
+    }
+    if let (Some(i), Some(k), Some(t)) = (index, shape, text) {
+        return s.edit(|doc, sel| {
+            let changes = crate::compare::pending(doc, &cmp);
+            let c = changes.into_iter().nth(i).ok_or_else(|| bad("review.accept", "no such revision"))?;
+            let sc = c.shapes.get(k).cloned().ok_or_else(|| bad("review.accept", "no such revision"))?;
+            let e = sc.text_edits.get(t).cloned().ok_or_else(|| bad("review.accept", "no such text revision"))?;
+            let (at, id) =
+                crate::compare::accept_text(doc, &rev, &c, &sc, &e).ok_or_else(|| bad("review.accept", "the text revision no longer applies"))?;
+            sel.slide = at;
+            sel.shapes = vec![id];
+            sel.text = None;
+            Ok(json!({"accepted": 1}))
+        });
+    }
     if let (false, Some(i), Some(k)) = (all, index, shape) {
         return s.edit(|doc, sel| {
             let changes = crate::compare::pending(doc, &cmp);
@@ -921,10 +945,21 @@ fn reject(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("review.reject", "give `index` or `all`"));
     }
     let shape = super::opt_usize_param(p, "shape", "review.reject")?;
+    let text = super::opt_usize_param(p, "text", "review.reject")?;
+    if text.is_some() && (all || shape.is_none()) {
+        return Err(bad("review.reject", "`text` needs `index` and `shape`"));
+    }
     let st = s.doc_mut()?;
     let doc = st.doc.clone();
     let c = st.compare.as_mut().ok_or_else(|| bad("review.reject", "not comparing"))?;
     let pending = crate::compare::pending(&doc, c);
+    if let (Some(i), Some(k), Some(t)) = (index, shape, text) {
+        let ch = pending.get(i).ok_or_else(|| bad("review.reject", "no such revision"))?;
+        let sc = ch.shapes.get(k).ok_or_else(|| bad("review.reject", "no such revision"))?;
+        let e = sc.text_edits.get(t).ok_or_else(|| bad("review.reject", "no such text revision"))?;
+        c.rejected_text.insert(crate::compare::text_key(&doc, ch, sc, e));
+        return Ok(json!({"rejected": 1}));
+    }
     if let (false, Some(i), Some(k)) = (all, index, shape) {
         let ch = pending.get(i).ok_or_else(|| bad("review.reject", "no such revision"))?;
         let sc = ch.shapes.get(k).ok_or_else(|| bad("review.reject", "no such revision"))?;
