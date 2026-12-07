@@ -4,8 +4,8 @@
 //!
 //! Text animated by word or letter (`TimeIterateDataAtom`) and "Hide after animation"
 //! (a `TimeSubEffectContainer` setting `style.visibility` to `hidden`) are read with the effect.
-//! Motion paths retain their stored path; rotation and scale amounts, the to-colour of colour
-//! behaviours (RGB or scheme index) and RGB dim after-effects are read alongside the effect.
+//! Motion paths retain their stored path; rotation and scale amounts, the colour of colour
+//! behaviours (RGB or scheme index) and dim after-effect colours (RGB or scheme index) are read alongside the effect.
 //!
 //! Media commands (effect type 6: Play, Pause, Stop) are read as media animations, named by
 //! their preset or else by their call command. Action verbs, sounds and hide on next click
@@ -219,7 +219,7 @@ impl Cx<'_> {
         let after = if node.children_of(SUB_EFFECT).any(|s| hides_after(&s)) {
             Some("hide".to_string())
         } else {
-            node.children_of(SUB_EFFECT).find_map(|s| dim_after(&s))
+            node.children_of(SUB_EFFECT).find_map(|s| dim_after(&s, self.scheme))
         };
         let amount = behaviour_amount(node, 0, ROTATION_BEHAVIOUR, ROTATION_ATOM, 20)
             .or_else(|| behaviour_amount(node, 0, SCALE_BEHAVIOUR, SCALE_ATOM, 32).map(|v| v / 100.0));
@@ -371,39 +371,52 @@ fn behaviour_color(node: &Rec, depth: usize, scheme: &[Rgba; 8]) -> Option<Rgba>
     None
 }
 
-/// The `colorTo` of a `TimeColorBehaviorAtom` when its to-flag is set: RGB (model 0) or a
-/// colour-scheme index (model 2) resolved against `scheme`. Other models are not read.
+/// The colour of a `TimeColorBehaviorAtom`. When its to-flag is set, `colorTo`: RGB (model 0) or a
+/// colour-scheme index (model 2) resolved against `scheme`. Otherwise, when its by-flag is set and
+/// `colorBy` is a scheme index, that scheme colour ([MS-PPT] 2.8.55): RGB and HSL `colorBy` values
+/// are offsets, not colours, and are not read.
 fn color_to(a: &Rec, scheme: &[Rgba; 8]) -> Option<Rgba> {
-    if a.data.len() < 60 || a.u32(0)? & 4 == 0 {
+    if a.data.len() < 60 {
         return None;
     }
-    match a.u32(44)? {
+    let flags = a.u32(0)?;
+    if flags & 4 != 0 {
+        return colour_at(a, 44, scheme);
+    }
+    if flags & 1 != 0 && a.u32(12)? == 2 {
+        return colour_at(a, 12, scheme);
+    }
+    None
+}
+
+/// The 16-byte colour at `at` (model, then three components): RGB (model 0) or a colour-scheme
+/// index (model 2) into `scheme`. Other models, out-of-range components or indices give `None`.
+fn colour_at(a: &Rec, at: usize, scheme: &[Rgba; 8]) -> Option<Rgba> {
+    match a.u32(at)? {
         0 => {
-            let r = u8::try_from(a.i32(48)?).ok()?;
-            let g = u8::try_from(a.i32(52)?).ok()?;
-            let b = u8::try_from(a.i32(56)?).ok()?;
+            let r = u8::try_from(a.i32(at + 4)?).ok()?;
+            let g = u8::try_from(a.i32(at + 8)?).ok()?;
+            let b = u8::try_from(a.i32(at + 12)?).ok()?;
             Some(Rgba::rgb(r, g, b))
         }
-        2 => scheme.get(usize::try_from(a.u32(48)?).ok()?).copied(),
+        2 => scheme.get(usize::try_from(a.u32(at + 4)?).ok()?).copied(),
         _ => None,
     }
 }
 
-/// RGB "to" colour of an after-effect. Other colour models require information this reader
-/// cannot resolve, so leave them unset rather than inventing an RGB value.
-fn dim_after(sub: &Rec) -> Option<String> {
+/// "To" colour of an after-effect (the dim colour) as `RRGGBB`: RGB or a colour-scheme index
+/// resolved against `scheme`. Other colour models are left unset rather than inventing a value.
+fn dim_after(sub: &Rec, scheme: &[Rgba; 8]) -> Option<String> {
     if !props(sub).after_effect {
         return None;
     }
     sub.children_of(COLOR_BEHAVIOUR).find_map(|color| {
         let a = color.child(COLOR_ATOM)?;
-        if a.data.len() < 60 || a.u32(0)? & 4 == 0 || a.u32(44)? != 0 {
+        if a.data.len() < 60 || a.u32(0)? & 4 == 0 {
             return None;
         }
-        let r = u8::try_from(a.i32(48)?).ok()?;
-        let g = u8::try_from(a.i32(52)?).ok()?;
-        let b = u8::try_from(a.i32(56)?).ok()?;
-        Some(format!("{r:02X}{g:02X}{b:02X}"))
+        let c = colour_at(&a, 44, scheme)?;
+        Some(format!("{:02X}{:02X}{:02X}", c.r, c.g, c.b))
     })
 }
 

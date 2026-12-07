@@ -784,6 +784,9 @@ mod tests_wordart_adj;
 /// .ppt WordArt letter spacing (gtextSpacing).
 #[path = "tests_wordart_spacing.rs"]
 mod tests_wordart_spacing;
+/// .ppt 3-D WordArt: extrusion on the letters.
+#[path = "tests_wordart_three_d.rs"]
+mod tests_wordart_three_d;
 #[path = "tests_textbox_default_line_colour.rs"]
 mod textbox_default_line_colour;
 
