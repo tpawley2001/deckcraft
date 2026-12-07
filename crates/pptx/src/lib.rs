@@ -147,6 +147,12 @@ pub fn export(p: &Presentation) -> Result<Vec<u8>, PptxError> {
     export_with_thumbnail(p, "pptx", None)
 }
 
+/// Write a `.pptx` package encrypted with `password` (agile encryption, see [`crypt::encrypt`]),
+/// as PowerPoint's Encrypt with Password saves it.
+pub fn export_encrypted(p: &Presentation, password: &str) -> Result<Vec<u8>, PptxError> {
+    crypt::encrypt(&export(p)?, password)
+}
+
 /// Write a package for `ext`: `pptx`, `potx` (template), `ppsx` (slide show), or their
 /// macro-enabled variants `pptm`, `potm`, `ppsm`. Only macro-enabled variants retain the VBA project.
 pub fn export_as(p: &Presentation, ext: &str) -> Result<Vec<u8>, PptxError> {

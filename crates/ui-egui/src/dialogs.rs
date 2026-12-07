@@ -21,6 +21,7 @@ mod closing;
 mod columns;
 mod custom_shows;
 mod date_time;
+mod encrypt_password;
 mod equation;
 mod export;
 mod find;
@@ -53,7 +54,7 @@ pub use about::version_line;
 // PLAN: assumed hyperlink::current_link_of(Option<&deckcraft_engine::DocState>) -> craft::text::ui::hyperlink::CurrentLink (dialogs-w9)
 use hyperlink::{common_click, current_link_of, link_covering};
 pub use language::selected_language;
-pub(crate) use password::{INCORRECT, NEEDS_PASSWORD, drops_password_note, rejected_password, retry_params};
+pub(crate) use password::{INCORRECT, NEEDS_PASSWORD, opened_with_password_note, rejected_password, retry_params};
 
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(test)]
@@ -189,6 +190,7 @@ pub(crate) const FORMS: &[(&str, FormSpec)] = &[
     ("chartData", FormSpec::new(chart_data::open, chart_data::finish, true)),
     ("reuseSlides", FormSpec::new(reuse_slides::open, reuse_slides::finish, true)),
     ("password", FormSpec::new(password::open, password::finish, true)),
+    ("encryptPassword", FormSpec::new(encrypt_password::open, encrypt_password::finish, true)),
 ];
 
 fn form(key: &str) -> Option<&'static FormSpec> {

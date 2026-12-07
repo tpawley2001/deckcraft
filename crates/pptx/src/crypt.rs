@@ -7,7 +7,7 @@
 //! Key material derived from the password (the UTF-16 password, every intermediate hash and the
 //! AES keys) is held in `Zeroizing` buffers and wiped when it drops.
 
-use aes::cipher::{BlockCipherDecrypt, KeyInit};
+use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use sha1::Digest;
 use zeroize::Zeroizing;
 
@@ -295,6 +295,13 @@ impl Aes {
             Aes::A256(c) => c.decrypt_block(b),
         }
     }
+    fn encrypt(&self, b: &mut aes::Block) {
+        match self {
+            Aes::A128(c) => c.encrypt_block(b),
+            Aes::A192(c) => c.encrypt_block(b),
+            Aes::A256(c) => c.encrypt_block(b),
+        }
+    }
 }
 
 fn cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>, PptxError> {
@@ -313,6 +320,27 @@ fn cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>, PptxError>
             *o ^= v;
         }
         prev = *b;
+        out.extend_from_slice(&x);
+    }
+    Ok(out)
+}
+
+/// The encrypt twin of [`cbc_decrypt`]: `data` must already be a whole number of blocks.
+fn cbc_encrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>, PptxError> {
+    let aes = Aes::new(key)?;
+    let (blocks, rest) = data.as_chunks::<BLOCK>();
+    if !rest.is_empty() {
+        return Err(PptxError::Encrypted("plain data is not a multiple of block size".into()));
+    }
+    let mut prev: [u8; BLOCK] = iv.try_into().map_err(|_| PptxError::Encrypted("bad initialization vector".into()))?;
+    let mut out = Vec::with_capacity(data.len());
+    for b in blocks {
+        let mut x = aes::Block::default();
+        for ((o, p), v) in x.iter_mut().zip(b).zip(&prev) {
+            *o = p ^ v;
+        }
+        aes.encrypt(&mut x);
+        prev.copy_from_slice(&x);
         out.extend_from_slice(&x);
     }
     Ok(out)
@@ -608,5 +636,239 @@ mod tests {
         );
         let e = parse_agile_info(&info).err().expect("a spin count above the cap must be refused");
         assert!(e.to_string().contains("spin count"), "{e}");
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+// Agile encryption on save (MS-OFFCRYPTO §2.3.4.10 - §2.3.4.15)
+
+/// The spin count, cipher and hash Office writes by default.
+const SAVE_SPIN_COUNT: u32 = 100_000;
+const SAVE_HASH: Hash = Hash::Sha512;
+const SAVE_KEY_BYTES: usize = 32;
+
+/// The random inputs of one agile encryption; [`encrypt`] draws them from the OS, tests fix them.
+pub struct EncryptRandom {
+    pub key_data_salt: [u8; 16],
+    pub password_salt: [u8; 16],
+    pub secret_key: [u8; 32],
+    pub verifier_input: [u8; 16],
+    pub hmac_key: [u8; 64],
+}
+
+impl Drop for EncryptRandom {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.secret_key.zeroize();
+        self.verifier_input.zeroize();
+        self.hmac_key.zeroize();
+    }
+}
+
+/// Encrypt a presentation package with `password`: agile encryption 4.4 with the parameters Office
+/// writes by default (AES-256-CBC, SHA-512, spin count 100000), in a compound file holding
+/// `EncryptionInfo`, `EncryptedPackage` and the `\x06DataSpaces` storage (MS-OFFCRYPTO §2.1, §2.3.4.10).
+/// The salts and keys come from the operating system's random source.
+pub fn encrypt(package: &[u8], password: &str) -> Result<Vec<u8>, PptxError> {
+    let mut random =
+        EncryptRandom { key_data_salt: [0; 16], password_salt: [0; 16], secret_key: [0; 32], verifier_input: [0; 16], hmac_key: [0; 64] };
+    fill_random(&mut random)?;
+    encrypt_with(package, password, &random)
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn fill_random(r: &mut EncryptRandom) -> Result<(), PptxError> {
+    let no_random = |e: getrandom::Error| PptxError::Encrypted(format!("no random source to encrypt with ({e})"));
+    getrandom::fill(&mut r.key_data_salt).map_err(no_random)?;
+    getrandom::fill(&mut r.password_salt).map_err(no_random)?;
+    getrandom::fill(&mut r.secret_key).map_err(no_random)?;
+    getrandom::fill(&mut r.verifier_input).map_err(no_random)?;
+    getrandom::fill(&mut r.hmac_key).map_err(no_random)?;
+    Ok(())
+}
+
+/// The browser build has no operating-system random source linked in: saving with a password is
+/// refused there rather than written with predictable keys.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn fill_random(_r: &mut EncryptRandom) -> Result<(), PptxError> {
+    Err(PptxError::Encrypted("saving with a password is not available in the browser version".into()))
+}
+
+/// [`encrypt`] with fixed random inputs (deterministic output).
+pub fn encrypt_with(package: &[u8], password: &str, random: &EncryptRandom) -> Result<Vec<u8>, PptxError> {
+    let hash = SAVE_HASH;
+    let key = &random.secret_key[..];
+
+    // EncryptedPackage (§2.3.4.15): the plain size, then 4096-byte segments, each CBC with its own IV.
+    let mut stream = Vec::with_capacity(package.len().saturating_add(8 + BLOCK));
+    stream.extend_from_slice(&(package.len() as u64).to_le_bytes());
+    for (i, seg) in package.chunks(SEGMENT).enumerate() {
+        let i = u32::try_from(i).map_err(|_| PptxError::Encrypted("package too large to encrypt".into()))?;
+        let iv = make_iv(hash, &random.key_data_salt, Some(&i.to_le_bytes()), BLOCK);
+        let mut plain = Zeroizing::new(seg.to_vec());
+        plain.resize(seg.len().div_ceil(BLOCK) * BLOCK, 0);
+        stream.extend_from_slice(&cbc_encrypt(key, &iv, &plain)?);
+    }
+
+    // Data integrity (§2.3.4.14): an HMAC of the whole stream, its key and value encrypted with the secret key.
+    let hmac_value = hash.hmac(&random.hmac_key, &stream);
+    let enc_hmac_key = cbc_encrypt(key, &make_iv(hash, &random.key_data_salt, Some(&BK_HMAC_KEY), BLOCK), &pad_block(&random.hmac_key))?;
+    let enc_hmac_value = cbc_encrypt(key, &make_iv(hash, &random.key_data_salt, Some(&BK_HMAC_VALUE), BLOCK), &pad_block(&hmac_value))?;
+
+    // Password key encryptor (§2.3.4.11, §2.3.4.13).
+    let salt = &random.password_salt[..];
+    let hn = iterate(hash, salt, password, SAVE_SPIN_COUNT);
+    let iv = make_iv(hash, salt, None, BLOCK);
+    let enc_input = cbc_encrypt(&derive_key(hash, &hn, &BK_VERIFIER_INPUT, SAVE_KEY_BYTES), &iv, &random.verifier_input)?;
+    let verifier_hash = Zeroizing::new(hash.hash(&[&random.verifier_input]));
+    let enc_verifier = cbc_encrypt(&derive_key(hash, &hn, &BK_VERIFIER_VALUE, SAVE_KEY_BYTES), &iv, &pad_block(&verifier_hash))?;
+    let enc_key = cbc_encrypt(&derive_key(hash, &hn, &BK_KEY_VALUE, SAVE_KEY_BYTES), &iv, &pad_block(key))?;
+
+    let params = |salt: &[u8]| {
+        format!(
+            "saltSize=\"16\" blockSize=\"16\" keyBits=\"256\" hashSize=\"64\" cipherAlgorithm=\"AES\" \
+             cipherChaining=\"ChainingModeCBC\" hashAlgorithm=\"SHA512\" saltValue=\"{}\"",
+            b64_encode(salt)
+        )
+    };
+    let descriptor = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n\
+         <encryption xmlns=\"http://schemas.microsoft.com/office/2006/encryption\" \
+         xmlns:p=\"http://schemas.microsoft.com/office/2006/keyEncryptor/password\" \
+         xmlns:c=\"http://schemas.microsoft.com/office/2006/keyEncryptor/certificate\">\
+         <keyData {}/>\
+         <dataIntegrity encryptedHmacKey=\"{}\" encryptedHmacValue=\"{}\"/>\
+         <keyEncryptors><keyEncryptor uri=\"http://schemas.microsoft.com/office/2006/keyEncryptor/password\">\
+         <p:encryptedKey spinCount=\"{SAVE_SPIN_COUNT}\" {} encryptedVerifierHashInput=\"{}\" \
+         encryptedVerifierHashValue=\"{}\" encryptedKeyValue=\"{}\"/>\
+         </keyEncryptor></keyEncryptors></encryption>",
+        params(&random.key_data_salt),
+        b64_encode(&enc_hmac_key),
+        b64_encode(&enc_hmac_value),
+        params(salt),
+        b64_encode(&enc_input),
+        b64_encode(&enc_verifier),
+        b64_encode(&enc_key),
+    );
+    // EncryptionInfo (§2.3.4.10): version 4.4, reserved flags 0x40, then the descriptor.
+    let mut info = vec![0x04, 0x00, 0x04, 0x00, 0x40, 0x00, 0x00, 0x00];
+    info.extend_from_slice(descriptor.as_bytes());
+
+    let spaces = data_spaces();
+    let mut streams: Vec<(&str, &[u8])> = spaces.iter().map(|(n, d)| (*n, d.as_slice())).collect();
+    streams.push(("EncryptionInfo", &info));
+    streams.push(("EncryptedPackage", &stream));
+    crate::cfb::write_compound(&streams).map_err(PptxError::Encrypted)
+}
+
+/// `data` zero-padded to a whole number of AES blocks, wiped on drop (it may be key material).
+fn pad_block(data: &[u8]) -> Zeroizing<Vec<u8>> {
+    let mut v = Zeroizing::new(data.to_vec());
+    v.resize(data.len().div_ceil(BLOCK) * BLOCK, 0);
+    v
+}
+
+/// Standard base64 with padding.
+fn b64_encode(data: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let sym = |v: u32| char::from(ALPHABET.get((v & 63) as usize).copied().unwrap_or(b'A'));
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
+        let n = (b(0) << 16) | (b(1) << 8) | b(2);
+        out.push(sym(n >> 18));
+        out.push(sym(n >> 12));
+        out.push(if chunk.len() > 1 { sym(n >> 6) } else { '=' });
+        out.push(if chunk.len() > 2 { sym(n) } else { '=' });
+    }
+    out
+}
+
+/// A length-prefixed UTF-16 string padded to 4 bytes (UNICODE-LP-P4, MS-OFFCRYPTO §2.1.2).
+fn unicode_lp_p4(out: &mut Vec<u8>, s: &str) {
+    let units: Vec<u8> = s.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    out.extend_from_slice(&(units.len() as u32).to_le_bytes());
+    out.extend_from_slice(&units);
+    out.resize(out.len().div_ceil(4) * 4, 0);
+}
+
+/// Reader, updater and writer version 1.0 (§2.1.5).
+fn versions(out: &mut Vec<u8>) {
+    for _ in 0..3 {
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+    }
+}
+
+/// The `\x06DataSpaces` storage that names `EncryptedPackage`'s transform (MS-OFFCRYPTO §2.1, §2.3.4.1).
+fn data_spaces() -> Vec<(&'static str, Vec<u8>)> {
+    const DATA_SPACE: &str = "StrongEncryptionDataSpace";
+    const TRANSFORM: &str = "StrongEncryptionTransform";
+
+    // DataSpaceVersionInfo (§2.1.5).
+    let mut version = Vec::new();
+    unicode_lp_p4(&mut version, "Microsoft.Container.DataSpaces");
+    versions(&mut version);
+
+    // DataSpaceMap (§2.1.6) with one DataSpaceMapEntry: the EncryptedPackage stream.
+    let mut entry = Vec::new();
+    entry.extend_from_slice(&1u32.to_le_bytes()); // ReferenceComponentCount
+    entry.extend_from_slice(&0u32.to_le_bytes()); // a stream
+    unicode_lp_p4(&mut entry, "EncryptedPackage");
+    unicode_lp_p4(&mut entry, DATA_SPACE);
+    let mut map = Vec::new();
+    map.extend_from_slice(&8u32.to_le_bytes()); // HeaderLength
+    map.extend_from_slice(&1u32.to_le_bytes()); // EntryCount
+    map.extend_from_slice(&((entry.len() + 4) as u32).to_le_bytes());
+    map.extend_from_slice(&entry);
+
+    // DataSpaceDefinition (§2.1.7).
+    let mut definition = Vec::new();
+    definition.extend_from_slice(&8u32.to_le_bytes()); // HeaderLength
+    definition.extend_from_slice(&1u32.to_le_bytes()); // TransformReferenceCount
+    unicode_lp_p4(&mut definition, TRANSFORM);
+
+    // TransformInfoHeader (§2.1.8) and EncryptionTransformInfo (§2.1.9).
+    let mut id = Vec::new();
+    unicode_lp_p4(&mut id, "{FF9A3F03-56EF-4613-BDD5-5A41C1D07246}");
+    let mut primary = Vec::new();
+    primary.extend_from_slice(&((id.len() + 8) as u32).to_le_bytes()); // TransformLength: up to TransformName
+    primary.extend_from_slice(&1u32.to_le_bytes()); // TransformType
+    primary.extend_from_slice(&id);
+    unicode_lp_p4(&mut primary, "Microsoft.Container.EncryptionTransform");
+    versions(&mut primary);
+    primary.extend_from_slice(&0u32.to_le_bytes()); // EncryptionName: empty
+    primary.extend_from_slice(&0u32.to_le_bytes()); // EncryptionBlockSize
+    primary.extend_from_slice(&0u32.to_le_bytes()); // CipherMode
+    primary.extend_from_slice(&4u32.to_le_bytes()); // Reserved
+
+    vec![
+        ("\u{6}DataSpaces/Version", version),
+        ("\u{6}DataSpaces/DataSpaceMap", map),
+        ("\u{6}DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace", definition),
+        ("\u{6}DataSpaces/TransformInfo/StrongEncryptionTransform/\u{6}Primary", primary),
+    ]
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn base64_round_trips_every_tail_length() {
+        for n in 0..8 {
+            let data: Vec<u8> = (0..n).map(|i| (i * 37 + 5) as u8).collect();
+            assert_eq!(b64(&b64_encode(&data)).expect("decodes"), data);
+        }
+    }
+
+    #[test]
+    fn cbc_encrypt_is_undone_by_cbc_decrypt() {
+        let key = [7u8; 32];
+        let iv = [9u8; 16];
+        let data: Vec<u8> = (0..64).collect();
+        let enc = cbc_encrypt(&key, &iv, &data).expect("encrypts");
+        assert_ne!(enc, data);
+        assert_eq!(cbc_decrypt(&key, &iv, &enc).expect("decrypts"), data);
     }
 }

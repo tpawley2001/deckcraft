@@ -36,10 +36,19 @@ pub fn specs() -> Vec<CommandSpec> {
             adopt
         ),
         cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64, password?}", always, open_bytes),
-        cmd!(noundo "file.save", "Save", ["File"], Some("Cmd+S"), "{path?, format?: deckcraft|pptx}", has_doc, save),
-        cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?}", has_doc, save_as),
+        cmd!(noundo "file.save", "Save", ["File"], Some("Cmd+S"), "{path?, format?: deckcraft|pptx, password?: string (\"\" saves unprotected; kept for later saves; absent: the document's password)}", has_doc, save),
+        cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?, password?}", has_doc, save_as),
         cmd!(noundo "file.saveTemplate", "Save as Template…", ["File"], None, "{path}", has_doc, save_as),
-        cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: deckcraft|pptx} → {data: base64}", has_doc, save_bytes_cmd),
+        cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: deckcraft|pptx, password?} → {data: base64}", has_doc, save_bytes_cmd),
+        cmd!(
+            noundo "file.encryptWithPassword",
+            "Encrypt with Password…",
+            ["File"],
+            None,
+            "{password?, confirm?} → {encrypted}: the password Save encrypts .pptx files with (agile AES-256); \"\" removes it; without `password` the app asks for one",
+            has_doc,
+            encrypt_with_password
+        ),
         cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format?: png|jpeg|tiff|bmp|pptx|odp|deckcraft|outline|txt|rtf|pdf|gif|picture-presentation (else by path), slide?: index, all?: bool, scale?: px per pt, layout?: slides|notes|handouts (pdf), perPage?: 1|2|3|4|6|9, paper?: letter|a4|legal|a3 (pdf), orientation?: portrait|landscape (pdf), vector? (pdf; true), dpi?, slides?: [index]|range (\"1-3,5\"), includeHidden?, textLayer?, frame?, tagged? (pdf; true: structure tags for accessibility), transparentBackground?: bool (png: leave the slide background out), width?: px 16-3840|small|medium|large|extraLarge (gif), secondsPerSlide?: 0.1-600 (gif; 5), loop?: bool (gif; true: forever)} → {path, bytes} or {files} (png, jpeg, tiff, bmp); gif adds frames, width, height, secondsPerSlide", has_doc, export),
         cmd!(
             noundo "shape.saveAsPicture",
@@ -392,8 +401,10 @@ pub struct LoadedFile {
     pub native: bool,
     /// What the file had lost or damaged.
     pub damaged: Damage,
-    /// Read with a password: saving the copy writes an unencrypted package.
+    /// Read with a password: saving the copy encrypts it with the same password.
     pub encrypted: bool,
+    /// The password the file was read with, kept for Save.
+    pub password: Option<crate::DocPassword>,
 }
 
 /// Read and parse the presentation at `path`.
@@ -414,7 +425,12 @@ pub fn read_presentation_file_with_password(path: &str, password: Option<&str>) 
 pub fn read_presentation_bytes_with_password(name: &str, bytes: &[u8], password: Option<&str>) -> Result<LoadedFile> {
     let encrypted = is_protected(bytes, password);
     let (doc, damaged) = open_checked_with_password(name, bytes, password)?;
-    Ok(LoadedFile { path: name.to_string(), doc, native: false, damaged, encrypted })
+    Ok(LoadedFile { path: name.to_string(), doc, native: false, damaged, encrypted, password: kept_password(encrypted, password) })
+}
+
+/// The password a protected file was read with, which Save keeps encrypting with.
+fn kept_password(encrypted: bool, password: Option<&str>) -> Option<crate::DocPassword> {
+    password.filter(|p| encrypted && !p.is_empty()).map(|p| crate::DocPassword(p.to_string()))
 }
 
 /// Was this file opened through a password: an encrypted package, or a `.ppt` opened with one (a
@@ -435,18 +451,19 @@ pub fn loaded_file_with_password(path: &str, bytes: &[u8], password: Option<&str
     let encrypted = is_protected(bytes, password);
     let (doc, damaged) = open_checked_with_password(path, bytes, password)?;
     let native = deckcraft_format::sniff(bytes) || deckcraft_pptx::sniff(bytes) || encrypted;
-    Ok(LoadedFile { path: path.to_string(), doc, native, damaged, encrypted })
+    Ok(LoadedFile { path: path.to_string(), doc, native, damaged, encrypted, password: kept_password(encrypted, password) })
 }
 
 /// Add a loaded presentation as the active document: the shared end of `file.open` and
 /// `file.adopt`. A damaged file, or one whose extension Save would not write as a presentation
 /// (`.ppt`, `.zip`, none …), opens untitled, so Save can't overwrite the original.
 fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
-    let LoadedFile { path, doc, native, damaged, encrypted } = f;
-    // A file read with a password has no path to save back to: Save must ask for a new name rather
-    // than write an unencrypted package over the protected original.
+    let LoadedFile { path, doc, native, damaged, encrypted, password } = f;
+    // A file read with a password has no path to save back to: Save asks for a new name, so the
+    // protected original is never overwritten, and encrypts the copy with the same password.
     let keep_path = native && damaged.is_empty() && !encrypted && saves_in_place(&path);
     let i = add_opened(s, &path, keep_path.then(|| path.clone()), doc);
+    s.doc_mut()?.password = password;
     report_damage(s, &damaged)?;
     let st = s.doc()?;
     Ok(json!({
@@ -500,6 +517,7 @@ fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let encrypted = is_protected(&data, password);
     let i = add_opened(s, name, None, doc);
+    s.doc_mut()?.password = kept_password(encrypted, password);
     report_damage(s, &damaged)?;
     Ok(json!({
         "document": i, "encrypted": encrypted, "missingFonts": s.doc()?.missing_fonts, "damagedMedia": damaged.media,
@@ -829,10 +847,69 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
         )));
     }
     let format = outline_format(&path, format);
-    let bytes = save_bytes(&s.doc()?.doc, format)?;
+    let password = save_password(s, p)?;
+    let bytes = save_bytes_with_password(&s.doc()?.doc, format, password.as_ref())?;
     write_file(&path, &bytes)?;
+    let encrypted = password.is_some() && is_pptx_family(format);
+    if p.get("password").is_some() {
+        s.doc_mut()?.password = password;
+    }
     mark_saved(s, Some(path.clone()))?;
-    Ok(json!({"path": path, "bytes": bytes.len()}))
+    Ok(json!({"path": path, "bytes": bytes.len(), "encrypted": encrypted}))
+}
+
+/// The password a save uses: the `password` parameter when given (`""` for none), else the
+/// document's own.
+fn save_password(s: &Session, p: &Value) -> Result<Option<crate::DocPassword>> {
+    Ok(match p.get("password") {
+        Some(v) => v.as_str().filter(|t| !t.is_empty()).map(|t| crate::DocPassword(t.to_string())),
+        None => s.doc()?.password.clone(),
+    })
+}
+
+fn is_pptx_family(format: &str) -> bool {
+    matches!(format, "pptx" | "potx" | "ppsx" | "pptm" | "potm" | "ppsm" | "picture-presentation")
+}
+
+/// [`save_bytes`], encrypted with `password` when there is one (see [`protect`]): what Save writes
+/// for a document with that password.
+pub fn save_bytes_with_password(doc: &Presentation, format: &str, password: Option<&crate::DocPassword>) -> Result<Vec<u8>> {
+    protect(save_bytes(doc, format)?, format, password)
+}
+
+/// `bytes` in `format`, encrypted with `password` when there is one: Open XML packages become an
+/// agile-encrypted file. The other presentation formats have no encryption DeckCraft writes, so
+/// they are refused rather than saved unprotected; exports (PDF, pictures, outlines) are written as is.
+fn protect(bytes: Vec<u8>, format: &str, password: Option<&crate::DocPassword>) -> Result<Vec<u8>> {
+    let Some(password) = password else { return Ok(bytes) };
+    if is_pptx_family(format) {
+        return deckcraft_pptx::crypt::encrypt(&bytes, &password.0).map_err(|e| EngineError::Other(e.to_string()));
+    }
+    if matches!(format, "deckcraft" | "odp") {
+        return Err(EngineError::Other(format!(
+            "A password can only be saved in a PowerPoint file (.pptx, .potx, .ppsx, .pptm, .potm, .ppsm), not in .{format}; save as .pptx, or remove the password (File › Info › Encrypt with Password, left empty) first"
+        )));
+    }
+    Ok(bytes)
+}
+
+/// `file.encryptWithPassword {password?, confirm?}`: set (or with `""` remove) the password Save
+/// encrypts with. Without `password` the app shows its Encrypt with Password dialog.
+fn encrypt_with_password(s: &mut Session, p: &Value) -> Result<Value> {
+    let Some(password) = p.get("password") else {
+        let encrypted = s.doc()?.password.is_some();
+        s.ui_requests.push(crate::UiRequest::Dialog { id: "encryptPassword".into(), params: json!({"encrypted": encrypted}) });
+        return Ok(json!({"needsPassword": true}));
+    };
+    let password = password.as_str().ok_or_else(|| bad("file.encryptWithPassword", "`password` must be a string"))?;
+    if let Some(confirm) = p.get("confirm")
+        && confirm.as_str() != Some(password)
+    {
+        return Err(EngineError::Other("The passwords don't match".into()));
+    }
+    let st = s.doc_mut()?;
+    st.password = (!password.is_empty()).then(|| crate::DocPassword(password.to_string()));
+    Ok(json!({"encrypted": st.password.is_some()}))
 }
 
 fn save_as(s: &mut Session, p: &Value) -> Result<Value> {
@@ -845,7 +922,8 @@ fn save_as(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn save_bytes_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     let format = str_param(p, "format").unwrap_or("deckcraft");
-    let bytes = save_bytes(&s.doc()?.doc, format)?;
+    let password = save_password(s, p)?;
+    let bytes = save_bytes_with_password(&s.doc()?.doc, format, password.as_ref())?;
     Ok(json!({"data": base64_encode(&bytes), "bytes": bytes.len()}))
 }
 
@@ -1179,6 +1257,7 @@ fn info(s: &mut Session, _p: &Value) -> Result<Value> {
         "slides": doc.slides.len(),
         "hiddenSlides": doc.slides.iter().filter(|sl| sl.hidden).count(),
         "sections": doc.sections.len(),
+        "encrypted": st.password.is_some(),
         "bytes": bytes,
         "properties": serde_json::to_value(&doc.props).unwrap_or_default(),
     }))

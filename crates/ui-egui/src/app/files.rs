@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use craft::host::{PickId, PickRequest, Picked, WriteIntent};
-use deckcraft_engine::cmd::file::{WRITABLE_EXTENSIONS, format_for_path, mark_saved_snapshot, save_bytes, writable_format_for_path};
+use deckcraft_engine::cmd::file::{WRITABLE_EXTENSIONS, format_for_path, mark_saved_snapshot, save_bytes_with_password, writable_format_for_path};
 use deckcraft_model::Presentation;
 
 use super::{FilePlace, FilePurpose, FileTarget, LocatedPlace, RECENT_MAX, SlideApp, Target, UiRequest, Value, ViewMode, json, media};
@@ -229,7 +229,9 @@ impl SlideApp {
     }
 
     fn export_copies(&mut self, fmt: &str, extra: Value, instance: Option<Arc<()>>) -> SaveOutcome {
-        let Some((uid, doc, slide, title)) = self.session.active().map(|d| (d.uid, d.doc.clone(), d.selection.slide, d.title())) else {
+        let Some((uid, doc, slide, title, password)) =
+            self.session.active().map(|d| (d.uid, d.doc.clone(), d.selection.slide, d.title(), d.password.clone()))
+        else {
             return SaveOutcome::Failed("no presentation is open".into());
         };
         let (ext, format, all) = match fmt {
@@ -262,7 +264,7 @@ impl SlideApp {
                 let bytes = match format {
                     "pdf" => deckcraft_engine::cmd::file::pdf_bytes(&doc, &extra),
                     "gif" => deckcraft_engine::cmd::file::gif_bytes(&doc, &extra),
-                    other => save_bytes(&doc, other),
+                    other => save_bytes_with_password(&doc, other, password.as_ref()),
                 };
                 match bytes {
                     Ok(bytes) => vec![(suggested.clone(), bytes)],
@@ -491,7 +493,7 @@ impl SlideApp {
     }
 
     fn save_as_outcome(&mut self, format: &str, instance: Option<Arc<()>>) -> SaveOutcome {
-        let Some((uid, snapshot)) = self.session.active().map(|d| (d.uid, d.doc.clone())) else {
+        let Some((uid, snapshot, password)) = self.session.active().map(|d| (d.uid, d.doc.clone(), d.password.clone())) else {
             return SaveOutcome::Failed("no presentation is open".into());
         };
         if self.document_save_pending(uid) {
@@ -503,7 +505,7 @@ impl SlideApp {
             _ => "pptx",
         };
         let name = self.suggested_name(ext);
-        let bytes = match save_bytes(&snapshot, ext) {
+        let bytes = match save_bytes_with_password(&snapshot, ext, password.as_ref()) {
             Ok(bytes) => bytes,
             Err(e) => return self.file_failure(e.to_string()),
         };
@@ -966,6 +968,7 @@ impl SlideApp {
             return outcome;
         };
         let snapshot = d.doc.clone();
+        let password = d.password.clone();
         let mut own = d.path.clone();
         let title = d.title();
         let (name, format, refused) = save_target(own.as_deref(), &title);
@@ -979,7 +982,7 @@ impl SlideApp {
             ));
             own = None;
         }
-        let bytes = match save_bytes(&snapshot, format) {
+        let bytes = match save_bytes_with_password(&snapshot, format, password.as_ref()) {
             Ok(bytes) => bytes,
             Err(e) => {
                 let outcome = self.file_failure(e.to_string());
@@ -1171,7 +1174,9 @@ impl SlideApp {
                         bytes
                     } else {
                         // The picker may choose a different writable extension; the captured snapshot stays fixed.
-                        encoded = save_bytes(snapshot, format).map_err(|e| e.to_string())?;
+                        let uid = transfer.batch.borrow().uid;
+                        let password = self.session.documents().iter().find(|d| d.uid == uid).and_then(|d| d.password.clone());
+                        encoded = save_bytes_with_password(snapshot, format, password.as_ref()).map_err(|e| e.to_string())?;
                         &encoded
                     }
                 }
