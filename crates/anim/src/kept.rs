@@ -572,6 +572,8 @@ mod tests {
             color: None,
             path: None,
             kept: None,
+            has_text: false,
+            grays_own_fill: false,
             xf: deckcraft_model::Xfrm::new(100.0, 100.0, 200.0, 100.0),
             slide_w: 960.0,
             slide_h: 540.0,

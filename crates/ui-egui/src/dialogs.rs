@@ -100,6 +100,9 @@ pub(crate) struct DialogState {
     /// Dialog keys to close at the next pump: a prompt whose question was answered elsewhere (a
     /// deck that opened while its Password prompt was up).
     pub dismiss: Vec<String>,
+    /// The agent settings restored when Preferences closes with Cancel.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub agents_opening: Option<craft::automation::agents::AgentSettings>,
 }
 
 /// An opener's dialog key and seed parameters.

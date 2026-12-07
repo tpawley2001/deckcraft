@@ -410,6 +410,8 @@ mod amounts;
 #[rustfmt::skip]
 #[path = "tests_pp10_emphasis_color.rs"]
 mod emphasis_color;
+#[path = "tests_pp10_dim_scheme.rs"]
+mod dim_scheme;
 /// Media commands (Play, Pause, Stop).
 #[path = "tests_pp10_media.rs"]
 mod media;

@@ -48,6 +48,7 @@ pub use deckcraft_model::Rgba;
 use serde::{Deserialize, Serialize};
 
 pub use easing::ease;
+pub use effects::desaturate_color;
 pub use interact::{Click, HitShape, Target};
 pub use mesh::{MeshVertex, layer_mesh};
 pub use morph::{MorphFrame, MorphPath, MorphText, morph_crop, morph_frame, morph_pairs, morph_xfrm};
@@ -137,7 +138,7 @@ pub fn supports_animation_playback(effect: &str, class: deckcraft_model::AnimCla
 ///
 /// Same meaning as the renderer's `ShapeState`: translation in points, scale and rotation (degrees)
 /// around the shape's centre, a reveal clip in shape-local unit space `[l, t, r, b]`, a pattern
-/// reveal, and a fill colour override.
+/// reveal, a fill colour override, and a reduction in the saturation of text colours.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AnimState {
     pub visible: bool,
@@ -153,6 +154,8 @@ pub struct AnimState {
     /// `clip`.
     #[serde(default)]
     pub reveal: Option<Reveal>,
+    #[serde(default)]
+    pub text_desaturation: f64,
 }
 
 impl Default for AnimState {
@@ -168,6 +171,7 @@ impl Default for AnimState {
             clip: None,
             tint: None,
             reveal: None,
+            text_desaturation: 0.0,
         }
     }
 }
@@ -200,6 +204,7 @@ impl AnimState {
             clip,
             tint: d.tint.or(self.tint),
             reveal: d.reveal.or(self.reveal),
+            text_desaturation: self.text_desaturation + (1.0 - self.text_desaturation) * d.text_desaturation,
         }
     }
     /// Whether the shape-local point (`u`, `v`, both 0..1) lies in the drawn area of the reveal.
@@ -212,6 +217,7 @@ impl AnimState {
     pub fn sanitized(mut self) -> AnimState {
         let f = |v: f64, d: f64| if v.is_finite() { v } else { d };
         self.opacity = f(self.opacity, 1.0).clamp(0.0, 1.0);
+        self.text_desaturation = f(self.text_desaturation, 0.0).clamp(0.0, 1.0);
         self.offset_x = f(self.offset_x, 0.0);
         self.offset_y = f(self.offset_y, 0.0);
         self.scale_x = f(self.scale_x, 1.0);
