@@ -1,6 +1,6 @@
 # DeckCraft vs Microsoft PowerPoint: parity assessment
 
-> **Last updated:** 2026-11-27 · **Change:** minor (D0636: 66 captured PowerPoint animation presets (#1506) join the catalog with their preset IDs, subtypes and default durations, so they import and save by name; they have no playback yet, so the pickers list only effects that play. Scores unchanged; earlier: minor, D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
+> **Last updated:** 2026-12-06 · **Change:** minor (D0803: percentage space before/after is measured from the largest text on the line. Scores unchanged; earlier: D0636: 66 captured PowerPoint animation presets (#1506) join the catalog with their preset IDs, subtypes and default durations, so they import and save by name; they have no playback yet, so the pickers list only effects that play. Scores unchanged; earlier: minor, D0538: measured width tables now cover more punctuation, digits and accented letters: 669 additional advances in 52 style tables, measured from PowerPoint PDF exports of 140 decks. Scores unchanged.)
 
 The authoritative answer to "how close is DeckCraft to PowerPoint, and how much work is left?".
 [ROADMAP.md](../ROADMAP.md) summarizes it; [gaps.md](gaps.md) itemizes every shortfall;
@@ -293,6 +293,7 @@ scored done (16 open issues).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-06 | minor | D0803: Text: percentage space before / after (`a:spcBef`/`a:spcAft` with `a:spcPct`, `.ppt` space in lines) is measured from the largest run on the paragraph's first / last line, not its first run, so a 16 pt then 28 pt paragraph is no longer 2.9 pt too tight. Tests `crates/text/src/tests_space_pct_largest_run.rs`. Scores unchanged |
 | 2026-11-30 | trivial | D0715: Text: a line may start at a `/` right after a space, so "in the /home /xmclimate/DIR.utl" wraps as "in the /home" / "/xmclimate/DIR.utl", as in PowerPoint (UAX #14 LB13 forbids it); a no-break space still keeps the slash attached. Test `crates/text/src/tests_space_slash_break.rs`. Scores unchanged |
 | 2026-11-29 | trivial | Tables: `table.columnWidth`, `table.rowHeight` and border drags keep each column at least its cells' left + right margins + 2 pt and each row at least top + bottom margins + 2 pt (16.4 / 9.2 pt with default margins), the floor Office keeps ([MS-OI29500] 2.1.1416, 2.1.1427); imported widths are kept as read. Test `crates/engine/tests/table_min_size.rs`. Scores unchanged |
 | 2026-11-29 | trivial | PPTX import: `a:spcPct` `val` under `a:lnSpc` and `a:spcBef` reads `150%` and `87.5%` like `150000` and `87500` ([MS-OI29500] 2.1.1386 / 2.1.1391); `fn spacing` is the only reader of `a:spcPct`. Test `spacing_percent_both_forms` in `crates/pptx/tests/it/autofit_percent_string.rs`. Scores unchanged |

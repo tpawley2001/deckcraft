@@ -375,7 +375,7 @@ fn place_paragraph(p: &ParaShaped, pi: usize, g: &BoxGeom, spacing: (f64, bool),
         },
     );
     // The first paragraph's space before counts only when the body says so.
-    let before = if pi == 0 && !first_last { 0.0 } else { spacing_pts(props.space_before, p.lead_size) };
+    let before = if pi == 0 && !first_last { 0.0 } else { spacing_pts(props.space_before, spacing_base(p, raw.first())) };
     flow.y += before.max(0.0) + flow.prev_after;
     let first_line_idx = flow.lines.len();
     let env = ParaEnv { p, g, reduce, margin, indent, mr, bullet_w, first_x, rest_x, tabs: &tabs };
@@ -386,7 +386,23 @@ fn place_paragraph(p: &ParaShaped, pi: usize, g: &BoxGeom, spacing: (f64, bool),
         flow.lines.push(placed);
     }
     out.para_lines.push((first_line_idx, raw.len()));
-    flow.prev_after = spacing_pts(props.space_after, p.lead_size).max(0.0);
+    flow.prev_after = spacing_pts(props.space_after, spacing_base(p, raw.last())).max(0.0);
+}
+
+/// The size a percentage space before / after is measured from: PowerPoint takes the largest
+/// text on the line the spacing touches (the first line for space before, the last for space
+/// after), not the paragraph's first run. Bullets do not count; a line with no text (an empty
+/// paragraph) keeps the paragraph's lead size.
+fn spacing_base(p: &ParaShaped, line: Option<&RawLine>) -> f64 {
+    let largest = line
+        .and_then(|rl| p.cells.get(rl.start..rl.end.max(rl.start)))
+        .unwrap_or(&[])
+        .iter()
+        .filter(|c| c.ch != '\u{b}')
+        .filter_map(|c| p.styles.get(c.style))
+        .map(|st| st.size)
+        .fold(0.0f64, f64::max);
+    if largest > 0.0 { largest } else { p.lead_size }
 }
 
 /// Max ascent / descent / size over the line's styles (or the lead style if empty).
