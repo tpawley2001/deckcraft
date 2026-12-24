@@ -68,7 +68,11 @@ pub static UI_COMMANDS: &[UiCommand] = &[
     },
     UiCommand { id: "app.zoomImageDialog", label: "Change Zoom Image…", params: "{}" },
     UiCommand { id: "app.about", label: deckcraft_engine::brand::ABOUT_LABEL, params: "{}" },
-    UiCommand { id: "app.checkUpdates", label: "Check for Updates…", params: "{} → {updates: false, note}: Broadside never updates itself" },
+    UiCommand {
+        id: "app.checkUpdates",
+        label: "Check for Updates…",
+        params: "{} → {opened, note}: opens the update window of Jolly Roger Office, which updates the whole suite",
+    },
     UiCommand { id: "app.palette", label: "Command Palette", params: "{}" },
     UiCommand { id: "app.preferences", label: "Preferences…", params: "{}" },
     UiCommand { id: "app.language", label: "Interface Language", params: "{language?: auto|en|de} → {language, current, available}" },

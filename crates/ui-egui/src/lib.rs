@@ -45,6 +45,8 @@ pub mod show;
 pub mod sorter;
 pub mod status;
 pub mod suite_themes;
+#[cfg(not(target_arch = "wasm32"))]
+mod suite_updates;
 pub mod textures;
 pub mod theme;
 /// Document thumbnail sources shared by the editor and show views.

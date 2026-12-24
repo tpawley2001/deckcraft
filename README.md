@@ -67,8 +67,9 @@ live in one place, `crates/model/src/brand.rs`.
 
 ## Updates
 
-Broadside never updates itself: the upstream self-updater (craft-update) is not built in, and the
-AppImage carries no update channel. New versions come with Jolly Roger Office.
+Check for Updates opens the start page of Jolly Roger Office, which updates the whole suite.
+Broadside itself downloads nothing: the upstream self-updater (craft-update) is not built in, and
+the AppImage carries no update channel.
 
 ## Getting started
 

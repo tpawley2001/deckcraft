@@ -31,7 +31,9 @@ pub const COPYRIGHT: &str = "MIT OR Apache-2.0 · © 2026 Hillyard Tech · porti
 /// What the app is not.
 pub const DISCLAIMER: &str = "Not affiliated with Microsoft or the ArtCraft team.";
 /// Updates arrive with the suite; the app never fetches builds of its own.
-pub const UPDATES_NOTE: &str = "Broadside does not update itself. New versions come with Jolly Roger Office.";
+pub const UPDATES_NOTE: &str =
+    "Broadside is updated together with Jolly Roger Office, which wasn't found beside it. Get the newest version from hillyard-tech.com/jolly-roger.";
+pub const UPDATES_OPENED: &str = "Jolly Roger Office is checking for updates.";
 /// Where the original DeckCraft source lives (the credit link in About).
 pub const UPSTREAM_SOURCE: &str = "https://github.com/storytold/deckcraft";
 

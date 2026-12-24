@@ -313,8 +313,13 @@ impl SlideApp {
             }
             "app.about" => self.open_dialog("about", p.clone()),
             "app.checkUpdates" => {
-                self.set_status(deckcraft_engine::brand::UPDATES_NOTE.to_string());
-                return Ok(json!({"updates": false, "note": deckcraft_engine::brand::UPDATES_NOTE}));
+                #[cfg(not(target_arch = "wasm32"))]
+                let opened = crate::suite_updates::open_update_window();
+                #[cfg(target_arch = "wasm32")]
+                let opened = false;
+                let note = if opened { deckcraft_engine::brand::UPDATES_OPENED } else { deckcraft_engine::brand::UPDATES_NOTE };
+                self.set_status(note.to_string());
+                return Ok(json!({"opened": opened, "note": note}));
             }
             "app.palette" => {
                 if !self.palette_open {

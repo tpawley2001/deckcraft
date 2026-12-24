@@ -8,7 +8,7 @@ lists a feature's commits. Delete this file in the final commit.
 ## Decisions taken in the merge
 
 - No self-updater: `craft-update` and the `craft` "update" feature stay out of the build;
-  `dialogs/updates_ui.rs` stays deleted; `app.checkUpdates` answers with the suite note;
+  `dialogs/updates_ui.rs` stays deleted; `app.checkUpdates` opens the suite launcher's update window;
   `ui.update.offer` is gone (fork branding, 1aed8cb9f0).
 - `crates/fonts` keeps this branch's font database (named-instance cataloguing, condensed twins,
   measured-width tables) rather than upstream's move to `craft::font_catalog`; the render
