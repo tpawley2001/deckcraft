@@ -468,6 +468,10 @@ fn main() -> eframe::Result {
                 }
             }
             let mut app = SlideApp::new(ctx, platform)?;
+            if !nightly && matches!(settings_location, Location::Dir(_)) {
+                let ctx = ctx.clone();
+                app.follow_suite_theme(deckcraft_ui_egui::suite_themes::ThemeStore::user().map(|s| s.waking(move || ctx.request_repaint())));
+            }
             // A nightly and a run without preferences let no agents into the window.
             if !nightly && let Location::Dir(dir) = &settings_location {
                 app.with_agents(agents_link(ctx, dir.clone(), control.port.is_some(), listening.as_ref()));

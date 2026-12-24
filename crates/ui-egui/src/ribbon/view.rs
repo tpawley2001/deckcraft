@@ -1,5 +1,6 @@
 use super::{Icon, SlideApp};
 use crate::state;
+use crate::suite_themes::ColorTheme;
 use craft::keymap::CommandRef;
 use craft::menu::ribbon::{RibbonGroup, RibbonRow};
 use craft::ui::buttons::{Arrangement, Button, SplitButton, SplitMenu, ToggleButton};
@@ -7,6 +8,7 @@ use craft::ui::choice::{Checkbox, Segmented};
 use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, Show as _, ShowContainer as _, TooltipSpec};
 use craft::ui::display::{Divider, Text};
 use craft::ui::layout_components::Stack;
+use craft::ui::pickers::Select;
 use egui::Ui;
 use serde_json::json;
 
@@ -92,7 +94,18 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
             .icon(Icon::Palette.id())
             .arrangement(Arrangement::Stacked)
             .show(ui);
+        color_theme_select(app, ui);
     });
+}
+
+/// The suite's colour themes (`view.colorTheme`); their names are proper nouns, so not translated.
+pub(crate) fn color_theme_select(app: &mut SlideApp, ui: &mut Ui) {
+    let entries: Vec<Entry<&'static str>> = ColorTheme::all().map(|t| Entry::new(t.theme().id, t.theme().name)).collect();
+    let current = app.ui.color_theme.theme().id;
+    let picked = Select::new(tl!("Color theme"), Bind::given(current), &entries).show(ui).events.committed().copied();
+    if let Some(id) = picked {
+        let _ = app.run("view.colorTheme", json!({"theme": id}));
+    }
 }
 
 /// Chooses slide or section destinations for an inserted zoom.

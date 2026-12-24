@@ -127,6 +127,52 @@ fn options_cancel_puts_the_appearance_and_scale_back() {
     }
 }
 
+/// The colour theme applies live from Preferences, reaches the suite's shared file, and Cancel puts
+/// the old one back in both.
+#[test]
+fn the_color_theme_is_shared_and_cancel_puts_it_back() {
+    use crate::suite_themes::{ColorTheme, ThemeStore};
+    let dir = std::env::temp_dir().join(format!("deckcraft-color-theme-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let theme = |id: &str| ColorTheme::from_id(id).unwrap();
+    let mut h = harness(Session::with_new(), Services::default());
+    h.state_mut().follow_suite_theme(Some(ThemeStore::at(&dir)));
+    h.state_mut().run("view.colorTheme", json!({"theme": "kraken"})).unwrap();
+    h.run_steps(2);
+    let window = |h: &egui_kittest::Harness<'_, SlideApp>| crate::theme::Tokens::get(&h.ctx).chrome;
+    assert_eq!(window(&h), crate::theme::Tokens::of(theme("kraken"), dark(h.state())).chrome);
+    open_options(&mut h);
+    set(&mut h, "colorTheme", json!("lagoon"));
+    assert_eq!(h.state().ui.color_theme, theme("lagoon"));
+    assert_eq!(ThemeStore::at(&dir).read_changed(), Some(theme("lagoon")));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().ui.color_theme, theme("kraken"));
+    assert_eq!(ThemeStore::at(&dir).read_changed(), Some(theme("kraken")));
+    assert!(h.state_mut().run("view.colorTheme", json!({"theme": "mauve"})).is_err());
+    // Another app picks a theme between a try-out here and Cancel, within one look at the file.
+    open_options(&mut h);
+    set(&mut h, "colorTheme", json!("lagoon"));
+    ThemeStore::at(&dir).save(theme("black-flag")).unwrap();
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().ui.color_theme, theme("black-flag"));
+    assert_eq!(ThemeStore::at(&dir).read_changed(), Some(theme("black-flag")));
+    // Another app picks a theme while the window is open: neither an edit of another setting nor
+    // Cancel undoes it.
+    open_options(&mut h);
+    ThemeStore::at(&dir).save(theme("rose-cove")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    h.run_steps(2);
+    assert_eq!(h.state().ui.color_theme, theme("rose-cove"));
+    set(&mut h, "pirateSpeak", json!(false));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().ui.color_theme, theme("rose-cove"));
+    assert_eq!(ThemeStore::at(&dir).read_changed(), Some(theme("rose-cove")));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Replacement-list edits apply independently of the nested flags and the parent's cancelled settings.
 #[test]
 fn autocorrect_list_edits_survive_nested_and_preferences_cancel() {

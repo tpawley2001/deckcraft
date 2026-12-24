@@ -41,6 +41,7 @@ pub static UI_COMMANDS: &[UiCommand] = &[
     UiCommand { id: "view.tab", label: "Ribbon Tab", params: "{tab}" },
     UiCommand { id: "view.collapseRibbon", label: "Collapse the Ribbon", params: "{}" },
     UiCommand { id: "view.dark", label: "Dark Mode", params: "{on?: bool}" },
+    UiCommand { id: "view.colorTheme", label: "Color Theme", params: "{theme?: id}: the whole suite's colour theme (reads it without one)" },
     UiCommand {
         id: "view.pirateSpeak",
         label: "Pirate Speak",

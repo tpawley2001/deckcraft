@@ -17,11 +17,11 @@
 </p>
 
 > Based on DeckCraft by the ArtCraft team (MIT OR Apache-2.0). Broadside is a local fork with its
-> own name, icon and Parchment / Midnight Sea look; behaviour, shortcuts and file formats follow
+> own name, icon and colour themes (eight, shared with the rest of the suite: View ▸ Appearance); behaviour, shortcuts and file formats follow
 > DeckCraft. It is not affiliated with the ArtCraft team or with Microsoft.
 
 <p align="center">
-  <img alt="Broadside editing the sample deck: navy title bar and tabs, parchment ribbon, slide thumbnails, notes" src="docs/images/broadside-edit.png" width="900">
+  <img alt="Broadside editing the sample deck: the ribbon, slide thumbnails, notes" src="docs/images/broadside-edit.png" width="900">
 </p>
 
 ## What works today
@@ -53,7 +53,7 @@ Broadside inherits everything DeckCraft does today (alpha, heading for beta; see
     <td width="50%"><img alt="The sample deck in the Treasure Map theme" src="docs/images/broadside-pirate-theme.png"><br><sub>Treasure Map slide theme</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img alt="Midnight Sea dark appearance" src="docs/images/broadside-dark.png"><br><sub>Midnight Sea (dark appearance)</sub></td>
+    <td width="50%"><img alt="The Fair Winds theme, dark" src="docs/images/broadside-dark.png"><br><sub>Dark appearance</sub></td>
     <td width="50%"><img alt="The About box" src="docs/images/broadside-about.png"><br><sub>About</sub></td>
   </tr>
 </table>

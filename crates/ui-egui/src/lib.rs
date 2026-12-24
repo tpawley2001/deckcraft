@@ -44,6 +44,7 @@ pub mod settings;
 pub mod show;
 pub mod sorter;
 pub mod status;
+pub mod suite_themes;
 pub mod textures;
 pub mod theme;
 /// Document thumbnail sources shared by the editor and show views.
@@ -164,6 +165,9 @@ pub struct SlideApp {
     clock: craft::platform::clock::Clock,
     /// The token-size configuration keeps one identity across frames.
     root: craft::ui::runtime::env::RootEnv,
+    /// The colour theme shared by the suite's apps; none until [`SlideApp::follow_suite_theme`].
+    #[cfg(not(target_arch = "wasm32"))]
+    theme_store: Option<suite_themes::ThemeStore>,
     #[cfg(not(target_arch = "wasm32"))]
     opening_jobs: opening::OpeningJobs,
     /// Dialog requests and their active operations.

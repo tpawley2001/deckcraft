@@ -7,7 +7,8 @@
 //! Writes `PREFIX-start.png` (the start page), `PREFIX-edit.png` (the sample deck in Normal view),
 //! `PREFIX-pirate-theme.png` and `PREFIX-midnight-theme.png` (the sample deck in Broadside's two
 //! pirate themes), `PREFIX-dark.png` (Midnight Sea, the dark chrome), `PREFIX-dark-start.png`, and
-//! `PREFIX-about.png` (the About box). PREFIX defaults to `broadside`. Nothing touches the user's
+//! `PREFIX-view.png` (the View tab) and `PREFIX-about.png` (the About box). PREFIX defaults to
+//! `broadside`; `UI_SHOT_COLOR_THEME=<id>` draws them in one of the suite's colour themes. Nothing touches the user's
 //! settings or the network; the GPU (or a software adapter) renders through wgpu.
 
 use deckcraft_engine::Session;
@@ -46,6 +47,10 @@ fn scenes() -> Vec<(&'static str, Setup)> {
         ("dark", |app| {
             sample(app);
             run(app, "view.dark", json!({"on": true}));
+        }),
+        ("view", |app| {
+            sample(app);
+            run(app, "view.tab", json!({"tab": "View"}));
         }),
         ("dark-start", |app| run(app, "view.dark", json!({"on": true}))),
         ("about", |app| run(app, "app.about", json!({}))),
@@ -110,6 +115,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut app = SlideApp::new(&cc.egui_ctx, platform()).unwrap_or_else(|e| panic!("window: {e}"));
                 app.session = Session::new();
                 setup(&mut app);
+                if let Ok(theme) = std::env::var("UI_SHOT_COLOR_THEME") {
+                    run(&mut app, "view.colorTheme", json!({"theme": theme}));
+                }
                 Shot(app)
             });
         // Thumbnails and slide pictures arrive over a few frames.

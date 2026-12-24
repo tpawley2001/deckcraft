@@ -1,5 +1,6 @@
-//! Design tokens (Jolly Roger Office's Parchment light and Midnight Sea dark palettes) and fonts for the UI.
+//! Design tokens (the suite's colour themes, [`crate::suite_themes`]) and fonts for the UI.
 
+use crate::suite_themes::ColorTheme;
 use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Stroke, Visuals};
 use serde::{Deserialize, Serialize};
 
@@ -53,7 +54,58 @@ pub struct Tokens {
 }
 
 impl Tokens {
+    /// `theme`'s light or dark palette.
+    pub fn of(theme: ColorTheme, dark: bool) -> Self {
+        match (theme.is_parchment(), dark) {
+            (true, false) => Self::parchment(),
+            (true, true) => Self::midnight_sea(),
+            _ => Self::from_theme(theme, dark),
+        }
+    }
+    fn from_theme(theme: ColorTheme, dark: bool) -> Self {
+        let c = |v: u32| Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+        let r = theme.theme().roles(dark);
+        let accent = c(r.accent);
+        // A plain box is filled, not outlined, so it takes a step from the border towards the panel.
+        let control = |t: f32| c(r.panel).lerp_to_gamma(c(r.border), t);
+        Tokens {
+            dark,
+            chrome: c(r.bg),
+            card: c(r.panel),
+            card_border: c(r.divider),
+            text_field: c(r.field),
+            canvas: c(r.canvas),
+            text: c(r.text),
+            text_dim: c(r.muted),
+            text_faint: c(r.muted),
+            border: c(r.border),
+            separator: c(r.divider),
+            hover: c(r.hover),
+            pressed: c(r.pressed),
+            selected: c(r.checked),
+            accent,
+            accent_text: c(r.on_accent),
+            contextual: c(r.danger),
+            selection: c(r.field_border),
+            handle_fill: Color32::WHITE,
+            handle_stroke: c(r.border),
+            guide: c(r.danger),
+            caret: Color32::BLACK,
+            text_selection: Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 89),
+            field_bg: c(r.field),
+            control: control(0.45),
+            control_hover: control(0.6),
+            control_pressed: control(0.75),
+            shadow: Color32::from_black_alpha(if dark { 110 } else { 34 }),
+        }
+    }
     pub fn light() -> Self {
+        Self::of(ColorTheme::default(), false)
+    }
+    pub fn dark() -> Self {
+        Self::of(ColorTheme::default(), true)
+    }
+    fn parchment() -> Self {
         Tokens {
             dark: false,
             chrome: Color32::from_rgb(0xF4, 0xE9, 0xD0),
@@ -85,7 +137,7 @@ impl Tokens {
             shadow: Color32::from_rgba_unmultiplied(0x2B, 0x1D, 0x0E, 34),
         }
     }
-    pub fn dark() -> Self {
+    fn midnight_sea() -> Self {
         Tokens {
             dark: true,
             chrome: Color32::from_rgb(0x0F, 0x1B, 0x24),
@@ -124,8 +176,21 @@ impl Tokens {
         }
     }
     pub fn get(ctx: &egui::Context) -> Self {
-        if ctx.global_style().visuals.dark_mode { Self::dark() } else { Self::light() }
+        // The framework draws from its own root values, not egui's visuals, so those don't say which
+        // appearance the window is in.
+        let (theme, dark) = ctx.data(|d| d.get_temp(color_theme_id())).unwrap_or_default();
+        Self::of(theme, dark)
     }
+}
+
+/// Where the colour theme and whether it is dark are kept in the egui context, for [`Tokens::get`].
+fn color_theme_id() -> egui::Id {
+    egui::Id::unique("deckcraft_color_theme")
+}
+
+/// Makes [`Tokens::get`] follow `theme`; the framework gets its own copy ([`app_theme`]).
+pub fn set_color_theme(ctx: &egui::Context, theme: ColorTheme, dark: bool) {
+    ctx.data_mut(|d| d.insert_temp(color_theme_id(), (theme, dark)));
 }
 
 /// Apply tokens to egui's style.
@@ -277,21 +342,31 @@ pub fn app_sizes() -> std::sync::Arc<craft::theme::AppSizes> {
 /// and number fields that write their number and unit as one run at their start, to two decimals ("1.39″", "0.75 pt")
 /// and whole percents, as the old app's fields did. Value menus (Zoom, Change Colors, Paste) mark their current value
 /// with the selection fill and no radio circles, as the old app's plain lists did.
-/// Jolly Roger Office's palettes ("Parchment" light, "Midnight Sea" dark; keep identical across
-/// the suite): parchment chrome, brass accents, ink text, weathered-wood borders.
-pub fn app_theme() -> Option<std::sync::Arc<craft::theme::ThemeDef>> {
-    static THEME: std::sync::LazyLock<Option<std::sync::Arc<craft::theme::ThemeDef>>> = std::sync::LazyLock::new(|| {
-        craft::theme::format::parse(include_bytes!("broadside_theme.json"))
-            .map(|file| std::sync::Arc::new(file.theme))
-            .map_err(|errors| log::error!("the app theme is invalid: {errors:?}"))
-            .ok()
-    });
-    THEME.clone()
+pub fn root_env() -> craft::ui::runtime::env::RootEnv {
+    root_env_for(ColorTheme::default())
 }
 
-pub fn root_env() -> craft::ui::runtime::env::RootEnv {
+/// `theme` for the framework. Each theme is parsed once and shared, so every root that carries it
+/// keeps one identity for the token cache. Parchment has a file of its own.
+pub fn app_theme(theme: ColorTheme) -> Option<std::sync::Arc<craft::theme::ThemeDef>> {
+    type Parsed = Vec<(&'static str, Option<std::sync::Arc<craft::theme::ThemeDef>>)>;
+    static THEMES: std::sync::LazyLock<Parsed> = std::sync::LazyLock::new(|| {
+        let parse = |t: ColorTheme| {
+            let json = if t.is_parchment() { include_str!("broadside_theme.json").to_owned() } else { t.craft_theme_json() };
+            craft::theme::format::parse(json.as_bytes())
+                .map(|file| std::sync::Arc::new(file.theme))
+                .map_err(|errors| log::error!("the {} theme is invalid: {errors:?}", t.id))
+                .ok()
+        };
+        ColorTheme::all().map(|t| (t.theme().id, parse(t))).collect()
+    });
+    THEMES.iter().find(|(id, _)| *id == theme.id).and_then(|(_, def)| def.clone())
+}
+
+/// [`root_env`] in a colour theme.
+pub fn root_env_for(theme: ColorTheme) -> craft::ui::runtime::env::RootEnv {
     let mut root = craft::ui::runtime::env::RootEnv::new();
-    if let Some(theme) = app_theme() {
+    if let Some(theme) = app_theme(theme) {
         root = root.library_theme(theme);
     }
     root.sizes = app_sizes();
@@ -491,6 +566,13 @@ mod tests {
             assert!(x('4') < x('2'), "the adjacent number keeps its LTR order");
         });
         frame(&mut text, vec![]); // consume the atlas updates from the explicit layout above
+    }
+
+    #[test]
+    fn the_framework_takes_every_colour_theme() {
+        for t in ColorTheme::all() {
+            assert!(app_theme(t).is_some(), "{} isn't a valid craft theme", t.id);
+        }
     }
 
     #[test]

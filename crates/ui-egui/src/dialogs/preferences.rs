@@ -22,12 +22,14 @@ use serde_json::{Value, json};
 
 use crate::SlideApp;
 use crate::state::Brightness;
+use crate::suite_themes::ColorTheme;
 
 /// The settings restored together when Preferences is cancelled.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PrefDraft {
     dark: bool,
+    pub(crate) color_theme: ColorTheme,
     pirate_speak: bool,
     ui_scale: f64,
     /// The unit shared with the automation preferences writer.
@@ -85,6 +87,7 @@ pub(crate) fn of(app: &SlideApp) -> PrefDraft {
     let prefs = &app.session.prefs;
     PrefDraft {
         dark: app.ui.brightness == Brightness::Dark,
+        color_theme: app.ui.color_theme,
         pirate_speak: app.ui.pirate_speak,
         ui_scale: f64::from(app.ui.ui_scale),
         units: prefs.units,
@@ -149,6 +152,13 @@ pub(crate) fn write(app: &mut SlideApp, draft: &PrefDraft) {
     );
     if prefs.author != draft.author {
         prefs.author.clone_from(&draft.author);
+    }
+}
+
+/// Picks `theme` for the suite when it isn't the one that was `shown`.
+fn pick_theme(app: &mut SlideApp, theme: ColorTheme, shown: ColorTheme) {
+    if theme != shown {
+        app.pick_color_theme(theme);
     }
 }
 
@@ -265,6 +275,7 @@ impl AgentsPart {
 /// sees it again, the agent settings the AI Integrations page holds at that moment.
 struct PreferencesOk {
     draft: PrefDraft,
+    theme_shown: ColorTheme,
     #[cfg(not(target_arch = "wasm32"))]
     agents: Option<craft::automation::agents::AgentSettings>,
 }
@@ -274,6 +285,9 @@ struct PreferencesDialog {
     draft: PrefDraft,
     saved: PrefDraft,
     applied: Option<PrefDraft>,
+    /// The colour theme the draft was last filled with. Another app of the suite may change the
+    /// theme while the window is open, so only a draft that differs from this is a pick made here.
+    theme_shown: ColorTheme,
     scale_shown: f64,
     autocorrect: Option<AutoCorrectForm>,
     actions: Vec<Value>,
@@ -290,10 +304,12 @@ impl PreferencesModel for PreferencesDialog {
         let languages: Vec<Entry<&str>> = std::iter::once(Entry::new(crate::i18n::AUTO, tl!("System language")))
             .chain(crate::i18n::Lang::all().map(|lang| Entry::new(lang.code(), lang.name())))
             .collect();
+        let color_themes: Vec<Entry<&str>> = ColorTheme::all().map(|t| Entry::new(t.theme().id, t.theme().name)).collect();
         let general = GroupSpec::new(
             Some(tl!("General")),
             vec![
                 RowSpec::new("dark", tl!("Dark appearance"), RowKind::Bool(d.dark)),
+                RowSpec::new("colorTheme", tl!("Color theme"), RowKind::choice(d.color_theme.theme().id, color_themes)),
                 RowSpec::new("pirateSpeak", tl!("Pirate speak on the start page and in About"), RowKind::Bool(d.pirate_speak)),
                 RowSpec::new("uiScale", tl!("Interface size"), RowKind::Custom),
                 RowSpec::new("language", tl!("Interface language"), RowKind::choice(language, languages)),
@@ -442,6 +458,7 @@ impl PreferencesDialog {
     fn ok_result(&self) -> PreferencesOk {
         PreferencesOk {
             draft: self.draft.clone(),
+            theme_shown: self.theme_shown,
             #[cfg(not(target_arch = "wasm32"))]
             agents: self.agents.as_ref().map(AgentsPart::edited),
         }
@@ -515,6 +532,9 @@ impl StackDialog for PreferencesDialog {
         let value = if field == "language" {
             let code = value.as_str().and_then(crate::i18n::normalize_pref).ok_or_else(|| FieldRefusal::Rejects(&value).message(field))?;
             json!(code)
+        } else if field == "colorTheme" {
+            let theme = value.as_str().and_then(ColorTheme::from_id).ok_or_else(|| FieldRefusal::Rejects(&value).message(field))?;
+            json!(theme)
         } else {
             value
         };
@@ -537,6 +557,7 @@ pub(crate) fn open(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, _pa
             state: PreferencesState::default(),
             saved: draft.clone(),
             applied: None,
+            theme_shown: draft.color_theme,
             scale_shown: draft.ui_scale,
             draft,
             autocorrect: None,
@@ -572,9 +593,14 @@ pub(crate) fn pump(app: &mut SlideApp, _ctx: &Context, host: &mut DialogHost) {
             Err(error) => app.set_status(error),
         }
     }
-    let applied = host.get_mut::<PreferencesDialog>().and_then(|dialog| dialog.applied.take());
-    if let Some(draft) = applied {
+    let applied = host.get_mut::<PreferencesDialog>().and_then(|dialog| Some((dialog.applied.take()?, dialog.theme_shown)));
+    if let Some((draft, theme_shown)) = applied {
         write(app, &draft);
+        pick_theme(app, draft.color_theme, theme_shown);
+    }
+    if let Some(dialog) = host.get_mut::<PreferencesDialog>() {
+        dialog.draft.color_theme = app.ui.color_theme;
+        dialog.theme_shown = app.ui.color_theme;
     }
     #[cfg(not(target_arch = "wasm32"))]
     pump_agents(app, host);
@@ -582,6 +608,7 @@ pub(crate) fn pump(app: &mut SlideApp, _ctx: &Context, host: &mut DialogHost) {
         match result {
             DialogResult::Ok(ok) => {
                 write(app, &ok.draft);
+                pick_theme(app, ok.draft.color_theme, ok.theme_shown);
                 app.dialogs.preferences_opening = None;
                 #[cfg(not(target_arch = "wasm32"))]
                 {
@@ -593,8 +620,11 @@ pub(crate) fn pump(app: &mut SlideApp, _ctx: &Context, host: &mut DialogHost) {
                 }
             }
             DialogResult::Cancel => {
+                // Another app's pick of a moment ago stands.
+                app.read_suite_theme_now();
                 if let Some(opening) = app.dialogs.preferences_opening.take() {
                     write(app, &opening);
+                    pick_theme(app, opening.color_theme, app.ui.color_theme);
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(opening) = app.dialogs.agents_opening.take() {

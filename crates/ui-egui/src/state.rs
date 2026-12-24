@@ -51,6 +51,9 @@ pub enum ViewMode {
 #[serde(default, rename_all = "camelCase")]
 pub struct UiState {
     pub brightness: Brightness,
+    /// The colour theme. The suite's shared choice ([`crate::suite_themes::ThemeStore`]) wins when
+    /// there is one.
+    pub color_theme: crate::suite_themes::ColorTheme,
     pub tab: String,
     pub ribbon_collapsed: bool,
     pub view: ViewMode,
@@ -103,6 +106,7 @@ impl Default for UiState {
     fn default() -> Self {
         UiState {
             brightness: Brightness::Light,
+            color_theme: Default::default(),
             tab: "Home".into(),
             ribbon_collapsed: false,
             view: ViewMode::Normal,

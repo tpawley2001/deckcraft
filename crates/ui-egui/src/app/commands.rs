@@ -227,6 +227,13 @@ impl SlideApp {
                 let on = self.flag(p, self.ui.brightness == crate::Brightness::Dark);
                 self.ui.brightness = if on { crate::Brightness::Dark } else { crate::Brightness::Light };
             }
+            "view.colorTheme" => {
+                if let Some(id) = p.get("theme") {
+                    let theme = id.as_str().and_then(crate::suite_themes::ColorTheme::from_id);
+                    self.pick_color_theme(theme.ok_or_else(|| format!("`theme` must be one of {}", crate::suite_themes::ColorTheme::ids()))?);
+                }
+                return Ok(json!({"theme": self.ui.color_theme.id, "name": self.ui.color_theme.name}));
+            }
             "view.pirateSpeak" => {
                 self.ui.pirate_speak = self.flag(p, self.ui.pirate_speak);
                 return Ok(json!({"on": self.ui.pirate_speak}));

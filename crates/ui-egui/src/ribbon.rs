@@ -36,6 +36,7 @@ mod table;
 mod title_bar;
 mod transitions;
 mod view;
+pub(crate) use view::color_theme_select;
 mod zoom;
 
 use animations::animations;

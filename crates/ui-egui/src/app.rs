@@ -155,6 +155,8 @@ impl SlideApp {
             clock: Default::default(),
             root: crate::theme::root_env(),
             #[cfg(not(target_arch = "wasm32"))]
+            theme_store: None,
+            #[cfg(not(target_arch = "wasm32"))]
             opening_jobs,
             dialogs: Default::default(),
             format_pane: Default::default(),
@@ -377,6 +379,7 @@ impl SlideApp {
         }
         #[cfg(target_arch = "wasm32")]
         let _ = raw;
+        self.read_suite_theme();
         embed::before_input(ctx, |output| {
             for fired in &output.fired {
                 self.fire(ctx, fired);
@@ -393,6 +396,11 @@ impl SlideApp {
                 .paste_reads_clipboard(true);
             // PLAN: plan error: InterfaceScale::apply is absent; runtime::frame::set_input applies this root Scale.
             let mut root = self.root.clone().scale(Scale::new(self.ui.ui_scale));
+            // After the commands above, so a theme picked in the last frame shows in this one.
+            crate::theme::set_color_theme(ctx, self.ui.color_theme, self.ui.brightness == crate::Brightness::Dark);
+            if let Some(theme) = crate::theme::app_theme(self.ui.color_theme) {
+                root = root.library_theme(theme);
+            }
             root.mode = match self.ui.brightness {
                 crate::Brightness::Light => craft::theme::ModeChoice::Light,
                 crate::Brightness::Dark => craft::theme::ModeChoice::Dark,
@@ -403,6 +411,48 @@ impl SlideApp {
             input.host = craft::host::Host::try_of_ctx(ctx);
             input
         });
+    }
+
+    /// Takes the colour theme the suite's apps share from `store`, now and whenever one of them
+    /// changes it, and keeps the one picked here in it. The desktop app calls this once; tests and
+    /// the web app never touch the person's own file.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn follow_suite_theme(&mut self, store: Option<crate::suite_themes::ThemeStore>) {
+        self.theme_store = store;
+        self.read_suite_theme();
+    }
+
+    fn read_suite_theme(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(theme) = self.theme_store.as_mut().and_then(crate::suite_themes::ThemeStore::poll) {
+            self.take_suite_theme(theme);
+        }
+    }
+
+    /// [`SlideApp::read_suite_theme`] without waiting for the next look at the file.
+    pub(crate) fn read_suite_theme_now(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(theme) = self.theme_store.as_mut().and_then(crate::suite_themes::ThemeStore::read_changed) {
+            self.take_suite_theme(theme);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_suite_theme(&mut self, theme: crate::suite_themes::ColorTheme) {
+        self.ui.color_theme = theme;
+        // Cancel in an open Preferences window goes back to this, not to what it opened with.
+        if let Some(opening) = self.dialogs.preferences_opening.as_mut() {
+            opening.color_theme = theme;
+        }
+    }
+
+    /// Picks a colour theme, for this app and the rest of the suite.
+    pub(crate) fn pick_color_theme(&mut self, theme: crate::suite_themes::ColorTheme) {
+        self.ui.color_theme = theme;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(Err(error)) = self.theme_store.as_mut().map(|s| s.save(theme)) {
+            log::warn!("{error}");
+        }
     }
 
     /// Pumps background work even while the window is hidden, then runs its one close path.
